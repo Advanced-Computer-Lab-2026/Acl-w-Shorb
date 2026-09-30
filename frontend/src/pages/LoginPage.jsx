@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { Eye, EyeOff, Lock, Mail, Loader2, GraduationCap } from 'lucide-react';
-import { userApi } from '../api/userApi';
 
 const LoginPage = () => {
   const [formData, setFormData] = useState({
