@@ -1,0 +1,103 @@
+/**
+ * Import every model from here:
+ *   import { Student, Course, Schedule, syncAllIndexes } from './models/index.js';
+ * Keep this list alphabetical and only ADD lines (fewer merge conflicts).
+ */
+import { CourseAttempt, TermStanding } from './AcademicRecord.js';
+import AcademicTerm from './AcademicTerm.js';
+import CalendarConnection from './CalendarConnection.js';
+import Course from './Course.js';
+import CourseOffering from './CourseOffering.js';
+import ExitExamRequest from './ExitExamRequest.js';
+import ExtraHoursRequest from './ExtraHoursRequest.js';
+import FinancialRecord from './FinancialRecord.js';
+import GraduationPlan from './GraduationPlan.js';
+import MandatoryCourseRemovalRequest from './MandatoryCourseRemovalRequest.js';
+import Notification from './Notification.js';
+import OtpToken from './OtpToken.js';
+import Program from './Program.js';
+import Schedule from './Schedule.js';
+import ScheduleActivity from './ScheduleActivity.js';
+import ScheduleGroup from './ScheduleGroup.js';
+import SchedulingPreference from './SchedulingPreference.js';
+import Section from './Section.js';
+import { Setting, DEFAULT_SETTINGS } from './Setting.js';
+import SlotChangeRequest from './SlotChangeRequest.js';
+import SwapRequest from './SwapRequest.js';
+import { User, Student, Staff } from './User.js';
+import WalletTransaction from './WalletTransaction.js';
+
+const models = {
+  AcademicTerm,
+  CalendarConnection,
+  Course,
+  CourseAttempt,
+  CourseOffering,
+  ExitExamRequest,
+  ExtraHoursRequest,
+  FinancialRecord,
+  GraduationPlan,
+  MandatoryCourseRemovalRequest,
+  Notification,
+  OtpToken,
+  Program,
+  Schedule,
+  ScheduleActivity,
+  ScheduleGroup,
+  SchedulingPreference,
+  Section,
+  Setting,
+  SlotChangeRequest,
+  Staff,
+  Student,
+  SwapRequest,
+  TermStanding,
+  User,
+  WalletTransaction,
+};
+
+/**
+ * Run once on startup / in CI after schema changes. Creates the unique and
+ * partial indexes the business rules depend on. Discriminators (Student,
+ * Staff) share the `users` collection, so only the base User is synced.
+ */
+async function syncAllIndexes() {
+  const bases = [...new Set(Object.values(models).map((m) => m.baseModelName || m.modelName))];
+  // eslint-disable-next-line no-restricted-syntax
+  for (const name of bases) {
+    // eslint-disable-next-line no-await-in-loop
+    await models[name].syncIndexes();
+  }
+}
+
+export {
+  AcademicTerm,
+  CalendarConnection,
+  Course,
+  CourseAttempt,
+  CourseOffering,
+  ExitExamRequest,
+  ExtraHoursRequest,
+  FinancialRecord,
+  GraduationPlan,
+  MandatoryCourseRemovalRequest,
+  Notification,
+  OtpToken,
+  Program,
+  Schedule,
+  ScheduleActivity,
+  ScheduleGroup,
+  SchedulingPreference,
+  Section,
+  Setting,
+  SlotChangeRequest,
+  Staff,
+  Student,
+  SwapRequest,
+  TermStanding,
+  User,
+  WalletTransaction,
+  DEFAULT_SETTINGS,
+  syncAllIndexes,
+};
+export default models;

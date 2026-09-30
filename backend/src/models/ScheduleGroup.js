@@ -1,0 +1,64 @@
+/**
+ * Reqs 28–30, 34–37. Standard schedule template for NORMAL students, one per
+ * (term, major, semester, groupNumber). A normal student's processed schedule
+ * is created from the assigned group's published template (Req 30).
+ *
+ * courseSignature = sorted, '|'-joined course codes. Two groups are
+ * swap-compatible only when their signatures are identical (Req 34, 36, 37).
+ */
+import mongoose from 'mongoose';
+import * as E from '../constants/index.js';
+import {
+  ObjectId, baseOptions, buildCourseSignature, recomputeOnQueryUpdate,
+} from './_shared.js';
+
+const { Schema } = mongoose;
+
+const templateEntrySchema = new Schema(
+  {
+    course: { type: ObjectId, ref: 'Course', required: true },
+    courseCode: { type: String, required: true, trim: true },
+    offering: { type: ObjectId, ref: 'CourseOffering', required: true },
+    sections: {
+      lecture: { type: ObjectId, ref: 'Section', default: null },
+      tutorial: { type: ObjectId, ref: 'Section', default: null },
+      lab: { type: ObjectId, ref: 'Section', default: null },
+    },
+  },
+  { _id: true },
+);
+
+const scheduleGroupSchema = new Schema(
+  {
+    term: { type: ObjectId, ref: 'AcademicTerm', required: true },
+    major: { type: String, enum: E.values(E.MAJORS), required: true },
+    semester: { type: Number, required: true, min: 1, max: 12 },
+    groupNumber: { type: Number, required: true, min: 1 },
+    label: { type: String, trim: true },
+
+    entries: { type: [templateEntrySchema], default: [] },
+    courseSignature: { type: String, default: '' }, // auto-computed
+
+    status: {
+      type: String,
+      enum: E.values(E.PUBLICATION_STATUS),
+      default: E.PUBLICATION_STATUS.DRAFT,
+    },
+    publishedAt: Date,
+    createdBy: { type: ObjectId, ref: 'User' },
+    updatedBy: { type: ObjectId, ref: 'User' },
+  },
+  baseOptions,
+);
+
+scheduleGroupSchema.index({ term: 1, major: 1, semester: 1, groupNumber: 1 }, { unique: true });
+scheduleGroupSchema.index({ term: 1, courseSignature: 1, status: 1 });
+
+const signatureOf = (entries) => buildCourseSignature((entries || []).map((e) => e.courseCode));
+
+scheduleGroupSchema.pre('validate', function setSignature() {
+  this.courseSignature = signatureOf(this.entries);
+});
+recomputeOnQueryUpdate(scheduleGroupSchema, ['entries'], (doc) => ({ courseSignature: signatureOf(doc.entries) }));
+
+export default mongoose.model('ScheduleGroup', scheduleGroupSchema);
