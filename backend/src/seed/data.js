@@ -210,3 +210,16 @@ export const advisingStudents = [
   { studentId: '57-0593', fullName: 'Seif Amr', major: 'CS', currentSemester: 9, targetGpa: 3.85, advisingReasons: ['probation', 'more_than_two_failed_in_season'], advisor: 1 },
   { studentId: '57-8890', fullName: 'Rana Mostafa', major: 'DMET', currentSemester: 8, targetGpa: 2.7, advisingReasons: ['more_than_two_failed_in_season'], advisor: 3, enrollmentStatus: 'inactive' },
 ];
+
+/* ------------------------------------------------------------------ */
+/* Normal students (standard schedule groups, no advisor)              */
+/* email is written out in full here (not generated from the name).    */
+/* password (optional) overrides the shared seed password.             */
+/* targetGpa (optional) generates a transcript like advising students; */
+/*   uniformGrades: true gives every course exactly that grade.        */
+/* ------------------------------------------------------------------ */
+export const normalStudents = [
+  // Team test account with a real inbox, used to test the password-reset email (Req 2).
+  // 0.7 = A+ on the GUC scale, so every past course is an A+.
+  { studentId: '61-11184', fullName: 'Yahia Hosny', email: 'yahia.hosny@student.guc.edu.eg', password: 'Yahiaahmed2@', major: 'CS', currentSemester: 7, targetGpa: 0.7, uniformGrades: true },
+];

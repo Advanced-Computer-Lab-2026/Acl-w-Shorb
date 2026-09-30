@@ -1,14 +1,30 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, Lock, Mail, Loader2, GraduationCap } from 'lucide-react';
+import useAuth from '../context/useAuth';
+import { homeFor } from '../constants/roles';
+import { EMAIL_DOMAIN_MESSAGE, isGucEmail } from '../utils/validation';
+import errorMessage from '../utils/errorMessage';
+import ForgotPasswordModal from '../components/auth/ForgotPasswordModal';
 
 const LoginPage = () => {
+  const { login } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
   const [formData, setFormData] = useState({
     email: '',
     password: '',
   });
   const [showPassword, setShowPassword] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(location.state?.message || '');
   const [loading, setLoading] = useState(false);
+  const [showForgotPassword, setShowForgotPassword] = useState(false);
+
+  // Show a redirect message (e.g. "Please log in to access this page.") only once:
+  // remove it from the browser history so a refresh or Back doesn't show it again.
+  useEffect(() => {
+    if (location.state?.message) navigate(location.pathname, { replace: true, state: null });
+  }, [location.state, location.pathname, navigate]);
 
   const handleChange = (e) => {
     setFormData({
@@ -20,16 +36,25 @@ const LoginPage = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
+    if (!isGucEmail(formData.email)) {
+      setError(EMAIL_DOMAIN_MESSAGE);
+      return;
+    }
     setLoading(true);
     try {
-      const response = await userApi.login(formData);
-      console.log('Login successful:', response);
-      alert('Login successful!');
+      const user = await login(formData.email.trim(), formData.password);
+      navigate(homeFor(user), { replace: true });
     } catch (err) {
-      setError(err.response?.data?.message || 'Invalid email or password. Please try again.');
-    } finally {
+      setError(errorMessage(err, 'Invalid email or password. Please try again.'));
       setLoading(false);
     }
+  };
+
+  // After a successful reset: close the pop-up and pre-fill the email so the user can sign in.
+  const handlePasswordReset = (email) => {
+    setShowForgotPassword(false);
+    setFormData({ email, password: '' });
+    setError('');
   };
 
   return (
@@ -96,7 +121,7 @@ const LoginPage = () => {
                   value={formData.email}
                   onChange={handleChange}
                   className="block w-full pl-10 pr-3 py-3 bg-white border border-gray-200 rounded-xl text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all"
-                  placeholder="name@university.edu"
+                  placeholder="name@guc.edu.eg"
                   required
                 />
               </div>
@@ -133,7 +158,7 @@ const LoginPage = () => {
               <button
                 type="button"
                 className="text-sm font-medium text-indigo-600 hover:text-indigo-500 transition-colors"
-                onClick={() => alert('Redirect to Forgot Password page')}
+                onClick={() => setShowForgotPassword(true)}
               >
                 Forgot password?
               </button>
@@ -165,6 +190,13 @@ const LoginPage = () => {
           </p>
         </div>
       </div>
+
+      <ForgotPasswordModal
+        open={showForgotPassword}
+        initialEmail={formData.email}
+        onClose={() => setShowForgotPassword(false)}
+        onDone={handlePasswordReset}
+      />
     </div>
   );
 };

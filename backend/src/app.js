@@ -1,6 +1,7 @@
 // Express app setup. Kept separate from server.js so the app can be imported without starting it.
 import express from 'express';
 import cors from 'cors';
+import cookieParser from 'cookie-parser';
 import routes from './routes/index.js';
 import { notFound, errorHandler } from './middleware/errorHandler.js';
 
@@ -10,6 +11,7 @@ const app = express();
 // credentials: true lets the browser send the auth cookie from the React app.
 app.use(cors({ origin: process.env.CLIENT_URL || 'http://localhost:5173', credentials: true }));
 app.use(express.json());
+app.use(cookieParser()); // puts the login cookie in req.cookies
 
 app.use('/api', routes);
 

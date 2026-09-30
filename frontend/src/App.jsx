@@ -1,13 +1,32 @@
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import LoginPage from './pages/LoginPage';
+import PlaceholderHome from './pages/PlaceholderHome';
+import AuthProvider from './context/AuthProvider';
+import ProtectedRoute from './components/ProtectedRoute';
+import GuestRoute from './components/GuestRoute';
+import RedirectHome from './components/RedirectHome';
+import { ROLES } from './constants/roles';
+import { LOGIN_REQUIRED_MESSAGE } from './constants/messages';
 
 function App() {
   return (
-    <Router>
-      <Routes>
-        <Route path="/login" element={<LoginPage />} />
-      </Routes>
-    </Router>
+    <AuthProvider>
+      <Router>
+        <Routes>
+          <Route path="/login" element={<GuestRoute><LoginPage /></GuestRoute>} />
+
+          {/* Placeholder homes until the real role areas are built. /student/* also covers future sub-pages. */}
+          <Route path="/student/*" element={<ProtectedRoute roles={[ROLES.STUDENT]}><PlaceholderHome /></ProtectedRoute>} />
+          <Route path="/advisor/*" element={<ProtectedRoute roles={[ROLES.ADVISOR]}><PlaceholderHome /></ProtectedRoute>} />
+          <Route path="/coordinator/*" element={<ProtectedRoute roles={[ROLES.COORDINATOR]}><PlaceholderHome /></ProtectedRoute>} />
+          <Route path="/admin/*" element={<ProtectedRoute roles={[ROLES.ADMINISTRATOR]}><PlaceholderHome /></ProtectedRoute>} />
+
+          {/* /login itself sends logged-in users to their home */}
+          <Route path="/" element={<Navigate to="/login" replace />} />
+          <Route path="*" element={<RedirectHome message={LOGIN_REQUIRED_MESSAGE} />} />
+        </Routes>
+      </Router>
+    </AuthProvider>
   );
 }
 

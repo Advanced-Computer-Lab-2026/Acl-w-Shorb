@@ -1,6 +1,7 @@
 // Main /api router. Mount each feature router here, e.g. router.use('/auth', authRoutes).
 import { Router } from 'express';
 import mongoose from 'mongoose';
+import authRoutes from './authRoutes.js';
 
 const router = Router();
 
@@ -10,5 +11,7 @@ const DB_STATES = ['disconnected', 'connected', 'connecting', 'disconnecting'];
 router.get('/health', (req, res) => {
   res.json({ status: 'ok', db: DB_STATES[mongoose.connection.readyState] || 'unknown' });
 });
+
+router.use('/auth', authRoutes);
 
 export default router;

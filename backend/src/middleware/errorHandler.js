@@ -1,6 +1,6 @@
 // Turns every error into { message } with the right status code (CLAUDE.md rule 7).
 // Express 5 forwards errors thrown in async handlers here automatically.
-// To send a specific status from a controller: throw Object.assign(new Error('Reason'), { status: 404 }).
+// To send a specific status from a controller: throw httpError(404, 'Course not found') (utils/httpError.js).
 
 export function notFound(req, res) {
   res.status(404).json({ message: `Route not found: ${req.method} ${req.originalUrl}` });
@@ -30,9 +30,9 @@ export function errorHandler(err, req, res, next) {
     return res.status(400).json({ message: 'Request body is not valid JSON' });
   }
 
-  // Errors we threw on purpose with a status (400/401/403/404/409).
+  // Errors we threw on purpose with httpError(), or client errors from Express itself.
   const status = err.status || err.statusCode;
-  if (status && status < 500) {
+  if (status && (status < 500 || err.expose)) {
     return res.status(status).json({ message: err.message });
   }
 

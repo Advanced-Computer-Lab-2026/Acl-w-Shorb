@@ -12,6 +12,7 @@ const otpTokenSchema = new Schema(
     codeHash: { type: String, required: true, select: false },
     expiresAt: { type: Date, required: true },
     attempts: { type: Number, default: 0, min: 0 },
+    verifiedAt: Date, // correct code entered; the new password has not been set yet
     usedAt: Date,
   },
   { ...optionsHiding('codeHash'), timestamps: { createdAt: true, updatedAt: false } },
