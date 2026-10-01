@@ -12,7 +12,7 @@ import bcrypt from 'bcryptjs';
 import mongoose from 'mongoose';
 import connectDB from '../config/db.js';
 import models, {
-  AcademicTerm, Course, CourseAttempt, Program, Setting, Staff, Student, TermStanding,
+  AcademicTerm, Course, CourseAttempt, Notification, Program, Setting, Staff, Student, TermStanding,
   DEFAULT_SETTINGS, syncAllIndexes,
 } from '../models/index.js';
 import * as E from '../constants/index.js';
@@ -125,14 +125,33 @@ async function buildDocuments() {
     return student;
   }));
 
+  // Notifications: recipient is looked up by email among the seeded users.
+  const users = [coordinator, administrator, ...advisors, ...students, ...normalStudents];
+  const userByEmail = new Map(users.map((u) => [u.email, u]));
+  const notifications = data.notifications.map(({ to, hoursAgo, read, emailRequested, ...n }) => {
+    const recipient = userByEmail.get(to);
+    if (!recipient) throw new Error(`Notification "${n.title}": unknown recipient "${to}"`);
+    const createdAt = new Date(now.getTime() - hoursAgo * 60 * 60 * 1000);
+    return new Notification({
+      ...n,
+      recipient: recipient._id,
+      createdAt,
+      readAt: read ? new Date(createdAt.getTime() + 30 * 60 * 1000) : null,
+      email: emailRequested
+        ? { requested: true, status: 'sent', sentAt: createdAt, attempts: 1 }
+        : undefined,
+    });
+  });
+
   return {
     Setting: settings,
     Program: programs,
     AcademicTerm: [term],
     Course: courses,
-    User: [coordinator, administrator, ...advisors, ...students, ...normalStudents],
+    User: users,
     CourseAttempt: attempts,
     TermStanding: standings,
+    Notification: notifications,
   };
 }
 
