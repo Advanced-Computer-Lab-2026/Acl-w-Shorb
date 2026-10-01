@@ -1,7 +1,7 @@
 // The four screens of the forgot-password pop-up. Display only: every value and
 // action comes from useForgotPassword() through the `flow` prop.
 import {
-  ArrowLeft, CheckCircle2, KeyRound, Loader2, Lock, Mail, ShieldCheck,
+  ArrowLeft, ArrowRight, CheckCircle2, KeyRound, Loader2, Lock, Mail, ShieldCheck,
 } from 'lucide-react';
 import OtpInput from './OtpInput';
 import PasswordInput from './PasswordInput';
@@ -82,6 +82,16 @@ export function EmailStep({ flow }) {
         </div>
       </div>
       <SubmitButton loading={flow.loading} loadingText="Sending code...">Send code</SubmitButton>
+      {flow.canReturnToCode && (
+        <button
+          type="button"
+          onClick={flow.backToCode}
+          className="flex w-full items-center justify-center gap-1 text-sm font-medium text-gray-500 hover:text-gray-700 transition-colors"
+        >
+          Continue to verification code
+          <ArrowRight className="w-4 h-4" />
+        </button>
+      )}
     </form>
   );
 }

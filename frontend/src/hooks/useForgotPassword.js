@@ -25,6 +25,7 @@ export default function useForgotPassword(initialEmail = '') {
   const [loading, setLoading] = useState(false);
   const [cooldown, setCooldown] = useState(0); // seconds until "Resend code" is allowed
   const [expiresInMinutes, setExpiresInMinutes] = useState(null);
+  const [requestedEmail, setRequestedEmail] = useState('');
 
   // Count the resend cooldown down once per second.
   useEffect(() => {
@@ -62,6 +63,7 @@ export default function useForgotPassword(initialEmail = '') {
       setNotice(res.message);
       setCooldown(res.cooldownSeconds);
       setExpiresInMinutes(res.expiresInMinutes);
+      setRequestedEmail(email.trim());
       setCode('');
       setStep(STEPS.CODE);
     });
@@ -73,6 +75,7 @@ export default function useForgotPassword(initialEmail = '') {
       const res = await authApi.forgotPassword(email.trim());
       setNotice('If this email is registered, a new code has been sent. Older codes no longer work.');
       setCooldown(res.cooldownSeconds);
+      setRequestedEmail(email.trim());
       setCode('');
     });
   };
@@ -117,6 +120,12 @@ export default function useForgotPassword(initialEmail = '') {
     setNotice('');
   };
 
+  const backToCode = () => {
+    if (requestedEmail !== email.trim()) return;
+    setStep(STEPS.CODE);
+    setError('');
+  };
+
   return {
     step,
     email,
@@ -131,11 +140,13 @@ export default function useForgotPassword(initialEmail = '') {
     notice,
     loading,
     cooldown,
+    canReturnToCode: Boolean(requestedEmail && requestedEmail === email.trim()),
     expiresInMinutes,
     sendCode,
     resendCode,
     verifyCode,
     submitPassword,
     backToEmail,
+    backToCode,
   };
 }
