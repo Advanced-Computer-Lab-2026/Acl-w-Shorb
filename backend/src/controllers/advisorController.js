@@ -1,7 +1,8 @@
-// Req 11: Coordinator adds an advisor by GUC email.
+// Reqs 11-13: Coordinator adds / removes an advisor by GUC email, and the advisor is emailed.
 import * as E from '../constants/index.js';
 import { User } from '../models/User.js';
 import httpError from '../utils/httpError.js';
+import { sendAdvisorMembershipEmail } from '../services/emailService.js';
 
 function readAdvisorEmail(value) {
     const email = String(value ?? '').trim().toLowerCase();
@@ -19,6 +20,20 @@ async function findAdvisor(email, { allowInactive = false } = {}) {
         throw httpError(400, 'This advisor account is deactivated');
     }
     return advisor;
+}
+
+// Req 13: emails the advisor about the change that was just saved.
+// A failed email must never undo the add/remove, so errors are only logged.
+async function notifyAdvisor(advisor, action) {
+    const history = advisor.advising.history;
+    const entry = history[history.length - 1];
+    try {
+        await sendAdvisorMembershipEmail(advisor, action);
+        entry.emailNotifiedAt = new Date();
+        await advisor.save();
+    } catch (err) {
+        console.error(`Could not email ${advisor.email}:`, err.message);
+    }
 }
 
 // GET /api/advisors/lookup?email=...  → shows the advisor's full name for a valid email
@@ -40,6 +55,8 @@ export async function addAdvisor(req, res) {
     advisor.advising.history.push({ action: 'added', by: req.user._id });
     await advisor.save();
 
+    await notifyAdvisor(advisor, 'added');
+
     res.status(201).json({ message: `${advisor.fullName} was added as an advisor`, advisor });
 }
 
@@ -52,6 +69,8 @@ export async function removeAdvisor(req, res) {
     advisor.advising.isMember = false;
     advisor.advising.history.push({ action: 'removed', by: req.user._id });
     await advisor.save();
+
+    await notifyAdvisor(advisor, 'removed');
 
     res.json({ message: `${advisor.fullName} was removed from the advising system`, advisor });
 }
