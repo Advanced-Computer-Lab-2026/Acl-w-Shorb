@@ -5,9 +5,18 @@ export const scheduleApi = {
    * Fetch the aggregated schedule for a student.
    * @param {string} [studentId] - Optional ID to fetch a specific student's schedule.
    */
-  async getMySchedule(studentId = '') {
+  async getMySchedule(studentId = '', config = {}) {
     const url = studentId ? `/schedule/${studentId}` : '/schedule';
-    const response = await api.get(url);
+    const response = await api.get(url, config);
     return response.data;
   },
+
+  /**
+   * Fetch all schedule versions/drafts on record for an advising student.
+   * @param {string} studentId - The student's ID.
+   */
+  async getStudentScheduleVersions(studentId) {
+    const response = await api.get(`/schedule/${studentId}/versions`);
+    return response.data;
+  }
 };

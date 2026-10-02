@@ -1,6 +1,7 @@
 import Schedule from '../models/Schedule.js';
 import httpError from '../utils/httpError.js';
 
+//GET /api/schedules/student/:studentId
 export async function getStudentSchedule(req, res) {
   try {
     const { studentId } = req.params;
@@ -10,7 +11,8 @@ export async function getStudentSchedule(req, res) {
     // 1. If studentId is provided and it's not the logged-in user,
     //    the logged-in user must be an Advisor, Coordinator, or Administrator.
     if (studentId && studentId !== user._id.toString()) {
-      const allowedRoles = ['ADVISOR', 'COORDINATOR', 'ADMINISTRATOR'];
+      const { ROLES } = await import('../constants/index.js');
+      const allowedRoles = [ROLES.ADVISOR, ROLES.COORDINATOR, ROLES.ADMINISTRATOR];
       if (!allowedRoles.includes(user.role)) {
         throw httpError(403, 'You do not have permission to view this student\'s schedule.');
       }
@@ -99,5 +101,37 @@ export async function getStudentSchedule(req, res) {
     }
     console.error(`[getStudentSchedule] Error fetching schedule: ${error.message}`);
     throw httpError(500, 'An unexpected error occurred while retrieving the student schedule.');
+  }
+}
+
+// GET /api/schedules/student/:studentId/versions
+/**
+ * Fetch available schedule versions/drafts for a given student ID.
+ */
+export async function getStudentScheduleVersions(req, res) {
+  try {
+    const { studentId } = req.params;
+    const user = req.user;
+
+    // Authorization check: Staff or the student themselves
+    if (studentId !== user._id.toString()) {
+      const { ROLES } = await import('../constants/index.js');
+      const allowedRoles = [ROLES.ADVISOR, ROLES.COORDINATOR, ROLES.ADMINISTRATOR];
+      if (!allowedRoles.includes(user.role)) {
+        throw httpError(403, 'You do not have permission to view schedule versions for this student.');
+      }
+    }
+
+    // Retrieve schedules sorted by processing date or creation date
+    const schedules = await Schedule.find({ student: studentId })
+      .select('_id state kind createdAt updatedAt processedAt readyForReviewAt')
+      .sort({ processedAt: -1, createdAt: -1 })
+      .lean();
+
+    res.json({ schedules });
+  } catch (error) {
+    if (error.isHttpError) throw error;
+    console.error(`[getStudentScheduleVersions] Error: ${error.message}`);
+    throw httpError(500, 'Failed to fetch student schedule versions.');
   }
 }

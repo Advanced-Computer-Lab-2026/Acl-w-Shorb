@@ -1,6 +1,7 @@
 // Temporary home page for every role until the real dashboards are built.
 import { useState } from 'react';
-import { LogOut, Loader2 } from 'lucide-react';
+import { LogOut, Loader2, CalendarDays } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import useAuth from '../context/useAuth';
 import { ROLE_LABELS } from '../constants/roles';
 
@@ -28,6 +29,28 @@ export default function PlaceholderHome() {
           {loggingOut ? <Loader2 className="w-5 h-5 animate-spin" /> : <LogOut className="w-5 h-5" />}
         </button>
       </div>
+      <div className="flex items-center gap-4 bg-white border border-gray-200 rounded-2xl shadow-sm px-6 py-4">  
+        {user.role === 'student' && (
+          <Link
+            to="/student/schedule"
+            className="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium text-indigo-600 bg-indigo-50 hover:bg-indigo-100 transition-colors"
+          >
+            <CalendarDays className="w-4 h-4" />
+            My Schedule
+          </Link>
+          )}
+         {(user.role === 'advisor' || user.role === 'coordinator' || user.role === 'admin')  && (
+          <Link
+            to="/schedule/lookup"
+            className="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium text-indigo-600 bg-indigo-50 hover:bg-indigo-100 transition-colors"
+          >
+            <CalendarDays className="w-4 h-4" />
+            Lookup Student Schedule
+          </Link>
+          )} 
+      </div>
     </div>
+
+    
   );
 }

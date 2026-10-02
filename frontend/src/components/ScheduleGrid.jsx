@@ -117,10 +117,10 @@ const ScheduleGrid = ({
     <div className="flex flex-col gap-4 w-full overflow-x-auto pb-4">
       {/* Grid Container */}
       <div
-        className="grid gap-1 bg-gray-100 p-1.5 rounded-xl border border-gray-200 min-w-max"
+        className="grid gap-1 bg-gray-100 p-1.5 rounded-xl border border-gray-200 w-full"
         style={{
           gridTemplateColumns: `100px ${columns
-            .map((c) => (c.isBreak ? '50px' : 'minmax(140px, 1fr)'))
+            .map((c) => (c.isBreak ? '50px' : 'minmax(0, 1fr)'))
             .join(' ')}`,
           gridTemplateRows: `auto repeat(${DAYS_MAP.length}, minmax(80px, auto))`,
         }}

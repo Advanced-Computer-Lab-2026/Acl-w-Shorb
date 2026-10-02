@@ -1,10 +1,11 @@
 import { useState, useEffect } from 'react';
 import { scheduleApi } from '../api/scheduleApi';
+import {Link} from 'react-router-dom';
 import ScheduleGrid from '../components/ScheduleGrid';
 import Modal from '../components/Modal';
 import CourseDetailModal from '../components/CourseDetailModal';
 import FullPageLoader from '../components/FullPageLoader';
-import { AlertCircle, Search } from 'lucide-react';
+import { AlertCircle, Search , ArrowLeft } from 'lucide-react';
 import errorMessage from '../utils/errorMessage';
 
 export default function StudentSchedulePage() {
@@ -40,6 +41,13 @@ export default function StudentSchedulePage() {
 
   return (
     <div className="p-8 max-w-7xl mx-auto">
+
+      <Link
+        to="/"
+        className="inline-flex items-center gap-2 text-sm font-medium text-gray-500 hover:text-gray-900 transition-colors mb-4">
+        <ArrowLeft className="w-4 h-4" />
+          Back
+      </Link>
       <div className="mb-8">
         <h1 className="text-3xl font-bold text-gray-900">My Weekly Schedule</h1>
         <p className="text-gray-500">View your courses, timings, and instructor details.</p>
