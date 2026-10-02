@@ -12,10 +12,10 @@ function readAdvisorEmail(value) {
     return email;
 }
 
-async function findAdvisor(email) {
+async function findAdvisor(email, { allowInactive = false } = {}) {
     const advisor = await User.findOne({ email, role: E.ROLES.ADVISOR });
     if (!advisor) throw httpError(404, 'No advisor found with this email');
-    if (advisor.accountStatus === E.ACCOUNT_STATUS.INACTIVE) {
+    if (!allowInactive && advisor.accountStatus === E.ACCOUNT_STATUS.INACTIVE) {
         throw httpError(400, 'This advisor account is deactivated');
     }
     return advisor;
@@ -41,4 +41,17 @@ export async function addAdvisor(req, res) {
     await advisor.save();
 
     res.status(201).json({ message: `${advisor.fullName} was added as an advisor`, advisor });
+}
+
+// DELETE /api/advisors/:email  → removes the advisor from the advising system (Req 12)
+// Only flips isMember and logs the event. Nothing is deleted, so past schedule activity stays intact.
+export async function removeAdvisor(req, res) {
+    const advisor = await findAdvisor(readAdvisorEmail(req.params.email), { allowInactive: true });
+    if (!advisor.advising?.isMember) throw httpError(409, 'This advisor is not in the advising system');
+
+    advisor.advising.isMember = false;
+    advisor.advising.history.push({ action: 'removed', by: req.user._id });
+    await advisor.save();
+
+    res.json({ message: `${advisor.fullName} was removed from the advising system`, advisor });
 }
