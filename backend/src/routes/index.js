@@ -4,6 +4,7 @@ import mongoose from 'mongoose';
 import authRoutes from './authRoutes.js';
 import notificationRoutes from './notificationRoutes.js';
 import userRoutes from './userRoutes.js';
+import scheduleRoutes from './scheduleRoutes.js';
 
 const router = Router();
 
@@ -17,5 +18,6 @@ router.get('/health', (req, res) => {
 router.use('/auth', authRoutes);
 router.use('/notifications', notificationRoutes);
 router.use('/users', userRoutes);
+router.use('/schedule', scheduleRoutes);
 
 export default router;

@@ -1,6 +1,7 @@
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import LoginPage from './pages/LoginPage';
 import PlaceholderHome from './pages/PlaceholderHome';
+import StudentSchedulePage from './pages/StudentSchedulePage';
 import AuthProvider from './context/AuthProvider';
 import ProtectedRoute from './components/ProtectedRoute';
 import GuestRoute from './components/GuestRoute';
@@ -16,7 +17,8 @@ function App() {
           <Route path="/login" element={<GuestRoute><LoginPage /></GuestRoute>} />
 
           {/* Placeholder homes until the real role areas are built. /student/* also covers future sub-pages. */}
-          <Route path="/student/*" element={<ProtectedRoute roles={[ROLES.STUDENT]}><PlaceholderHome /></ProtectedRoute>} />
+          {/* <Route path="/student/*" element={<ProtectedRoute roles={[ROLES.STUDENT]}><PlaceholderHome /></ProtectedRoute>} /> */}
+          <Route path="/student/schedule" element={<StudentSchedulePage />} />
           <Route path="/advisor/*" element={<ProtectedRoute roles={[ROLES.ADVISOR]}><PlaceholderHome /></ProtectedRoute>} />
           <Route path="/coordinator/*" element={<ProtectedRoute roles={[ROLES.COORDINATOR]}><PlaceholderHome /></ProtectedRoute>} />
           <Route path="/admin/*" element={<ProtectedRoute roles={[ROLES.ADMINISTRATOR]}><PlaceholderHome /></ProtectedRoute>} />
