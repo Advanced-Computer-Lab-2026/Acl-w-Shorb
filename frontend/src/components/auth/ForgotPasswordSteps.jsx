@@ -1,4 +1,4 @@
-// The four screens of the forgot-password pop-up. Display only: every value and
+// The four screens of the forgot-password page. Display only: every value and
 // action comes from useForgotPassword() through the `flow` prop.
 import {
   ArrowLeft, ArrowRight, CheckCircle2, KeyRound, Loader2, Lock, Mail, ShieldCheck,
@@ -9,12 +9,12 @@ import PasswordChecklist from './PasswordChecklist';
 
 function StepHeader({ icon: Icon, title, children }) {
   return (
-    <div className="text-center space-y-3">
-      <div className="mx-auto w-14 h-14 rounded-2xl bg-indigo-50 flex items-center justify-center">
+    <div className="text-center lg:text-left">
+      <div className="mx-auto lg:mx-0 mb-4 w-14 h-14 rounded-2xl bg-indigo-50 flex items-center justify-center">
         <Icon className="w-7 h-7 text-indigo-600" />
       </div>
-      <h2 className="text-2xl font-bold text-gray-900">{title}</h2>
-      <p className="text-gray-500 text-sm leading-relaxed">{children}</p>
+      <h2 className="text-3xl font-bold text-gray-900">{title}</h2>
+      <p className="text-gray-500 mt-2">{children}</p>
     </div>
   );
 }
@@ -157,12 +157,12 @@ export function NewPasswordStep({ flow }) {
 export function DoneStep({ onDone }) {
   return (
     <div className="space-y-6">
-      <div className="text-center space-y-3">
-        <div className="mx-auto w-14 h-14 rounded-2xl bg-green-50 flex items-center justify-center">
+      <div className="text-center lg:text-left">
+        <div className="mx-auto lg:mx-0 mb-4 w-14 h-14 rounded-2xl bg-green-50 flex items-center justify-center">
           <CheckCircle2 className="w-7 h-7 text-green-600" />
         </div>
-        <h2 className="text-2xl font-bold text-gray-900">Password updated</h2>
-        <p className="text-gray-500 text-sm">Your password has been changed. You can now sign in with your new password.</p>
+        <h2 className="text-3xl font-bold text-gray-900">Password updated</h2>
+        <p className="text-gray-500 mt-2">Your password has been changed. You can now sign in with your new password.</p>
       </div>
       <button
         type="button"
