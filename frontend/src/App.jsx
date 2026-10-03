@@ -7,6 +7,8 @@ import AuthProvider from './context/AuthProvider';
 import ProtectedRoute from './components/ProtectedRoute';
 import GuestRoute from './components/GuestRoute';
 import RedirectHome from './components/RedirectHome';
+import Layout from './components/Layout';
+import CourseDetails from './pages/CourseDetailPage'
 import { ROLES } from './constants/roles';
 import { LOGIN_REQUIRED_MESSAGE } from './constants/messages';
 
@@ -18,13 +20,16 @@ function App() {
           <Route path="/login" element={<GuestRoute><LoginPage /></GuestRoute>} />
 
           {/* Placeholder homes until the real role areas are built. /student/* also covers future sub-pages. */}
+          <Route element={<Layout />}>
           <Route path="/student/schedule" element={<ProtectedRoute roles={[ROLES.STUDENT]}><StudentSchedulePage /></ProtectedRoute>} />
           <Route path="/schedule/lookup" element={<ProtectedRoute roles={[ROLES.ADVISOR, ROLES.COORDINATOR, ROLES.ADMINISTRATOR]}><StudentScheduleLookup /></ProtectedRoute>} />
           <Route path="/student/*" element={<ProtectedRoute roles={[ROLES.STUDENT]}><PlaceholderHome /></ProtectedRoute>} />
           <Route path="/advisor/*" element={<ProtectedRoute roles={[ROLES.ADVISOR]}><PlaceholderHome /></ProtectedRoute>} />
           <Route path="/coordinator/*" element={<ProtectedRoute roles={[ROLES.COORDINATOR]}><PlaceholderHome /></ProtectedRoute>} />
           <Route path="/admin/*" element={<ProtectedRoute roles={[ROLES.ADMINISTRATOR]}><PlaceholderHome /></ProtectedRoute>} />
+          <Route path="/courses/:termId/:courseId" element={<ProtectedRoute roles={[ROLES.STUDENT]}><CourseDetails /></ProtectedRoute>} />
 
+          </Route>
           {/* /login itself sends logged-in users to their home */}
           <Route path="/" element={<Navigate to="/login" replace />} />
           <Route path="*" element={<RedirectHome message={LOGIN_REQUIRED_MESSAGE} />} />
