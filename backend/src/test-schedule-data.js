@@ -114,6 +114,9 @@ async function createMultiSlotSchedules() {
     const conn = await connectDB();
     console.log(`Connected to database: ${conn.name}`);
 
+    await Schedule.syncIndexes();
+    console.log('Schedule indexes synced with schema.');
+
     // 1. CLEAR ALL EXISTING SCHEDULES TO PREVENT DUPLICATE KEY ERRORS
     console.log('Clearing all existing schedule documents...');
     await Schedule.deleteMany({});
@@ -267,50 +270,56 @@ async function createMultiSlotSchedules() {
     }
 
     /* ------------------------------------------------------------------ */
-    /* Manual Add: Add a Schedule Draft to a Specific Student             */
+    /* Manual Add: Add a Draft Schedule Document for "Ahmed Khaled"       */
     /* ------------------------------------------------------------------ */
 
-    const targetStudentEmail = 'ahmed.khaled@student.guc.edu.eg';
-    const targetStudent = await User.findOne({ email: targetStudentEmail });
+    const targetStudentName = 'Ahmed Khaled';
+    const targetStudent = await User.findOne({
+      fullName: { $regex: new RegExp(`^${targetStudentName}$`, 'i') },
+    });
 
     if (targetStudent) {
-      const studentSchedule = await Schedule.findOne({
+      // Avoid creating a duplicate draft if the script is run twice
+      const existingDraft = await Schedule.findOne({
         student: targetStudent._id,
         term: term._id,
+        kind: 'draft',
       });
 
-      if (studentSchedule) {
+      if (existingDraft) {
+        console.log(
+          `\nDraft schedule already exists for ${targetStudent.fullName}. Skipping creation.`
+        );
+      } else {
         const semester = targetStudent.currentSemester || 7;
         const targetCourseCodes = SEMESTER_COURSES[semester] || SEMESTER_COURSES[7];
 
-        // Build a custom set of items for the new draft (Group Offset 4 = L04, T04, B04)
+        // Build a custom set of items for the draft (Group Offset 4 = L04, T04, B04)
         const draftItems = await buildItemsForGroup(targetCourseCodes, 4);
 
-        const newDraftVersion = {
-          state: E.SCHEDULE_STATES?.DRAFT || 'DRAFT',
-          label: 'Draft #2 - Requested Swap',
+        // Create a SEPARATE Schedule document for the draft
+        await Schedule.create({
+          student: targetStudent._id,
+          studentId: targetStudent.studentId || 'S12345',
+          term: term._id,
+          kind: 'advising',                                        // <-- distinct from 'standard'
+          state: E.SCHEDULE_STATES?.DRAFT || 'draft',
+          processedAt: new Date(),
           items: draftItems,
-          createdAt: new Date(),
-        };
-
-        if (!studentSchedule.versions) {
-          studentSchedule.versions = [];
-        }
-
-        studentSchedule.versions.push(newDraftVersion);
-        await studentSchedule.save();
+        });
 
         console.log(
-          `\nSuccessfully added a new schedule draft to ${targetStudent.fullName} (${targetStudent.studentId})!`
+          `\nSuccessfully added a new DRAFT schedule document for ${targetStudent.fullName} (${targetStudent.studentId})!`
         );
-      } else {
-        console.log(`\nNo base schedule found for ${targetStudentEmail}`);
       }
     } else {
-      console.log(`\nTarget student (${targetStudentEmail}) not found in DB.`);
+      console.log(`\nTarget student "${targetStudentName}" not found in DB.`);
     }
 
-    console.log('\nAll schedule entries cleared and re-entered successfully without violating unique indexes!');
+    console.log('\nAll schedule entries cleared and re-entered successfully!');
+    console.log(
+      'Expected result: 1 "standard" schedule per student + 1 "draft" schedule for Ahmed Khaled.'
+    );
   } catch (error) {
     console.error('Error creating schedule test data:', error);
   } finally {

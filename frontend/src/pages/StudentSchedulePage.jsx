@@ -2,8 +2,6 @@ import { useState, useEffect } from 'react';
 import { scheduleApi } from '../api/scheduleApi';
 import {Link} from 'react-router-dom';
 import ScheduleGrid from '../components/ScheduleGrid';
-import Modal from '../components/Modal';
-import CourseDetailModal from '../components/CourseDetailModal';
 import FullPageLoader from '../components/FullPageLoader';
 import { AlertCircle, Search , ArrowLeft } from 'lucide-react';
 import errorMessage from '../utils/errorMessage';
@@ -12,7 +10,6 @@ export default function StudentSchedulePage() {
   const [events, setEvents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [selectedEvent, setSelectedEvent] = useState(null);
   const [filter, setFilter] = useState('');
 
   useEffect(() => {
@@ -74,17 +71,8 @@ export default function StudentSchedulePage() {
 
         <ScheduleGrid
           events={filteredEvents}
-          onEventClick={(event) => setSelectedEvent(event)}
         />
       </div>
-
-      <Modal
-        open={!!selectedEvent}
-        onClose={() => setSelectedEvent(null)}
-        title="Course Details"
-      >
-        <CourseDetailModal event={selectedEvent} />
-      </Modal>
     </div>
   );
 }

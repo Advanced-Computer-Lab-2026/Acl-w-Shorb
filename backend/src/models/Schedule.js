@@ -101,7 +101,8 @@ const scheduleSchema = new Schema(
   { ...baseOptions, optimisticConcurrency: true },
 );
 
-scheduleSchema.index({ student: 1, term: 1 }, { unique: true });
+// an advising student can have multiple draft shcedules, so remove uniqueness contraint
+// scheduleSchema.index({ student: 1, term: 1 }, { unique: true });
 scheduleSchema.index({ term: 1, kind: 1, state: 1 });
 scheduleSchema.index({ term: 1, standardGroup: 1 });
 scheduleSchema.index({ term: 1, courseSignature: 1, state: 1 });

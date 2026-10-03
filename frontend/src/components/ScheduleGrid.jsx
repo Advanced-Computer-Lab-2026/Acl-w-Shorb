@@ -1,5 +1,6 @@
-import { useMemo } from 'react';
-
+import { useMemo , useState } from 'react';
+import Modal from './Modal';
+import CourseDetailModal from './CourseDetailModal';
 // Modular configuration for major period timings and breaks
 export const MAJOR_PERIOD_CONFIGS = {
   engineering: {
@@ -72,9 +73,9 @@ const generateCourseColor = (courseCode) => {
 
 const ScheduleGrid = ({
   events = [],
-  majorConfig = MAJOR_PERIOD_CONFIGS.engineering,
-  onEventClick,
+  majorConfig = MAJOR_PERIOD_CONFIGS.engineering
 }) => {
+  const [selectedEvent, setSelectedEvent] = useState(null);
   const periods = majorConfig.periods;
   const breaks = majorConfig.breaks || [];
 
@@ -110,7 +111,8 @@ const ScheduleGrid = ({
   };
 
   const handleCardClick = (event) => {
-    if (onEventClick) onEventClick(event);
+    setSelectedEvent(event);          // ← drives the internal Modal
+    if (onEventClick) onEventClick(event); 
   };
 
   return (
@@ -222,6 +224,14 @@ const ScheduleGrid = ({
           );
         })}
       </div>
+
+      <Modal
+        open={!!selectedEvent}
+        onClose={() => setSelectedEvent(null)}
+        title="Course Details"
+      >
+        <CourseDetailModal event={selectedEvent} />
+      </Modal>
     </div>
   );
 };
