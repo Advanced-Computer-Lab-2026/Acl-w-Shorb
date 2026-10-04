@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -9,8 +9,12 @@ import {
   CircleDashed,
   Clock3,
   GraduationCap,
+  Loader2,
+  TriangleAlert,
   UserRound,
 } from 'lucide-react';
+import { getMyAcademicHistory } from '../api/academicHistoryApi';
+import errorMessage from '../utils/errorMessage';
 
 const TABS = [
   { id: 'completed', label: 'Completed', icon: CheckCircle2 },
@@ -33,7 +37,7 @@ const EMPTY_MESSAGES = {
     description: 'Courses that need to be repeated will appear here.',
   },
   'not-taken': {
-    title: 'No remaining courses listed',
+    title: 'No courses not yet taken',
     description: 'Required courses that have not been attempted will appear here.',
   },
 };
@@ -50,7 +54,6 @@ const COURSE_COLUMNS = {
     { key: 'code', label: 'Course code' },
     { key: 'name', label: 'Course name' },
     { key: 'creditHours', label: 'Credits' },
-    { key: 'term', label: 'Academic term' },
   ],
   failed: [
     { key: 'code', label: 'Course code' },
@@ -63,10 +66,7 @@ const COURSE_COLUMNS = {
     { key: 'code', label: 'Course code' },
     { key: 'name', label: 'Course name' },
     { key: 'creditHours', label: 'Credits' },
-    { key: 'recommendedSemester', label: 'Recommended semester' },
     { key: 'prerequisites', label: 'Prerequisites' },
-    { key: 'offeringSeason', label: 'Offering season' },
-    { key: 'planningStatus', label: 'Timing' },
   ],
 };
 
@@ -76,7 +76,6 @@ const SUMMARY_FIELDS = [
   { key: 'gpa', label: 'GPA', icon: null },
   { key: 'completedHours', label: 'Completed hours', icon: null },
   { key: 'currentSemester', label: 'Current semester', icon: CalendarDays },
-  { key: 'academicStanding', label: 'Academic standing', icon: null },
 ];
 
 function displayValue(value) {
@@ -117,25 +116,6 @@ function StudentSummary({ student = {} }) {
   );
 }
 
-function TimingLabel({ value }) {
-  if (!value) return '—';
-  const styles = {
-    missed: 'bg-amber-50 text-amber-800 ring-amber-200',
-    current: 'bg-indigo-50 text-indigo-700 ring-indigo-200',
-    upcoming: 'bg-gray-100 text-gray-700 ring-gray-200',
-  };
-  const labels = {
-    missed: 'Missed earlier',
-    current: 'Current semester',
-    upcoming: 'Upcoming',
-  };
-  return (
-    <span className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium ring-1 ring-inset ${styles[value] || styles.upcoming}`}>
-      {labels[value] || value}
-    </span>
-  );
-}
-
 function EmptyState({ tabId }) {
   const { title, description } = EMPTY_MESSAGES[tabId];
   return (
@@ -149,8 +129,58 @@ function EmptyState({ tabId }) {
   );
 }
 
-function CourseTable({ tabId, courses = [] }) {
+function groupCoursesByTerm(courses, semesterSummaries = []) {
+  const groups = new Map();
+  const summaries = new Map(semesterSummaries.map((summary) => [
+    `${summary.academicYear}-${summary.season}`,
+    summary,
+  ]));
+  courses.forEach((course) => {
+    const key = `${course.academicYear || course.term || 'unknown'}-${course.season || ''}`;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(course);
+  });
+  return [...groups.entries()].map(([key, groupedCourses]) => ({
+    key,
+    courses: groupedCourses,
+    summary: summaries.get(key),
+  }));
+}
+
+function groupCoursesByRecommendedSemester(courses) {
+  const groups = new Map();
+  [...courses]
+    .sort((a, b) => a.code.localeCompare(b.code))
+    .forEach((course) => {
+      const semester = course.recommendedSemester;
+      if (!groups.has(semester)) groups.set(semester, []);
+      groups.get(semester).push(course);
+    });
+  return [...groups.entries()]
+    .sort(([semesterA], [semesterB]) => Number(semesterA) - Number(semesterB))
+    .map(([semester, groupedCourses]) => ({ semester, courses: groupedCourses }));
+}
+
+function CourseRows({ courses, columns }) {
+  return courses.map((course, rowIndex) => (
+    <tr key={course.id || `${course.code}-${rowIndex}`} className="text-sm text-gray-700">
+      {columns.map((column) => (
+        <td key={column.key} className={`px-5 py-4 align-middle ${column.key === 'creditHours' ? 'text-center' : ''}`}>
+          {Array.isArray(course[column.key])
+            ? (course[column.key].length ? course[column.key].join(', ') : column.key === 'prerequisites' ? '' : '—')
+            : displayValue(course[column.key])}
+        </td>
+      ))}
+    </tr>
+  ));
+}
+
+function CourseTable({ tabId, courses = [], semesterSummaries = [] }) {
   const columns = COURSE_COLUMNS[tabId];
+  const termGroups = ['completed', 'in-progress'].includes(tabId)
+    ? groupCoursesByTerm(courses, semesterSummaries)
+    : [];
+  const semesterGroups = tabId === 'not-taken' ? groupCoursesByRecommendedSemester(courses) : [];
   return (
     <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
       <div className="overflow-x-auto">
@@ -161,26 +191,80 @@ function CourseTable({ tabId, courses = [] }) {
                 <th
                   key={column.key}
                   scope="col"
-                  className={`px-5 py-3.5 text-xs font-semibold uppercase tracking-[0.08em] text-gray-500 ${index === 0 ? 'w-[15%]' : ''} ${column.key === 'name' ? 'w-[24%]' : ''} ${column.key === 'planningStatus' ? 'w-[16%]' : ''}`}
+                  className={`px-5 py-3.5 text-xs font-semibold uppercase tracking-[0.08em] text-gray-500 ${column.key === 'creditHours' ? 'text-center' : ''} ${index === 0 ? 'w-[15%]' : ''} ${column.key === 'name' ? 'w-[24%]' : ''}`}
                 >
                   {column.label}
                 </th>
               ))}
             </tr>
           </thead>
-          {courses.length > 0 ? (
-            <tbody className="divide-y divide-gray-100">
-              {courses.map((course, rowIndex) => (
-                <tr key={course.id || `${course.code}-${rowIndex}`} className="text-sm text-gray-700">
-                  {columns.map((column) => (
-                    <td key={column.key} className="px-5 py-4 align-middle">
-                      {column.key === 'planningStatus'
-                        ? <TimingLabel value={course.planningStatus} />
-                        : displayValue(course[column.key])}
+          {courses.length > 0 && tabId === 'completed' ? (
+            termGroups.map((group) => {
+              const totalCredits = group.courses.reduce((sum, course) => sum + (Number(course.creditHours) || 0), 0);
+              const termLabel = group.courses[0].term || 'Term not available';
+              return (
+                <tbody key={group.key} className="divide-y divide-gray-100">
+                  <tr className="bg-indigo-50/70">
+                    <th scope="rowgroup" colSpan={columns.length} className="border-y border-indigo-100 px-5 py-3 text-left">
+                      <span className="inline-flex items-center gap-2.5 text-sm font-semibold text-indigo-950">
+                        <CalendarDays aria-hidden="true" className="h-4 w-4 text-indigo-600" />
+                        {termLabel}
+                      </span>
+                    </th>
+                  </tr>
+                  <CourseRows courses={group.courses} columns={columns} />
+                  <tr className="bg-gray-50/80">
+                    <td colSpan={columns.length} className="px-5 py-3.5">
+                      <div className="flex items-center justify-end gap-10">
+                        <div>
+                          <span className="mr-2 text-xs font-medium uppercase tracking-wide text-gray-500">Semester GPA</span>
+                          <span className="text-sm font-semibold tabular-nums text-gray-900">
+                            {group.summary?.gpa == null ? '—' : Number(group.summary.gpa).toFixed(2)}
+                          </span>
+                        </div>
+                        <div>
+                          <span className="mr-2 text-xs font-medium uppercase tracking-wide text-gray-500">Total credits</span>
+                          <span className="text-sm font-semibold tabular-nums text-gray-900">
+                            {group.summary?.totalCredits ?? totalCredits}
+                          </span>
+                        </div>
+                      </div>
                     </td>
-                  ))}
+                  </tr>
+                </tbody>
+              );
+            })
+          ) : courses.length > 0 && tabId === 'in-progress' ? (
+            termGroups.map((group) => (
+              <tbody key={group.key} className="divide-y divide-gray-100">
+                <tr className="bg-indigo-50/70">
+                  <th scope="rowgroup" colSpan={columns.length} className="border-y border-indigo-100 px-5 py-3 text-left">
+                    <span className="inline-flex items-center gap-2.5 text-sm font-semibold text-indigo-950">
+                      <CalendarDays aria-hidden="true" className="h-4 w-4 text-indigo-600" />
+                      {group.courses[0].term || 'Term not available'}
+                    </span>
+                  </th>
                 </tr>
-              ))}
+                <CourseRows courses={group.courses} columns={columns} />
+              </tbody>
+            ))
+          ) : courses.length > 0 && tabId === 'not-taken' ? (
+            semesterGroups.map((group) => (
+              <tbody key={group.semester} className="divide-y divide-gray-100">
+                <tr className="bg-indigo-50/70">
+                  <th scope="rowgroup" colSpan={columns.length} className="border-y border-indigo-100 px-5 py-3 text-left">
+                    <span className="inline-flex items-center gap-2.5 text-sm font-semibold text-indigo-950">
+                      <CalendarDays aria-hidden="true" className="h-4 w-4 text-indigo-600" />
+                      Recommended semester {group.semester}
+                    </span>
+                  </th>
+                </tr>
+                <CourseRows courses={group.courses} columns={columns} />
+              </tbody>
+            ))
+          ) : courses.length > 0 ? (
+            <tbody className="divide-y divide-gray-100">
+              <CourseRows courses={courses} columns={columns} />
             </tbody>
           ) : (
             <tbody>
@@ -195,22 +279,43 @@ function CourseTable({ tabId, courses = [] }) {
   );
 }
 
-export default function AcademicHistoryPage({
-  student = {},
-  completedCourses = [],
-  inProgressCourses = [],
-  failedCourses = [],
-  requiredCourses = [],
-}) {
+export default function AcademicHistoryPage() {
   const navigate = useNavigate();
   const tabListId = useId();
   const tabRefs = useRef([]);
   const [activeTab, setActiveTab] = useState('completed');
+  const [history, setHistory] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    getMyAcademicHistory()
+      .then((data) => { if (active) setHistory(data); })
+      .catch((requestError) => {
+        if (active) setError(errorMessage(requestError, 'Academic history could not be loaded. Please try again.'));
+      })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, []);
+
+  const loadHistory = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      setHistory(await getMyAcademicHistory());
+    } catch (requestError) {
+      setError(errorMessage(requestError, 'Academic history could not be loaded. Please try again.'));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
   const coursesByTab = {
-    completed: completedCourses,
-    'in-progress': inProgressCourses,
-    failed: failedCourses,
-    'not-taken': requiredCourses,
+    completed: history?.completed || [],
+    'in-progress': history?.inProgress || [],
+    failed: history?.failed || [],
+    'not-taken': history?.notTaken || [],
   };
 
   const focusTab = (index) => {
@@ -264,9 +369,36 @@ export default function AcademicHistoryPage({
       </header>
 
       <main className="mx-auto max-w-[1440px] space-y-7 px-12 py-8">
-        <StudentSummary student={student} />
+        {loading ? (
+          <div role="status" className="flex min-h-[320px] items-center justify-center rounded-2xl border border-gray-200 bg-white text-sm font-medium text-gray-500 shadow-sm">
+            <Loader2 aria-hidden="true" className="mr-3 h-5 w-5 animate-spin text-indigo-600" />
+            Loading academic history…
+          </div>
+        ) : error ? (
+          <div role="alert" className="flex min-h-[260px] flex-col items-center justify-center rounded-2xl border border-red-200 bg-white px-8 text-center shadow-sm">
+            <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-red-50 text-red-600">
+              <TriangleAlert aria-hidden="true" className="h-5 w-5" />
+            </div>
+            <h2 className="text-base font-semibold text-gray-900">Academic history unavailable</h2>
+            <p className="mt-2 max-w-lg text-sm leading-6 text-gray-600">{error}</p>
+            <button type="button" onClick={loadHistory} className="mt-5 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2">
+              Try again
+            </button>
+          </div>
+        ) : (
+          <>
+            <StudentSummary student={history.student} />
 
-        <section aria-labelledby="course-history-title" className="space-y-4">
+            {history.unclassifiedAttempts?.length > 0 && (
+              <div role="status" className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm text-amber-900">
+                <TriangleAlert aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+                <p>
+                  {history.unclassifiedAttempts.length} attempt{history.unclassifiedAttempts.length === 1 ? '' : 's'} with unresolved outcome mapping ({[...new Set(history.unclassifiedAttempts.map((attempt) => attempt.result))].join(', ')}) are not included in the course categories.
+                </p>
+              </div>
+            )}
+
+            <section aria-labelledby="course-history-title" className="space-y-4">
           <div className="flex items-end justify-between">
             <div>
               <p className="text-xs font-bold uppercase tracking-[0.12em] text-indigo-600">Course record</p>
@@ -312,9 +444,15 @@ export default function AcademicHistoryPage({
             tabIndex={0}
             className="rounded-2xl focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
           >
-            <CourseTable tabId={currentTab.id} courses={coursesByTab[currentTab.id]} />
+            <CourseTable
+              tabId={currentTab.id}
+              courses={coursesByTab[currentTab.id]}
+              semesterSummaries={history.semesterSummaries || []}
+            />
           </div>
-        </section>
+            </section>
+          </>
+        )}
       </main>
     </div>
   );

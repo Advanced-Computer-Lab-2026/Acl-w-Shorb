@@ -1,0 +1,229 @@
+import * as E from '../constants/index.js';
+import { Course, CourseAttempt, Student, TermStanding } from '../models/index.js';
+import httpError from '../utils/httpError.js';
+
+const SEASON_ORDER = { winter: 0, spring: 1, summer: 2 };
+const ATTEMPT_TYPE_ORDER = {
+  [E.ATTEMPT_TYPES.REGULAR]: 0,
+  [E.ATTEMPT_TYPES.FIRST_MAKEUP]: 1,
+  [E.ATTEMPT_TYPES.SECOND_MAKEUP]: 2,
+  [E.ATTEMPT_TYPES.EXIT_EXAM]: 3,
+};
+const RECOGNIZED_RESULTS = new Set([
+  E.ATTEMPT_RESULTS.IN_PROGRESS,
+  E.ATTEMPT_RESULTS.PASSED,
+  E.ATTEMPT_RESULTS.FAILED,
+  E.ATTEMPT_RESULTS.TRANSFERRED,
+]);
+
+function attemptOrder(attempt) {
+  return [
+    Number(attempt.academicYear?.slice(0, 4)) || 0,
+    SEASON_ORDER[attempt.season] ?? -1,
+    attempt.semesterNumber || 0,
+    ATTEMPT_TYPE_ORDER[attempt.attemptType] ?? -1,
+    new Date(attempt.createdAt || 0).getTime(),
+  ];
+}
+
+function compareAttempts(a, b) {
+  const left = attemptOrder(a);
+  const right = attemptOrder(b);
+  for (let i = 0; i < left.length; i += 1) {
+    if (left[i] !== right[i]) return left[i] - right[i];
+  }
+  return 0;
+}
+
+function courseId(attempt) {
+  return String(attempt.course?._id || attempt.course);
+}
+
+function termLabel(attempt) {
+  const season = attempt.season ? `${attempt.season[0].toUpperCase()}${attempt.season.slice(1)}` : '';
+  return [season, attempt.academicYear].filter(Boolean).join(' ');
+}
+
+function gradeLabel(attempt) {
+  return attempt.grade?.letter || (attempt.grade?.numeric != null ? String(attempt.grade.numeric) : '—');
+}
+
+function describeCourse(course, attempt = {}) {
+  return {
+    code: course?.code || attempt.courseCode || '—',
+    name: course?.name || attempt.courseName || '—',
+    creditHours: course?.creditHours ?? attempt.creditHours ?? '—',
+  };
+}
+
+function selectedPlacement(course, major) {
+  return course.placements?.find((placement) => placement.major === major)
+    || course.placements?.find((placement) => placement.major === 'ALL');
+}
+
+function compareCourseTerms(a, b) {
+  const aYear = Number(a.academicYear?.slice(0, 4)) || 0;
+  const bYear = Number(b.academicYear?.slice(0, 4)) || 0;
+  return aYear - bYear
+    || (SEASON_ORDER[a.season] ?? -1) - (SEASON_ORDER[b.season] ?? -1)
+    || a.code.localeCompare(b.code);
+}
+
+/** Pure course-level classification shared with the service tests. */
+export function classifyCourseHistory({ student, attempts, curriculumCourses, attemptCourses = [] }) {
+  const coursesById = new Map([...attemptCourses, ...curriculumCourses].map((course) => [String(course._id), course]));
+  const attemptsByCourse = new Map();
+
+  attempts.forEach((attempt) => {
+    const id = courseId(attempt);
+    const current = attemptsByCourse.get(id) || [];
+    current.push(attempt);
+    attemptsByCourse.set(id, current);
+  });
+
+  const categories = { completed: [], inProgress: [], failed: [], notTaken: [] };
+  const unclassifiedAttempts = [];
+
+  attemptsByCourse.forEach((courseAttempts, id) => {
+    const ordered = [...courseAttempts].sort(compareAttempts);
+    const source = coursesById.get(id);
+    const active = ordered.filter((attempt) => attempt.result === E.ATTEMPT_RESULTS.IN_PROGRESS);
+    const passed = ordered.filter((attempt) => attempt.result === E.ATTEMPT_RESULTS.PASSED);
+    const transferred = ordered.filter((attempt) => attempt.result === E.ATTEMPT_RESULTS.TRANSFERRED);
+    const failed = ordered.filter((attempt) => attempt.result === E.ATTEMPT_RESULTS.FAILED);
+    const latestActive = active[active.length - 1];
+    const latestFailed = failed[failed.length - 1];
+    const successful = [...passed, ...transferred].sort(compareAttempts);
+    const latestSuccessful = successful[successful.length - 1];
+    const activeIsLatestOutcome = latestActive
+      && (!latestFailed || compareAttempts(latestActive, latestFailed) > 0)
+      && (!latestSuccessful || compareAttempts(latestActive, latestSuccessful) > 0);
+    const successFollowsFailure = latestSuccessful
+      && (!latestFailed || compareAttempts(latestSuccessful, latestFailed) > 0);
+
+    if (activeIsLatestOutcome) {
+      const attempt = latestActive;
+      categories.inProgress.push({
+        ...describeCourse(source, attempt),
+        term: termLabel(attempt),
+        academicYear: attempt.academicYear,
+        season: attempt.season,
+      });
+    } else if (successFollowsFailure || (!latestFailed && latestSuccessful)) {
+      // The schema documentation treats transferred credit as completed coursework.
+      const attempt = latestSuccessful;
+      categories.completed.push({
+        ...describeCourse(source, attempt),
+        term: termLabel(attempt),
+        grade: gradeLabel(attempt),
+        academicYear: attempt.academicYear,
+        season: attempt.season,
+      });
+    } else if (failed.length) {
+      // Unattended / withdrawn records remain visible in the unresolved list below;
+      // they do not erase an explicit failed attempt from the course history.
+      const attempt = failed.sort(compareAttempts)[failed.length - 1];
+      categories.failed.push({
+        ...describeCourse(source, attempt),
+        term: termLabel(attempt),
+        grade: gradeLabel(attempt),
+        academicYear: attempt.academicYear,
+        season: attempt.season,
+      });
+    }
+
+    ordered.filter((attempt) => !RECOGNIZED_RESULTS.has(attempt.result)).forEach((attempt) => {
+      unclassifiedAttempts.push({
+        ...describeCourse(source, attempt),
+        result: attempt.result,
+        term: termLabel(attempt),
+      });
+    });
+
+  });
+
+  curriculumCourses.forEach((course) => {
+    if (attemptsByCourse.has(String(course._id))) return;
+    const placement = selectedPlacement(course, student.major);
+    if (!placement) return;
+    const recommendedSemester = placement.semester;
+    const planningStatus = recommendedSemester < student.currentSemester
+      ? 'missed'
+      : recommendedSemester === student.currentSemester ? 'current' : 'upcoming';
+    categories.notTaken.push({
+      ...describeCourse(course),
+      recommendedSemester,
+      prerequisites: (course.prerequisites || []).map((prerequisite) => prerequisite.code).filter(Boolean),
+      offeringSeason: course.offeringSeasons || [],
+      planningStatus,
+    });
+  });
+
+  categories.completed.sort(compareCourseTerms);
+  categories.inProgress.sort(compareCourseTerms);
+  categories.failed.sort(compareCourseTerms);
+  categories.notTaken.sort((a, b) => a.code.localeCompare(b.code));
+
+  return { categories, unclassifiedAttempts };
+}
+
+export async function getStudentAcademicHistory(authenticatedUserId) {
+  const student = await Student.findById(authenticatedUserId)
+    .populate('assignedAdvisor', 'fullName')
+    .lean();
+  if (!student) throw httpError(404, 'Student profile not found');
+
+  const [attempts, termStandings] = await Promise.all([
+    CourseAttempt.find({ student: student._id }).lean(),
+    TermStanding.find({ student: student._id })
+      .select('academicYear season termGpa creditHoursEarned')
+      .lean(),
+  ]);
+  const attemptCourseIds = [...new Set(attempts.map(courseId))];
+  const applicableMajors = student.major === E.MAJORS.UNDECLARED
+    ? ['ALL']
+    : ['ALL', student.major];
+  const [attemptCourses, curriculumCourses] = await Promise.all([
+    attemptCourseIds.length
+      ? Course.find({ _id: { $in: attemptCourseIds } })
+        .select('code name creditHours')
+        .lean()
+      : [],
+    Course.find({
+      isArchived: false,
+      courseType: { $ne: E.COURSE_TYPES.ELECTIVE },
+      'placements.major': { $in: applicableMajors },
+    })
+      .select('code name creditHours placements prerequisites offeringSeasons')
+      .populate('prerequisites', 'code')
+      .lean(),
+  ]);
+
+  const { categories, unclassifiedAttempts } = classifyCourseHistory({
+    student,
+    attempts,
+    attemptCourses,
+    curriculumCourses,
+  });
+
+  return {
+    student: {
+      name: student.fullName,
+      id: student.studentId,
+      assignedAdvisor: student.assignedAdvisor?.fullName || null,
+      major: student.major,
+      gpa: student.gpa,
+      completedHours: student.completedCreditHours,
+      currentSemester: student.currentSemester,
+      academicStanding: student.academicStanding,
+    },
+    ...categories,
+    semesterSummaries: termStandings.map((standing) => ({
+      academicYear: standing.academicYear,
+      season: standing.season,
+      gpa: standing.termGpa ?? null,
+      totalCredits: standing.creditHoursEarned ?? null,
+    })),
+    unclassifiedAttempts,
+  };
+}
