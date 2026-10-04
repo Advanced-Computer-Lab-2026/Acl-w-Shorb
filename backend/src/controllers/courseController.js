@@ -1,4 +1,4 @@
-// Reqs 18-19: Administrator creates and views courses in the course catalogue.
+// Reqs 18-20: Administrator creates, views and updates courses in the course catalogue.
 // The catalogue follows the MET and DMET Curriculum structure (code format, lecture/tutorial/lab hours,
 // prerequisites) but is not limited to the courses in that sheet.
 import * as E from '../constants/index.js';
@@ -16,6 +16,23 @@ function readHours(contactHours = {}) {
         throw httpError(400, 'Lecture, tutorial and lab hours must be whole numbers of 0 or more');
     }
     return hours;
+}
+
+// "faculty/major + recommended semester": at least one { major, semester }, each major once.
+// ALL = both majors, so it cannot be combined with CS or DMET. Semester range is checked by the model.
+const COURSE_MAJORS = [E.MAJORS.CS, E.MAJORS.DMET, 'ALL'];
+
+function readPlacements(placements) {
+    if (!Array.isArray(placements) || !placements.length) {
+        throw httpError(400, 'At least one major with its recommended semester is required');
+    }
+    const majors = placements.map((p) => p?.major);
+    const invalid = majors.find((m) => !COURSE_MAJORS.includes(m));
+    if (invalid !== undefined) throw httpError(400, `Major must be one of: ${COURSE_MAJORS.join(', ')}`);
+    const repeated = majors.find((m, i) => majors.indexOf(m) !== i);
+    if (repeated) throw httpError(400, `${repeated} is listed more than once`);
+    if (majors.includes('ALL') && majors.length > 1) throw httpError(400, 'ALL already covers CS and DMET');
+    return placements;
 }
 
 // Turns prerequisite codes (e.g. ["CSEN 202", "csen301"]) into Course ids.
@@ -59,7 +76,7 @@ export async function createCourse(req, res) {
         courseType: body.courseType,
         discipline: body.discipline,
         faculty: body.faculty,
-        placements: body.placements,
+        placements: readPlacements(body.placements),
         offeringSeasons: body.offeringSeasons,
         prerequisites: await resolvePrerequisites(body.prerequisites, code),
         isBachelorProject: body.isBachelorProject,
@@ -115,4 +132,78 @@ export async function getCourse(req, res) {
         .populate('createdBy updatedBy archivedBy', 'fullName email');
     if (!course) throw httpError(404, 'Course not found');
     res.json({ course });
+}
+
+// Stops loops like "CSEN 202 requires CSEN 301" when CSEN 301 already requires CSEN 202,
+// directly or through other courses. The catalogue is small, so the whole graph is loaded once.
+async function assertNoPrerequisiteLoop(courseId, prerequisiteIds) {
+    const all = await Course.find().select('code prerequisites').lean();
+    const byId = new Map(all.map((c) => [String(c._id), c]));
+    const target = String(courseId);
+
+    for (const start of prerequisiteIds.map(String)) {
+        const seen = new Set();
+        const stack = [start];
+        while (stack.length) {
+            const id = stack.pop();
+            if (id === target) {
+                throw httpError(400, `${byId.get(start).code} already requires this course, so it cannot also be its prerequisite`);
+            }
+            if (!seen.has(id)) {
+                seen.add(id);
+                stack.push(...(byId.get(id)?.prerequisites || []).map(String));
+            }
+        }
+    }
+}
+
+const UPDATABLE_FIELDS = ['code', 'name', 'contactHours', 'courseType', 'discipline', 'faculty', 'placements',
+    'offeringSeasons', 'prerequisites', 'isBachelorProject', 'description'];
+const SIMPLE_FIELDS = ['name', 'courseType', 'discipline', 'faculty', 'offeringSeasons', 'isBachelorProject', 'description'];
+
+// PATCH /api/courses/:id  → updates a course (Req 20). Only the fields sent are changed;
+// same body shape as POST. Sending contactHours recalculates creditHours.
+export async function updateCourse(req, res) {
+    const body = req.body ?? {};
+    if (!UPDATABLE_FIELDS.some((f) => body[f] !== undefined)) throw httpError(400, 'Nothing to update');
+
+    const course = await Course.findById(req.params.id);
+    if (!course) throw httpError(404, 'Course not found');
+    if (course.isArchived) throw httpError(409, 'Archived courses cannot be updated');
+
+    if (body.code !== undefined) {
+        const code = normalizeCourseCode(String(body.code ?? ''));
+        if (!code) throw httpError(400, 'Course code is required');
+        if (await Course.exists({ code, _id: { $ne: course._id } })) throw httpError(409, `Course ${code} already exists`);
+        course.code = code;
+    }
+
+    if (body.contactHours !== undefined) {
+        const current = course.contactHours;
+        const contactHours = readHours({
+            lecture: current.lecture, tutorial: current.tutorial, lab: current.lab, ...body.contactHours,
+        });
+        const creditHours = contactHours.lecture + contactHours.tutorial + contactHours.lab;
+        if (creditHours === 0) throw httpError(400, 'A course needs at least one lecture, tutorial or lab hour');
+        course.contactHours = contactHours;
+        course.creditHours = creditHours;
+    }
+
+    if (body.placements !== undefined) course.placements = readPlacements(body.placements);
+
+    SIMPLE_FIELDS.forEach((f) => {
+        if (body[f] !== undefined) course[f] = body[f];
+    });
+
+    if (body.prerequisites !== undefined) {
+        const prerequisites = await resolvePrerequisites(body.prerequisites, course.code);
+        await assertNoPrerequisiteLoop(course._id, prerequisites);
+        course.prerequisites = prerequisites;
+    }
+
+    course.updatedBy = req.user._id;
+    await course.save();
+
+    await course.populate('prerequisites', 'code name');
+    res.json({ message: `${course.code} was updated`, course });
 }
