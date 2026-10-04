@@ -1,4 +1,4 @@
-// Reqs 18-20: Administrator creates, views and updates courses in the course catalogue.
+// Reqs 18-21: Administrator creates, views, updates and deletes courses in the course catalogue.
 // The catalogue follows the MET and DMET Curriculum structure (code format, lecture/tutorial/lab hours,
 // prerequisites) but is not limited to the courses in that sheet.
 import * as E from '../constants/index.js';
@@ -45,12 +45,22 @@ async function resolvePrerequisites(codes, ownCode) {
     if (wanted.includes(ownCode.toUpperCase())) throw httpError(400, 'A course cannot be its own prerequisite');
     if (!wanted.length) return [];
 
-    const found = await Course.find({ code: { $in: wanted }, isArchived: false }).select('code');
+    const found = await Course.find({ code: { $in: wanted } }).select('code isArchived');
     const foundCodes = new Set(found.map((c) => c.code.toUpperCase()));
     const missing = wanted.filter((c) => !foundCodes.has(c));
     if (missing.length) throw httpError(400, `Prerequisite course not found: ${missing.join(', ')}`);
+    const deleted = found.filter((c) => c.isArchived).map((c) => c.code);
+    if (deleted.length) throw httpError(400, `Prerequisite course was deleted: ${deleted.join(', ')}`);
 
     return found.map((c) => c._id);
+}
+
+// Codes stay taken after a course is deleted (archived), so the message says which case it is.
+async function assertCodeAvailable(code, exceptId) {
+    const filter = exceptId ? { code, _id: { $ne: exceptId } } : { code };
+    const existing = await Course.findOne(filter).select('isArchived');
+    if (existing?.isArchived) throw httpError(409, `Course ${code} was deleted, so its code cannot be reused`);
+    if (existing) throw httpError(409, `Course ${code} already exists`);
 }
 
 // POST /api/courses  → adds a course to the catalogue
@@ -61,7 +71,7 @@ export async function createCourse(req, res) {
     const code = normalizeCourseCode(String(body.code ?? ''));
     if (!code) throw httpError(400, 'Course code is required');
 
-    if (await Course.exists({ code })) throw httpError(409, `Course ${code} already exists`);
+    await assertCodeAvailable(code);
 
     // Credit hours = "Total Hours" in the curriculum sheet = lecture + tutorial + lab.
     const contactHours = readHours(body.contactHours);
@@ -169,12 +179,12 @@ export async function updateCourse(req, res) {
 
     const course = await Course.findById(req.params.id);
     if (!course) throw httpError(404, 'Course not found');
-    if (course.isArchived) throw httpError(409, 'Archived courses cannot be updated');
+    if (course.isArchived) throw httpError(409, `${course.code} was deleted, so it cannot be updated`);
 
     if (body.code !== undefined) {
         const code = normalizeCourseCode(String(body.code ?? ''));
         if (!code) throw httpError(400, 'Course code is required');
-        if (await Course.exists({ code, _id: { $ne: course._id } })) throw httpError(409, `Course ${code} already exists`);
+        await assertCodeAvailable(code, course._id);
         course.code = code;
     }
 
@@ -206,4 +216,26 @@ export async function updateCourse(req, res) {
 
     await course.populate('prerequisites', 'code name');
     res.json({ message: `${course.code} was updated`, course });
+}
+
+// DELETE /api/courses/:id  → removes a course from the catalogue (Req 21).
+// Always archives (never hard-deletes) so transcripts, schedules and requests keep pointing at a real course.
+// Archived courses are hidden from the catalogue list and cannot be updated.
+// Blocked while another active course lists it as a prerequisite.
+export async function deleteCourse(req, res) {
+    const course = await Course.findById(req.params.id);
+    if (!course) throw httpError(404, 'Course not found');
+    if (course.isArchived) throw httpError(409, `${course.code} was already deleted`);
+
+    const dependents = await Course.find({ prerequisites: course._id, isArchived: false }).select('code').sort({ code: 1 });
+    if (dependents.length) {
+        const codes = dependents.map((c) => c.code).join(', ');
+        throw httpError(409, `${course.code} is a prerequisite of ${codes}. Remove it from those courses first`);
+    }
+
+    course.isArchived = true;
+    course.archivedAt = new Date();
+    course.archivedBy = req.user._id;
+    await course.save();
+    res.json({ message: `${course.code} was deleted from the catalogue` });
 }
