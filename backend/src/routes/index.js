@@ -5,6 +5,7 @@ import authRoutes from './authRoutes.js';
 import notificationRoutes from './notificationRoutes.js';
 import userRoutes from './userRoutes.js';
 import advisorRoutes from './advisorRoutes.js';
+import courseRoutes from './courseRoutes.js';
 const router = Router();
 
 const DB_STATES = ['disconnected', 'connected', 'connecting', 'disconnecting'];
@@ -18,4 +19,5 @@ router.use('/auth', authRoutes);
 router.use('/notifications', notificationRoutes);
 router.use('/users', userRoutes);
 router.use('/advisors', advisorRoutes);
+router.use('/courses', courseRoutes);
 export default router;
