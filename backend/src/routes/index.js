@@ -5,8 +5,10 @@ import authRoutes from './authRoutes.js';
 import notificationRoutes from './notificationRoutes.js';
 import userRoutes from './userRoutes.js';
 import scheduleRoutes from './scheduleRoutes.js';
-
 import advisorRoutes from './advisorRoutes.js';
+import offeringRoutes from './offeringRoutes.js';
+import academicRecordRoutes from './academicRecordRoutes.js';
+import swapRoutes from './swapRoutes.js';
 const router = Router();
 
 const DB_STATES = ['disconnected', 'connected', 'connecting', 'disconnecting'];
@@ -20,6 +22,8 @@ router.use('/auth', authRoutes);
 router.use('/notifications', notificationRoutes);
 router.use('/users', userRoutes);
 router.use('/schedule', scheduleRoutes);
-
+router.use('/offerings', offeringRoutes);
+router.use('/academicRecord', academicRecordRoutes);
 router.use('/advisors', advisorRoutes);
+router.use('/swaps', swapRoutes);
 export default router;
