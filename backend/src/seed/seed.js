@@ -39,6 +39,11 @@ async function buildDocuments() {
   const programs = data.programs.map((p) => new Program(p));
   const term = new AcademicTerm(data.currentTerm);
 
+  // ---- TEST DATA (Reqs 16, 17, 28-30): see the TEST DATA section at the end of data.js.
+  // Delete this block together with that section to remove it.
+  const testTerms = (data.testTerms || []).map((t) => new AcademicTerm(t));
+  // ---- end TEST DATA
+
   // Courses: create first so every course has an _id, then resolve prerequisite codes.
   const courses = data.courses.map(({ prerequisiteCodes, ...c }) => new Course(c));
   const idByCode = new Map(courses.map((c) => [c.code.toUpperCase(), c._id]));
@@ -146,7 +151,7 @@ async function buildDocuments() {
   return {
     Setting: settings,
     Program: programs,
-    AcademicTerm: [term],
+    AcademicTerm: [term, ...testTerms],
     Course: courses,
     User: users,
     CourseAttempt: attempts,

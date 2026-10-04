@@ -249,3 +249,35 @@ export const notifications = [
   { to: 'coordinator@guc.edu.eg', type: 'exit_exam_requested', title: 'New exit exam request', message: 'Seif Amr (57-0593) requested an exit exam.', link: '/coordinator', hoursAgo: 3 },
   { to: 'admin@guc.edu.eg', type: 'financial_reversal_requested', title: 'Financial reversal requested', message: 'A refund reversal is waiting for your review.', link: '/admin', hoursAgo: 6 },
 ];
+
+/* ================================================================== */
+/* TEST DATA: academic terms + schedule templates (Reqs 16, 17, 28-30) */
+/* Branch feat/academicterm-scheduletemplate. Self-contained: delete   */
+/* this section and the "TEST DATA" block in seed.js to remove it.     */
+/* ================================================================== */
+
+// Extra terms around currentTerm (Winter 2026/2027), so term lists and
+// "mark as current" can be tested. Neither is current.
+export const testTerms = [
+  {
+    academicYear: '2025/2026',
+    season: 'spring',
+    termStart: new Date('2026-02-07'),
+    termEnd: new Date('2026-06-30'),
+    teachingStart: new Date('2026-02-14'),
+    teachingEnd: new Date('2026-05-28'),
+    advisingDeadline: new Date('2026-03-05T23:59:59'),
+    swapDeadline: new Date('2026-02-28T23:59:59'),
+  },
+  {
+    academicYear: '2026/2027',
+    season: 'spring',
+    termStart: new Date('2027-02-06'),
+    termEnd: new Date('2027-06-30'),
+    teachingStart: new Date('2027-02-13'),
+    teachingEnd: new Date('2027-05-27'),
+    advisingDeadline: new Date('2027-03-04T23:59:59'),
+    swapDeadline: new Date('2027-02-27T23:59:59'),
+    installment: { label: 'Summer 2027 installment', dueDate: new Date('2027-07-01') },
+  },
+];

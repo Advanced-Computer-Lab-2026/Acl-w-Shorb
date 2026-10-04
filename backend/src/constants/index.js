@@ -309,6 +309,10 @@ const CALENDAR_PROVIDERS = Object.freeze({ GOOGLE: 'google', MICROSOFT: 'microso
 
 const OTP_PURPOSES = Object.freeze({ PASSWORD_RESET: 'password_reset' });
 
+// Req 16/17: each value is the AcademicTerm date field that closes that group of actions.
+// Use with termService.assertBeforeDeadline(term, E.TERM_DEADLINES.SWAP).
+const TERM_DEADLINES = Object.freeze({ ADVISING: 'advisingDeadline', SWAP: 'swapDeadline' });
+
 const EMAIL_DOMAINS = Object.freeze({
   STAFF: '@guc.edu.eg',
   STUDENT: '@student.guc.edu.eg',
@@ -326,6 +330,6 @@ export {
   FINANCIAL_RECORD_KINDS, FINANCIAL_RECORD_STATUS, REVERSAL_TYPES, WALLET_TX_TYPES,
   WALLET_TX_REASONS, GRADUATION_PLAN_STATUS, EXIT_EXAM_JUSTIFICATIONS, ATTEMPT_TYPES,
   ATTEMPT_RESULTS, NOTIFICATION_TYPES, SCHEDULE_ACTIVITY_ACTIONS, CALENDAR_PROVIDERS,
-  OTP_PURPOSES, EMAIL_DOMAINS,
+  OTP_PURPOSES, EMAIL_DOMAINS, TERM_DEADLINES,
   values,
 };
