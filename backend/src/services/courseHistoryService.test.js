@@ -31,7 +31,7 @@ function attempt(id, result, academicYear, extra = {}) {
   };
 }
 
-test('a failed attempt followed by a pass appears once under Completed', () => {
+test('a failed attempt followed by a pass preserves both attempts in Completed', () => {
   const result = classifyCourseHistory({
     student,
     curriculumCourses: [],
@@ -39,8 +39,8 @@ test('a failed attempt followed by a pass appears once under Completed', () => {
     attemptCourses: [course('1')],
   });
 
-  assert.deepEqual(result.categories.completed.map((item) => item.code), ['CSEN 1']);
-  assert.equal(result.categories.completed[0].grade, 'B');
+  assert.deepEqual(result.categories.completed.map((item) => item.grade), ['F', 'B']);
+  assert.deepEqual(result.categories.completed.map((item) => item.term), ['Winter 2023/2024', 'Winter 2024/2025']);
   assert.equal(result.categories.failed.length, 0);
   assert.equal(result.categories.inProgress.length, 0);
 });
@@ -55,7 +55,7 @@ test('a failed course with an active repeat appears under In progress, not Faile
 
   assert.deepEqual(result.categories.inProgress.map((item) => item.code), ['CSEN 2']);
   assert.equal(result.categories.failed.length, 0);
-  assert.equal(result.categories.completed.length, 0);
+  assert.deepEqual(result.categories.completed.map((item) => item.grade), ['F']);
 });
 
 test('a failure after an earlier pass is shown under Failed / To repeat', () => {
@@ -68,7 +68,26 @@ test('a failure after an earlier pass is shown under Failed / To repeat', () => 
 
   assert.deepEqual(result.categories.failed.map((item) => item.code), ['CSEN 3']);
   assert.equal(result.categories.failed[0].grade, 'F');
-  assert.equal(result.categories.completed.length, 0);
+  assert.deepEqual(result.categories.completed.map((item) => item.grade), ['B', 'F']);
+});
+
+test('every failed repeat appears in Completed with its own term and F grade', () => {
+  const result = classifyCourseHistory({
+    student,
+    curriculumCourses: [],
+    attempts: [
+      attempt('31', 'failed', '2023/2024', { _id: 'attempt-2023', grade: {} }),
+      attempt('31', 'failed', '2024/2025', { _id: 'attempt-2024', season: 'spring' }),
+    ],
+    attemptCourses: [course('31')],
+  });
+
+  assert.deepEqual(result.categories.completed.map(({ grade, term }) => [grade, term]), [
+    ['F', 'Winter 2023/2024'],
+    ['F', 'Spring 2024/2025'],
+  ]);
+  assert.deepEqual(result.categories.completed.map((item) => item.id), ['attempt-2023', 'attempt-2024']);
+  assert.deepEqual(result.categories.failed.map(({ grade, term }) => [grade, term]), [['F', 'Spring 2024/2025']]);
 });
 
 test('never-attempted curriculum courses are grouped by recommended semester', () => {

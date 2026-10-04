@@ -45,6 +45,7 @@ function termLabel(attempt) {
 }
 
 function gradeLabel(attempt) {
+  if (attempt.result === E.ATTEMPT_RESULTS.FAILED) return 'F';
   return attempt.grade?.letter || (attempt.grade?.numeric != null ? String(attempt.grade.numeric) : '—');
 }
 
@@ -101,6 +102,26 @@ export function classifyCourseHistory({ student, attempts, curriculumCourses, at
     const successFollowsFailure = latestSuccessful
       && (!latestFailed || compareAttempts(latestSuccessful, latestFailed) > 0);
 
+    // The Completed tab is the historical transcript: preserve every concluded
+    // attempt (including failures) as its own term-and-grade row.
+    ordered
+      .filter((attempt) => [
+        E.ATTEMPT_RESULTS.PASSED,
+        E.ATTEMPT_RESULTS.FAILED,
+        E.ATTEMPT_RESULTS.TRANSFERRED,
+      ].includes(attempt.result))
+      .forEach((attempt) => {
+        categories.completed.push({
+          id: attempt._id ? String(attempt._id) : undefined,
+          ...describeCourse(source, attempt),
+          term: termLabel(attempt),
+          grade: gradeLabel(attempt),
+          result: attempt.result,
+          academicYear: attempt.academicYear,
+          season: attempt.season,
+        });
+      });
+
     if (activeIsLatestOutcome) {
       const attempt = latestActive;
       categories.inProgress.push({
@@ -109,20 +130,10 @@ export function classifyCourseHistory({ student, attempts, curriculumCourses, at
         academicYear: attempt.academicYear,
         season: attempt.season,
       });
-    } else if (successFollowsFailure || (!latestFailed && latestSuccessful)) {
-      // The schema documentation treats transferred credit as completed coursework.
-      const attempt = latestSuccessful;
-      categories.completed.push({
-        ...describeCourse(source, attempt),
-        term: termLabel(attempt),
-        grade: gradeLabel(attempt),
-        academicYear: attempt.academicYear,
-        season: attempt.season,
-      });
-    } else if (failed.length) {
+    } else if (latestFailed && !successFollowsFailure) {
       // Unattended / withdrawn records remain visible in the unresolved list below;
       // they do not erase an explicit failed attempt from the course history.
-      const attempt = failed.sort(compareAttempts)[failed.length - 1];
+      const attempt = latestFailed;
       categories.failed.push({
         ...describeCourse(source, attempt),
         term: termLabel(attempt),

@@ -20,6 +20,8 @@ function App() {
 
           {/* Placeholder homes until the real role areas are built. /student/* also covers future sub-pages. */}
           <Route path="/student/academic-history" element={<ProtectedRoute roles={[ROLES.STUDENT]}><AcademicHistoryPage /></ProtectedRoute>} />
+          <Route path="/advisor/academic-history" element={<ProtectedRoute roles={[ROLES.ADVISOR]}><AcademicHistoryPage /></ProtectedRoute>} />
+          <Route path="/coordinator/academic-history" element={<ProtectedRoute roles={[ROLES.COORDINATOR]}><AcademicHistoryPage /></ProtectedRoute>} />
           <Route path="/student/*" element={<ProtectedRoute roles={[ROLES.STUDENT]}><PlaceholderHome /></ProtectedRoute>} />
           <Route path="/advisor/*" element={<ProtectedRoute roles={[ROLES.ADVISOR]}><PlaceholderHome /></ProtectedRoute>} />
           <Route path="/coordinator/*" element={<ProtectedRoute roles={[ROLES.COORDINATOR]}><PlaceholderHome /></ProtectedRoute>} />
