@@ -4,24 +4,34 @@
  *   npm run seed         WIPES every app collection, then inserts the mock data
  *   npm run seed:check   builds + validates every document, touches no database
  *
- * All seeded accounts share one password: SEED_PASSWORD from .env, or "Password123!".
+ * Seeded accounts share one password: SEED_PASSWORD from .env, or "Password123!".
+ * A normal student in data.js may set its own `password` instead.
  */
 import 'dotenv/config';
 import bcrypt from 'bcryptjs';
 import mongoose from 'mongoose';
 import connectDB from '../config/db.js';
 import models, {
-  AcademicTerm, Course, CourseAttempt, Program, Setting, Staff, Student, TermStanding,
+  AcademicTerm, Course, CourseAttempt, Notification, Program, Setting, Staff, Student, TermStanding,
   DEFAULT_SETTINGS, syncAllIndexes,
 } from '../models/index.js';
 import * as E from '../constants/index.js';
 import * as data from './data.js';
 import { buildHistory } from './history.js';
+import { passwordProblems } from '../utils/password.js';
 
 const DRY_RUN = process.argv.includes('--dry-run');
 const PASSWORD = process.env.SEED_PASSWORD || 'Password123!';
 
+// Seeded passwords must follow the same rules as a password reset.
+function checkPassword(password, owner) {
+  const problems = passwordProblems(password);
+  if (problems.length) throw new Error(`Seed password for ${owner} must contain ${problems.join(', ')}`);
+}
+
 async function buildDocuments() {
+  checkPassword(PASSWORD, 'all seeded accounts (SEED_PASSWORD)');
+  data.normalStudents.forEach((s) => s.password && checkPassword(s.password, s.email));
   const passwordHash = await bcrypt.hash(PASSWORD, 10);
   const now = new Date();
 
@@ -96,14 +106,52 @@ async function buildDocuments() {
     return student;
   });
 
+  // Normal students: no advisor. A transcript is generated only when targetGpa is given.
+  // Workflow stays empty until a Coordinator assigns a schedule group (Req 30).
+  const normalStudents = await Promise.all(data.normalStudents.map(async (spec) => {
+    const { password, targetGpa, uniformGrades, ...s } = spec;
+    const student = new Student({
+      ...s,
+      passwordHash: password ? await bcrypt.hash(password, 10) : passwordHash,
+      studentType: E.STUDENT_TYPES.NORMAL,
+      faculty: E.FACULTIES.MET,
+    });
+    if (targetGpa != null) {
+      const history = buildHistory({ spec, student, courses, current: data.currentTerm, probationThreshold });
+      attempts.push(...history.attempts.map((a) => new CourseAttempt(a)));
+      standings.push(...history.standings.map((t) => new TermStanding(t)));
+      student.set(history.summary);
+    }
+    return student;
+  }));
+
+  // Notifications: recipient is looked up by email among the seeded users.
+  const users = [coordinator, administrator, ...advisors, ...students, ...normalStudents];
+  const userByEmail = new Map(users.map((u) => [u.email, u]));
+  const notifications = data.notifications.map(({ to, hoursAgo, read, emailRequested, ...n }) => {
+    const recipient = userByEmail.get(to);
+    if (!recipient) throw new Error(`Notification "${n.title}": unknown recipient "${to}"`);
+    const createdAt = new Date(now.getTime() - hoursAgo * 60 * 60 * 1000);
+    return new Notification({
+      ...n,
+      recipient: recipient._id,
+      createdAt,
+      readAt: read ? new Date(createdAt.getTime() + 30 * 60 * 1000) : null,
+      email: emailRequested
+        ? { requested: true, status: 'sent', sentAt: createdAt, attempts: 1 }
+        : undefined,
+    });
+  });
+
   return {
     Setting: settings,
     Program: programs,
     AcademicTerm: [term],
     Course: courses,
-    User: [coordinator, administrator, ...advisors, ...students],
+    User: users,
     CourseAttempt: attempts,
     TermStanding: standings,
+    Notification: notifications,
   };
 }
 

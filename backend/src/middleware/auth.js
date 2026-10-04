@@ -1,58 +1,44 @@
-import jwt from 'jsonwebtoken';
-import { User } from '../models/User.js';
+import { User } from '../models/index.js';
+import httpError from '../utils/httpError.js';
+import { AUTH_COOKIE, verifyAuthToken } from '../utils/tokens.js';
 import { ROLES } from '../constants/index.js';
 
+const SESSION_EXPIRED = 'Your session has expired. Please log in again.';
+
 /**
- * Authenticates the request using a JWT.
- * Sets req.user with the user's data.
+ * Authenticates the request.
+ * Transitioned to Cookie-based auth to match main branch standards.
  */
-export const protect = async (req, res, next) => {
-  let token;
+export async function protect(req, res, next) {
+  const token = req.cookies?.[AUTH_COOKIE];
+  if (!token) return next(httpError(401, 'Please log in to continue.'));
 
-  if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
-    token = req.headers.authorization.split(' ')[1];
-  }
-
-  if (!token) {
-    return res.status(401).json({ success: false, message: 'Not authorized to access this route' });
-  }
-
+  let payload;
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET || 'secret');
-    const user = await User.findById(decoded.id);
-
-    if (!user) {
-      return res.status(401).json({ success: false, message: 'User no longer exists' });
-    }
-
-    if (user.accountStatus === 'inactive') {
-      return res.status(403).json({ success: false, message: 'Account is deactivated' });
-    }
-
-    req.user = user;
-    next();
-  } catch (err) {
-    return res.status(401).json({ success: false, message: 'Not authorized to access this route' });
+    payload = verifyAuthToken(token);
+  } catch {
+    return next(httpError(401, SESSION_EXPIRED));
   }
-};
 
-/**
- * Restricts access to users with specific roles.
- * @param {...string} roles - The roles allowed to access the route.
- */
-export const authorize = (...roles) => {
+  // Reload user to ensure deactivation and password resets take effect
+  const user = await User.findById(payload.id).select('+tokenVersion');
+  if (!user || !user.isActive || user.tokenVersion !== payload.tokenVersion) {
+    return next(httpError(401, SESSION_EXPIRED));
+  }
+
+  req.user = user;
+  next();
+}
+
+/** Allows only the given roles. Must come after protect. */
+export function authorize(...roles) {
   return (req, res, next) => {
-    if (!roles.includes(req.user.role)) {
-      return res.status(403).json({
-        success: false,
-        message: `User role ${req.user.role} is not authorized to access this route`,
-      });
+    if (!roles.includes(req.user?.role)) {
+      return next(httpError(403, 'You do not have permission to do this.'));
     }
     next();
   };
-};
+}
 
-/**
- * Specifically for the Coordinator/Administrator access required by Book1.csv
- */
+/** Specifically for the Coordinator/Administrator access required by Book1.csv */
 export const isAdminOrCoordinator = authorize(ROLES.ADMINISTRATOR, ROLES.COORDINATOR);
