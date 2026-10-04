@@ -1,6 +1,7 @@
-// Req 18: Administrator creates a course in the course catalogue.
+// Reqs 18-19: Administrator creates and views courses in the course catalogue.
 // The catalogue follows the MET and DMET Curriculum structure (code format, lecture/tutorial/lab hours,
 // prerequisites) but is not limited to the courses in that sheet.
+import * as E from '../constants/index.js';
 import Course from '../models/Course.js';
 import { normalizeCourseCode } from '../models/_shared.js';
 import httpError from '../utils/httpError.js';
@@ -68,4 +69,50 @@ export async function createCourse(req, res) {
 
     await course.populate('prerequisites', 'code name');
     res.status(201).json({ message: `${course.code} was added to the course catalogue`, course });
+}
+
+function readFilter(value, allowed, label) {
+    if (value == null || value === '') return undefined;
+    if (!allowed.includes(value)) throw httpError(400, `${label} must be one of: ${allowed.join(', ')}`);
+    return value;
+}
+
+// GET /api/courses?search=&courseType=&major=&semester=&season=&includeArchived=true
+// → the catalogue sorted by code (Req 19). Archived courses are hidden unless includeArchived=true.
+export async function listCourses(req, res) {
+    const { search, semester, includeArchived } = req.query;
+    const courseType = readFilter(req.query.courseType, E.values(E.COURSE_TYPES), 'Course type');
+    const major = readFilter(req.query.major, E.PLACEMENT_MAJORS, 'Major');
+    const season = readFilter(req.query.season, E.values(E.SEASONS), 'Season');
+
+    const filter = {};
+    if (includeArchived !== 'true') filter.isArchived = false;
+    if (courseType) filter.courseType = courseType;
+    if (season) filter.offeringSeasons = season;
+
+    if (semester != null && semester !== '') {
+        const n = Number(semester);
+        if (!Number.isInteger(n) || n < 1 || n > 12) throw httpError(400, 'Semester must be a whole number from 1 to 12');
+        filter.placements = { $elemMatch: major ? { major, semester: n } : { semester: n } };
+    } else if (major) {
+        filter['placements.major'] = major;
+    }
+
+    if (search?.trim()) {
+        // Escape regex characters so "C++" or "(" are matched literally.
+        const pattern = new RegExp(search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+        filter.$or = [{ code: pattern }, { name: pattern }];
+    }
+
+    const courses = await Course.find(filter).sort({ code: 1 }).populate('prerequisites', 'code name');
+    res.json({ count: courses.length, courses });
+}
+
+// GET /api/courses/:id  → full details of one course (Req 19)
+export async function getCourse(req, res) {
+    const course = await Course.findById(req.params.id)
+        .populate('prerequisites', 'code name creditHours')
+        .populate('createdBy updatedBy archivedBy', 'fullName email');
+    if (!course) throw httpError(404, 'Course not found');
+    res.json({ course });
 }
