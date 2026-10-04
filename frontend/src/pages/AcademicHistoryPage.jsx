@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   CircleDashed,
   Clock3,
+  Download,
   GraduationCap,
   Loader2,
   Search,
@@ -23,6 +24,7 @@ import {
 import errorMessage from '../utils/errorMessage';
 import useAuth from '../context/useAuth';
 import { ROLES } from '../constants/roles';
+import { downloadAcademicHistoryPdf } from '../utils/academicHistoryPdf';
 
 const TABS = [
   { id: 'completed', label: 'Completed', icon: CheckCircle2 },
@@ -307,6 +309,7 @@ export default function AcademicHistoryPage() {
   const [suggestions, setSuggestions] = useState([]);
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState('');
+  const [exportError, setExportError] = useState('');
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
   const isStudent = user?.role === ROLES.STUDENT;
   const isAcademicStaff = [ROLES.ADVISOR, ROLES.COORDINATOR].includes(user?.role);
@@ -440,6 +443,15 @@ export default function AcademicHistoryPage() {
   const currentTab = TABS[currentIndex];
   const isPageLoading = isStudent && loading;
   const canShowHistory = Boolean(history) && (!isAcademicStaff || selectedStudent);
+
+  const handleDownloadPdf = () => {
+    try {
+      downloadAcademicHistoryPdf({ history, tabId: activeTab });
+      setExportError('');
+    } catch (exportRequestError) {
+      setExportError(errorMessage(exportRequestError, 'The PDF could not be created. Please try again.'));
+    }
+  };
 
   return (
     <div className="min-h-screen min-w-[1100px] bg-gray-50 text-gray-900">
@@ -618,8 +630,19 @@ export default function AcademicHistoryPage() {
               <p className="text-xs font-bold uppercase tracking-[0.12em] text-indigo-600">Course record</p>
               <h2 id="course-history-title" className="mt-1 text-xl font-semibold text-gray-900">Courses</h2>
             </div>
-            <p className="text-sm text-gray-500">Select a category to view course details</p>
+            <div className="flex items-center gap-5">
+              <p className="text-sm text-gray-500">Select a category to view course details</p>
+              <button
+                type="button"
+                onClick={handleDownloadPdf}
+                className="inline-flex items-center gap-2 rounded-xl border border-indigo-200 bg-white px-4 py-2.5 text-sm font-semibold text-indigo-800 shadow-sm transition-colors hover:border-indigo-300 hover:bg-indigo-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2"
+              >
+                <Download aria-hidden="true" className="h-4 w-4" />
+                Download PDF
+              </button>
+            </div>
           </div>
+          {exportError && <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">{exportError}</p>}
 
           <div className="rounded-2xl border border-gray-200 bg-white px-2 pt-2 shadow-sm">
             <div id={tabListId} role="tablist" aria-label="Course categories" className="flex items-stretch gap-1">
