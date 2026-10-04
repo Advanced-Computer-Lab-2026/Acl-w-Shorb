@@ -39,6 +39,17 @@ export default function PlaceholderHome() {
             My Schedule
           </Link>
           )}
+
+          {user.role === 'student' && (
+          <Link
+            to="/student/schedule/swap"
+            className="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium text-indigo-600 bg-indigo-50 hover:bg-indigo-100 transition-colors"
+          >
+            <CalendarDays className="w-4 h-4" />
+            Schedule Swap
+          </Link>
+          )}
+
          {(user.role === 'advisor' || user.role === 'coordinator' || user.role === 'admin')  && (
           <Link
             to="/schedule/lookup"

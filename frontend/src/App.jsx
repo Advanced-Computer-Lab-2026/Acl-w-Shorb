@@ -4,6 +4,7 @@ import ForgotPasswordPage from './pages/ForgotPasswordPage';
 import PlaceholderHome from './pages/PlaceholderHome';
 import StudentSchedulePage from './pages/StudentSchedulePage';
 import StudentScheduleLookup from './pages/StudentScheduleLookup';
+import SwapDestinationsPage from './pages/SwapDestinationsPage';
 import AuthProvider from './context/AuthProvider';
 import ProtectedRoute from './components/ProtectedRoute';
 import GuestRoute from './components/GuestRoute';
@@ -23,6 +24,7 @@ function App() {
 
           {/* Placeholder homes until the real role areas are built. /student/* also covers future sub-pages. */}
           <Route element={<Layout />}>
+          <Route path="/student/schedule/swap" element={<ProtectedRoute roles={[ROLES.STUDENT]}><SwapDestinationsPage /></ProtectedRoute>} />
           <Route path="/student/schedule" element={<ProtectedRoute roles={[ROLES.STUDENT]}><StudentSchedulePage /></ProtectedRoute>} />
           <Route path="/schedule/lookup" element={<ProtectedRoute roles={[ROLES.ADVISOR, ROLES.COORDINATOR, ROLES.ADMINISTRATOR]}><StudentScheduleLookup /></ProtectedRoute>} />
           <Route path="/student/*" element={<ProtectedRoute roles={[ROLES.STUDENT]}><PlaceholderHome /></ProtectedRoute>} />
