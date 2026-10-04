@@ -1,16 +1,18 @@
-import {getScheduleData} from '../services/swapService.js';
+import * as swapService from '../services/swapService.js';
 
 export async function getSwapSchedule(req, res, next) {
   try {
-    const studentId = req.user._id; // Extracted from auth middleware
+    // Only student roles can access this route (enforced by router middleware)
+    const studentId = req.user._id; 
     
-    const scheduleData = await getScheduleData(studentId);
+    const scheduleData = await swapService.getSwapScheduleData(studentId);
 
     res.status(200).json({
       success: true,
       data: scheduleData
     });
   } catch (error) {
-    next(error);
+    // Passes any httpError (like 404 No Schedule) straight to the global error handler
+    next(error); 
   }
 }
