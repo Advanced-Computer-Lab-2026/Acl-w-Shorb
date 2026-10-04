@@ -146,15 +146,20 @@ function groupCoursesByTerm(courses, semesterSummaries = []) {
     summary,
   ]));
   courses.forEach((course) => {
-    const key = `${course.academicYear || course.term || 'unknown'}-${course.season || ''}`;
+    const attemptType = course.attemptType || 'regular';
+    const key = `${course.academicYear || course.term || 'unknown'}-${course.season || ''}-${attemptType}`;
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(course);
   });
-  return [...groups.entries()].map(([key, groupedCourses]) => ({
-    key,
-    courses: groupedCourses,
-    summary: summaries.get(key),
-  }));
+  return [...groups.entries()].map(([key, groupedCourses]) => {
+    const course = groupedCourses[0];
+    const summaryKey = `${course.academicYear}-${course.season}`;
+    return {
+      key,
+      courses: groupedCourses,
+      summary: (course.attemptType || 'regular') === 'regular' ? summaries.get(summaryKey) : undefined,
+    };
+  });
 }
 
 function groupCoursesByRecommendedSemester(courses) {
@@ -614,15 +619,6 @@ export default function AcademicHistoryPage() {
         ) : (
           <>
             <StudentSummary student={history.student} />
-
-            {history.unclassifiedAttempts?.length > 0 && (
-              <div role="status" className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm text-amber-900">
-                <TriangleAlert aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
-                <p>
-                  {history.unclassifiedAttempts.length} attempt{history.unclassifiedAttempts.length === 1 ? '' : 's'} with unresolved outcome mapping ({[...new Set(history.unclassifiedAttempts.map((attempt) => attempt.result))].join(', ')}) are not included in the course categories.
-                </p>
-              </div>
-            )}
 
             <section aria-labelledby="course-history-title" className="space-y-4">
           <div className="flex items-end justify-between">

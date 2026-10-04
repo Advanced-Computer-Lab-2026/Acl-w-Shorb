@@ -13,6 +13,7 @@ const RECOGNIZED_RESULTS = new Set([
   E.ATTEMPT_RESULTS.IN_PROGRESS,
   E.ATTEMPT_RESULTS.PASSED,
   E.ATTEMPT_RESULTS.FAILED,
+  E.ATTEMPT_RESULTS.UNATTENDED,
   E.ATTEMPT_RESULTS.TRANSFERRED,
 ]);
 
@@ -41,12 +42,23 @@ function courseId(attempt) {
 
 function termLabel(attempt) {
   const season = attempt.season ? `${attempt.season[0].toUpperCase()}${attempt.season.slice(1)}` : '';
-  return [season, attempt.academicYear].filter(Boolean).join(' ');
+  const attemptLabel = {
+    [E.ATTEMPT_TYPES.FIRST_MAKEUP]: 'Makeup I',
+    [E.ATTEMPT_TYPES.SECOND_MAKEUP]: 'Makeup II',
+    [E.ATTEMPT_TYPES.EXIT_EXAM]: 'Exit Exam',
+  }[attempt.attemptType];
+  return [season, attempt.academicYear, attemptLabel].filter(Boolean).join(' ');
 }
 
 function gradeLabel(attempt) {
-  if (attempt.result === E.ATTEMPT_RESULTS.FAILED) return 'F';
-  return attempt.grade?.letter || (attempt.grade?.numeric != null ? String(attempt.grade.numeric) : '—');
+  if ([E.ATTEMPT_RESULTS.FAILED, E.ATTEMPT_RESULTS.UNATTENDED].includes(attempt.result)) return 'F';
+  const letter = attempt.grade?.letter?.trim();
+  const unspecifiedGrades = new Set(['', '-', String.fromCharCode(0x2014), 'N/A', 'NA', 'TBD', 'UNDETERMINED']);
+  if (letter && !unspecifiedGrades.has(letter.toUpperCase())) return letter;
+  if (attempt.grade?.numeric != null && Number.isFinite(Number(attempt.grade.numeric))) {
+    return String(attempt.grade.numeric);
+  }
+  return 'F';
 }
 
 function describeCourse(course, attempt = {}) {
@@ -67,6 +79,7 @@ function compareCourseTerms(a, b) {
   const bYear = Number(b.academicYear?.slice(0, 4)) || 0;
   return aYear - bYear
     || (SEASON_ORDER[a.season] ?? -1) - (SEASON_ORDER[b.season] ?? -1)
+    || (ATTEMPT_TYPE_ORDER[a.attemptType] ?? -1) - (ATTEMPT_TYPE_ORDER[b.attemptType] ?? -1)
     || a.code.localeCompare(b.code);
 }
 
@@ -91,7 +104,10 @@ export function classifyCourseHistory({ student, attempts, curriculumCourses, at
     const active = ordered.filter((attempt) => attempt.result === E.ATTEMPT_RESULTS.IN_PROGRESS);
     const passed = ordered.filter((attempt) => attempt.result === E.ATTEMPT_RESULTS.PASSED);
     const transferred = ordered.filter((attempt) => attempt.result === E.ATTEMPT_RESULTS.TRANSFERRED);
-    const failed = ordered.filter((attempt) => attempt.result === E.ATTEMPT_RESULTS.FAILED);
+    const failed = ordered.filter((attempt) => [
+      E.ATTEMPT_RESULTS.FAILED,
+      E.ATTEMPT_RESULTS.UNATTENDED,
+    ].includes(attempt.result));
     const latestActive = active[active.length - 1];
     const latestFailed = failed[failed.length - 1];
     const successful = [...passed, ...transferred].sort(compareAttempts);
@@ -108,6 +124,7 @@ export function classifyCourseHistory({ student, attempts, curriculumCourses, at
       .filter((attempt) => [
         E.ATTEMPT_RESULTS.PASSED,
         E.ATTEMPT_RESULTS.FAILED,
+        E.ATTEMPT_RESULTS.UNATTENDED,
         E.ATTEMPT_RESULTS.TRANSFERRED,
       ].includes(attempt.result))
       .forEach((attempt) => {
@@ -117,6 +134,7 @@ export function classifyCourseHistory({ student, attempts, curriculumCourses, at
           term: termLabel(attempt),
           grade: gradeLabel(attempt),
           result: attempt.result,
+          attemptType: attempt.attemptType || E.ATTEMPT_TYPES.REGULAR,
           academicYear: attempt.academicYear,
           season: attempt.season,
         });
@@ -127,17 +145,19 @@ export function classifyCourseHistory({ student, attempts, curriculumCourses, at
       categories.inProgress.push({
         ...describeCourse(source, attempt),
         term: termLabel(attempt),
+        attemptType: attempt.attemptType || E.ATTEMPT_TYPES.REGULAR,
         academicYear: attempt.academicYear,
         season: attempt.season,
       });
     } else if (latestFailed && !successFollowsFailure) {
-      // Unattended / withdrawn records remain visible in the unresolved list below;
-      // they do not erase an explicit failed attempt from the course history.
+      // An unattended attempt is F-equivalent until a later pass or active repeat.
       const attempt = latestFailed;
       categories.failed.push({
         ...describeCourse(source, attempt),
         term: termLabel(attempt),
         grade: gradeLabel(attempt),
+        result: attempt.result,
+        attemptType: attempt.attemptType || E.ATTEMPT_TYPES.REGULAR,
         academicYear: attempt.academicYear,
         season: attempt.season,
       });
@@ -165,7 +185,6 @@ export function classifyCourseHistory({ student, attempts, curriculumCourses, at
       ...describeCourse(course),
       recommendedSemester,
       prerequisites: (course.prerequisites || []).map((prerequisite) => prerequisite.code).filter(Boolean),
-      offeringSeason: course.offeringSeasons || [],
       planningStatus,
     });
   });
@@ -205,7 +224,7 @@ export async function getStudentAcademicHistory(authenticatedUserId) {
       courseType: { $ne: E.COURSE_TYPES.ELECTIVE },
       'placements.major': { $in: applicableMajors },
     })
-      .select('code name creditHours placements prerequisites offeringSeasons')
+      .select('code name creditHours placements prerequisites')
       .populate('prerequisites', 'code')
       .lean(),
   ]);
@@ -226,7 +245,6 @@ export async function getStudentAcademicHistory(authenticatedUserId) {
       gpa: student.gpa,
       completedHours: student.completedCreditHours,
       currentSemester: student.currentSemester,
-      academicStanding: student.academicStanding,
     },
     ...categories,
     semesterSummaries: termStandings.map((standing) => ({

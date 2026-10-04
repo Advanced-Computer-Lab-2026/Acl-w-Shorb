@@ -107,16 +107,21 @@ function termGroups(courses, semesterSummaries = []) {
   const summaries = new Map(semesterSummaries.map((item) => [`${item.academicYear}-${item.season}`, item]));
   const groups = new Map();
   courses.forEach((course) => {
-    const key = `${course.academicYear || course.term || 'unknown'}-${course.season || ''}`;
+    const attemptType = course.attemptType || 'regular';
+    const key = `${course.academicYear || course.term || 'unknown'}-${course.season || ''}-${attemptType}`;
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(course);
   });
-  return [...groups.entries()].map(([key, rows]) => ({
-    key,
-    title: rows[0].term || 'Term not available',
-    rows,
-    summary: summaries.get(key),
-  }));
+  return [...groups.entries()].map(([key, rows]) => {
+    const course = rows[0];
+    const summaryKey = `${course.academicYear}-${course.season}`;
+    return {
+      key,
+      title: course.term || 'Term not available',
+      rows,
+      summary: (course.attemptType || 'regular') === 'regular' ? summaries.get(summaryKey) : undefined,
+    };
+  });
 }
 
 function recommendedGroups(courses = []) {
@@ -305,7 +310,7 @@ export function downloadAcademicHistoryPdf({ history, tabId }) {
       lines.forEach((entry, lineIndex) => text(entry, textX, y + 7 + lineIndex * 12, {
         size: 8.5,
         fill: '#1F2937',
-        bold: column.key === 'grade' && row.result === 'failed',
+        bold: column.key === 'grade' && ['failed', 'unattended'].includes(row.result),
         align: column.align || 'left',
       }));
       x += column.width;
