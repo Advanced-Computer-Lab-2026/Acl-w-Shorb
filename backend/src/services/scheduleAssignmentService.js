@@ -11,6 +11,9 @@
  *   await assertGroupAssignable(group);
  *   const students = await checkStudents(group, readStudentIds(req.body.studentIds));
  *   const results = await assignStudentsToGroup(group, students, req.user);
+ *
+ * When a published template's timetable is edited (Req 29), saveTemplateAndSyncSchedules() saves it and
+ * updates every student in the group in the same transaction. Reading: groupStudents(), groupCandidates().
  */
 import mongoose from 'mongoose';
 import * as E from '../constants/index.js';
@@ -26,6 +29,7 @@ import { assertTermNotEnded } from './termService.js';
 
 const COMPONENTS = E.values(E.COMPONENT_TYPES);
 const MAX_STUDENTS_PER_REQUEST = 200;
+const MAX_CANDIDATES = 200;
 
 /** What happened to each student (response only, never stored). */
 export const ASSIGNMENT_RESULTS = Object.freeze({
@@ -246,4 +250,155 @@ export function assignmentSummary(group, results) {
     [count(ASSIGNMENT_RESULTS.UNCHANGED), 'already in this group'],
   ].filter(([n]) => n).map(([n, what]) => `${n} ${what}`);
   return `${groupRef(group).name}: ${parts.join(', ')}`;
+}
+
+/* ------------------------------------------------------------------ */
+/* Template edits (Req 29) reach the students already in the group     */
+/* ------------------------------------------------------------------ */
+
+// Same courses with the same sections -> same key, whatever the order.
+const timetableKey = (items) => items
+  .map((i) => `${i.course?._id || i.course}:${sectionIdsOf([i]).join(',')}`)
+  .sort()
+  .join('|');
+
+/**
+ * Makes every student in the group follow its current timetable. Runs inside the caller's transaction;
+ * `group.entries.course` must be populated (credit hours). Seats move only for sections that changed,
+ * and a full section throws 409 so the caller's transaction undoes everything.
+ * Each updated schedule gets revision + 1 and a group_template_updated activity entry.
+ * Returns how many students were updated.
+ */
+export async function syncGroupSchedules(group, staff, session) {
+  const schedules = await Schedule.find({ standardGroup: group._id, kind: E.SCHEDULE_KINDS.STANDARD })
+    .select('student studentId term items revision').session(session).lean();
+  const items = toScheduleItems(group, staff._id);
+  const changed = schedules.filter((s) => timetableKey(s.items) !== timetableKey(items));
+  if (!changed.length) return 0;
+
+  const newSections = sectionIdsOf(items);
+  const deltas = new Map();
+  changed.forEach((s) => addSeatDeltas(deltas, sectionIdsOf(s.items), newSections));
+  await adjustSeats(deltas, session);
+
+  await Schedule.updateMany(
+    { _id: { $in: changed.map((s) => s._id) } },
+    { $set: { items }, $inc: { revision: 1 } },
+    { session },
+  );
+
+  const actor = personSnapshot(staff);
+  const students = await Student.find({ _id: { $in: changed.map((s) => s.student) } })
+    .select('fullName').session(session).lean();
+  const nameOf = new Map(students.map((s) => [String(s._id), s.fullName]));
+  const now = new Date();
+  await ScheduleActivity.insertMany(changed.map((s) => ({
+    student: s.student,
+    studentId: s.studentId,
+    studentName: nameOf.get(String(s.student)),
+    schedule: s._id,
+    term: s.term,
+    scheduleRevision: (s.revision || 1) + 1,
+    action: E.SCHEDULE_ACTIVITY_ACTIONS.GROUP_TEMPLATE_UPDATED,
+    actor,
+    details: { group: groupRef(group) },
+    at: now,
+  })), { session });
+  return changed.length;
+}
+
+/**
+ * Req 29 for a published template: saves the edited group and updates its students' schedules
+ * and seats in one transaction. If a new tutorial or lab is too small for the group, nothing is saved (409).
+ * Returns how many students were updated.
+ */
+export async function saveTemplateAndSyncSchedules(group, staff) {
+  await group.populate({ path: 'entries.course', select: 'code name creditHours' });
+  let updated = 0;
+  // connection.transaction() (not session.withTransaction) resets the document if MongoDB retries.
+  await mongoose.connection.transaction(async (session) => {
+    await group.save({ session });
+    updated = await syncGroupSchedules(group, staff, session);
+  });
+  return updated;
+}
+
+/* ------------------------------------------------------------------ */
+/* Reading                                                             */
+/* ------------------------------------------------------------------ */
+
+const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** The students currently in the group, sorted by student ID. */
+export async function groupStudents(group) {
+  const schedules = await Schedule.find({ standardGroup: group._id, kind: E.SCHEDULE_KINDS.STANDARD })
+    .select('student revision processedAt credit.selectedHours')
+    .populate('student', 'studentId fullName email major currentSemester accountStatus')
+    .lean();
+  return schedules
+    .filter((s) => s.student)
+    .map((s) => ({
+      id: String(s.student._id),
+      studentId: s.student.studentId,
+      fullName: s.student.fullName,
+      email: s.student.email,
+      major: s.student.major,
+      semester: s.student.currentSemester,
+      accountStatus: s.student.accountStatus,
+      creditHours: s.credit?.selectedHours ?? 0,
+      scheduleRevision: s.revision,
+      assignedAt: s.processedAt,
+    }))
+    .sort((a, b) => a.studentId.localeCompare(b.studentId));
+}
+
+/**
+ * Normal students who could be placed in this group: same major and semester, active and enrolled.
+ * Each shows its current group in the group's term (null = not assigned yet), whether it is already
+ * in this group, and whether an open swap request stops it from being moved.
+ * search: matches the start of the student ID, or part of the name or GUC email.
+ */
+export async function groupCandidates(group, search) {
+  const termId = group.term._id || group.term;
+  const filter = {
+    studentType: E.STUDENT_TYPES.NORMAL,
+    major: group.major,
+    currentSemester: group.semester,
+    accountStatus: E.ACCOUNT_STATUS.ACTIVE,
+    enrollmentStatus: E.ENROLLMENT_STATUS.ACTIVE,
+  };
+  const text = String(search ?? '').trim();
+  if (text) {
+    const part = new RegExp(escapeRegex(text), 'i');
+    filter.$or = [{ studentId: new RegExp(`^${escapeRegex(text)}`) }, { fullName: part }, { email: part }];
+  }
+  const students = await Student.find(filter)
+    .select('studentId fullName email')
+    .sort({ studentId: 1 })
+    .limit(MAX_CANDIDATES)
+    .lean();
+
+  const ids = students.map((s) => s._id);
+  const [schedules, openSwaps] = await Promise.all([
+    Schedule.find({ student: { $in: ids }, term: termId, kind: E.SCHEDULE_KINDS.STANDARD })
+      .select('student standardGroup')
+      .populate('standardGroup', 'major semester groupNumber')
+      .lean(),
+    SwapRequest.find({ requester: { $in: ids }, term: termId, status: E.SWAP_STATUS.OPEN }).select('requester').lean(),
+  ]);
+  const groupOf = new Map(schedules.map((s) => [String(s.student), s.standardGroup]));
+  const swapping = new Set(openSwaps.map((s) => String(s.requester)));
+
+  return students.map((s) => {
+    const current = groupOf.get(String(s._id)) || null;
+    return {
+      id: String(s._id),
+      studentId: s.studentId,
+      fullName: s.fullName,
+      email: s.email,
+      currentGroup: groupRef(current),
+      inThisGroup: Boolean(current) && String(current._id) === String(group._id),
+      hasOpenSwapRequest: swapping.has(String(s._id)),
+    };
+  });
 }

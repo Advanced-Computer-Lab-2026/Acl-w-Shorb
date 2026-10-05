@@ -15,6 +15,7 @@ import {
 } from '../services/scheduleGroupService.js';
 import {
   readStudentIds, assertGroupAssignable, checkStudents, assignStudentsToGroup, assignmentSummary, groupRef,
+  saveTemplateAndSyncSchedules, groupStudents, groupCandidates,
 } from '../services/scheduleAssignmentService.js';
 
 // GET /api/schedule-groups/builder?major=CS&semester=5&term=<id>
@@ -77,7 +78,8 @@ export async function getGroupBuilder(req, res) {
 // PATCH /api/schedule-groups/:id  (Coordinator) — Req 29. Send only what changes.
 // Body: { groupNumber?, label?, entries? }. entries has the same shape as in create and replaces
 // the whole timetable. The term, major and semester cannot change.
-// A draft may stay incomplete; a published template must stay complete and clash-free.
+// A draft may stay incomplete; a published template must stay complete and clash-free, and its
+// students' schedules and seats change with it in one transaction (studentsUpdated in the response).
 export async function updateGroup(req, res) {
   const body = req.body ?? {};
   const group = await loadTemplate(req.params.id);
@@ -124,8 +126,14 @@ export async function updateGroup(req, res) {
   }
 
   group.updatedBy = req.user._id;
-  await group.save();
-  res.json(templateView(await loadTemplate(group._id), validation));
+  // Students are only ever in published groups (Req 30), so only those need their schedules updated.
+  let studentsUpdated = 0;
+  if (body.entries !== undefined && group.status === E.PUBLICATION_STATUS.PUBLISHED) {
+    studentsUpdated = await saveTemplateAndSyncSchedules(group, req.user);
+  } else {
+    await group.save();
+  }
+  res.json({ ...templateView(await loadTemplate(group._id), validation), studentsUpdated });
 }
 
 // POST /api/schedule-groups  (Coordinator) — creates a DRAFT template.
@@ -196,5 +204,24 @@ export async function assignStudents(req, res) {
     message: assignmentSummary(group, results),
     group: { ...groupRef(group), label: group.label },
     students: results,
+  });
+}
+
+// GET /api/schedule-groups/:id/students — Req 30: the students currently in this group.
+export async function listGroupStudents(req, res) {
+  const group = await loadTemplate(req.params.id);
+  res.json({
+    group: { ...groupRef(group), label: group.label, status: group.status },
+    students: await groupStudents(group),
+  });
+}
+
+// GET /api/schedule-groups/:id/candidates?search=  — Req 30: normal students of the same major and
+// semester who can be assigned, each with their current group (null = not assigned yet).
+export async function listGroupCandidates(req, res) {
+  const group = await loadTemplate(req.params.id);
+  res.json({
+    group: { ...groupRef(group), label: group.label, status: group.status },
+    students: await groupCandidates(group, req.query.search),
   });
 }
