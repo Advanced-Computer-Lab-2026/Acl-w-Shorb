@@ -44,6 +44,11 @@ export const sectionIdsOf = (list = []) => list.flatMap((x) => COMPONENTS
 
 export const groupRef = (g) => (g ? { id: String(g._id), name: cohortName(g.major, g.semester, g.groupNumber) } : null);
 
+// Swap requests that still count: open AND before their deadline (nothing marks them expired yet).
+const openSwapsOf = (studentIds, termId) => SwapRequest.find({
+  requester: { $in: studentIds }, term: termId, status: E.SWAP_STATUS.OPEN, expiresAt: { $gt: new Date() },
+}).select('requester').lean();
+
 /* ------------------------------------------------------------------ */
 /* Checks                                                              */
 /* ------------------------------------------------------------------ */
@@ -55,7 +60,7 @@ export function readStudentIds(value) {
   if (ids.length > MAX_STUDENTS_PER_REQUEST) {
     throw httpError(400, `Assign at most ${MAX_STUDENTS_PER_REQUEST} students at a time`);
   }
-  const bad = ids.filter((id) => !STUDENT_ID.test(id));
+  const bad = ids.filter((id) => !STUDENT_ID.test(id)).map((id) => id || '(empty)');
   if (bad.length) throw httpError(400, `Invalid student ID: ${bad.join(', ')}. Student IDs look like 64-12345`);
   return ids;
 }
@@ -84,7 +89,7 @@ export async function checkStudents(group, studentIds) {
   const userIds = students.map((s) => s._id);
   const [schedules, openSwaps] = await Promise.all([
     Schedule.find({ student: { $in: userIds }, term: termId }).select('student kind standardGroup').lean(),
-    SwapRequest.find({ requester: { $in: userIds }, term: termId, status: E.SWAP_STATUS.OPEN }).select('requester').lean(),
+    openSwapsOf(userIds, termId),
   ]);
   const scheduleOf = new Map(schedules.map((s) => [String(s.student), s]));
   const swapping = new Set(openSwaps.map((s) => String(s.requester)));
@@ -133,8 +138,7 @@ export async function checkStudents(group, studentIds) {
  */
 export async function assignStudentsToGroup(group, students, staff) {
   const termId = group.term._id || group.term;
-  const toGroup = groupRef(group);
-  const groupSections = sectionIdsOf(group.entries);
+  const isCurrentTerm = Boolean(group.term.isCurrent); // loadTemplate() populates the term
   const actor = personSnapshot(staff);
   let results = [];
 
@@ -144,6 +148,14 @@ export async function assignStudentsToGroup(group, students, staff) {
     // this function and the retry sees the other coordinator's changes.
     await session.withTransaction(async () => {
       const now = new Date();
+      // The template as it is now (an edit may have finished since `group` was loaded).
+      const current = await ScheduleGroup.findById(group._id)
+        .populate({ path: 'entries.course', select: 'code creditHours', options: { session } })
+        .session(session);
+      if (current?.status !== E.PUBLICATION_STATUS.PUBLISHED) throw httpError(409, 'This template is no longer published');
+      const toGroup = groupRef(current);
+      const groupSections = sectionIdsOf(current.entries);
+
       const schedules = await Schedule.find({
         student: { $in: students.map((s) => s._id) }, term: termId, kind: E.SCHEDULE_KINDS.STANDARD,
       }).session(session).lean();
@@ -167,14 +179,23 @@ export async function assignStudentsToGroup(group, students, staff) {
         const from = schedule?.standardGroup ? oldGroupById.get(String(schedule.standardGroup)) : null;
         return { student, schedule, action, fromGroup: groupRef(from) };
       });
-      await adjustSeats(deltas, session);
 
       const moved = results.filter((r) => r.action !== ASSIGNMENT_RESULTS.UNCHANGED);
       if (!moved.length) return;
 
+      // Writing to the groups makes a template edit running at the same moment conflict with this
+      // transaction, so one of them is retried with fresh data (see ScheduleGroup.studentsChangedAt).
+      const touchedGroups = [group._id, ...moved.map((r) => r.schedule?.standardGroup).filter(Boolean)];
+      await ScheduleGroup.updateMany(
+        { _id: { $in: touchedGroups } },
+        { $set: { studentsChangedAt: now } },
+        { session, timestamps: false },
+      );
+      await adjustSeats(deltas, session);
+
       const fromTemplate = {
         standardGroup: group._id,
-        items: toScheduleItems(group, staff._id),
+        items: toScheduleItems(current, staff._id),
         state: E.SCHEDULE_STATES.PROCESSED,
         processedAt: now,
         processedBy: actor,
@@ -217,6 +238,8 @@ export async function assignStudentsToGroup(group, students, staff) {
       })), { session });
 
       // Normal-student workflow status (Req 6, 122). There is no workflowService yet, so it is set here.
+      // Student.workflow describes the CURRENT term only, so preparing another term's groups leaves it alone.
+      if (!isCurrentTerm) return;
       await Student.updateMany({ _id: { $in: moved.map((r) => r.student._id) } }, {
         $set: {
           workflow: {
@@ -357,6 +380,7 @@ export async function groupStudents(group) {
  * Each shows its current group in the group's term (null = not assigned yet), whether it is already
  * in this group, and whether an open swap request stops it from being moved.
  * search: matches the start of the student ID, or part of the name or GUC email.
+ * Returns { students, truncated }: truncated = more than 200 matched, so narrow the search.
  */
 export async function groupCandidates(group, search) {
   const termId = group.term._id || group.term;
@@ -372,11 +396,14 @@ export async function groupCandidates(group, search) {
     const part = new RegExp(escapeRegex(text), 'i');
     filter.$or = [{ studentId: new RegExp(`^${escapeRegex(text)}`) }, { fullName: part }, { email: part }];
   }
-  const students = await Student.find(filter)
+  // One extra row tells whether the list was cut off (then the UI should ask for a search).
+  const found = await Student.find(filter)
     .select('studentId fullName email')
     .sort({ studentId: 1 })
-    .limit(MAX_CANDIDATES)
+    .limit(MAX_CANDIDATES + 1)
     .lean();
+  const truncated = found.length > MAX_CANDIDATES;
+  const students = found.slice(0, MAX_CANDIDATES);
 
   const ids = students.map((s) => s._id);
   const [schedules, openSwaps] = await Promise.all([
@@ -384,21 +411,24 @@ export async function groupCandidates(group, search) {
       .select('student standardGroup')
       .populate('standardGroup', 'major semester groupNumber')
       .lean(),
-    SwapRequest.find({ requester: { $in: ids }, term: termId, status: E.SWAP_STATUS.OPEN }).select('requester').lean(),
+    openSwapsOf(ids, termId),
   ]);
   const groupOf = new Map(schedules.map((s) => [String(s.student), s.standardGroup]));
   const swapping = new Set(openSwaps.map((s) => String(s.requester)));
 
-  return students.map((s) => {
-    const current = groupOf.get(String(s._id)) || null;
-    return {
-      id: String(s._id),
-      studentId: s.studentId,
-      fullName: s.fullName,
-      email: s.email,
-      currentGroup: groupRef(current),
-      inThisGroup: Boolean(current) && String(current._id) === String(group._id),
-      hasOpenSwapRequest: swapping.has(String(s._id)),
-    };
-  });
+  return {
+    truncated,
+    students: students.map((s) => {
+      const current = groupOf.get(String(s._id)) || null;
+      return {
+        id: String(s._id),
+        studentId: s.studentId,
+        fullName: s.fullName,
+        email: s.email,
+        currentGroup: groupRef(current),
+        inThisGroup: Boolean(current) && String(current._id) === String(group._id),
+        hasOpenSwapRequest: swapping.has(String(s._id)),
+      };
+    }),
+  };
 }

@@ -41,10 +41,23 @@ export function readCohort({ major, semester }) {
   return { major: m, semester: s };
 }
 
+/** A number or a digits-only string, so true, [5] or "1e1" are not quietly turned into numbers. */
 export function readGroupNumber(value) {
-  const n = Number(value);
+  const ok = typeof value === 'number' || (typeof value === 'string' && /^\s*\d+\s*$/.test(value));
+  const n = ok ? Number(value) : NaN;
   if (!Number.isInteger(n) || n < 1) throw httpError(400, 'Group number must be a whole number of 1 or more');
   return n;
+}
+
+const MAX_LABEL_LENGTH = 100;
+
+/** An optional label: text (or a number), trimmed, at most 100 characters. Empty -> `fallback`. */
+export function readLabel(value, fallback) {
+  if (value === undefined || value === null) return fallback;
+  if (typeof value !== 'string' && typeof value !== 'number') throw httpError(400, 'Label must be text');
+  const label = String(value).trim();
+  if (label.length > MAX_LABEL_LENGTH) throw httpError(400, `Label must be at most ${MAX_LABEL_LENGTH} characters`);
+  return label || fallback;
 }
 
 export const cohortName = (major, semester, groupNumber) => (
@@ -60,7 +73,9 @@ export const templateLabel = (major, semester, groupNumber) => `${major} ${semes
  */
 export function assertSameCohort(group, { term, major, semester }) {
   const changed = [];
-  if (term !== undefined && String(term) !== String(group.term._id || group.term)) changed.push('term');
+  // The term may come back as an id or as the { id, name } object templateView() sends.
+  const termId = term?.id ?? term?._id ?? term;
+  if (term !== undefined && String(termId) !== String(group.term._id || group.term)) changed.push('term');
   if (major !== undefined && String(major).trim().toUpperCase() !== group.major) changed.push('major');
   if (semester !== undefined && Number(semester) !== group.semester) changed.push('semester');
   if (changed.length) {
@@ -259,7 +274,7 @@ export async function checkStoredTemplate(group) {
   const termId = group.term._id || group.term;
   const templateCourses = await getTemplateCourses(termId, group.major, group.semester);
   const entries = group.entries.map((e) => ({
-    course: e.course._id || e.course,
+    course: e.course?._id || e.course, // null when the course was deleted: reported as an issue
     courseCode: e.courseCode,
     offering: e.offering,
     sections: Object.fromEntries(COMPONENTS.map((t) => [t, e.sections?.[t]?._id || e.sections?.[t] || null])),

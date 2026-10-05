@@ -8,7 +8,7 @@ import { ScheduleGroup } from '../models/index.js';
 import httpError from '../utils/httpError.js';
 import { assertTermNotEnded, resolveTerm } from '../services/termService.js';
 import {
-  readCohort, readGroupNumber, cohortName, templateLabel, assertSameCohort,
+  readCohort, readGroupNumber, readLabel, cohortName, templateLabel, assertSameCohort,
   getTemplateCourses, nextGroupNumber, assertGroupNumberFree,
   buildEntries, validateEntries, assertNoBlockingIssues, assertPublishable,
   loadTemplate, checkStoredTemplate, templateView, getBuilderData,
@@ -72,7 +72,9 @@ export async function getGroupBuilder(req, res) {
     getBuilderData(group.term, group.major, group.semester, { excludeGroupId: group._id }),
     checkStoredTemplate(group),
   ]);
-  res.json({ ...builder, template: templateView(group, validation) });
+  // The next free number is for new templates; here the template keeps its own (template.groupNumber).
+  const { suggestedGroupNumber, ...editData } = builder; // eslint-disable-line no-unused-vars
+  res.json({ ...editData, template: templateView(group, validation) });
 }
 
 // PATCH /api/schedule-groups/:id  (Coordinator) — Req 29. Send only what changes.
@@ -102,7 +104,7 @@ export async function updateGroup(req, res) {
   }
   // An empty label, or an automatic one when the number changes, becomes the automatic label.
   if (body.label !== undefined) {
-    group.label = String(body.label ?? '').trim() || templateLabel(major, semester, group.groupNumber);
+    group.label = readLabel(body.label, templateLabel(major, semester, group.groupNumber));
   } else if (hadAutoLabel) {
     group.label = templateLabel(major, semester, group.groupNumber);
   }
@@ -164,7 +166,7 @@ export async function createGroup(req, res) {
     major,
     semester,
     groupNumber,
-    label: String(body.label ?? '').trim() || templateLabel(major, semester, groupNumber),
+    label: readLabel(body.label, templateLabel(major, semester, groupNumber)),
     entries,
     status: E.PUBLICATION_STATUS.DRAFT,
     createdBy: req.user._id,
@@ -220,8 +222,10 @@ export async function listGroupStudents(req, res) {
 // semester who can be assigned, each with their current group (null = not assigned yet).
 export async function listGroupCandidates(req, res) {
   const group = await loadTemplate(req.params.id);
+  const { students, truncated } = await groupCandidates(group, req.query.search);
   res.json({
     group: { ...groupRef(group), label: group.label, status: group.status },
-    students: await groupCandidates(group, req.query.search),
+    students,
+    truncated, // true = more than 200 matched; ask the user to search
   });
 }
