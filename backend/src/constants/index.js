@@ -305,6 +305,8 @@ const SCHEDULE_ACTIVITY_ACTIONS = Object.freeze({
   SLOT_CHANGE_APPLIED: 'slot_change_applied',
   EXTRA_HOURS_APPLIED: 'extra_hours_applied',
   EXTRA_HOURS_REVOKED: 'extra_hours_revoked',
+  GROUP_ASSIGNED: 'group_assigned',     // Req 30: normal student placed in a standard schedule group
+  GROUP_REASSIGNED: 'group_reassigned', // Req 30: moved to another group of the same cohort
 });
 
 const CALENDAR_PROVIDERS = Object.freeze({ GOOGLE: 'google', MICROSOFT: 'microsoft' });

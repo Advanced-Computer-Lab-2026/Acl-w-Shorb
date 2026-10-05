@@ -1,8 +1,8 @@
-// /api/schedule-groups — standard schedule templates for normal students (Req 28, 29; 30 adds to this file).
+// /api/schedule-groups — standard schedule templates for normal students (Req 28, 29, 30).
 import { Router } from 'express';
 import * as E from '../constants/index.js';
 import {
-  getBuilder, listGroups, getGroup, getGroupBuilder, createGroup, updateGroup, publishGroup,
+  getBuilder, listGroups, getGroup, getGroupBuilder, createGroup, updateGroup, publishGroup, assignStudents,
 } from '../controllers/scheduleGroupController.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 
@@ -18,5 +18,6 @@ router.get('/:id/builder', canRead, getGroupBuilder);
 router.post('/', canEdit, createGroup);
 router.patch('/:id', canEdit, updateGroup);
 router.post('/:id/publish', canEdit, publishGroup);
+router.post('/:id/students', canEdit, assignStudents);
 
 export default router;

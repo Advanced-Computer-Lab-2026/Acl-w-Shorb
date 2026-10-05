@@ -1,6 +1,8 @@
 // Req 28: Coordinator creates and publishes standard schedule templates for normal students.
 // Req 29: Coordinator updates them.
-// All rules live in services/scheduleGroupService.js so Req 29 (update) and Req 30 (assign) reuse them.
+// Req 30: Coordinator assigns or reassigns normal students to them.
+// All rules live in services/scheduleGroupService.js so Req 29 (update) and Req 30 (assign) reuse them;
+// assigning students lives in services/scheduleAssignmentService.js.
 import * as E from '../constants/index.js';
 import { ScheduleGroup } from '../models/index.js';
 import httpError from '../utils/httpError.js';
@@ -11,6 +13,9 @@ import {
   buildEntries, validateEntries, assertNoBlockingIssues, assertPublishable,
   loadTemplate, checkStoredTemplate, templateView, getBuilderData,
 } from '../services/scheduleGroupService.js';
+import {
+  readStudentIds, assertGroupAssignable, checkStudents, assignStudentsToGroup, assignmentSummary, groupRef,
+} from '../services/scheduleAssignmentService.js';
 
 // GET /api/schedule-groups/builder?major=CS&semester=5&term=<id>
 // The automatic course list with every section to choose from (term defaults to the current one).
@@ -176,4 +181,20 @@ export async function publishGroup(req, res) {
   group.updatedBy = req.user._id;
   await group.save();
   res.json(templateView(group, validation));
+}
+
+// POST /api/schedule-groups/:id/students  (Coordinator) — Req 30.
+// Body: { studentIds: ['62-1101', ...] } (GUC student IDs). Students without a group are assigned,
+// students in another group of the same major and semester are reassigned. All or nothing.
+// Each student's processed schedule is created from this group's published template.
+export async function assignStudents(req, res) {
+  const group = await loadTemplate(req.params.id);
+  await assertGroupAssignable(group);
+  const students = await checkStudents(group, readStudentIds(req.body?.studentIds));
+  const results = await assignStudentsToGroup(group, students, req.user);
+  res.json({
+    message: assignmentSummary(group, results),
+    group: { ...groupRef(group), label: group.label },
+    students: results,
+  });
 }
