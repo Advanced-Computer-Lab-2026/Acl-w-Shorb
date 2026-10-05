@@ -210,3 +210,42 @@ export const advisingStudents = [
   { studentId: '57-0593', fullName: 'Seif Amr', major: 'CS', currentSemester: 9, targetGpa: 3.85, advisingReasons: ['probation', 'more_than_two_failed_in_season'], advisor: 1 },
   { studentId: '57-8890', fullName: 'Rana Mostafa', major: 'DMET', currentSemester: 8, targetGpa: 2.7, advisingReasons: ['more_than_two_failed_in_season'], advisor: 3, enrollmentStatus: 'inactive' },
 ];
+
+/* ------------------------------------------------------------------ */
+/* Normal students (standard schedule groups, no advisor)              */
+/* email is written out in full here (not generated from the name).    */
+/* password (optional) overrides the shared seed password.             */
+/* targetGpa (optional) generates a transcript like advising students; */
+/*   uniformGrades: true gives every course exactly that grade.        */
+/* ------------------------------------------------------------------ */
+export const normalStudents = [
+  // Team test account with a real inbox, used to test the password-reset email (Req 2).
+  // 0.7 = A+ on the GUC scale, so every past course is an A+.
+  { studentId: '61-11184', fullName: 'Yahia Hosny', email: 'yahia.hosny@student.guc.edu.eg', password: 'Yahiaahmed2@', major: 'CS', currentSemester: 7, targetGpa: 0.7, uniformGrades: true },
+];
+
+/* ------------------------------------------------------------------ */
+/* Notifications (inbox test data, Req 5)                              */
+/* to = recipient email. hoursAgo sets createdAt so the inbox has a    */
+/*   real newest-first order. read: true marks it as already read.     */
+/* ------------------------------------------------------------------ */
+export const notifications = [
+  // Yahia Hosny (team test account): mix of read and unread.
+  { to: 'yahia.hosny@student.guc.edu.eg', type: 'system', title: 'Welcome to the advising portal', message: 'Your account is ready. Check this inbox for updates about your schedule and requests.', hoursAgo: 240, read: true },
+  { to: 'yahia.hosny@student.guc.edu.eg', type: 'password_reset', title: 'Your password was changed', message: 'Your password was reset successfully. If this was not you, contact the MET coordinator immediately.', hoursAgo: 72, read: true },
+  { to: 'yahia.hosny@student.guc.edu.eg', type: 'schedule_ready_for_review', title: 'Your schedule is ready for review', message: 'Your draft schedule for the current term is ready. Review it and submit any slot-change requests before the deadline.', link: '/student', hoursAgo: 20 },
+  { to: 'yahia.hosny@student.guc.edu.eg', type: 'advising_deadline_reminder', title: 'Advising deadline in 48 hours', message: 'Finalize your schedule within the next 48 hours. Unfinished schedules are locked after the deadline.', link: '/student', hoursAgo: 2, emailRequested: true },
+
+  // Advising students
+  { to: 'ahmed.khaled@student.guc.edu.eg', type: 'advisor_assigned_student', title: 'You have been assigned an advisor', message: 'Dr. Mona Hassan is now your academic advisor. Book a meeting to plan your next term.', hoursAgo: 96, read: true },
+  { to: 'ahmed.khaled@student.guc.edu.eg', type: 'slot_change_decided', title: 'Slot change request approved', message: 'Your request to move to a different tutorial group was approved.', link: '/student', hoursAgo: 5 },
+  { to: 'mariam.youssef@student.guc.edu.eg', type: 'extra_hours_decided', title: 'Extra hours request rejected', message: 'Your request for extra credit hours was rejected. See the coordinator note for details.', link: '/student', hoursAgo: 30 },
+  { to: 'youssef.tamer@student.guc.edu.eg', type: 'payment_succeeded', title: 'Payment received', message: 'We received your payment. A receipt is available in your wallet.', link: '/student', hoursAgo: 12, read: true },
+
+  // Staff
+  { to: 'mona.hassan@guc.edu.eg', type: 'advisor_added', title: 'You were added to the advising team', message: 'The coordinator added you as an advisor for the current term.', hoursAgo: 200, read: true },
+  { to: 'mona.hassan@guc.edu.eg', type: 'slot_change_submitted', title: 'New slot change request', message: 'Ahmed Khaled (58-1234) submitted a slot change request.', link: '/advisor', hoursAgo: 8 },
+  { to: 'coordinator@guc.edu.eg', type: 'extra_hours_requested', title: 'New extra hours request', message: 'Mariam Youssef (58-2210) requested extra credit hours.', link: '/coordinator', hoursAgo: 48, read: true },
+  { to: 'coordinator@guc.edu.eg', type: 'exit_exam_requested', title: 'New exit exam request', message: 'Seif Amr (57-0593) requested an exit exam.', link: '/coordinator', hoursAgo: 3 },
+  { to: 'admin@guc.edu.eg', type: 'financial_reversal_requested', title: 'Financial reversal requested', message: 'A refund reversal is waiting for your review.', link: '/admin', hoursAgo: 6 },
+];

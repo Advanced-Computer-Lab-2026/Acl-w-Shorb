@@ -49,7 +49,8 @@ const weightedGpa = (attempts) => {
 };
 
 /**
- * @param spec      one entry of data.advisingStudents
+ * @param spec      one entry of data.advisingStudents or data.normalStudents
+ *                  (uniformGrades: true = every course gets exactly targetGpa, no spread)
  * @param student   the Student document (for _id)
  * @param courses   all Course documents
  * @param current   the current AcademicTerm data
@@ -67,20 +68,21 @@ export function buildHistory({ spec, student, courses, current, probationThresho
   const standings = [];
   let consecutiveProbation = 0;
   let gradeIndex = 0;
+  const reasons = spec.advisingReasons || []; // normal students have none
 
   for (const semester of pastSemesters) {
     const taken = coursesIn(semester);
     const when = pastTerm(current, spec.currentSemester - semester);
     const isLast = semester === lastSemester;
-    const failCount = isLast && spec.advisingReasons.includes(E.ADVISING_REASONS.MORE_THAN_TWO_FAILED) ? 3 : 0;
-    const unattendedCount = isLast && spec.advisingReasons.includes(E.ADVISING_REASONS.UNATTENDED_COURSES) ? 1 : 0;
+    const failCount = isLast && reasons.includes(E.ADVISING_REASONS.MORE_THAN_TWO_FAILED) ? 3 : 0;
+    const unattendedCount = isLast && reasons.includes(E.ADVISING_REASONS.UNATTENDED_COURSES) ? 1 : 0;
 
     const termAttempts = taken.map((course, i) => {
       let result = E.ATTEMPT_RESULTS.PASSED;
       let grade;
       if (i < failCount) { result = E.ATTEMPT_RESULTS.FAILED; grade = FAIL; }
       else if (i < failCount + unattendedCount) { result = E.ATTEMPT_RESULTS.UNATTENDED; grade = UNATTENDED; }
-      else { grade = passingGrade(spec.targetGpa, gradeIndex); gradeIndex += 1; }
+      else { grade = passingGrade(spec.targetGpa, spec.uniformGrades ? 0 : gradeIndex); gradeIndex += 1; }
       return {
         student: student._id,
         course: course._id,
