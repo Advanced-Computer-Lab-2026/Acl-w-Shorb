@@ -1,8 +1,9 @@
 // Temporary home page for every role until the real dashboards are built.
 import { useState } from 'react';
-import { LogOut, Loader2 } from 'lucide-react';
+import { ArrowUpRight, LogOut, Loader2 } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import useAuth from '../context/useAuth';
-import { ROLE_LABELS } from '../constants/roles';
+import { ROLE_LABELS, ROLES } from '../constants/roles';
 
 export default function PlaceholderHome() {
   const { user, logout } = useAuth();
@@ -17,6 +18,15 @@ export default function PlaceholderHome() {
     <div className="min-h-screen flex items-center justify-center bg-gray-50 p-6">
       <div className="flex items-center gap-4 bg-white border border-gray-200 rounded-2xl shadow-sm px-6 py-4">
         <p className="text-lg font-semibold text-gray-900">Logged in: {ROLE_LABELS[user.role]}</p>
+        {user.role === ROLES.STUDENT && (
+          <Link
+            to="/student/transaction-history"
+            className="inline-flex items-center gap-2 rounded-lg bg-indigo-50 px-3 py-2 text-sm font-semibold text-indigo-800 transition-colors hover:bg-indigo-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2"
+          >
+            Wallet history
+            <ArrowUpRight aria-hidden="true" className="h-4 w-4" />
+          </Link>
+        )}
         <button
           type="button"
           onClick={handleLogout}

@@ -234,7 +234,7 @@ const REVERSAL_TYPES = Object.freeze({ REFUND: 'refund_to_wallet', CANCEL_DEFERR
 
 const WALLET_TX_TYPES = Object.freeze({ CREDIT: 'credit', DEBIT: 'debit' });
 const WALLET_TX_REASONS = Object.freeze({
-  REFUND: 'refund', PAYMENT: 'payment', ADJUSTMENT: 'adjustment', TOP_UP: 'top_up',
+  REFUND: 'refund', PAYMENT: 'payment',
 });
 
 // Req 103–113
