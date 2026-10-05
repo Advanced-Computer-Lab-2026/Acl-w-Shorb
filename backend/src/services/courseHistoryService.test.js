@@ -131,25 +131,20 @@ test('never-attempted curriculum courses are grouped by recommended semester', (
   ]);
 });
 
-test('withdrawn and incomplete remain unresolved, while unattended is treated as F', () => {
+test('unattended attempts use U in history and remain eligible to repeat', () => {
   const result = classifyCourseHistory({
     student,
-    curriculumCourses: [course('8', 5), course('9', 6), course('10', 7)],
-    attempts: [
-      attempt('8', 'withdrawn', '2024/2025'),
-      attempt('9', 'unattended', '2024/2025'),
-      attempt('10', 'incomplete', '2024/2025'),
-    ],
-    attemptCourses: [course('8'), course('9'), course('10')],
+    curriculumCourses: [course('9', 6)],
+    attempts: [attempt('9', 'unattended', '2024/2025')],
+    attemptCourses: [course('9')],
   });
 
-  assert.deepEqual(result.categories.failed.map(({ code, grade }) => [code, grade]), [['CSEN 9', 'F']]);
-  assert.deepEqual(result.categories.completed.map(({ code, grade }) => [code, grade]), [['CSEN 9', 'F']]);
+  assert.deepEqual(result.categories.failed.map(({ code, grade }) => [code, grade]), [['CSEN 9', 'U']]);
+  assert.deepEqual(result.categories.completed.map(({ code, grade }) => [code, grade]), [['CSEN 9', 'U']]);
   assert.equal(result.categories.notTaken.length, 0);
-  assert.deepEqual(new Set(result.unclassifiedAttempts.map((item) => item.result)), new Set(['withdrawn', 'incomplete']));
 });
 
-test('an unattended attempt followed by a pass stays in history as F but no longer needs a repeat', () => {
+test('an unattended attempt followed by a pass stays in history as U but no longer needs a repeat', () => {
   const result = classifyCourseHistory({
     student,
     curriculumCourses: [],
@@ -161,11 +156,10 @@ test('an unattended attempt followed by a pass stays in history as F but no long
   });
 
   assert.deepEqual(result.categories.completed.map(({ grade, term }) => [grade, term]), [
-    ['F', 'Winter 2023/2024'],
+    ['U', 'Winter 2023/2024'],
     ['B', 'Winter 2024/2025'],
   ]);
   assert.equal(result.categories.failed.length, 0);
-  assert.equal(result.unclassifiedAttempts.length, 0);
 });
 
 test('completed attempts with missing or undetermined grades default to F', () => {
@@ -180,18 +174,6 @@ test('completed attempts with missing or undetermined grades default to F', () =
   });
 
   assert.deepEqual(result.categories.completed.map((item) => item.grade), ['F', 'F']);
-});
-
-test('transferred credit is shown as completed per the attempt schema documentation', () => {
-  const result = classifyCourseHistory({
-    student,
-    curriculumCourses: [],
-    attempts: [attempt('11', 'transferred', '2022/2023', { grade: { letter: 'TR' } })],
-    attemptCourses: [course('11')],
-  });
-
-  assert.deepEqual(result.categories.completed.map((item) => item.grade), ['TR']);
-  assert.equal(result.unclassifiedAttempts.length, 0);
 });
 
 test('attempted-course categories sort by academic year, then Winter before Spring', () => {

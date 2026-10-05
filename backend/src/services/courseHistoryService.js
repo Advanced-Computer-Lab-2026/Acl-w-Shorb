@@ -9,14 +9,6 @@ const ATTEMPT_TYPE_ORDER = {
   [E.ATTEMPT_TYPES.SECOND_MAKEUP]: 2,
   [E.ATTEMPT_TYPES.EXIT_EXAM]: 3,
 };
-const RECOGNIZED_RESULTS = new Set([
-  E.ATTEMPT_RESULTS.IN_PROGRESS,
-  E.ATTEMPT_RESULTS.PASSED,
-  E.ATTEMPT_RESULTS.FAILED,
-  E.ATTEMPT_RESULTS.UNATTENDED,
-  E.ATTEMPT_RESULTS.TRANSFERRED,
-]);
-
 function attemptOrder(attempt) {
   return [
     Number(attempt.academicYear?.slice(0, 4)) || 0,
@@ -51,7 +43,8 @@ function termLabel(attempt) {
 }
 
 function gradeLabel(attempt) {
-  if ([E.ATTEMPT_RESULTS.FAILED, E.ATTEMPT_RESULTS.UNATTENDED].includes(attempt.result)) return 'F';
+  if (attempt.result === E.ATTEMPT_RESULTS.UNATTENDED) return 'U';
+  if (attempt.result === E.ATTEMPT_RESULTS.FAILED) return 'F';
   const letter = attempt.grade?.letter?.trim();
   const unspecifiedGrades = new Set(['', '-', String.fromCharCode(0x2014), 'N/A', 'NA', 'TBD', 'UNDETERMINED']);
   if (letter && !unspecifiedGrades.has(letter.toUpperCase())) return letter;
@@ -96,21 +89,19 @@ export function classifyCourseHistory({ student, attempts, curriculumCourses, at
   });
 
   const categories = { completed: [], inProgress: [], failed: [], notTaken: [] };
-  const unclassifiedAttempts = [];
 
   attemptsByCourse.forEach((courseAttempts, id) => {
     const ordered = [...courseAttempts].sort(compareAttempts);
     const source = coursesById.get(id);
     const active = ordered.filter((attempt) => attempt.result === E.ATTEMPT_RESULTS.IN_PROGRESS);
     const passed = ordered.filter((attempt) => attempt.result === E.ATTEMPT_RESULTS.PASSED);
-    const transferred = ordered.filter((attempt) => attempt.result === E.ATTEMPT_RESULTS.TRANSFERRED);
     const failed = ordered.filter((attempt) => [
       E.ATTEMPT_RESULTS.FAILED,
       E.ATTEMPT_RESULTS.UNATTENDED,
     ].includes(attempt.result));
     const latestActive = active[active.length - 1];
     const latestFailed = failed[failed.length - 1];
-    const successful = [...passed, ...transferred].sort(compareAttempts);
+    const successful = [...passed].sort(compareAttempts);
     const latestSuccessful = successful[successful.length - 1];
     const activeIsLatestOutcome = latestActive
       && (!latestFailed || compareAttempts(latestActive, latestFailed) > 0)
@@ -125,7 +116,6 @@ export function classifyCourseHistory({ student, attempts, curriculumCourses, at
         E.ATTEMPT_RESULTS.PASSED,
         E.ATTEMPT_RESULTS.FAILED,
         E.ATTEMPT_RESULTS.UNATTENDED,
-        E.ATTEMPT_RESULTS.TRANSFERRED,
       ].includes(attempt.result))
       .forEach((attempt) => {
         categories.completed.push({
@@ -163,14 +153,6 @@ export function classifyCourseHistory({ student, attempts, curriculumCourses, at
       });
     }
 
-    ordered.filter((attempt) => !RECOGNIZED_RESULTS.has(attempt.result)).forEach((attempt) => {
-      unclassifiedAttempts.push({
-        ...describeCourse(source, attempt),
-        result: attempt.result,
-        term: termLabel(attempt),
-      });
-    });
-
   });
 
   curriculumCourses.forEach((course) => {
@@ -194,7 +176,7 @@ export function classifyCourseHistory({ student, attempts, curriculumCourses, at
   categories.failed.sort(compareCourseTerms);
   categories.notTaken.sort((a, b) => a.code.localeCompare(b.code));
 
-  return { categories, unclassifiedAttempts };
+  return { categories };
 }
 
 export async function getStudentAcademicHistory(authenticatedUserId) {
@@ -229,7 +211,7 @@ export async function getStudentAcademicHistory(authenticatedUserId) {
       .lean(),
   ]);
 
-  const { categories, unclassifiedAttempts } = classifyCourseHistory({
+  const { categories } = classifyCourseHistory({
     student,
     attempts,
     attemptCourses,
@@ -253,6 +235,5 @@ export async function getStudentAcademicHistory(authenticatedUserId) {
       gpa: standing.termGpa ?? null,
       totalCredits: standing.creditHoursEarned ?? null,
     })),
-    unclassifiedAttempts,
   };
 }

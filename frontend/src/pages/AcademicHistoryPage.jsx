@@ -11,16 +11,10 @@ import {
   Download,
   GraduationCap,
   Loader2,
-  Search,
   TriangleAlert,
   UserRound,
 } from 'lucide-react';
-import {
-  getMyAcademicHistory,
-  getSelectedStudentAcademicHistory,
-  lookupStudentById,
-  searchStudentsByName,
-} from '../api/academicHistoryApi';
+import { getMyAcademicHistory } from '../api/academicHistoryApi';
 import errorMessage from '../utils/errorMessage';
 import useAuth from '../context/useAuth';
 import { ROLES } from '../constants/roles';
@@ -87,6 +81,15 @@ const SUMMARY_FIELDS = [
   { key: 'completedHours', label: 'Completed hours', icon: null },
   { key: 'currentSemester', label: 'Current semester', icon: CalendarDays },
 ];
+
+const EMPTY_HISTORY = {
+  student: {},
+  completed: [],
+  inProgress: [],
+  failed: [],
+  notTaken: [],
+  semesterSummaries: [],
+};
 
 function displayValue(value) {
   if (value === undefined || value === null || value === '') return '—';
@@ -157,7 +160,7 @@ function groupCoursesByTerm(courses, semesterSummaries = []) {
     return {
       key,
       courses: groupedCourses,
-      summary: (course.attemptType || 'regular') === 'regular' ? summaries.get(summaryKey) : undefined,
+      summary: summaries.get(summaryKey),
     };
   });
 }
@@ -216,7 +219,7 @@ function CourseTable({ tabId, courses = [], semesterSummaries = [] }) {
           {courses.length > 0 && tabId === 'completed' ? (
             termGroups.map((group) => {
               const totalCredits = group.courses.reduce((sum, course) => (
-                ['passed', 'transferred'].includes(course.result)
+                course.result === 'passed'
                   ? sum + (Number(course.creditHours) || 0)
                   : sum
               ), 0);
@@ -303,116 +306,29 @@ export default function AcademicHistoryPage() {
   const navigate = useNavigate();
   const tabListId = useId();
   const tabRefs = useRef([]);
-  const requestId = useRef(0);
-  const [activeTab, setActiveTab] = useState('completed');
-  const [history, setHistory] = useState(null);
-  const [loading, setLoading] = useState(user?.role === ROLES.STUDENT);
-  const [error, setError] = useState('');
-  const [selectedStudent, setSelectedStudent] = useState(null);
-  const [nameQuery, setNameQuery] = useState('');
-  const [studentIdQuery, setStudentIdQuery] = useState('');
-  const [suggestions, setSuggestions] = useState([]);
-  const [searching, setSearching] = useState(false);
-  const [searchError, setSearchError] = useState('');
-  const [exportError, setExportError] = useState('');
-  const [suggestionsOpen, setSuggestionsOpen] = useState(false);
   const isStudent = user?.role === ROLES.STUDENT;
-  const isAcademicStaff = [ROLES.ADVISOR, ROLES.COORDINATOR].includes(user?.role);
+  const [activeTab, setActiveTab] = useState('completed');
+  const [history, setHistory] = useState(isStudent ? null : EMPTY_HISTORY);
+  const [loading, setLoading] = useState(isStudent);
+  const [error, setError] = useState('');
+  const [exportError, setExportError] = useState('');
 
-  useEffect(() => {
-    if (!isStudent) return undefined;
-    let active = true;
-    getMyAcademicHistory()
-      .then((data) => { if (active) setHistory(data); })
-      .catch((requestError) => {
-        if (active) setError(errorMessage(requestError, 'Academic history could not be loaded. Please try again.'));
-      })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
-  }, [isStudent]);
-
-  useEffect(() => {
-    const query = nameQuery.trim();
-    if (!isAcademicStaff || query.length < 2) return undefined;
-    let active = true;
-    const timeout = window.setTimeout(() => {
-      setSearching(true);
-      setSearchError('');
-      searchStudentsByName(query)
-        .then((results) => {
-          if (active) {
-            setSuggestions(results);
-            setSuggestionsOpen(true);
-          }
-        })
-        .catch((requestError) => {
-          if (active) {
-            setSuggestions([]);
-            setSearchError(errorMessage(requestError, 'Student search is unavailable. Please try again.'));
-          }
-        })
-        .finally(() => { if (active) setSearching(false); });
-    }, 250);
-    return () => {
-      active = false;
-      window.clearTimeout(timeout);
-    };
-  }, [isAcademicStaff, nameQuery]);
-
-  const fetchHistory = useCallback(async (studentId) => {
-    const currentRequest = ++requestId.current;
+  const fetchHistory = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
-      const data = isStudent
-        ? await getMyAcademicHistory()
-        : await getSelectedStudentAcademicHistory(studentId);
-      if (currentRequest === requestId.current) setHistory(data);
+      setHistory(await getMyAcademicHistory());
     } catch (requestError) {
-      if (currentRequest === requestId.current) {
-        setHistory(null);
-        setError(errorMessage(requestError, 'Academic history could not be loaded. Please try again.'));
-      }
+      setHistory(null);
+      setError(errorMessage(requestError, 'Academic history could not be loaded. Please try again.'));
     } finally {
-      if (currentRequest === requestId.current) setLoading(false);
+      setLoading(false);
     }
-  }, [isStudent]);
+  }, []);
 
-  const chooseStudent = (student) => {
-    setSelectedStudent(student);
-    setNameQuery('');
-    setStudentIdQuery(student.studentId);
-    setSuggestions([]);
-    setSuggestionsOpen(false);
-    setSearchError('');
-    setHistory(null);
-    fetchHistory(student.id);
-  };
-
-  const handleIdLookup = async (event) => {
-    event.preventDefault();
-    const studentId = studentIdQuery.trim();
-    if (!studentId) {
-      setSearchError('Enter the exact student ID.');
-      return;
-    }
-    requestId.current += 1;
-    setSelectedStudent(null);
-    setHistory(null);
-    setError('');
-    setSearching(true);
-    setSearchError('');
-    try {
-      const student = await lookupStudentById(studentId);
-      chooseStudent(student);
-    } catch (requestError) {
-      setSearchError(requestError.response?.status === 404
-        ? 'No student found with that ID.'
-        : errorMessage(requestError, 'Student lookup is unavailable. Please try again.'));
-    } finally {
-      setSearching(false);
-    }
-  };
+  useEffect(() => {
+    if (isStudent) fetchHistory();
+  }, [fetchHistory, isStudent]);
 
   const coursesByTab = {
     completed: history?.completed || [],
@@ -447,7 +363,7 @@ export default function AcademicHistoryPage() {
   const currentIndex = TABS.findIndex((tab) => tab.id === activeTab);
   const currentTab = TABS[currentIndex];
   const isPageLoading = isStudent && loading;
-  const canShowHistory = Boolean(history) && (!isAcademicStaff || selectedStudent);
+  const canShowHistory = Boolean(history);
 
   const handleDownloadPdf = () => {
     try {
@@ -467,7 +383,7 @@ export default function AcademicHistoryPage() {
               <GraduationCap aria-hidden="true" className="h-6 w-6 text-indigo-100" />
             </div>
             <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-indigo-300">{isAcademicStaff ? 'Academic services' : 'Student portal'}</p>
+              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-indigo-300">Student portal</p>
               <h1 className="mt-1 text-2xl font-bold tracking-tight">Academic History</h1>
             </div>
           </div>
@@ -483,139 +399,24 @@ export default function AcademicHistoryPage() {
       </header>
 
       <main className="mx-auto max-w-[1440px] space-y-7 px-12 py-8">
-        {isAcademicStaff && (
-          <section aria-labelledby="student-select-title" className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
-            <div className="mb-5 flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-700"><Search aria-hidden="true" className="h-5 w-5" /></div>
-              <div>
-                <h2 id="student-select-title" className="text-base font-semibold text-gray-900">Find a student</h2>
-                <p className="mt-0.5 text-sm text-gray-500">Search by name or enter an exact student ID.</p>
-              </div>
-            </div>
-            <div className="grid grid-cols-[minmax(0,1fr)_minmax(320px,0.8fr)] items-start gap-6">
-              <div className="relative">
-                <label htmlFor="student-name-search" className="mb-2 block text-sm font-medium text-gray-700">Student name</label>
-                <input
-                  id="student-name-search"
-                  type="search"
-                  autoComplete="off"
-                  role="combobox"
-                  aria-autocomplete="list"
-                  aria-expanded={suggestionsOpen && suggestions.length > 0}
-                  aria-controls="student-name-suggestions"
-                  aria-describedby="student-name-help"
-                  value={nameQuery}
-                  onChange={(event) => {
-                    const value = event.target.value;
-                    setNameQuery(value);
-                    setSuggestionsOpen(true);
-                    if (value.trim().length < 2) {
-                      setSuggestions([]);
-                      setSearching(false);
-                    }
-                    setSearchError('');
-                  }}
-                  onFocus={() => setSuggestionsOpen(true)}
-                  onBlur={() => window.setTimeout(() => setSuggestionsOpen(false), 150)}
-                  placeholder="Type at least 2 letters"
-                  className="w-full rounded-xl border border-gray-300 bg-white px-4 py-3 text-sm text-gray-900 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
-                />
-                <p id="student-name-help" className="mt-2 text-xs text-gray-500">Results show students you are authorized to view.</p>
-                {searching && nameQuery.trim().length >= 2 && <p role="status" className="mt-2 text-xs font-medium text-indigo-700">Searching students…</p>}
-                {suggestionsOpen && suggestions.length > 0 && (
-                  <ul id="student-name-suggestions" role="listbox" aria-label="Matching students" className="absolute z-20 mt-2 max-h-64 w-full overflow-auto rounded-xl border border-gray-200 bg-white py-1 shadow-lg">
-                    {suggestions.map((student) => (
-                      <li key={student.id}>
-                        <button
-                          type="button"
-                          role="option"
-                          aria-selected="false"
-                          onMouseDown={(event) => event.preventDefault()}
-                          onClick={() => chooseStudent(student)}
-                          className="flex w-full items-center justify-between gap-6 px-4 py-3 text-left transition-colors hover:bg-indigo-50 focus:bg-indigo-50 focus:outline-none"
-                        >
-                          <span className="min-w-0">
-                            <span className="block truncate text-sm font-semibold text-gray-900">{student.fullName}</span>
-                            <span className="mt-0.5 block text-xs text-gray-500">{student.major || 'Major not available'}</span>
-                          </span>
-                          <span className="shrink-0 text-xs font-medium tabular-nums text-gray-600">{student.studentId}</span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                {suggestionsOpen && !searching && nameQuery.trim().length >= 2 && suggestions.length === 0 && !searchError && (
-                  <p role="status" className="mt-2 text-sm text-gray-500">No matching students found.</p>
-                )}
-              </div>
-              <form onSubmit={handleIdLookup}>
-                <label htmlFor="student-id-search" className="mb-2 block text-sm font-medium text-gray-700">Exact student ID</label>
-                <div className="flex gap-3">
-                  <input
-                    id="student-id-search"
-                    type="text"
-                    autoComplete="off"
-                    value={studentIdQuery}
-                    onChange={(event) => {
-                      setStudentIdQuery(event.target.value);
-                      setSearchError('');
-                    }}
-                    placeholder="Enter student ID"
-                    className="min-w-0 flex-1 rounded-xl border border-gray-300 bg-white px-4 py-3 text-sm text-gray-900 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
-                  />
-                  <button type="submit" disabled={searching} className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 disabled:cursor-wait disabled:opacity-60">
-                    {searching && <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />}
-                    Find
-                  </button>
-                </div>
-                <p className="mt-2 text-xs text-gray-500">The ID must match exactly.</p>
-              </form>
-            </div>
-            {searchError && <p role="alert" className="mt-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">{searchError}</p>}
-            {selectedStudent && (
-              <div className="mt-5 flex items-center justify-between border-t border-gray-100 pt-4">
-                <p className="text-sm text-gray-600">Showing record for <span className="font-semibold text-gray-900">{selectedStudent.fullName}</span> <span className="tabular-nums">({selectedStudent.studentId})</span></p>
-                <button type="button" onClick={() => {
-                  requestId.current += 1;
-                  setSelectedStudent(null);
-                  setHistory(null);
-                  setError('');
-                  setNameQuery('');
-                  setStudentIdQuery('');
-                }} className="text-sm font-semibold text-indigo-700 hover:text-indigo-900 focus:outline-none focus-visible:underline">
-                  Clear selection
-                </button>
-              </div>
-            )}
-          </section>
-        )}
-
-        {(isPageLoading || (isAcademicStaff && selectedStudent && loading)) ? (
+        {isPageLoading ? (
           <div role="status" className="flex min-h-[320px] items-center justify-center rounded-2xl border border-gray-200 bg-white text-sm font-medium text-gray-500 shadow-sm">
             <Loader2 aria-hidden="true" className="mr-3 h-5 w-5 animate-spin text-indigo-600" />
             Loading academic history…
           </div>
-        ) : error && (isStudent || selectedStudent) ? (
+        ) : error && isStudent ? (
           <div role="alert" className="flex min-h-[260px] flex-col items-center justify-center rounded-2xl border border-red-200 bg-white px-8 text-center shadow-sm">
             <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-red-50 text-red-600">
               <TriangleAlert aria-hidden="true" className="h-5 w-5" />
             </div>
             <h2 className="text-base font-semibold text-gray-900">Academic history unavailable</h2>
             <p className="mt-2 max-w-lg text-sm leading-6 text-gray-600">{error}</p>
-            <button type="button" onClick={() => fetchHistory(selectedStudent?.id)} className="mt-5 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2">
+            <button type="button" onClick={fetchHistory} className="mt-5 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2">
               Try again
             </button>
           </div>
         ) : !canShowHistory ? (
-          isStudent ? (
-            <div role="status" className="flex min-h-[280px] items-center justify-center rounded-2xl border border-gray-200 bg-white text-sm text-gray-500 shadow-sm">No academic history is available.</div>
-          ) : (
-            <div className="flex min-h-[280px] flex-col items-center justify-center rounded-2xl border border-dashed border-gray-300 bg-white px-8 text-center">
-              <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600"><Search aria-hidden="true" className="h-5 w-5" /></div>
-              <h2 className="text-base font-semibold text-gray-900">Select a student to begin</h2>
-              <p className="mt-2 max-w-md text-sm leading-6 text-gray-500">Search by name or use the exact student ID to view an authorized academic record.</p>
-            </div>
-          )
+          <div role="status" className="flex min-h-[280px] items-center justify-center rounded-2xl border border-gray-200 bg-white text-sm text-gray-500 shadow-sm">No academic history is available.</div>
         ) : (
           <>
             <StudentSummary student={history.student} />

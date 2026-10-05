@@ -338,7 +338,7 @@ export function downloadAcademicHistoryPdf({ history, tabId }) {
 
       if (tabId === 'completed') {
         const earnedCredits = group.rows.reduce((total, course) => (
-          ['passed', 'transferred'].includes(course.result) ? total + (Number(course.creditHours) || 0) : total
+          course.result === 'passed' ? total + (Number(course.creditHours) || 0) : total
         ), 0);
         const summary = group.summary;
         const summaryHeight = 26;
