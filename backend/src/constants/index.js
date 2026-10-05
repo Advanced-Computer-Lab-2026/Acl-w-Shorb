@@ -172,6 +172,8 @@ const VALIDATION_ISSUE_CODES = Object.freeze({
   PENDING_SLOT_CHANGE: 'pending_slot_change',
   UNRESOLVED_APPROVAL: 'unresolved_approval',
   UNRESOLVED_PAYMENT_CHOICE: 'unresolved_payment_choice',
+  INVALID_SECTION: 'invalid_section', // Req 28/29: section is not a valid choice for that course/slot
+  SECTION_TAKEN: 'section_taken',     // Req 28/29: tutorial/lab already belongs to another template
   OTHER: 'other',
 });
 

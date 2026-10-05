@@ -24,6 +24,20 @@ export async function getCurrentTerm({ required = true } = {}) {
   return term;
 }
 
+/** A term by id, or the current term when no id is given. Throws 400/404. */
+export async function resolveTerm(termId) {
+  if (termId === undefined || termId === null || termId === '') return getCurrentTerm();
+  if (!mongoose.isValidObjectId(termId)) throw httpError(400, 'Invalid term id');
+  const term = await AcademicTerm.findById(termId);
+  if (!term) throw httpError(404, 'Academic term not found');
+  return term;
+}
+
+/** Throws 400 once the term is over, e.g. to stop preparing schedules for a past term. */
+export function assertTermNotEnded(term, now = new Date()) {
+  if (now > term.termEnd) throw httpError(400, `${term.name} has already ended`);
+}
+
 export function isBeforeDeadline(term, deadline, now = new Date()) {
   return now <= term[deadline];
 }
