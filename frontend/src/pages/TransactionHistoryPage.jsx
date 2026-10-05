@@ -1,12 +1,17 @@
+import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   ArrowDownLeft,
   ArrowLeft,
   ArrowUpRight,
   Clock3,
+  Loader2,
   ReceiptText,
+  TriangleAlert,
   WalletCards,
 } from 'lucide-react';
+import { getMyWallet } from '../api/walletApi';
+import errorMessage from '../utils/errorMessage';
 
 const currencyFormatter = new Intl.NumberFormat('en-EG', {
   style: 'currency',
@@ -67,8 +72,29 @@ function TransactionRow({ transaction }) {
   );
 }
 
-export default function TransactionHistoryPage({ balance = null, transactions = [] }) {
+export default function TransactionHistoryPage() {
   const navigate = useNavigate();
+  const [wallet, setWallet] = useState({ balance: null, transactions: [] });
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  const loadWallet = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      setWallet(await getMyWallet());
+    } catch (requestError) {
+      setError(errorMessage(requestError, 'Wallet history could not be loaded. Please try again.'));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadWallet();
+  }, [loadWallet]);
+
+  const { balance, transactions = [] } = wallet;
   const sortedTransactions = [...transactions].sort((a, b) => (
     new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
   ));
@@ -103,7 +129,12 @@ export default function TransactionHistoryPage({ balance = null, transactions = 
             <div>
               <h2 id="wallet-balance-title" className="text-sm font-medium text-indigo-100">Current wallet balance</h2>
               <p className="mt-2 text-4xl font-bold tracking-tight tabular-nums" aria-live="polite">
-                {balance == null ? '—' : formatAmount(balance)}
+                {loading && balance == null ? (
+                  <span className="inline-flex items-center gap-3 text-2xl font-medium text-indigo-200">
+                    <Loader2 aria-hidden="true" className="h-5 w-5 animate-spin" />
+                    Loading balance
+                  </span>
+                ) : balance == null ? '—' : formatAmount(balance)}
               </p>
             </div>
             <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-white/15 bg-white/10">
@@ -124,7 +155,27 @@ export default function TransactionHistoryPage({ balance = null, transactions = 
           </div>
 
           <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
-            {sortedTransactions.length > 0 ? (
+            {error ? (
+              <div role="alert" className="flex min-h-[280px] flex-col items-center justify-center px-8 py-12 text-center">
+                <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-red-50 text-red-600">
+                  <TriangleAlert aria-hidden="true" className="h-5 w-5" />
+                </div>
+                <h3 className="text-base font-semibold text-gray-900">Wallet history unavailable</h3>
+                <p className="mt-2 max-w-md text-sm leading-6 text-gray-600">{error}</p>
+                <button
+                  type="button"
+                  onClick={loadWallet}
+                  className="mt-5 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2"
+                >
+                  Try again
+                </button>
+              </div>
+            ) : loading ? (
+              <div role="status" className="flex min-h-[280px] items-center justify-center text-sm font-medium text-gray-500">
+                <Loader2 aria-hidden="true" className="mr-3 h-5 w-5 animate-spin text-indigo-600" />
+                Loading transaction history…
+              </div>
+            ) : sortedTransactions.length > 0 ? (
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[820px] text-left">
                   <caption className="sr-only">Wallet transaction history</caption>
