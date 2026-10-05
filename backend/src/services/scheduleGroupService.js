@@ -51,6 +51,23 @@ export const cohortName = (major, semester, groupNumber) => (
   groupNumber ? `${major} ${semester} group ${groupNumber}` : `${major} ${semester}`
 );
 
+/** The automatic template label, e.g. "CS 5 - Group 3". */
+export const templateLabel = (major, semester, groupNumber) => `${major} ${semester} - Group ${groupNumber}`;
+
+/**
+ * Req 29: a template's term, major and semester are fixed, because they decide its course list
+ * and which groups it can swap with. Sending the same values again is fine.
+ */
+export function assertSameCohort(group, { term, major, semester }) {
+  const changed = [];
+  if (term !== undefined && String(term) !== String(group.term._id || group.term)) changed.push('term');
+  if (major !== undefined && String(major).trim().toUpperCase() !== group.major) changed.push('major');
+  if (semester !== undefined && Number(semester) !== group.semester) changed.push('semester');
+  if (changed.length) {
+    throw httpError(400, `The ${changed.join(' and ')} of a template cannot change. Create a new template instead`);
+  }
+}
+
 /* ------------------------------------------------------------------ */
 /* Course list and group numbers                                       */
 /* ------------------------------------------------------------------ */

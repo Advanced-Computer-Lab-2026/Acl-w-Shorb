@@ -1,11 +1,13 @@
 // Req 28: Coordinator creates and publishes standard schedule templates for normal students.
+// Req 29: Coordinator updates them.
 // All rules live in services/scheduleGroupService.js so Req 29 (update) and Req 30 (assign) reuse them.
 import * as E from '../constants/index.js';
 import { ScheduleGroup } from '../models/index.js';
 import httpError from '../utils/httpError.js';
 import { assertTermNotEnded, resolveTerm } from '../services/termService.js';
 import {
-  readCohort, readGroupNumber, cohortName, getTemplateCourses, nextGroupNumber, assertGroupNumberFree,
+  readCohort, readGroupNumber, cohortName, templateLabel, assertSameCohort,
+  getTemplateCourses, nextGroupNumber, assertGroupNumberFree,
   buildEntries, validateEntries, assertNoBlockingIssues, assertPublishable,
   loadTemplate, checkStoredTemplate, templateView, getBuilderData,
 } from '../services/scheduleGroupService.js';
@@ -55,6 +57,72 @@ export async function getGroup(req, res) {
   res.json(templateView(group, await checkStoredTemplate(group)));
 }
 
+// GET /api/schedule-groups/:id/builder — Req 29 "edit template" page: the same course and section
+// lists as /builder (this template's own tutorials and labs are not shown as taken), plus the
+// template's current choices and validation under `template`.
+export async function getGroupBuilder(req, res) {
+  const group = await loadTemplate(req.params.id);
+  const [builder, validation] = await Promise.all([
+    getBuilderData(group.term, group.major, group.semester, { excludeGroupId: group._id }),
+    checkStoredTemplate(group),
+  ]);
+  res.json({ ...builder, template: templateView(group, validation) });
+}
+
+// PATCH /api/schedule-groups/:id  (Coordinator) — Req 29. Send only what changes.
+// Body: { groupNumber?, label?, entries? }. entries has the same shape as in create and replaces
+// the whole timetable. The term, major and semester cannot change.
+// A draft may stay incomplete; a published template must stay complete and clash-free.
+export async function updateGroup(req, res) {
+  const body = req.body ?? {};
+  const group = await loadTemplate(req.params.id);
+  assertTermNotEnded(group.term);
+  assertSameCohort(group, body);
+  if ([body.groupNumber, body.label, body.entries].every((v) => v === undefined)) {
+    throw httpError(400, 'Nothing to update');
+  }
+
+  const { major, semester } = group;
+  const termId = group.term._id;
+  const hadAutoLabel = group.label === templateLabel(major, semester, group.groupNumber);
+
+  if (body.groupNumber !== undefined) {
+    const groupNumber = readGroupNumber(body.groupNumber);
+    if (groupNumber !== group.groupNumber) {
+      await assertGroupNumberFree(termId, major, semester, groupNumber, group._id);
+      group.groupNumber = groupNumber;
+    }
+  }
+  // An empty label, or an automatic one when the number changes, becomes the automatic label.
+  if (body.label !== undefined) {
+    group.label = String(body.label ?? '').trim() || templateLabel(major, semester, group.groupNumber);
+  } else if (hadAutoLabel) {
+    group.label = templateLabel(major, semester, group.groupNumber);
+  }
+
+  let validation;
+  if (body.entries !== undefined) {
+    const templateCourses = await getTemplateCourses(termId, major, semester);
+    if (!templateCourses.length) {
+      throw httpError(400, `There are no published course offerings for ${cohortName(major, semester)} in ${group.term.name}`);
+    }
+    const entries = buildEntries(templateCourses, body.entries);
+    validation = await validateEntries({
+      termId, templateCourses, entries, excludeGroupId: group._id,
+    });
+    if (group.status === E.PUBLICATION_STATUS.PUBLISHED) assertPublishable(validation);
+    else assertNoBlockingIssues(validation);
+    group.entries = entries;
+  } else {
+    // Only the number or label changed: report the stored timetable's state without blocking the edit.
+    validation = await checkStoredTemplate(group);
+  }
+
+  group.updatedBy = req.user._id;
+  await group.save();
+  res.json(templateView(await loadTemplate(group._id), validation));
+}
+
 // POST /api/schedule-groups  (Coordinator) — creates a DRAFT template.
 // Body: { term?, major, semester, groupNumber?, label?, entries: [{ course, sections: { lecture, tutorial, lab } }] }
 // Courses come from the term's published offerings; skipped courses stay empty in the draft.
@@ -83,7 +151,7 @@ export async function createGroup(req, res) {
     major,
     semester,
     groupNumber,
-    label: String(body.label ?? '').trim() || `${major} ${semester} - Group ${groupNumber}`,
+    label: String(body.label ?? '').trim() || templateLabel(major, semester, groupNumber),
     entries,
     status: E.PUBLICATION_STATUS.DRAFT,
     createdBy: req.user._id,
