@@ -26,12 +26,28 @@ export const getStudents = async (req, res) => {
 
     // --- Req 7: Search Logic ---
     if (search) {
-      query.$text = { $search: search };
+      query.$or = [
+        { studentId: { $regex: search, $options: 'i' } },
+        { fullName: { $regex: search, $options: 'i' } },
+        { email: { $regex: search, $options: 'i' } }
+      ];
+    }
+
+    // --- advisor text search ---
+    if (advisor) {
+      // Find any advisor users whose name partially matches the typed input
+      const matchingAdvisors = await User.find({
+        role: E.ROLES.ADVISOR, 
+        fullName: { $regex: advisor, $options: 'i' }
+      }).select('_id').lean();
+      
+      // Extract their IDs and filter students assigned to any of them
+      const advisorIds = matchingAdvisors.map(adv => adv._id);
+      query.assignedAdvisor = { $in: advisorIds };
     }
 
     // --- Req 8: Filtering Logic ---
     if (studentType) query.studentType = studentType;
-    if (advisor) query.assignedAdvisor = advisor;
     if (major) query.major = major;
     if (semester) query.currentSemester = parseInt(semester);
     if (standing) query.academicStanding = standing;
@@ -41,6 +57,7 @@ export const getStudents = async (req, res) => {
 
     const students = await Student.find(query)
       .select('fullName email studentId studentType major currentSemester assignedAdvisor workflow accountStatus')
+      .populate('assignedAdvisor', 'fullName') // add advisor fullname
       .lean();
 
     const results = students.map(student => {
@@ -76,7 +93,7 @@ export const getStudentById = async (req, res) => {
   try {
     const { id } = req.params;
 
-    const student = await Student.findById(id).lean();
+    const student = await Student.findById(id).populate('assignedAdvisor', 'fullName').lean();
 
     if (!student) {
       return res.status(404).json({
