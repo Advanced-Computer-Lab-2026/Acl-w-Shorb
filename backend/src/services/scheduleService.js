@@ -1,12 +1,7 @@
 import Schedule from '../models/Schedule.js';
-import ScheduleGroup from '../models/ScheduleGroup.js';
-import { CourseAttempt } from '../models/AcademicRecord.js';
 import { Student } from '../models/User.js'; // Adjust path
 import httpError from '../utils/httpError.js';
 import * as E from '../constants/index.js';
-
-// Helper to recreate the courseSignature
-export const buildCourseSignature = (codes) => [...codes].sort().join('|');
 
 // Helper to map DB items/entries to the flat 'events' array for the UI grid
 export const mapToGridEvents = (list = []) => {
@@ -52,62 +47,23 @@ export async function fetchAndFormatSchedule(studentId) {
 
   const activeTermId = student.workflow?.term;
   if (!activeTermId) throw httpError(400, 'Student has no active term assigned.');
-
-  let scheduleResponseData = { studentId, term: activeTermId };
-  let listToMap = []; // Will hold either group.entries or schedule.items
-
-  // --- BRANCHING LOGIC ---
-  if (student.studentType === E.STUDENT_TYPES.NORMAL) {
     
-    const currentAttempts = await CourseAttempt.find({
-      student: studentId,
-      term: activeTermId,
-      result: E.ATTEMPT_RESULTS.IN_PROGRESS
-    }).select('courseCode').lean();
+  // ADVISING and NORMAL student schedules stored in Shedule document
+  const schedule = await Schedule.findOne({ student: studentId, kind: E.SCHEDULE_KINDS.ADVISING })
+    .sort({ processedAt: -1, readyForReviewAt: -1 })
+    .populate({ path: 'items.course', select: 'code name creditHours' })
+    .populate({ path: 'items.offering', select: 'instructors' })
+    .populate('items.sections.lecture')
+    .populate('items.sections.tutorial')
+    .populate('items.sections.lab')
+    .exec();
 
-    if (!currentAttempts || currentAttempts.length === 0) {
-      throw httpError(404, 'No registered courses found for this term.');
-    }
+  if (!schedule) throw httpError(404, 'No advising schedule found for this student.');
 
-    const courseSignature = buildCourseSignature(currentAttempts.map(a => a.courseCode));
+  scheduleResponseData.state = schedule.state;
+  scheduleResponseData.courseSignature = schedule.courseSignature;
+  listToMap = schedule.items;
 
-    const group = await ScheduleGroup.findOne({
-      term: activeTermId,
-      courseSignature: courseSignature,
-      status: E.PUBLICATION_STATUS.PUBLISHED
-    })
-      .populate({ path: 'entries.course', select: 'code name creditHours' })
-      .populate({ path: 'entries.offering', select: 'instructors' })
-      .populate('entries.sections.lecture')
-      .populate('entries.sections.tutorial')
-      .populate('entries.sections.lab')
-      .exec();
-
-    if (!group) throw httpError(404, 'No published schedule group matches your registered courses exactly.');
-
-    scheduleResponseData.state = group.status;
-    scheduleResponseData.groupNumber = group.groupNumber;
-    scheduleResponseData.groupId = group._id; // Saved for swapService to exclude it
-    scheduleResponseData.courseSignature = courseSignature; // Saved for swapService
-    listToMap = group.entries;
-
-  } else {
-    // ADVISING STUDENT
-    const schedule = await Schedule.findOne({ student: studentId, kind: E.SCHEDULE_KINDS.ADVISING })
-      .sort({ processedAt: -1, readyForReviewAt: -1 })
-      .populate({ path: 'items.course', select: 'code name creditHours' })
-      .populate({ path: 'items.offering', select: 'instructors' })
-      .populate('items.sections.lecture')
-      .populate('items.sections.tutorial')
-      .populate('items.sections.lab')
-      .exec();
-
-    if (!schedule) throw httpError(404, 'No advising schedule found for this student.');
-
-    scheduleResponseData.state = schedule.state;
-    scheduleResponseData.courseSignature = schedule.courseSignature;
-    listToMap = schedule.items;
-  }
 
   scheduleResponseData.events = mapToGridEvents(listToMap);
   return scheduleResponseData;
