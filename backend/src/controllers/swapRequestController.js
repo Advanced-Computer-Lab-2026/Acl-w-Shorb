@@ -3,7 +3,7 @@ import mongoose from 'mongoose';
 import * as E from '../constants/index.js';
 import httpError from '../utils/httpError.js';
 import {
-  listEligibleRequests, listMyRequests, withdrawMyRequest,
+  completeMyRequest, listEligibleRequests, listMyRequests, withdrawMyRequest,
 } from '../services/swapRequestService.js';
 
 // Normal vs Advising is studentType on the Student document, not a role — no middleware exists.
@@ -36,4 +36,13 @@ export async function withdrawMySwapRequest(req, res) {
     throw httpError(400, 'Invalid swap request id.');
   }
   res.json(await withdrawMyRequest(req.user._id, req.params.id));
+}
+
+// POST /api/swap-requests/:id/complete — Req 37.
+export async function completeMySwapRequest(req, res) {
+  requireNormalStudent(req);
+  if (!mongoose.isValidObjectId(req.params.id)) {
+    throw httpError(400, 'Invalid swap request id.');
+  }
+  res.json(await completeMyRequest(req.user._id, req.params.id));
 }

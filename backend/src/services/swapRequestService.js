@@ -6,6 +6,7 @@
 // TODO (when 37 and notifications land): send NOTIFICATION_TYPES.SWAP_COMPLETED / SWAP_EXPIRED
 //   where those actions happen and recompute Student.workflow — workflowService does not exist
 //   on main yet. No notifications or workflow updates yet.
+import mongoose from 'mongoose';
 import * as E from '../constants/index.js';
 import { AcademicTerm, Schedule, SwapRequest } from '../models/index.js';
 import httpError from '../utils/httpError.js';
@@ -246,4 +247,165 @@ export async function withdrawMyRequest(viewerId, requestId) {
   }
   // Still open but the atomic match failed (expiry raced between the two reads).
   throw httpError(409, 'This swap request is no longer open.');
+}
+
+/**
+ * Req 37 — complete another normal student's open whole-schedule swap.
+ * Every validation and mutation is part of one transaction so only the first
+ * valid completion can exchange the schedules.
+ */
+export async function completeMyRequest(viewerId, requestId) {
+  const session = await mongoose.startSession();
+  let result;
+
+  try {
+    await session.withTransaction(async () => {
+      const now = new Date();
+      const request = await SwapRequest.findById(requestId, null, { session })
+        .populate({ path: 'currentGroup', select: GROUP_VIEW, options: { session } });
+
+      if (!request) throw httpError(404, 'Swap request not found.');
+      if (String(request.requester) === String(viewerId)) {
+        throw httpError(409, 'You cannot complete your own swap request.');
+      }
+      if (request.status !== E.SWAP_STATUS.OPEN) {
+        throw httpError(409, 'This swap request is no longer open.');
+      }
+      if (request.expiresAt <= now) {
+        throw httpError(409, 'This swap request has expired.');
+      }
+
+      const term = await AcademicTerm.findById(request.term, null, { session });
+      if (!term || !term.isBeforeSwapDeadline(now)) {
+        throw httpError(409, 'The swap deadline has passed.');
+      }
+
+      const completerSchedule = await Schedule.findOne(
+        {
+          student: viewerId,
+          term: request.term,
+          kind: E.SCHEDULE_KINDS.STANDARD,
+          state: E.SCHEDULE_STATES.PROCESSED,
+        },
+        null,
+        { session },
+      )
+        .populate({ path: 'items.course', select: 'name', options: { session } })
+        .populate({
+          path: 'items.sections.lecture items.sections.tutorial items.sections.lab',
+          select: 'type groupNumber label meetings',
+          options: { session },
+        });
+      if (!completerSchedule) {
+        throw httpError(409, 'Your processed standard schedule was not found.');
+      }
+      if (!(request.desiredGroups || []).some((group) => String(group) === String(completerSchedule.standardGroup))) {
+        throw httpError(409, 'Your standard group is not one of the requested groups.');
+      }
+
+      const requesterSchedule = await Schedule.findOne(
+        {
+          _id: request.requesterSchedule,
+          student: request.requester,
+          term: request.term,
+          kind: E.SCHEDULE_KINDS.STANDARD,
+          state: E.SCHEDULE_STATES.PROCESSED,
+        },
+        null,
+        { session },
+      )
+        .populate({ path: 'items.course', select: 'name', options: { session } })
+        .populate({
+          path: 'items.sections.lecture items.sections.tutorial items.sections.lab',
+          select: 'type groupNumber label meetings',
+          options: { session },
+        });
+      if (!requesterSchedule) {
+        throw httpError(409, "The requester's processed standard schedule was not found.");
+      }
+      if (
+        requesterSchedule.courseSignature !== completerSchedule.courseSignature
+        || requesterSchedule.courseSignature !== request.courseSignature
+      ) {
+        throw httpError(409, 'The schedules no longer have matching subjects.');
+      }
+      const completerItems = completerSchedule.toObject({ depopulate: true }).items;
+      const requesterItems = requesterSchedule.toObject({ depopulate: true }).items;
+
+      const ownOpenRequest = await SwapRequest.findOne(
+        {
+          requester: viewerId,
+          term: request.term,
+          status: E.SWAP_STATUS.OPEN,
+          expiresAt: { $gt: now },
+        },
+        null,
+        { session },
+      );
+      if (ownOpenRequest) {
+        throw httpError(409, 'You already have an open swap request; withdraw it first.');
+      }
+
+      const claimed = await SwapRequest.findOneAndUpdate(
+        { _id: requestId, status: E.SWAP_STATUS.OPEN, expiresAt: { $gt: now } },
+        {
+          $set: {
+            status: E.SWAP_STATUS.COMPLETED,
+            completedBy: viewerId,
+            completedAt: now,
+            completedBySchedule: completerSchedule._id,
+            completedWithGroup: completerSchedule.standardGroup,
+          },
+        },
+        { session, returnDocument: 'after' },
+      );
+      if (!claimed) throw httpError(409, 'This swap request is no longer open.');
+
+      const completerFilter = {
+        _id: completerSchedule._id,
+        revision: completerSchedule.revision,
+        state: E.SCHEDULE_STATES.PROCESSED,
+        courseSignature: completerSchedule.courseSignature,
+        standardGroup: completerSchedule.standardGroup,
+      };
+      const requesterFilter = {
+        _id: requesterSchedule._id,
+        revision: requesterSchedule.revision,
+        state: E.SCHEDULE_STATES.PROCESSED,
+        courseSignature: requesterSchedule.courseSignature,
+        standardGroup: request.currentGroup._id ?? request.currentGroup,
+      };
+
+      // One student leaves and one student joins each section, so seat counts do not change.
+      const completerUpdate = await Schedule.updateOne(
+        completerFilter,
+        { $set: { standardGroup: request.currentGroup._id ?? request.currentGroup, items: requesterItems } },
+        { session },
+      );
+      if (completerUpdate.modifiedCount !== 1) {
+        throw httpError(409, 'A schedule changed while completing the swap.');
+      }
+
+      const requesterUpdate = await Schedule.updateOne(
+        requesterFilter,
+        { $set: { standardGroup: completerSchedule.standardGroup, items: completerItems } },
+        { session },
+      );
+      if (requesterUpdate.modifiedCount !== 1) {
+        throw httpError(409, 'A schedule changed while completing the swap.');
+      }
+
+      result = {
+        requestId: claimed._id,
+        status: claimed.status,
+        completedAt: claimed.completedAt,
+        newGroup: groupView(request.currentGroup),
+        schedule: weeklyScheduleView(requesterSchedule),
+      };
+    });
+  } finally {
+    await session.endSession();
+  }
+
+  return result;
 }
