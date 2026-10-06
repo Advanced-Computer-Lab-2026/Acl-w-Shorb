@@ -1,205 +1,33 @@
 // Reqs 36, 38 — endpoint tests for GET /api/swap-requests/eligible and /mine.
 // Run from the backend/ folder:  node --test src/controllers/swapRequestController.test.js
 // Fixtures are created in `before` and deleted (only those) in `after`; collections are never wiped.
+// Shared helpers (connect, HTTP, fixture builders) live in swapRequestTestUtils.js — test-only.
 import 'dotenv/config';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import mongoose from 'mongoose';
-import jwt from 'jsonwebtoken';
 
 import app from '../app.js';
 import * as E from '../constants/index.js';
 import { buildCourseSignature } from '../models/_shared.js';
+import { Schedule, SwapRequest } from '../models/index.js';
 import {
-  AcademicTerm, Course, CourseOffering, Schedule, ScheduleGroup, Section,
-  Staff, Student, SwapRequest, User,
-} from '../models/index.js';
+  RUN, api, tokenFor, inHours, connectDb, disconnectDb, cleanupFixtures,
+  startTestServer, stopTestServer,
+  ensureCurrentTerm, makeTerm, makeStudent, makeStaff, makeCourse, makeGroup,
+  makeOffering, makeSection, itemFor, makeSchedule, makeRequest,
+} from './swapRequestTestUtils.js';
 
-const RUN = Math.random().toString(36).slice(2, 8);
-const SID_BASE = Date.now() % 100000;
-const studentIdFor = (i) => `99-${String((SID_BASE + i) % 100000).padStart(5, '0')}`;
-const emailFor = (i) => `swap${RUN}${i}@student.guc.edu.eg`;
-
-let server;
-let base;
-
-const created = {
-  users: [], terms: [], courses: [], offerings: [], sections: [], groups: [], schedules: [], requests: [],
-};
 const fx = {};
-
-function tokenFor(user) {
-  return jwt.sign(
-    { id: user._id, role: user.role, kind: user.kind, tokenVersion: user.tokenVersion ?? 0 },
-    process.env.JWT_SECRET,
-    { expiresIn: '1h' },
-  );
-}
-
-async function api(path, { token } = {}) {
-  const res = await fetch(`${base}${path}`, { headers: token ? { cookie: `token=${token}` } : {} });
-  const raw = await res.text();
-  let body = null;
-  try { body = JSON.parse(raw); } catch { /* non-JSON body */ }
-  return { status: res.status, body, raw };
-}
-
-const inHours = (h) => new Date(Date.now() + h * 60 * 60 * 1000);
-
-/* ------------------------------------------------------------------ *
- * DB connect. Some networks block DNS TXT records; mongodb+srv:// needs
- * one (cluster metadata) and then hangs for ~50s before failing, while
- * A/SRV lookups still work. We probe TXT with a 4s budget and, when it
- * is blocked, connect through an equivalent direct URI instead: resolve
- * the same SRV record ourselves, set dbName explicitly, then reconnect
- * once with the replicaSet name read from hello so transactions work.
- * ------------------------------------------------------------------ */
-async function txtReachable(host) {
-  const { resolveTxt } = await import('node:dns');
-  return new Promise((resolve) => {
-    let settled = false;
-    const done = (v) => { if (!settled) { settled = true; resolve(v); } };
-    const timer = setTimeout(() => done(false), 4000);
-    resolveTxt(`_mongodb-clusters.${host}`, (err) => { clearTimeout(timer); done(!err); });
-  });
-}
-
-async function connectDb() {
-  const uri = process.env.MONGO_URI;
-  const srvHost = uri.match(/^mongodb\+srv:\/\/[^@]+@([^/?]+)/)?.[1];
-  if (!uri.startsWith('mongodb+srv://') || !srvHost || (await txtReachable(srvHost))) {
-    await mongoose.connect(uri, { serverSelectionTimeoutMS: 15000, connectTimeoutMS: 15000 });
-    return 'srv';
-  }
-
-  const m = uri.match(/^mongodb\+srv:\/\/([^:]+):([^@]+)@([^/?]+)(\/([^?]*))?(\?.*)?$/);
-  if (!m) throw new Error('MONGO_URI has an unexpected shape');
-  const [, user, pass, , rawDb] = m;
-  const dbName = (rawDb || 'test').replace(/^\//, '');
-  const { resolveSrv } = await import('node:dns');
-  const hosts = await new Promise((resolve, reject) =>
-    resolveSrv(`_mongodb._tcp.${srvHost}`, (err, addrs) =>
-      (err ? reject(err) : resolve(addrs.map((a) => `${a.name}:${a.port}`).join(',')))));
-  // Same query params as the original URI (retryWrites, w, appName) plus tls/auth.
-  const direct = (extra = '') =>
-    `mongodb://${user}:${pass}@${hosts}/${dbName}?ssl=true&authSource=admin${(m[6] || '').replace(/^\?/, '&')}${extra}`;
-
-  await mongoose.connect(direct(), { dbName, serverSelectionTimeoutMS: 15000, connectTimeoutMS: 15000 });
-  const { setName } = await mongoose.connection.db.admin().command({ hello: 1 });
-  await mongoose.disconnect();
-  await mongoose.connect(direct(`&replicaSet=${setName}`), {
-    dbName, serverSelectionTimeoutMS: 15000, connectTimeoutMS: 15000,
-  });
-  return 'direct';
-}
-
-async function makeStudent(i, { studentType = E.STUDENT_TYPES.NORMAL } = {}) {
-  const user = await Student.create({
-    fullName: `Swap Tester ${RUN} ${i}`,
-    email: emailFor(i),
-    passwordHash: 'test-only-hash',
-    role: E.ROLES.STUDENT,
-    studentId: studentIdFor(i),
-    studentType,
-    major: E.MAJORS.CS,
-    currentSemester: 4,
-  });
-  created.users.push(user._id);
-  return user;
-}
-
-async function makeTerm({ academicYear, season, isCurrent }) {
-  const year = Number(academicYear.slice(0, 4));
-  const doc = await AcademicTerm.create({
-    academicYear,
-    season,
-    termStart: new Date(`${year}-01-01`),
-    teachingStart: new Date(`${year}-01-05`),
-    teachingEnd: new Date(`${year}-03-01`),
-    termEnd: new Date(`${year}-03-10`),
-    advisingDeadline: new Date(`${year}-03-10`),
-    swapDeadline: new Date(`${year}-03-10`),
-    isCurrent,
-  });
-  created.terms.push(doc._id);
-  return doc;
-}
-
-async function makeCourse(code, n) {
-  const doc = await Course.create({
-    code,
-    name: `Swap Course ${RUN} ${n}`,
-    creditHours: 3,
-    courseType: E.COURSE_TYPES.CORE,
-    discipline: E.DISCIPLINES.CS,
-    offeringSeasons: [E.SEASONS.WINTER],
-  });
-  created.courses.push(doc._id);
-  return doc;
-}
-
-async function makeGroup(term, i) {
-  const doc = await ScheduleGroup.create({
-    term: term._id,
-    major: E.MAJORS.CS,
-    semester: 1,
-    groupNumber: 7000 + i * 3 + Math.floor(Math.random() * 3),
-    label: `GRP ${RUN} ${i}`,
-  });
-  created.groups.push(doc._id);
-  return doc;
-}
-
-async function makeOffering(term, course) {
-  const doc = await CourseOffering.create({ term: term._id, course: course._id, courseCode: course.code });
-  created.offerings.push(doc._id);
-  return doc;
-}
-
-const itemFor = (course, offering, sections = {}) => ({
-  course: course._id,
-  courseCode: course.code,
-  creditHours: course.creditHours,
-  offering: offering._id,
-  source: E.SCHEDULE_ITEM_SOURCES.TEMPLATE,
-  sections,
-});
-
-async function makeSchedule(student, term, { state, standardGroup, items }) {
-  const doc = await Schedule.create({
-    student: student._id,
-    studentId: student.studentId,
-    term: term._id,
-    kind: E.SCHEDULE_KINDS.STANDARD,
-    state,
-    standardGroup: standardGroup?._id ?? standardGroup ?? null,
-    items,
-  });
-  created.schedules.push(doc._id);
-  return doc;
-}
-
-async function makeRequest(over) {
-  const doc = await SwapRequest.create(over);
-  created.requests.push(doc._id);
-  return doc;
-}
 
 before(async () => {
   if (!process.env.MONGO_URI) {
     throw new Error('MONGO_URI is not set — run these tests from the backend/ folder with a backend/.env.');
   }
   if (!process.env.JWT_SECRET) throw new Error('JWT_SECRET is not set (see backend/.env.example).');
-  const via = await connectDb();
-  console.log(`  (connected via ${via})`);
+  await connectDb();
 
   // Current term: reuse the existing one so the "one current term" index is never violated.
-  let currentTerm = await AcademicTerm.findOne({ isCurrent: true });
-  if (!currentTerm) {
-    const year = 2050 + (Date.now() % 400);
-    currentTerm = await makeTerm({ academicYear: `${year}/${year + 1}`, season: E.SEASONS.WINTER, isCurrent: true });
-  }
-  fx.T1 = currentTerm;
+  fx.T1 = await ensureCurrentTerm();
   const otherYear = 1950 + (Date.now() % 50);
   fx.T2 = await makeTerm({ academicYear: `${otherYear}/${otherYear + 1}`, season: E.SEASONS.SPRING, isCurrent: false });
 
@@ -219,26 +47,12 @@ before(async () => {
   fx.offA2 = await makeOffering(fx.T2, fx.cA);
   fx.offB2 = await makeOffering(fx.T2, fx.cB);
 
-  fx.secA = await Section.create({
-    offering: fx.offA._id,
-    term: fx.T1._id,
-    course: fx.cA._id,
-    type: E.COMPONENT_TYPES.LECTURE,
-    groupNumber: 1,
-    meetings: [{ day: 'SAT', startMinute: 510, endMinute: 600, room: 'LAB-101' }],
-    capacity: 30,
+  fx.secA = await makeSection({
+    offering: fx.offA, term: fx.T1, course: fx.cA, day: 'SAT', startMinute: 510, endMinute: 600, room: 'LAB-101',
   });
-  created.sections.push(fx.secA._id);
-  fx.secB = await Section.create({
-    offering: fx.offB._id,
-    term: fx.T1._id,
-    course: fx.cB._id,
-    type: E.COMPONENT_TYPES.LECTURE,
-    groupNumber: 1,
-    meetings: [{ day: 'SUN', startMinute: 630, endMinute: 720, room: 'LAB-102' }],
-    capacity: 30,
+  fx.secB = await makeSection({
+    offering: fx.offB, term: fx.T1, course: fx.cB, day: 'SUN', startMinute: 630, endMinute: 720, room: 'LAB-102',
   });
-  created.sections.push(fx.secB._id);
 
   // Groups (indices only matter for unique groupNumbers within T1).
   fx.gA = await makeGroup(fx.T1, 1);
@@ -259,13 +73,11 @@ before(async () => {
   fx.r3 = await makeStudent(7);
   fx.r4 = await makeStudent(8);
   fx.r5 = await makeStudent(9);
-  fx.advisor = await Staff.create({
-    fullName: `Swap Advisor ${RUN}`,
+  fx.advisor = await makeStaff({
+    name: `Swap Advisor ${RUN}`,
     email: `swapadv${RUN}@guc.edu.eg`,
-    passwordHash: 'test-only-hash',
     role: E.ROLES.ADVISOR,
   });
-  created.users.push(fx.advisor._id);
 
   const itemsAB = [itemFor(fx.cA, fx.offA), itemFor(fx.cB, fx.offB)];
   fx.SV = await makeSchedule(fx.viewer, fx.T1, { state: E.SCHEDULE_STATES.PROCESSED, standardGroup: fx.gB, items: itemsAB });
@@ -369,23 +181,13 @@ before(async () => {
     completedAt: inHours(-1),
   });
 
-  server = await new Promise((resolve) => {
-    const s = app.listen(0, () => resolve(s));
-  });
-  base = `http://127.0.0.1:${server.address().port}/api`;
+  await startTestServer(app);
 });
 
 after(async () => {
-  await SwapRequest.deleteMany({ _id: { $in: created.requests } });
-  await Schedule.deleteMany({ _id: { $in: created.schedules } });
-  await Section.deleteMany({ _id: { $in: created.sections } });
-  await CourseOffering.deleteMany({ _id: { $in: created.offerings } });
-  await ScheduleGroup.deleteMany({ _id: { $in: created.groups } });
-  await Course.deleteMany({ _id: { $in: created.courses } });
-  await User.deleteMany({ _id: { $in: created.users } });
-  await AcademicTerm.deleteMany({ _id: { $in: created.terms } });
-  if (server) await new Promise((resolve) => server.close(resolve));
-  await mongoose.disconnect();
+  await cleanupFixtures();
+  await stopTestServer();
+  await disconnectDb();
 });
 
 test('36: eligible returns one anonymous, revalidated request with the full weekly schedule', async () => {

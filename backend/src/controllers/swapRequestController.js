@@ -1,7 +1,10 @@
-// Reqs 36, 38 — normal students browse open swaps they can complete and track their own.
+// Reqs 36, 38, 39 — normal students browse open swaps, track their own and withdraw them.
+import mongoose from 'mongoose';
 import * as E from '../constants/index.js';
 import httpError from '../utils/httpError.js';
-import { listEligibleRequests, listMyRequests } from '../services/swapRequestService.js';
+import {
+  listEligibleRequests, listMyRequests, withdrawMyRequest,
+} from '../services/swapRequestService.js';
 
 // Normal vs Advising is studentType on the Student document, not a role — no middleware exists.
 function requireNormalStudent(req) {
@@ -24,4 +27,13 @@ export async function listMySwapRequests(req, res) {
     throw httpError(400, `Status must be one of: ${E.values(E.SWAP_STATUS).join(', ')}`);
   }
   res.json(await listMyRequests(req.user._id, status || null));
+}
+
+// PATCH /api/swap-requests/:id/withdraw — Req 39.
+export async function withdrawMySwapRequest(req, res) {
+  requireNormalStudent(req);
+  if (!mongoose.isValidObjectId(req.params.id)) {
+    throw httpError(400, 'Invalid swap request id.');
+  }
+  res.json(await withdrawMyRequest(req.user._id, req.params.id));
 }

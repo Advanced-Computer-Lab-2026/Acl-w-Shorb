@@ -1,13 +1,14 @@
-// Reqs 36, 38 — reads for whole-schedule swap requests (normal students).
-// The Req 37 (complete) / Req 39 (withdraw) commit reuses expireStaleRequests(),
-// getCurrentTerm() and loadProcessedStandardSchedule() below, and must follow the
+// Reqs 36, 38, 39 — listings plus withdraw for whole-schedule swap requests (normal students).
+// The Req 37 (complete) commit reuses expireStaleRequests(), getCurrentTerm(),
+// loadProcessedStandardSchedule() and myRequestSummary() below, and must follow the
 // transaction recipe documented in models/SwapRequest.js.
 //
-// TODO (when 37/39 land): send NOTIFICATION_TYPES.SWAP_COMPLETED / SWAP_EXPIRED where
-//   those actions happen and recompute Student.workflow — workflowService does not exist
-//   on main yet. No notifications or workflow updates in this commit.
+// TODO (when 37 and notifications land): send NOTIFICATION_TYPES.SWAP_COMPLETED / SWAP_EXPIRED
+//   where those actions happen and recompute Student.workflow — workflowService does not exist
+//   on main yet. No notifications or workflow updates yet.
 import * as E from '../constants/index.js';
 import { AcademicTerm, Schedule, SwapRequest } from '../models/index.js';
+import httpError from '../utils/httpError.js';
 
 // Display fields only: a ScheduleGroup carries no student identity.
 const GROUP_VIEW = 'groupNumber label major semester';
@@ -166,6 +167,29 @@ export async function listEligibleRequests(viewerId) {
 }
 
 /**
+ * One of MY requests as a JSON summary (Req 38 / 39). `viewerId` decides my role;
+ * the other student's identity is never part of the shape.
+ */
+function myRequestSummary(r, viewerId) {
+  const iAmSubmitter = String(r.requester) === String(viewerId);
+  const iAmCompleter = r.status === E.SWAP_STATUS.COMPLETED && !iAmSubmitter;
+  return {
+    requestId: r._id,
+    role: iAmSubmitter ? 'submitter' : 'completer',
+    status: r.status,
+    expiresAt: r.expiresAt,
+    createdAt: r.createdAt,
+    completedAt: r.completedAt ?? null,
+    currentGroup: groupView(r.currentGroup),
+    desiredGroups: (r.desiredGroups || []).map(groupView).filter(Boolean),
+    // Req 37 stores completedWithGroup as the completer's group BEFORE the swap:
+    // completer moves out of completedWithGroup into the requester's currentGroup.
+    previousGroup: iAmCompleter ? groupView(r.completedWithGroup) : null,
+    newGroup: iAmCompleter ? groupView(r.currentGroup) : null,
+  };
+}
+
+/**
  * Req 38 — my own requests (as submitter) and the ones I completed (as completer),
  * optionally filtered by ?status=. Never reveals the other student: requester is read
  * only to decide my role and is not serialised.
@@ -183,22 +207,43 @@ export async function listMyRequests(viewerId, status = null) {
     .populate({ path: 'completedWithGroup', select: GROUP_VIEW })
     .sort({ createdAt: -1 });
 
-  return requests.map((r) => {
-    const iAmSubmitter = String(r.requester) === String(viewerId);
-    const iAmCompleter = r.status === E.SWAP_STATUS.COMPLETED && !iAmSubmitter;
-    return {
-      requestId: r._id,
-      role: iAmSubmitter ? 'submitter' : 'completer',
-      status: r.status,
-      expiresAt: r.expiresAt,
-      createdAt: r.createdAt,
-      completedAt: r.completedAt ?? null,
-      currentGroup: groupView(r.currentGroup),
-      desiredGroups: (r.desiredGroups || []).map(groupView).filter(Boolean),
-      // Req 37 stores completedWithGroup as the completer's group BEFORE the swap:
-      // completer moves out of completedWithGroup into the requester's currentGroup.
-      previousGroup: iAmCompleter ? groupView(r.completedWithGroup) : null,
-      newGroup: iAmCompleter ? groupView(r.currentGroup) : null,
-    };
-  });
+  return requests.map((r) => myRequestSummary(r, viewerId));
+}
+
+/**
+ * Req 39 — withdraw (cancel) one of MY open requests before anyone completes it.
+ * Lazy expiry runs first, so a stale request is truthfully reported as expired.
+ * The atomic findOneAndUpdate is the only write: it matches open + not past expiry
+ * + mine, so concurrent withdraw/complete races resolve to exactly one winner.
+ * Throws 404 (never reveals other students' requests) or 409 (already decided).
+ */
+export async function withdrawMyRequest(viewerId, requestId) {
+  await expireStaleRequests({ _id: requestId });
+
+  const now = new Date();
+  const updated = await SwapRequest.findOneAndUpdate(
+    { _id: requestId, requester: viewerId, status: E.SWAP_STATUS.OPEN, expiresAt: { $gt: now } },
+    { $set: { status: E.SWAP_STATUS.WITHDRAWN, withdrawnAt: now } },
+    { returnDocument: 'after' },
+  )
+    .populate({ path: 'currentGroup', select: GROUP_VIEW })
+    .populate({ path: 'desiredGroups', select: GROUP_VIEW });
+  if (updated) return myRequestSummary(updated, viewerId);
+
+  const existing = await SwapRequest.findById(requestId);
+  // Not found OR not mine: identical 404 so probing cannot reveal that it exists.
+  if (!existing || String(existing.requester) !== String(viewerId)) {
+    throw httpError(404, 'Swap request not found.');
+  }
+  if (existing.status === E.SWAP_STATUS.COMPLETED) {
+    throw httpError(409, 'This swap request has already been completed.');
+  }
+  if (existing.status === E.SWAP_STATUS.WITHDRAWN) {
+    throw httpError(409, 'This swap request has already been withdrawn.');
+  }
+  if (existing.status === E.SWAP_STATUS.EXPIRED) {
+    throw httpError(409, 'This swap request has expired.');
+  }
+  // Still open but the atomic match failed (expiry raced between the two reads).
+  throw httpError(409, 'This swap request is no longer open.');
 }
