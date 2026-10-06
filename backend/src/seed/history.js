@@ -16,7 +16,7 @@ const GRADE_SCALE = [
   [2.7, 'C+'], [3.0, 'C'], [3.3, 'C-'], [3.7, 'D+'], [4.0, 'D'],
 ];
 const FAIL = { numeric: 5.0, letter: 'F' };
-const UNATTENDED = { numeric: 5.0, letter: 'FA' };
+const UNATTENDED = { numeric: 5.0, letter: 'U' };
 
 // Deterministic spread around the target GPA so every seed run is identical.
 const JITTER = [0, 0.3, -0.3, 0.6, -0.6, 0.15, -0.15];
@@ -77,13 +77,30 @@ export function buildHistory({ spec, student, courses, current, probationThresho
     const failCount = isLast && reasons.includes(E.ADVISING_REASONS.MORE_THAN_TWO_FAILED) ? 3 : 0;
     const unattendedCount = isLast && reasons.includes(E.ADVISING_REASONS.UNATTENDED_COURSES) ? 1 : 0;
 
-    const termAttempts = taken.map((course, i) => {
+    const termAttempts = taken.flatMap((course, i) => {
+      const historyCase = (spec.historyCases || []).find((item) => (
+        item.semester === semester && item.courseCode.toUpperCase() === course.code.toUpperCase()
+      ));
+      if (historyCase) {
+        return historyCase.attempts.map((attempt) => ({
+          student: student._id,
+          course: course._id,
+          courseCode: course.code,
+          courseName: course.name,
+          creditHours: course.creditHours,
+          ...when,
+          semesterNumber: semester,
+          countsInGpa: true,
+          ...attempt,
+        }));
+      }
+
       let result = E.ATTEMPT_RESULTS.PASSED;
       let grade;
       if (i < failCount) { result = E.ATTEMPT_RESULTS.FAILED; grade = FAIL; }
       else if (i < failCount + unattendedCount) { result = E.ATTEMPT_RESULTS.UNATTENDED; grade = UNATTENDED; }
       else { grade = passingGrade(spec.targetGpa, spec.uniformGrades ? 0 : gradeIndex); gradeIndex += 1; }
-      return {
+      return [{
         student: student._id,
         course: course._id,
         courseCode: course.code,
@@ -95,7 +112,7 @@ export function buildHistory({ spec, student, courses, current, probationThresho
         result,
         grade,
         countsInGpa: true,
-      };
+      }];
     });
     attempts.push(...termAttempts);
 
@@ -116,6 +133,25 @@ export function buildHistory({ spec, student, courses, current, probationThresho
       consecutiveProbationCount: consecutiveProbation,
     });
   }
+
+  // Explicit current-term cases exercise active enrollments, which are outside
+  // the generated past-semester transcript above.
+  (spec.historyCases || []).filter((item) => item.semester === spec.currentSemester).forEach((historyCase) => {
+    const course = courses.find((item) => item.code.toUpperCase() === historyCase.courseCode.toUpperCase());
+    if (!course) throw new Error(`Unknown history-case course "${historyCase.courseCode}"`);
+    historyCase.attempts.forEach((attempt) => attempts.push({
+      student: student._id,
+      course: course._id,
+      courseCode: course.code,
+      courseName: course.name,
+      creditHours: course.creditHours,
+      academicYear: current.academicYear,
+      season: current.season,
+      semesterNumber: spec.currentSemester,
+      countsInGpa: false,
+      ...attempt,
+    }));
+  });
 
   const last = standings[standings.length - 1];
   return {

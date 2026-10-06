@@ -1,7 +1,7 @@
 // Temporary home page for every role until the real dashboards are built.
 import { useState } from 'react';
-import { ArrowUpRight, LogOut, Loader2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { ArrowUpRight, BookOpenText, LogOut, Loader2 } from 'lucide-react';
 import useAuth from '../context/useAuth';
 import { ROLE_LABELS, ROLES } from '../constants/roles';
 
@@ -25,6 +25,13 @@ export default function PlaceholderHome() {
           >
             Wallet history
             <ArrowUpRight aria-hidden="true" className="h-4 w-4" />
+        {[ROLES.STUDENT, ROLES.ADVISOR, ROLES.COORDINATOR].includes(user.role) && (
+          <Link
+            to={`/${user.role === ROLES.STUDENT ? 'student' : user.role}/academic-history`}
+            className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2"
+          >
+            <BookOpenText aria-hidden="true" className="h-4 w-4" />
+            Academic History
           </Link>
         )}
         <button

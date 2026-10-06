@@ -256,8 +256,6 @@ const ATTEMPT_RESULTS = Object.freeze({
   PASSED: 'passed',
   FAILED: 'failed',
   UNATTENDED: 'unattended',
-  WITHDRAWN: 'withdrawn',
-  TRANSFERRED: 'transferred',   // credit from another major / university
 });
 
 const NOTIFICATION_TYPES = Object.freeze({
