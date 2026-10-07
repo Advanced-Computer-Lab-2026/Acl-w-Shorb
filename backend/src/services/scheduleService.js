@@ -96,10 +96,15 @@ export async function fetchAndFormatSchedule(studentId, userRole) {
 }
 
 export async function fetchScheduleVersions(studentId, userRole) {
-  
-  const query = { 
-    student: studentId, 
-    term: activeTermId 
+  const student = await Student.findById(studentId).lean();
+  if (!student) throw httpError(404, 'Student not found.');
+
+  const activeTermId = student.workflow?.term;
+  if (!activeTermId) throw httpError(400, 'Student has no active term assigned.');
+
+  const query = {
+    student: studentId,
+    term: activeTermId
   };
 
   // if user is student, only fetch processed or ready for review schedules
