@@ -1,19 +1,19 @@
-import { useState, useEffect , useRef } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { scheduleApi } from '../api/scheduleApi';
-import {Link} from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import ScheduleGrid from '../components/ScheduleGrid';
 import FullPageLoader from '../components/FullPageLoader';
 import PrintButton from '../components/PrintButton';
-import { AlertCircle, Search , ArrowLeft } from 'lucide-react';
+import { AlertCircle, Search, ArrowLeft, UserRound } from 'lucide-react';
 import errorMessage from '../utils/errorMessage';
 
 export default function StudentSchedulePage() {
+  const navigate = useNavigate();
   const [events, setEvents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [filter, setFilter] = useState('');
 
-  // Create a reference for the grid
   const scheduleRef = useRef(null);
   useEffect(() => {
     async function fetchSchedule() {
@@ -40,50 +40,68 @@ export default function StudentSchedulePage() {
   if (loading) return <FullPageLoader />;
 
   return (
-    <div className="p-8 max-w-7xl mx-auto">
-
-      {/* Container to push items to opposite ends */}
-      <div className="flex justify-between items-center mb-6">
-        <Link
-          to="/"
-          className="inline-flex items-center gap-2 text-sm font-medium text-gray-500 hover:text-gray-900 transition-colors"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          Back
-        </Link>
-        
-        <PrintButton targetRef={scheduleRef} documentTitle="My_Weekly_Schedule" />
-      </div>
-      <div className="mb-8">
-        <h1 className="text-3xl font-bold text-gray-900">My Weekly Schedule</h1>
-        <p className="text-gray-500">View your courses, timings, and instructor details.</p>
-      </div>
-
-      {error && (
-        <div className="bg-red-50 border-l-4 border-red-500 text-red-700 p-4 rounded-md text-sm flex items-start gap-3 mb-6 animate-fade-in">
-          <AlertCircle className="w-4 h-4 mt-0.5" />
-          <p>{error}</p>
+    <div className="min-h-screen bg-gray-50 text-gray-900">
+      <header className="bg-indigo-900 text-white">
+        <div className="mx-auto flex max-w-[1440px] items-center justify-between px-12 py-7">
+          <div className="flex items-center gap-4">
+            <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-white/10 bg-white/10">
+              <UserRound aria-hidden="true" className="h-6 w-6 text-indigo-100" />
+            </div>
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-indigo-300">Student portal</p>
+              <h1 className="mt-1 text-2xl font-bold tracking-tight">My Weekly Schedule</h1>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => navigate(-1)}
+            className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/5 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-indigo-900"
+          >
+            <ArrowLeft aria-hidden="true" className="h-4 w-4" />
+            Back
+          </button>
         </div>
-      )}
+      </header>
 
-      <div className="flex flex-col gap-6">
-        <div className="relative max-w-sm">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-          <input
-            type="text"
-            placeholder="Filter by course code or name..."
-            className="w-full pl-9 pr-4 py-1.5 text-xs rounded-lg border border-gray-200 focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition-all bg-white"
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-          />
-        </div>
-        {/* wrap schedule gtid in div with ref={scheduleRef} to print */}
-        <div ref={scheduleRef} className="bg-white p-4">
-          {/* print only title */}
-          <h2 className="hidden print:block text-2xl font-bold mb-4 text-center">My Weekly Schedule</h2>
-          <ScheduleGrid events={filteredEvents} />
-        </div>
-      </div>
+      <main className="mx-auto max-w-[1440px] space-y-8 px-12 py-8">
+        <section className="space-y-6">
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-[0.12em] text-indigo-600">Academic record</p>
+              <h2 className="mt-1 text-xl font-semibold text-gray-900">Weekly View</h2>
+              <p className="text-gray-500 text-sm mt-1">View your courses, timings, and instructor details.</p>
+            </div>
+            <PrintButton targetRef={scheduleRef} documentTitle="My_Weekly_Schedule" />
+          </div>
+
+          {error && (
+            <div className="p-4 bg-red-50 border border-red-200 text-red-700 rounded-xl text-sm flex items-center gap-2 animate-fade-in">
+              <AlertCircle className="w-5 h-5" />
+              {error}
+            </div>
+          )}
+
+          <div className="space-y-6">
+            <div className="relative max-w-sm">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+              <input
+                type="text"
+                placeholder="Filter by course code or name..."
+                className="w-full pl-9 pr-4 py-2 text-sm rounded-lg border border-gray-300 focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition-all bg-white"
+                value={filter}
+                onChange={(e) => setFilter(e.target.value)}
+              />
+            </div>
+
+            <div ref={scheduleRef} className="rounded-2xl border border-gray-200 bg-white shadow-sm overflow-hidden">
+              <div className="p-6">
+                <h2 className="hidden print:block text-2xl font-bold mb-4 text-center">My Weekly Schedule</h2>
+                <ScheduleGrid events={filteredEvents} />
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
     </div>
   );
 }

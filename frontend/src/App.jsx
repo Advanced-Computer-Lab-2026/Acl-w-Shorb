@@ -30,7 +30,7 @@ function App() {
 
 
           {/* Placeholder homes until the real role areas are built. /student/* also covers future sub-pages. */}
-          <Route element={<Layout />}>
+          
           <Route path="/student/schedule/swap" element={<ProtectedRoute roles={[ROLES.STUDENT]}><SwapDestinationsPage /></ProtectedRoute>} />
           <Route path="/student/schedule" element={<ProtectedRoute roles={[ROLES.STUDENT]}><StudentSchedulePage /></ProtectedRoute>} />
           <Route path="/schedule/lookup" element={<ProtectedRoute roles={[ROLES.ADVISOR, ROLES.COORDINATOR, ROLES.ADMINISTRATOR]}><StudentScheduleLookup /></ProtectedRoute>} />
@@ -44,7 +44,6 @@ function App() {
           <Route path="/admin/*" element={<ProtectedRoute roles={[ROLES.ADMINISTRATOR]}><PlaceholderHome /></ProtectedRoute>} />
           <Route path="/courses/:termId/:courseId" element={<ProtectedRoute roles={[ROLES.STUDENT]}><CourseDetails /></ProtectedRoute>} />
 
-          </Route>
           {/* /login itself sends logged-in users to their home */}
           <Route path="/" element={<Navigate to="/login" replace />} />
           <Route path="*" element={<RedirectHome message={LOGIN_REQUIRED_MESSAGE} />} />

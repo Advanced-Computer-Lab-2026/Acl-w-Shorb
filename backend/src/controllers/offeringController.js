@@ -4,7 +4,7 @@ import CourseOffering from  '../models/CourseOffering.js';
 export async function getCourseDetails (req, res) {
   try {
     const { termId, courseId } = req.params;
-    const offering = await CourseOffering.findOne({ term: termId, course: courseId })
+    const offering = await CourseOffering.findOne({ term: termId, course: courseId, status: 'published' })
       .populate('course') // If you have a base Course schema to get overall credit hours
       .populate('instructors.user', 'fullName')
       .populate('sections'); // Populates the virtual defined in your schema
