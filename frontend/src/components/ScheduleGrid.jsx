@@ -1,6 +1,7 @@
-import { useMemo , useState } from 'react';
+import { useMemo, useState } from 'react';
 import Modal from './Modal';
 import CourseDetailModal from './CourseDetailModal';
+
 // Modular configuration for major period timings and breaks
 export const MAJOR_PERIOD_CONFIGS = {
   engineering: {
@@ -94,6 +95,15 @@ const ScheduleGrid = ({
 
   const filteredEvents = events;
 
+  // Calculate which days have no events to mark them as "Days Off"
+  const daysStatus = useMemo(() => {
+    const activeDays = new Set(filteredEvents.map(e => e.day));
+    return DAYS_MAP.map(day => ({
+      ...day,
+      isOff: !activeDays.has(day.code)
+    }));
+  }, [filteredEvents]);
+
   // Helper to match an event to a period column
   const getPeriodColumnIndex = (event) => {
     const eventStart = parseTimeToMinutes(event.startTime);
@@ -111,8 +121,8 @@ const ScheduleGrid = ({
   };
 
   const handleCardClick = (event) => {
-    setSelectedEvent(event);          // ← drives the internal Modal
-    if (onEventClick) onEventClick(event); 
+    setSelectedEvent(event);
+    // if (onEventClick) onEventClick(event); // Optional: add if passed via props
   };
 
   return (
@@ -150,19 +160,43 @@ const ScheduleGrid = ({
         ))}
 
         {/* Y-Axis: Days */}
-        {DAYS_MAP.map((dayObj, idx) => (
+        {daysStatus.map((dayObj, idx) => (
           <div
             key={dayObj.code}
-            className="bg-white rounded-lg px-2 py-3 text-xs font-bold text-gray-700 flex items-center justify-center shadow-2xs border border-gray-100"
+            className={`rounded-lg px-2 py-3 text-xs font-bold flex items-center justify-center shadow-2xs border transition-colors ${
+              dayObj.isOff 
+                ? 'bg-gray-50 text-gray-400 border-gray-200/60' // Dim the day label if it's a day off
+                : 'bg-white text-gray-700 border-gray-100'
+            }`}
             style={{ gridRowStart: idx + 2, gridColumnStart: 1 }}
           >
             {dayObj.label}
           </div>
         ))}
 
-        {/* Empty Cells */}
-        {DAYS_MAP.map((_, dayIdx) =>
-          columns.map((col, colIdx) => (
+        {/* Empty Cells & Days Off Overlays */}
+        {daysStatus.map((dayObj, dayIdx) => {
+          if (dayObj.isOff) {
+            // Render a single wide block for the Day Off
+            return (
+              <div
+                key={`day-off-${dayIdx}`}
+                className="rounded-lg bg-gray-50 border-2 border-dashed border-gray-200 flex items-center justify-center min-h-[80px]"
+                style={{
+                  gridRowStart: dayIdx + 2,
+                  gridColumnStart: 2,
+                  gridColumnEnd: columns.length + 2,
+                }}
+              >
+                <span className="text-gray-400 font-semibold tracking-[0.2em] uppercase text-sm bg-white/50 px-4 py-1 rounded-full border border-gray-100">
+                  Day Off
+                </span>
+              </div>
+            );
+          }
+
+          // Render normal empty cells for days with events
+          return columns.map((col, colIdx) => (
             <div
               key={`${dayIdx}-${colIdx}`}
               className={`rounded-lg border ${
@@ -175,8 +209,8 @@ const ScheduleGrid = ({
                 gridColumnStart: colIdx + 2,
               }}
             />
-          ))
-        )}
+          ));
+        })}
 
         {/* Events Overlay */}
         {filteredEvents.map((event, index) => {

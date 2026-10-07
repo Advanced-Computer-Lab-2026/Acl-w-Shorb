@@ -36,16 +36,16 @@ export default function ScheduleComparisonModal({
                 Your Current Schedule
               </h3>
               
-              {/* Simply pass the currentEvents array */}
               <div className="w-full overflow-hidden rounded">
                 <ScheduleGrid events={currentEvents} />
               </div>
             </div>
-
-            {/* Visual Separator for Desktop */}
-            <div className="hidden lg:flex absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-10 h-10 bg-indigo-100 text-indigo-600 rounded-full items-center justify-center border-4 border-gray-50 z-10 shadow-sm">
-              <ArrowUpDown size={20} />
+            <div className="flex items-center justify-center py-2">
+              <div className="flex w-10 h-10 bg-indigo-100 text-indigo-600 rounded-full items-center justify-center shadow-sm">
+                <ArrowUpDown size={20} />
+              </div>
             </div>
+
 
             {/* Target Schedule */}
             <div className="bg-white p-4 rounded-lg shadow-sm border border-indigo-200 ring-1 ring-indigo-50">

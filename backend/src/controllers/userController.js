@@ -195,7 +195,7 @@ export async function searchStudents(req, res) {
                 { studentId: queryRegex },
             ],
         })
-        .select('_id fullName email studentId major studentType faculty isAdvising')
+        .select('_id fullName email studentId major studentType faculty isAdvising assignedAdvisor')
         .limit(10)
         .lean();
 
@@ -208,6 +208,7 @@ export async function searchStudents(req, res) {
             major: s.major,
             faculty: s.faculty,
             isAdvising: s.studentType === 'advising' || Boolean(s.isAdvising),
+            assignedAdvisor: s.assignedAdvisor
         }));
 
         res.json({ students: formattedStudents });

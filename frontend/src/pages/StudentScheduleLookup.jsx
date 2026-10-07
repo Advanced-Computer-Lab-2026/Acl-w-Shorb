@@ -19,6 +19,7 @@ export default function StudentScheduleLookup() {
 
   const handleSelectStudent = async (student) => {
     setSelectedStudent(student);
+    setSelectedSchedule(null); // CRITICAL FIX: Clears the old schedule status immediately
     setError(null);
     setLoadingSchedule(true);
 
@@ -50,13 +51,20 @@ export default function StudentScheduleLookup() {
   const loadScheduleData = async (studentId, scheduleMeta) => {
     setLoadingSchedule(true);
     setShowVersionModal(false);
-    setSelectedSchedule(scheduleMeta);
+    setSelectedSchedule(scheduleMeta); // Sets initial status from the version list
 
     try {
       const data = await scheduleApi.getMySchedule(studentId, {
         params: { scheduleId: scheduleMeta._id }
       });
+      
+      // Ensures the status is perfectly synced with the detailed fetched schedule
+      setSelectedSchedule(prev => ({
+        ...prev,
+        state: data.state || prev.state
+      }));
       setEvents(data.events || []);
+      
     } catch (err) {
       setError(err.response?.data?.message || err.message || 'Failed to fetch schedule data');
     } finally {
@@ -119,7 +127,7 @@ export default function StudentScheduleLookup() {
           )}
 
           {/* Schedule Grid */}
-          {selectedStudent && (
+          {selectedStudent && !error && (
             <div className="rounded-2xl border border-gray-200 bg-white shadow-sm overflow-hidden">
               <div className="p-6">
                 <ScheduleGrid events={events} isLoading={loadingSchedule} />

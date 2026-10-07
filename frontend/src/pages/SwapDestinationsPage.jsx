@@ -95,7 +95,6 @@ export default function SwapDestinationsPage() {
                 </div>
               </div>
               
-              {/* CSS Miniature - Now we just pass group.events directly! */}
               <div className="w-full relative aspect-[4/3] bg-gray-50 rounded-lg overflow-hidden border border-gray-100 pointer-events-none">
                 <div className="absolute top-0 left-0 origin-top-left scale-[0.35] w-[285%] h-[285%]">
                   <ScheduleGrid events={group.events} />

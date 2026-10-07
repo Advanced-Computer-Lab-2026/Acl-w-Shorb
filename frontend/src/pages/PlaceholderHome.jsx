@@ -59,7 +59,7 @@ export default function PlaceholderHome() {
         )}
       </div>
       <div className="flex items-center gap-4 bg-white border border-gray-200 rounded-2xl shadow-sm px-6 py-4">  
-        {user.role === 'student' && (
+        {user.role === ROLES.STUDENT && (
           <Link
             to="/student/schedule"
             className="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium text-indigo-600 bg-indigo-50 hover:bg-indigo-100 transition-colors"
@@ -69,7 +69,7 @@ export default function PlaceholderHome() {
           </Link>
           )}
 
-          {user.role === 'student' && (
+          {user.role === ROLES.STUDENT && (
           <Link
             to="/student/schedule/swap"
             className="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium text-indigo-600 bg-indigo-50 hover:bg-indigo-100 transition-colors"
@@ -79,7 +79,7 @@ export default function PlaceholderHome() {
           </Link>
           )}
 
-         {(user.role === 'advisor' || user.role === 'coordinator' || user.role === 'admin')  && (
+         {[ROLES.COORDINATOR, ROLES.ADVISOR, ROLES.ADMINISTRATOR].includes(user.role) && (
           <Link
             to="/schedule/lookup"
             className="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium text-indigo-600 bg-indigo-50 hover:bg-indigo-100 transition-colors"

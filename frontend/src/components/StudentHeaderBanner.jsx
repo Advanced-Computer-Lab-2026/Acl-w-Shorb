@@ -1,6 +1,6 @@
-// Displays student profile metadata and triggers version selection for advising students.
 import React from 'react';
-import { User, FileText } from 'lucide-react';
+import { User, FileText, CheckCircle2, Clock, AlertTriangle, PlusCircle } from 'lucide-react';
+import useAuth from '../context/useAuth'; // Import the auth context to check roles
 
 export default function StudentHeaderBanner({
   student,
@@ -8,7 +8,45 @@ export default function StudentHeaderBanner({
   availableSchedulesCount,
   onChangeVersionClick,
 }) {
+  const { user } = useAuth(); // Get the currently logged-in user
+
   if (!student) return null;
+
+  // Role-based access control logic for "Create Schedule"
+  const userRole = user?.role?.toLowerCase();
+  const isCoordinator = userRole === 'coordinator';
+  
+  // Checks if the user is an advisor AND their ID matches the student's assignedAdvisor ID
+  const isAssignedAdvisor = userRole === 'advisor' && student.assignedAdvisor === user?._id;
+  
+  // Admins are naturally excluded here (read-only)
+  const canCreateSchedule = isCoordinator || isAssignedAdvisor;
+
+  const renderStatusBadge = (state) => {
+    if (!state) return null;
+    const normalizedState = state.toLowerCase();
+
+    let styles = 'bg-gray-100 text-gray-800 border-gray-200';
+    let Icon = Clock;
+
+    if (normalizedState === 'processed' || normalizedState === 'published') {
+      styles = 'bg-emerald-50 text-emerald-700 border-emerald-200';
+      Icon = CheckCircle2;
+    } else if (normalizedState === 'draft') {
+      styles = 'bg-amber-50 text-amber-700 border-amber-200';
+      Icon = FileText;
+    } else if (normalizedState === 'ready_for_review') {
+      styles = 'bg-blue-50 text-blue-700 border-blue-200';
+      Icon = AlertTriangle;
+    }
+
+    return (
+      <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-bold border ${styles} capitalize`}>
+        <Icon className="w-3.5 h-3.5" />
+        {state.replace(/_/g, ' ')}
+      </span>
+    );
+  };
 
   return (
     <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-200 flex flex-wrap items-center justify-between gap-4">
@@ -24,13 +62,11 @@ export default function StudentHeaderBanner({
         </div>
       </div>
 
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-4">
         {selectedSchedule && (
-          <div className="text-right mr-2">
-            <div className="text-xs text-gray-500">Schedule Status</div>
-            <div className="text-xs font-semibold capitalize text-indigo-600">
-              {selectedSchedule.state?.replace('_', ' ') || 'Processed'}
-            </div>
+          <div className="flex items-center gap-2 mr-2">
+            <span className="text-xs font-semibold text-gray-400 uppercase tracking-wider">Status:</span>
+            {renderStatusBadge(selectedSchedule.state)}
           </div>
         )}
 
@@ -41,6 +77,17 @@ export default function StudentHeaderBanner({
           >
             <FileText className="w-4 h-4" />
             Change Version ({availableSchedulesCount})
+          </button>
+        )}
+
+        {/* Conditionally Rendered 'Create Schedule' Button */}
+        {canCreateSchedule && (
+          <button
+            onClick={() => alert("Create Schedule functionality coming soon!")}
+            className="text-xs font-medium bg-emerald-600 text-white hover:bg-emerald-700 px-4 py-2 rounded-lg shadow-sm flex items-center gap-1.5 transition-colors focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2"
+          >
+            <PlusCircle className="w-4 h-4" />
+            Create Schedule
           </button>
         )}
       </div>
