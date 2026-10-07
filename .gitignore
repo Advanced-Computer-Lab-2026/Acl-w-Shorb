@@ -1,4 +1,7 @@
 node_modules
 .env
 ACL Requirements*.md
-
+skills.md
+claude.md
+/docs/
+agents.md
