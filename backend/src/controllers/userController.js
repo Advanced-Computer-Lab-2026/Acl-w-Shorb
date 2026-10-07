@@ -1,7 +1,121 @@
 import mongoose from 'mongoose';
 import * as E from '../constants/index.js';
-import { User } from '../models/User.js';
+import { User , Student } from '../models/User.js';
 import httpError from '../utils/httpError.js';
+import { WorkflowService } from '../services/workflowService.js';
+
+/**
+ * StudentController handles the management of students for Coordinators and Admins.
+ * Implements requirements 6, 7, 8, and 9 from Book1.csv.
+ */
+export const getStudents = async (req, res) => {
+  try {
+    const {
+      search,
+      studentType,
+      advisor,
+      major,
+      semester,
+      standing,
+      status,
+      blockingStep,
+      accountStatus
+    } = req.query;
+
+    const query = {};
+
+    // --- Req 7: Search Logic ---
+    if (search) {
+      query.$or = [
+        { studentId: { $regex: search, $options: 'i' } },
+        { fullName: { $regex: search, $options: 'i' } },
+        { email: { $regex: search, $options: 'i' } }
+      ];
+    }
+
+    // --- advisor text search ---
+    if (advisor) {
+      // Find any advisor users whose name partially matches the typed input
+      const matchingAdvisors = await User.find({
+        role: E.ROLES.ADVISOR, 
+        fullName: { $regex: advisor, $options: 'i' }
+      }).select('_id').lean();
+      
+      // Extract their IDs and filter students assigned to any of them
+      const advisorIds = matchingAdvisors.map(adv => adv._id);
+      query.assignedAdvisor = { $in: advisorIds };
+    }
+
+    // --- Req 8: Filtering Logic ---
+    if (studentType) query.studentType = studentType;
+    if (major) query.major = major;
+    if (semester) query.currentSemester = parseInt(semester);
+    if (standing) query.academicStanding = standing;
+    if (status) query['workflow.status'] = status;
+    if (blockingStep) query['workflow.blockingStep'] = blockingStep;
+    if (accountStatus) query.accountStatus = accountStatus;
+
+    const students = await Student.find(query)
+      .select('fullName email studentId studentType major currentSemester assignedAdvisor workflow accountStatus')
+      .populate('assignedAdvisor', 'fullName') // add advisor fullname
+      .lean();
+
+    const results = students.map(student => {
+      const { status, blockingStep } = WorkflowService.calculateStatus(student);
+
+      return {
+        id: student._id,
+        fullName: student.fullName,
+        email: student.email,
+        studentId: student.studentId,
+        studentType: student.studentType,
+        major: student.major,
+        currentSemester: student.currentSemester,
+        assignedAdvisor: student.assignedAdvisor,
+        workflowStatus: status,
+        blockingStep: blockingStep,
+        lastUpdate: student.workflow?.updatedAt || null,
+        accountStatus: student.accountStatus
+      };
+    });
+
+    res.status(200).json({
+      success: true,
+      count: results.length,
+      data: results,
+    });
+  } catch (error) {
+    throw error;
+  }
+};
+
+export const getStudentById = async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    const student = await Student.findById(id).populate('assignedAdvisor', 'fullName').lean();
+
+    if (!student) {
+      return res.status(404).json({
+        success: false,
+        message: 'Student not found',
+      });
+    }
+
+    const { status, blockingStep } = WorkflowService.calculateStatus(student);
+
+    res.status(200).json({
+      success: true,
+      data: {
+        ...student,
+        calculatedStatus: status,
+        calculatedBlockingStep: blockingStep,
+      },
+    });
+  } catch (error) {
+    throw error;
+  }
+};
 
 // GET /api/users/me — Req 4: return only the authenticated user's profile.
 export async function getMyProfile(req, res) {
