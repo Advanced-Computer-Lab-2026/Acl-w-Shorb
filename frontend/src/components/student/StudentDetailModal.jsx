@@ -1,6 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { X, User, Mail, Hash, BookOpen, Clock, AlertCircle } from 'lucide-react';
-import { fetchStudentById } from '../../api/userApi';
+import { userApi } from '../../api/userApi';
 import StatusBadge from './statusBadge';
 
 const StudentDetailsModal = ({ studentId, onClose }) => {
@@ -13,7 +13,7 @@ const StudentDetailsModal = ({ studentId, onClose }) => {
       setLoading(true);
       setError(null);
       try {
-        const response = await fetchStudentById(studentId);
+        const response = await userApi.fetchStudentById(studentId);
         // Map to response.data based on your getStudentById controller
         setStudent(response.data || response.student || response);
       } catch (err) {
