@@ -26,6 +26,7 @@ const COURSE_FIELDS = 'code name creditHours contactHours courseType offeringSea
 const SECTION_REF_PATHS = E.values(E.COMPONENT_TYPES); // items.sections.<type> / entries.sections.<type>
 const LIVE_ITEM = { $ne: E.SCHEDULE_ITEM_STATES.REVOKED };
 const MAX_LISTED = 5; // how many students / templates an error message names before "and N more"
+const BULK_BATCH = 10; // offerings checked at once by bulk publish / unpublish
 
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const idOf = (v) => String(v?._id ?? v);
@@ -209,7 +210,7 @@ async function termSlots(termId, { excludeOffering } = {}) {
   const filter = { term: termId };
   if (excludeOffering) filter.offering = { $ne: excludeOffering };
   const sections = await Section.find(filter).populate('course', 'code').populate('offering', 'instructors').lean();
-  return sections.map((s) => toSlot(s, s.course?.code, s.offering?.instructors));
+  return sections.map((s) => ({ ...toSlot(s, s.course?.code, s.offering?.instructors), offeringId: s.offering?._id }));
 }
 
 /** Throws 400 when a slot's meeting count does not match its course (Req 22, curriculum "2 hours = 1 session"). */
@@ -413,11 +414,16 @@ export async function listOfferings({ term: termId, status, search, major, semes
  */
 export async function getOfferingDetails(offeringId) {
   const offering = await loadOffering(offeringId);
-  await offering.populate('term', 'name academicYear season');
-  const sections = sortSections(await Section.find({ offering: offering._id }));
+  const termId = offering.term;
+  const [, rawSections, others] = await Promise.all([
+    offering.populate('term', 'name academicYear season'),
+    Section.find({ offering: offering._id }),
+    termSlots(termId, { excludeOffering: offering._id }),
+  ]);
+  const sections = sortSections(rawSections);
 
   const own = sections.map((s) => toSlot(s, offering.courseCode, offering.instructors));
-  const conflicts = findResourceConflicts(own, await termSlots(offering.term._id, { excludeOffering: offering._id }));
+  const conflicts = findResourceConflicts(own, others);
   const json = offering.toJSON();
   delete json.sections; // replaced below by the sorted, serialized list
 
@@ -497,6 +503,16 @@ export async function createOffering(body, user) {
   return getOfferingDetails(offeringId);
 }
 
+/** Two requests took the same group number at once (unique index): a clear 409 instead of a generic one. */
+function rethrowGroupTaken(courseCode, section) {
+  return (err) => {
+    if (err.code === 11000 && err.keyPattern?.groupNumber) {
+      throw httpError(409, `${courseCode} ${sectionLabel({ type: section.type, groupNumber: section.groupNumber })} was just added by another request; refresh and try again`);
+    }
+    throw err;
+  };
+}
+
 /** Req 22: adds one lecture / tutorial / lab slot to an existing offering. */
 export async function addSection(offeringId, body, user) {
   const offering = await loadEditableOffering(offeringId);
@@ -506,7 +522,10 @@ export async function addSection(offeringId, body, user) {
   assertMeetingCounts(offering.course, [section]);
   await assertNoResourceConflicts(offering.term, [toSlot(section, offering.courseCode, offering.instructors)]);
 
-  const created = await Section.create({ ...section, offering: offering._id, term: offering.term, course: offering.course._id });
+  // No automatic retry with the next number: a double-click sends the same room and time twice, and the
+  // unique (offering, type, groupNumber) index is what stops the second copy from double-booking the room.
+  const created = await Section.create({ ...section, offering: offering._id, term: offering.term, course: offering.course._id })
+    .catch(rethrowGroupTaken(offering.courseCode, section));
   await CourseOffering.updateOne({ _id: offering._id }, { $set: { updatedBy: user._id } });
   return serializeSection(created);
 }
@@ -609,7 +628,8 @@ export async function updateSection(offeringId, sectionId, body, user) {
   const update = {};
   if (Object.keys(set).length) update.$set = set;
   if (Object.keys(unset).length) update.$unset = unset;
-  const updated = await Section.findOneAndUpdate(filter, update, { returnDocument: 'after', runValidators: true });
+  const updated = await Section.findOneAndUpdate(filter, update, { returnDocument: 'after', runValidators: true })
+    .catch(rethrowGroupTaken(offering.courseCode, { type: section.type, groupNumber: set.groupNumber }));
   if (!updated) {
     const now = await Section.findById(section._id).select('assignedCount');
     if (!now) throw httpError(404, 'Slot not found in this course offering');
@@ -678,10 +698,10 @@ export async function deleteOffering(offeringId) {
  * Why an offering cannot be published yet (empty = publishable). Exported so duplication (Req 24)
  * and the UI can show it before the Administrator presses Publish.
  */
-export async function publishProblems(offering) {
+export async function publishProblems(offering, { sections: preloaded, termSlotList } = {}) {
   const term = offering.term?.season ? offering.term : await AcademicTerm.findById(offering.term);
   const course = offering.course?.code ? offering.course : await Course.findById(offering.course).select(COURSE_FIELDS);
-  const sections = await Section.find({ offering: offering._id }).lean();
+  const sections = preloaded ?? await Section.find({ offering: offering._id }).lean();
 
   // No separate "has no slots" rule: a course with contact hours is caught by missingComponents,
   // and one without (e.g. a bachelor project) needs no slots.
@@ -692,14 +712,17 @@ export async function publishProblems(offering) {
   sections.forEach((s) => { const p = meetingCountProblem(course, s); if (p) problems.push(p); });
 
   const own = sections.map((s) => toSlot(s, course.code, offering.instructors));
-  const others = await termSlots(term._id, { excludeOffering: offering._id });
+  const others = termSlotList
+    ? termSlotList.filter((s) => idOf(s.offeringId) !== idOf(offering._id))
+    : await termSlots(term._id, { excludeOffering: offering._id });
   findResourceConflicts(own, others).forEach((c) => problems.push(c.message));
   return problems;
 }
 
-async function publishOne(offering, user) {
+/** preloaded: { sections, termSlotList } so a bulk publish loads the term's slots once (see publishProblems). */
+async function publishOne(offering, user, preloaded) {
   if (offering.status === E.PUBLICATION_STATUS.PUBLISHED) return [`${offering.courseCode} is already published`];
-  const problems = await publishProblems(offering);
+  const problems = await publishProblems(offering, preloaded);
   if (problems.length) return problems;
   const set = {
     status: E.PUBLICATION_STATUS.PUBLISHED, publishedAt: new Date(), publishedBy: user._id, updatedBy: user._id,
@@ -756,16 +779,31 @@ export async function setPublishedForTerm({ term: termId, offeringIds }, publish
     throw httpError(404, 'Some selected course offerings were not found in this term');
   }
 
+  // Clash checks look at every slot of the term whatever its offering's status, so publishing one offering
+  // never changes another's result: load the term's slots once and check the offerings in parallel.
+  let preloadedFor = () => undefined;
+  if (publish && offerings.length) {
+    const [termSlotList, sections] = await Promise.all([
+      termSlots(term._id),
+      Section.find({ offering: { $in: offerings.map((o) => o._id) } }).lean(),
+    ]);
+    const byOffering = new Map();
+    sections.forEach((s) => byOffering.set(idOf(s.offering), [...(byOffering.get(idOf(s.offering)) || []), s]));
+    preloadedFor = (o) => ({ termSlotList, sections: byOffering.get(idOf(o._id)) || [] });
+  }
+
+  const outcomes = [];
+  for (let i = 0; i < offerings.length; i += BULK_BATCH) {
+    const batch = offerings.slice(i, i + BULK_BATCH);
+    // eslint-disable-next-line no-await-in-loop
+    outcomes.push(...await Promise.all(batch.map((o) => (publish ? publishOne(o, user, preloadedFor(o)) : unpublishOne(o, user)))));
+  }
   const succeeded = [];
   const failed = [];
-  // Sequential on purpose: publishing one offering can change whether the next has a conflict.
-  // eslint-disable-next-line no-restricted-syntax
-  for (const offering of offerings) {
-    // eslint-disable-next-line no-await-in-loop
-    const problems = publish ? await publishOne(offering, user) : await unpublishOne(offering, user);
+  offerings.forEach((offering, i) => {
     const row = { _id: offering._id, courseCode: offering.courseCode };
-    if (problems.length) failed.push({ ...row, reasons: problems }); else succeeded.push(row);
-  }
+    if (outcomes[i].length) failed.push({ ...row, reasons: outcomes[i] }); else succeeded.push(row);
+  });
   const verb = publish ? 'published' : 'unpublished';
   return {
     message: `${succeeded.length} offering${succeeded.length === 1 ? '' : 's'} ${verb}${failed.length ? `, ${failed.length} could not be ${verb}` : ''}`,
