@@ -12,8 +12,13 @@ import AuthProvider from './context/AuthProvider';
 import ProtectedRoute from './components/ProtectedRoute';
 import GuestRoute from './components/GuestRoute';
 import RedirectHome from './components/RedirectHome';
+
 import Layout from './components/Layout';
 import CourseDetails from './pages/CourseDetailPage'
+
+import AppLayout from './components/layout/AppLayout';
+import CourseCataloguePage from './pages/admin/CourseCataloguePage';
+
 import { ROLES } from './constants/roles';
 import { LOGIN_REQUIRED_MESSAGE } from './constants/messages';
 
@@ -41,8 +46,12 @@ function App() {
           <Route path="/student/*" element={<ProtectedRoute roles={[ROLES.STUDENT]}><PlaceholderHome /></ProtectedRoute>} />
           <Route path="/advisor/*" element={<ProtectedRoute roles={[ROLES.ADVISOR]}><PlaceholderHome /></ProtectedRoute>} />
           <Route path="/coordinator/*" element={<ProtectedRoute roles={[ROLES.COORDINATOR]}><PlaceholderHome /></ProtectedRoute>} />
-          <Route path="/admin/*" element={<ProtectedRoute roles={[ROLES.ADMINISTRATOR]}><PlaceholderHome /></ProtectedRoute>} />
           <Route path="/courses/:termId/:courseId" element={<ProtectedRoute roles={[ROLES.STUDENT]}><CourseDetails /></ProtectedRoute>} />
+          <Route path="/admin" element={<ProtectedRoute roles={[ROLES.ADMINISTRATOR]}><AppLayout /></ProtectedRoute>}>
+            <Route index element={<Navigate to="courses" replace />} />
+            <Route path="courses" element={<CourseCataloguePage />} />
+            <Route path="*" element={<Navigate to="courses" replace />} />
+          </Route>
 
           {/* /login itself sends logged-in users to their home */}
           <Route path="/" element={<Navigate to="/login" replace />} />

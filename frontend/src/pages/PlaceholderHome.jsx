@@ -1,18 +1,12 @@
 // Temporary home page for every role until the real dashboards are built.
-import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowUpRight, BookOpenText, LogOut, Loader2, UserRound , CalendarDays } from 'lucide-react';
+import { ArrowUpRight, BookOpenText, UserRound, CalendarDays } from 'lucide-react';
 import useAuth from '../context/useAuth';
 import { ROLE_LABELS, ROLES } from '../constants/roles';
+import LogoutButton from '../components/layout/LogoutButton';
 
 export default function PlaceholderHome() {
-  const { user, logout } = useAuth();
-  const [loggingOut, setLoggingOut] = useState(false);
-
-  const handleLogout = async () => {
-    setLoggingOut(true);
-    await logout(); // clearing the user makes ProtectedRoute send us to /login
-  };
+  const { user } = useAuth();
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gray-50 p-6">
@@ -36,16 +30,7 @@ export default function PlaceholderHome() {
             Academic History
           </Link>
         )}
-        <button
-          type="button"
-          onClick={handleLogout}
-          disabled={loggingOut}
-          title="Log out"
-          aria-label="Log out"
-          className="p-2 rounded-lg text-red-600 hover:bg-red-50 hover:text-red-700 transition-colors disabled:opacity-50"
-        > 
-          {loggingOut ? <Loader2 className="w-5 h-5 animate-spin" /> : <LogOut className="w-5 h-5" />}
-        </button>
+        <LogoutButton />
 
 
         {[ROLES.COORDINATOR, ROLES.ADMINISTRATOR].includes(user.role) && (
@@ -58,7 +43,7 @@ export default function PlaceholderHome() {
           </Link>
         )}
       </div>
-      <div className="flex items-center gap-4 bg-white border border-gray-200 rounded-2xl shadow-sm px-6 py-4">  
+      <div className="flex items-center gap-4 bg-white border border-gray-200 rounded-2xl shadow-sm px-6 py-4">
         {user.role === ROLES.STUDENT && (
           <Link
             to="/student/schedule"
@@ -87,10 +72,10 @@ export default function PlaceholderHome() {
             <CalendarDays className="w-4 h-4" />
             Lookup Student Schedule
           </Link>
-          )} 
+          )}
       </div>
     </div>
 
-    
+
   );
 }
