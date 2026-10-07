@@ -19,7 +19,7 @@ import { minutesToHHmm } from '../models/_shared.js';
 import {
   parseMeetings, parseCapacity, parseSectionType, parseGroupNumber, normalizeEligibleGroups,
   missingComponents, nextGroupNumbers, findResourceConflicts, findTimetableClashes,
-  sectionLabel, sortSections, effectiveInstructor, meetingCountProblem, instructorKey,
+  sectionLabel, sortSections, effectiveInstructor, meetingCountProblem, instructorKey, isTermEnded,
 } from './courseOfferingRules.js';
 
 const COURSE_FIELDS = 'code name creditHours contactHours courseType offeringSeasons placements isArchived';
@@ -81,6 +81,19 @@ async function loadOffering(offeringId) {
   if (!mongoose.isValidObjectId(offeringId)) throw httpError(400, 'Invalid course offering');
   const offering = await CourseOffering.findById(offeringId).populate('course', COURSE_FIELDS);
   if (!offering) throw httpError(404, 'Course offering not found');
+  return offering;
+}
+
+/** Ended terms are read-only: no create, update, delete, publish or unpublish (Reqs 22, 25–27). */
+function assertTermOpen(term) {
+  if (isTermEnded(term)) throw httpError(409, `${term.name} has ended; its course offerings can no longer be changed`);
+}
+
+/** loadOffering() for any change: also refuses offerings of an ended term. offering.term stays an id. */
+async function loadEditableOffering(offeringId) {
+  const offering = await loadOffering(offeringId);
+  const term = await AcademicTerm.findById(offering.term).select('name termEnd');
+  if (term) assertTermOpen(term);
   return offering;
 }
 
@@ -436,6 +449,7 @@ export async function getOfferingDetails(offeringId) {
  */
 export async function createOffering(body, user) {
   const term = await loadTerm(body.term);
+  assertTermOpen(term);
   const course = await loadCourse(body);
   const problems = catalogueProblems(course, term);
   if (problems.length) throw httpError(400, problems.join('; '), problems);
@@ -485,7 +499,7 @@ export async function createOffering(body, user) {
 
 /** Req 22: adds one lecture / tutorial / lab slot to an existing offering. */
 export async function addSection(offeringId, body, user) {
-  const offering = await loadOffering(offeringId);
+  const offering = await loadEditableOffering(offeringId);
   const section = await parseNewSection(body);
   const existing = await Section.find({ offering: offering._id }).select('type groupNumber').lean();
   assignGroupNumbers([section], existing, offering.courseCode);
@@ -506,7 +520,7 @@ export async function addSection(offeringId, body, user) {
  * and cannot change; publication status changes only through publish / unpublish (Req 27).
  */
 export async function updateOffering(offeringId, body, user) {
-  const offering = await loadOffering(offeringId);
+  const offering = await loadEditableOffering(offeringId);
   if (body.term !== undefined && idOf(body.term) !== idOf(offering.term)) throw httpError(400, 'The academic term of an offering cannot be changed');
   if ((body.course !== undefined && idOf(body.course) !== idOf(offering.course._id))
     || (body.courseCode !== undefined && String(body.courseCode).trim().toUpperCase() !== offering.courseCode.toUpperCase())) {
@@ -535,7 +549,7 @@ export async function updateOffering(offeringId, body, user) {
  * and never lowers capacity below the assigned-student count (checked atomically in the update filter).
  */
 export async function updateSection(offeringId, sectionId, body, user) {
-  const offering = await loadOffering(offeringId);
+  const offering = await loadEditableOffering(offeringId);
   const section = await loadSection(offering, sectionId);
 
   if (body.type !== undefined && String(body.type).toLowerCase() !== section.type) {
@@ -615,7 +629,7 @@ export async function updateSection(offeringId, sectionId, body, user) {
  * published offering (unpublish first, Req 27).
  */
 export async function deleteSection(offeringId, sectionId, user) {
-  const offering = await loadOffering(offeringId);
+  const offering = await loadEditableOffering(offeringId);
   const section = await loadSection(offering, sectionId);
   const label = sectionLabel(section, offering.courseCode);
 
@@ -639,7 +653,7 @@ export async function deleteSection(offeringId, sectionId, user) {
 
 /** Deletes an offering and all of its slots in one transaction, under the same rules as deleteSection. */
 export async function deleteOffering(offeringId) {
-  const offering = await loadOffering(offeringId);
+  const offering = await loadEditableOffering(offeringId);
   const sectionIds = await Section.find({ offering: offering._id }).distinct('_id');
 
   const reasons = usageReasons(await findUsage({ sectionIds, offeringId: offering._id }));
@@ -714,7 +728,7 @@ async function unpublishOne(offering, user) {
 }
 
 export async function setPublished(offeringId, publish, user) {
-  const offering = await loadOffering(offeringId);
+  const offering = await loadEditableOffering(offeringId);
   const problems = publish ? await publishOne(offering, user) : await unpublishOne(offering, user);
   if (problems.length) {
     throw httpError(409, `${offering.courseCode} cannot be ${publish ? 'published' : 'unpublished'}: ${problems.join('; ')}`, problems);
@@ -728,6 +742,7 @@ export async function setPublished(offeringId, publish, user) {
  */
 export async function setPublishedForTerm({ term: termId, offeringIds }, publish, user) {
   const term = await loadTerm(termId);
+  assertTermOpen(term);
   const filter = { term: term._id };
   if (offeringIds !== undefined) {
     if (!Array.isArray(offeringIds) || !offeringIds.length) throw httpError(400, 'Select at least one course offering');

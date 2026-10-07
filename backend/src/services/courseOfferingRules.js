@@ -11,6 +11,14 @@ import { meetingsOverlap, describeMeeting } from '../utils/timetable.js';
 const TYPE_LABELS = { lecture: 'Lecture', tutorial: 'Tutorial', lab: 'Lab' };
 const TYPE_ORDER = E.values(E.COMPONENT_TYPES); // lecture, tutorial, lab
 
+/**
+ * An ended term is history: its offerings and slots are what past schedules (Req 31) show, so they
+ * are frozen. Same convention as AcademicTerm's deadline methods: open while now <= termEnd.
+ */
+export function isTermEnded(term, now = new Date()) {
+  return Boolean(term?.termEnd) && now > new Date(term.termEnd);
+}
+
 /** "08:15" or 495 -> 495 (minutes since midnight). Returns NaN when invalid. */
 export function parseTime(value) {
   if (typeof value === 'number') return Number.isInteger(value) ? value : NaN;

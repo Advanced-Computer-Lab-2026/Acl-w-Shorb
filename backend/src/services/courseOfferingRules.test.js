@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   parseTime, normalizeDay, parseMeetings, parseCapacity, normalizeEligibleGroups, missingComponents,
   nextGroupNumbers, findResourceConflicts, findTimetableClashes, sectionLabel, sortSections, instructorKey,
-  effectiveInstructor, requiredMeetingCount, meetingCountProblem,
+  effectiveInstructor, requiredMeetingCount, meetingCountProblem, isTermEnded,
 } from './courseOfferingRules.js';
 
 const meeting = (day, start, end, room = 'C7.201') => ({ day, startMinute: start, endMinute: end, room });
@@ -179,4 +179,12 @@ test('sectionLabel and sortSections', () => {
     { type: 'lab', groupNumber: 1 }, { type: 'tutorial', groupNumber: 2 }, { type: 'lecture', groupNumber: 1 }, { type: 'tutorial', groupNumber: 1 },
   ]);
   assert.deepEqual(sorted.map((s) => `${s.type}${s.groupNumber}`), ['lecture1', 'tutorial1', 'tutorial2', 'lab1']);
+});
+
+test('isTermEnded: open until termEnd, ended right after it', () => {
+  const term = { termEnd: '2026-01-31T00:00:00Z' };
+  assert.equal(isTermEnded(term, new Date('2026-01-31T00:00:00Z')), false);
+  assert.equal(isTermEnded(term, new Date('2026-01-31T00:00:01Z')), true);
+  assert.equal(isTermEnded(term, new Date('2025-12-01T00:00:00Z')), false);
+  assert.equal(isTermEnded({}, new Date()), false); // no end date: never treated as ended
 });
