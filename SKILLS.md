@@ -77,6 +77,14 @@ The backend normally runs on `http://localhost:5000`. The frontend normally runs
 - Validate request input in controllers or shared validation utilities and return consistent HTTP errors through the existing error helpers.
 - Keep protected and guest-only page access in `ProtectedRoute` and `GuestRoute`; do not duplicate auth checks in individual pages.
 
+### Swap and slot-change routes
+
+- `GET /api/swap-requests/eligible` — Req 36, normal students.
+- `POST /api/swap-requests/:id/complete` — Req 37, normal students.
+- `GET /api/swap-requests/mine` — Req 38, normal students.
+- `PATCH /api/swap-requests/:id/withdraw` — Req 39, normal students.
+- `POST /api/slot-change-requests` — Req 40, advising students.
+
 ## Backend Patterns
 
 - Mount feature routers in `backend/src/routes/index.js`.

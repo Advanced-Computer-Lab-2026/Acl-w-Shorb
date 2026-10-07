@@ -7,7 +7,7 @@ import mongoose from 'mongoose';
 import jwt from 'jsonwebtoken';
 import * as E from '../constants/index.js';
 import {
-  AcademicTerm, Course, CourseOffering, Schedule, ScheduleGroup, Section,
+  AcademicTerm, Course, CourseOffering, Schedule, ScheduleGroup, Section, SlotChangeRequest,
   Staff, Student, SwapRequest, User,
 } from '../models/index.js';
 
@@ -17,7 +17,7 @@ const studentIdFor = (i) => `99-${String((SID_BASE + i) % 100000).padStart(5, '0
 const emailFor = (i) => `swap${RUN}${i}@student.guc.edu.eg`;
 
 const created = {
-  users: [], terms: [], courses: [], offerings: [], sections: [], groups: [], schedules: [], requests: [],
+  users: [], terms: [], courses: [], offerings: [], sections: [], groups: [], schedules: [], requests: [], slotChangeRequests: [],
 };
 
 let server;
@@ -123,6 +123,7 @@ export async function disconnectDb() {
 export async function cleanupFixtures() {
   if (mongoose.connection.readyState !== 1) return; // never connected: nothing was created
   await SwapRequest.deleteMany({ _id: { $in: created.requests } });
+  await SlotChangeRequest.deleteMany({ _id: { $in: created.slotChangeRequests } });
   await Schedule.deleteMany({ _id: { $in: created.schedules } });
   await Section.deleteMany({ _id: { $in: created.sections } });
   await CourseOffering.deleteMany({ _id: { $in: created.offerings } });
@@ -161,7 +162,9 @@ export async function makeStaff({ name, email, role }) {
   return user;
 }
 
-export async function makeTerm({ academicYear, season, isCurrent }) {
+export async function makeTerm({
+  academicYear, season, isCurrent, advisingDeadline, swapDeadline,
+} = {}) {
   const year = Number(academicYear.slice(0, 4));
   const doc = await AcademicTerm.create({
     academicYear,
@@ -170,8 +173,8 @@ export async function makeTerm({ academicYear, season, isCurrent }) {
     teachingStart: new Date(`${year}-01-05`),
     teachingEnd: new Date(`${year}-03-01`),
     termEnd: new Date(`${year}-03-10`),
-    advisingDeadline: new Date(`${year}-03-10`),
-    swapDeadline: new Date(`${year}-03-10`),
+    advisingDeadline: advisingDeadline ?? new Date(`${year}-03-10`),
+    swapDeadline: swapDeadline ?? new Date(`${year}-03-10`),
     isCurrent,
   });
   created.terms.push(doc._id);
@@ -250,12 +253,14 @@ export const itemFor = (course, offering, sections = {}) => ({
   sections,
 });
 
-export async function makeSchedule(student, term, { state, standardGroup, items } = {}) {
+export async function makeSchedule(student, term, {
+  state, standardGroup, items, kind = E.SCHEDULE_KINDS.STANDARD,
+} = {}) {
   const doc = await Schedule.create({
     student: student._id,
     studentId: student.studentId,
     term: term._id,
-    kind: E.SCHEDULE_KINDS.STANDARD,
+    kind,
     state,
     standardGroup: standardGroup?._id ?? standardGroup ?? null,
     items,
@@ -267,5 +272,11 @@ export async function makeSchedule(student, term, { state, standardGroup, items 
 export async function makeRequest(over) {
   const doc = await SwapRequest.create(over);
   created.requests.push(doc._id);
+  return doc;
+}
+
+export async function makeSlotChangeRequest(over) {
+  const doc = await SlotChangeRequest.create(over);
+  created.slotChangeRequests.push(doc._id);
   return doc;
 }

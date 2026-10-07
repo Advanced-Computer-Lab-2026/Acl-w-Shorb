@@ -6,6 +6,7 @@ import notificationRoutes from './notificationRoutes.js';
 import userRoutes from './userRoutes.js';
 import advisorRoutes from './advisorRoutes.js';
 import swapRequestRoutes from './swapRequestRoutes.js';
+import slotChangeRequestRoutes from './slotChangeRequestRoutes.js';
 const router = Router();
 
 const DB_STATES = ['disconnected', 'connected', 'connecting', 'disconnecting'];
@@ -20,4 +21,5 @@ router.use('/notifications', notificationRoutes);
 router.use('/users', userRoutes);
 router.use('/advisors', advisorRoutes);
 router.use('/swap-requests', swapRequestRoutes);
+router.use('/slot-change-requests', slotChangeRequestRoutes);
 export default router;

@@ -1,0 +1,153 @@
+{
+  "info": {
+    "_postman_id": "7b2f4f3f-7a09-4b22-8d5c-360040000040",
+    "name": "Swap and Slot-Change Requests",
+    "description": "Example requests for requirements 36-40. Set authCookie to a local token cookie value before sending authenticated requests.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:5000/api"
+    },
+    {
+      "key": "authCookie",
+      "value": ""
+    },
+    {
+      "key": "swapRequestId",
+      "value": "665000000000000000000001"
+    },
+    {
+      "key": "scheduleItemId",
+      "value": "665000000000000000000030"
+    }
+  ],
+  "item": [
+    {
+      "name": "Req 36 - List eligible swap requests",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Cookie",
+            "value": "token={{authCookie}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/swap-requests/eligible",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "swap-requests",
+            "eligible"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Req 37 - Complete swap request",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Cookie",
+            "value": "token={{authCookie}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/swap-requests/{{swapRequestId}}/complete",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "swap-requests",
+            "{{swapRequestId}}",
+            "complete"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Req 38 - List my swap requests",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Cookie",
+            "value": "token={{authCookie}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/swap-requests/mine?status=open",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "swap-requests",
+            "mine"
+          ],
+          "query": [
+            {
+              "key": "status",
+              "value": "open"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Req 39 - Withdraw swap request",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Cookie",
+            "value": "token={{authCookie}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/swap-requests/{{swapRequestId}}/withdraw",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "swap-requests",
+            "{{swapRequestId}}",
+            "withdraw"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Req 40 - Create slot-change request",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Cookie",
+            "value": "token={{authCookie}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"scheduleItemId\": \"{{scheduleItemId}}\",\n  \"componentType\": \"lecture\",\n  \"preferenceNote\": \"Prefer a morning slot.\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/slot-change-requests",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "slot-change-requests"
+          ]
+        }
+      }
+    }
+  ]
+}
