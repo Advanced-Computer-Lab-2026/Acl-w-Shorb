@@ -222,6 +222,56 @@ export const normalStudents = [
   // Team test account with a real inbox, used to test the password-reset email (Req 2).
   // 0.7 = A+ on the GUC scale, so every past course is an A+.
   { studentId: '61-11184', fullName: 'Yahia Hosny', email: 'yahia.hosny@student.guc.edu.eg', password: 'Yahiaahmed2@', major: 'CS', currentSemester: 7, targetGpa: 0.7, uniformGrades: true },
+  {
+    studentId: '62-41925',
+    fullName: 'Mohamed Baron',
+    email: 'mohamed.baron@student.guc.edu.eg',
+    password: 'Baron123@',
+    major: 'CS',
+    currentSemester: 7,
+    targetGpa: 2.7,
+    advisor: 0, // Dr. Mona Hassan
+    walletBalance: 650,
+    historyCases: [
+      // Repeated course: failed regular + first makeup, then passed second makeup.
+      { courseCode: 'CSEN 601', semester: 6, attempts: [
+        { attemptType: 'regular', result: 'failed', grade: { numeric: 5, letter: 'F' } },
+        { attemptType: 'first_makeup', result: 'failed', grade: { numeric: 5, letter: 'F' } },
+        { attemptType: 'second_makeup', result: 'passed', grade: { numeric: 3.7, letter: 'D+' } },
+      ] },
+      // Failed course recovered in the first makeup.
+      { courseCode: 'CSEN 501', semester: 5, attempts: [
+        { attemptType: 'regular', result: 'failed', grade: { numeric: 5, letter: 'F' } },
+        { attemptType: 'first_makeup', result: 'passed', grade: { numeric: 3.3, letter: 'C-' } },
+      ] },
+      // Latest outcome remains failed, so it should stay in the repeat list.
+      { courseCode: 'MATH 501', semester: 5, attempts: [
+        { attemptType: 'regular', result: 'failed', grade: { numeric: 5, letter: 'F' } },
+      ] },
+      // Unattended has its own result and U grade display path.
+      { courseCode: 'CSEN 602', semester: 6, attempts: [
+        { attemptType: 'regular', result: 'unattended', grade: { numeric: 5, letter: 'U' } },
+      ] },
+      // Two active courses exercise the current-term tab.
+      { courseCode: 'CSEN 701', semester: 7, attempts: [
+        { attemptType: 'regular', result: 'in_progress', grade: {} },
+      ] },
+      { courseCode: 'CSEN 703', semester: 7, attempts: [
+        { attemptType: 'regular', result: 'in_progress', grade: {} },
+      ] },
+    ],
+  },
+];
+
+/* ------------------------------------------------------------------ */
+/* Wallet-history cases (payment/refund rows shown newest first).      */
+/* `hoursAgo` makes transaction ordering deterministic on each run.    */
+/* ------------------------------------------------------------------ */
+export const walletTransactions = [
+  { student: 'mohamed.baron@student.guc.edu.eg', type: 'debit', reason: 'payment', amount: 3200, balanceAfter: 800, reference: 'PAY-BARON-001', note: 'Tuition installment', hoursAgo: 240 },
+  { student: 'mohamed.baron@student.guc.edu.eg', type: 'debit', reason: 'payment', amount: 500, balanceAfter: 300, reference: 'PAY-BARON-002', hoursAgo: 120 },
+  { student: 'mohamed.baron@student.guc.edu.eg', type: 'credit', reason: 'refund', amount: 450, balanceAfter: 750, reference: 'REF-BARON-001', note: 'Refund for duplicate payment', hoursAgo: 48 },
+  { student: 'mohamed.baron@student.guc.edu.eg', type: 'debit', reason: 'payment', amount: 100, balanceAfter: 650, reference: 'PAY-BARON-003', hoursAgo: 6 },
 ];
 
 /* ------------------------------------------------------------------ */
