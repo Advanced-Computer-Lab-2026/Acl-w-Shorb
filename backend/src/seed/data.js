@@ -338,8 +338,10 @@ const TEST_ELECTIVE_BLOCKS = [
   { lecture: 'THU1', tutorial: 'THU2', courses: ['CSEN 907', 'CSEN 911', 'CSEN 915', 'DMET 907', 'DMET 911'] },
 ];
 
-const TEST_PROFESSORS = ['Dr. Amr Fathy', 'Dr. Rania Samy', 'Dr. Tamer Elshazly', 'Dr. Dina Kamel', 'Dr. Hany Saad', 'Dr. Mai Abdelaziz'];
-const TEST_TAS = ['Eng. Nourhan Adel', 'Eng. Omar Zaki', 'Eng. Salma Reda', 'Eng. Kareem Lotfy', 'Eng. Hana Magdy', 'Eng. Youssef Nabil'];
+// Up to 6 classes run at the same time (e.g. WED1 lectures, SAT3 tutorials), so each list keeps
+// spare names: a slot that meets twice a week needs someone free at both times.
+const TEST_PROFESSORS = ['Dr. Amr Fathy', 'Dr. Rania Samy', 'Dr. Tamer Elshazly', 'Dr. Dina Kamel', 'Dr. Hany Saad', 'Dr. Mai Abdelaziz', 'Dr. Sherif Nagy', 'Dr. Laila Fouad'];
+const TEST_TAS = ['Eng. Nourhan Adel', 'Eng. Omar Zaki', 'Eng. Salma Reda', 'Eng. Kareem Lotfy', 'Eng. Hana Magdy', 'Eng. Youssef Nabil', 'Eng. Farida Samir', 'Eng. Ali Mansour'];
 
 const toMeeting = (slot, room) => {
   const [, day, period] = slot.match(/^([A-Z]{3})(\d)$/);
@@ -365,11 +367,26 @@ export function buildTestTimetable(courseList = courses) {
   const nextGroupNumber = {}; // `${code}|${type}` -> last used group number
   const counters = { room: 0, staff: 0 };
 
-  const offeringFor = (code, major, semester) => {
-    if (!offerings.has(code)) {
-      const professor = TEST_PROFESSORS[counters.staff++ % TEST_PROFESSORS.length];
-      offerings.set(code, { courseCode: code, eligibleGroups: [], instructors: [{ fullName: professor }] });
+  // Who teaches when ('MON2' = Monday, 2nd period), so nobody gets two classes at the same time
+  // (Req 22/25 instructor clashes). Takes the next person in rotation who is free at every slot.
+  const busy = new Map(); // name -> Set of slots
+  const pickFree = (pool, slots) => {
+    for (let i = 0; i < pool.length; i += 1) {
+      const name = pool[(counters.staff + i) % pool.length];
+      const taken = busy.get(name) || new Set();
+      if (slots.every((s) => !taken.has(s))) {
+        counters.staff += 1;
+        slots.forEach((s) => taken.add(s));
+        busy.set(name, taken);
+        return name;
+      }
     }
+    throw new Error(`Seed: nobody in [${pool.join(', ')}] is free at ${slots.join(', ')}; add a name to the list`);
+  };
+
+  // The lecturer is chosen when the lecture is placed (its time is known then).
+  const offeringFor = (code, major, semester) => {
+    if (!offerings.has(code)) offerings.set(code, { courseCode: code, eligibleGroups: [], instructors: [] });
     const offering = offerings.get(code);
     if (!offering.eligibleGroups.some((g) => g.major === major && g.semester === semester)) {
       offering.eligibleGroups.push({ major, semester });
@@ -398,8 +415,12 @@ export function buildTestTimetable(courseList = courses) {
   TEST_COHORTS.forEach(({ major, semester, courses: codes }) => codes.forEach((code) => offeringFor(code, major, semester)));
   const lectureGroup = {};
   Object.entries(TEST_LECTURES).forEach(([code, slots]) => {
-    lectureGroup[code] = addSection(code, 'lecture', slots, TEST_CAPACITY.lecture, offerings.get(code).instructors[0].fullName);
+    const professor = pickFree(TEST_PROFESSORS, slots);
+    offerings.get(code).instructors = [{ fullName: professor }];
+    lectureGroup[code] = addSection(code, 'lecture', slots, TEST_CAPACITY.lecture, professor);
   });
+  // Courses without a lecture still get a responsible professor (no time to book).
+  offerings.forEach((o) => { if (!o.instructors.length) o.instructors = [{ fullName: pickFree(TEST_PROFESSORS, []) }]; });
 
   // Tutorials and labs, cohort by cohort, study group by study group. They go on the
   // cohort's lecture days first, so the remaining days stay free (days off, Req 31).
@@ -417,8 +438,8 @@ export function buildTestTimetable(courseList = courses) {
       ['tutorial', 'lab'].forEach((type) => codes.forEach((code) => {
         const n = meetingsOf(code, type);
         if (!n) return;
-        const ta = TEST_TAS[counters.staff++ % TEST_TAS.length];
-        chosen[code][type] = addSection(code, type, take(n), TEST_CAPACITY[type], ta);
+        const slots = take(n);
+        chosen[code][type] = addSection(code, type, slots, TEST_CAPACITY[type], pickFree(TEST_TAS, slots));
       }));
       studyGroups.push({ major, semester, groupNumber: g + 1, sections: chosen });
     }
@@ -426,14 +447,14 @@ export function buildTestTimetable(courseList = courses) {
 
   // Electives: one lecture + one tutorial each, inside their block.
   TEST_ELECTIVE_BLOCKS.forEach(({ lecture, tutorial, courses: codes }) => codes.forEach((code) => {
-    const professor = TEST_PROFESSORS[counters.staff++ % TEST_PROFESSORS.length];
+    const professor = pickFree(TEST_PROFESSORS, [lecture]);
     offerings.set(code, {
       courseCode: code,
       eligibleGroups: courseByCode.get(code).placements.map(({ major, semester }) => ({ major, semester })),
       instructors: [{ fullName: professor }],
     });
     addSection(code, 'lecture', [lecture], TEST_CAPACITY.elective, professor);
-    addSection(code, 'tutorial', [tutorial], TEST_CAPACITY.elective, TEST_TAS[counters.staff++ % TEST_TAS.length]);
+    addSection(code, 'tutorial', [tutorial], TEST_CAPACITY.elective, pickFree(TEST_TAS, [tutorial]));
   }));
 
   return { offerings: [...offerings.values()], sections, studyGroups };
