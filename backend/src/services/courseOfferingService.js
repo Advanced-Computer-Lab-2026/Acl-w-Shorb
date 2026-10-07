@@ -1,0 +1,760 @@
+/**
+ * Course offerings and their lecture / tutorial / lab slots (Sections): Reqs 22, 23, 25, 26, 27.
+ * Pure checks live in courseOfferingRules.js; this file loads data, enforces the rules and writes.
+ *
+ * Invariants kept here (later features rely on them):
+ *   - A new offering is always an unpublished draft; only publish/unpublish change status (Req 27).
+ *   - A published offering has at least one slot for every component its course needs (Req 27, 79).
+ *   - No two slots in a term share a room or an instructor at the same time (Req 22, 25).
+ *   - assignedCount is never written here except by the conditional filters below, and a slot with
+ *     assigned students, or used by a schedule / template / pending slot-change, is never deleted (Req 26).
+ */
+import mongoose from 'mongoose';
+import * as E from '../constants/index.js';
+import {
+  AcademicTerm, Course, CourseOffering, Schedule, ScheduleGroup, Section, SlotChangeRequest, User,
+} from '../models/index.js';
+import httpError from '../utils/httpError.js';
+import { minutesToHHmm } from '../models/_shared.js';
+import {
+  parseMeetings, parseCapacity, parseSectionType, parseGroupNumber, normalizeEligibleGroups,
+  missingComponents, nextGroupNumbers, findResourceConflicts, findTimetableClashes,
+  sectionLabel, sortSections, effectiveInstructor, meetingCountProblem, instructorKey,
+} from './courseOfferingRules.js';
+
+const COURSE_FIELDS = 'code name creditHours contactHours courseType offeringSeasons placements isArchived';
+const SECTION_REF_PATHS = E.values(E.COMPONENT_TYPES); // items.sections.<type> / entries.sections.<type>
+const LIVE_ITEM = { $ne: E.SCHEDULE_ITEM_STATES.REVOKED };
+const MAX_LISTED = 5; // how many students / templates an error message names before "and N more"
+
+const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const idOf = (v) => String(v?._id ?? v);
+
+function namesList(names) {
+  const shown = names.slice(0, MAX_LISTED).join(', ');
+  return names.length > MAX_LISTED ? `${shown} and ${names.length - MAX_LISTED} more` : shown;
+}
+
+/* ------------------------------------------------------------------ */
+/* Serialization                                                       */
+/* ------------------------------------------------------------------ */
+
+/** Slot as sent to the client, with HH:mm times and the computed remaining capacity (Req 22). */
+export function serializeSection(section) {
+  const s = section.toJSON ? section.toJSON() : { ...section };
+  return {
+    ...s,
+    meetings: (s.meetings || []).map((m) => ({
+      ...m, startTime: minutesToHHmm(m.startMinute), endTime: minutesToHHmm(m.endMinute),
+    })),
+    remainingCapacity: Math.max(0, (s.capacity || 0) - (s.assignedCount || 0)),
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* Loading + input helpers                                             */
+/* ------------------------------------------------------------------ */
+
+async function loadTerm(termId) {
+  if (!termId) throw httpError(400, 'Academic term is required');
+  if (!mongoose.isValidObjectId(termId)) throw httpError(400, 'Invalid academic term');
+  const term = await AcademicTerm.findById(termId);
+  if (!term) throw httpError(404, 'Academic term not found');
+  return term;
+}
+
+async function loadCourse({ course, courseCode }) {
+  let doc = null;
+  if (course) {
+    if (!mongoose.isValidObjectId(course)) throw httpError(400, 'Invalid course');
+    doc = await Course.findById(course).select(COURSE_FIELDS);
+  } else if (courseCode) {
+    doc = await Course.findOne({ code: String(courseCode).trim() }).select(COURSE_FIELDS);
+  } else {
+    throw httpError(400, 'Course is required');
+  }
+  if (!doc) throw httpError(404, 'Course not found in the catalogue');
+  return doc;
+}
+
+async function loadOffering(offeringId) {
+  if (!mongoose.isValidObjectId(offeringId)) throw httpError(400, 'Invalid course offering');
+  const offering = await CourseOffering.findById(offeringId).populate('course', COURSE_FIELDS);
+  if (!offering) throw httpError(404, 'Course offering not found');
+  return offering;
+}
+
+async function loadSection(offering, sectionId) {
+  if (!mongoose.isValidObjectId(sectionId)) throw httpError(400, 'Invalid slot');
+  const section = await Section.findOne({ _id: sectionId, offering: offering._id });
+  if (!section) throw httpError(404, 'Slot not found in this course offering');
+  return section;
+}
+
+/** Catalogue rules every offering must satisfy (Req 22, 27): active course, offered in the term's season. */
+function catalogueProblems(course, term) {
+  const problems = [];
+  if (course.isArchived) problems.push(`${course.code} is archived in the course catalogue`);
+  if (!(course.offeringSeasons || []).includes(term.season)) {
+    problems.push(`${course.code} is not offered in ${term.season} (catalogue seasons: ${(course.offeringSeasons || []).join(', ') || 'none'})`);
+  }
+  return problems;
+}
+
+async function staffUser(id) {
+  if (!mongoose.isValidObjectId(id)) throw httpError(400, 'Invalid instructor account');
+  const user = await User.findById(id);
+  if (!user || user.role === E.ROLES.STUDENT) throw httpError(400, 'Instructor account must be a staff account');
+  return user;
+}
+
+/** Offering instructors (Req 22): [{ user? } | { fullName, email? }] -> stored shape, no duplicates. */
+async function resolveOfferingInstructors(raw) {
+  if (!Array.isArray(raw)) throw httpError(400, 'Instructors must be a list');
+  const result = new Map();
+  // eslint-disable-next-line no-restricted-syntax
+  for (const [i, item] of raw.entries()) {
+    let entry;
+    if (item?.user) {
+      // eslint-disable-next-line no-await-in-loop
+      const user = await staffUser(item.user);
+      entry = { user: user._id, fullName: user.fullName, email: user.email };
+    } else {
+      const fullName = String(item?.fullName ?? '').trim().replace(/\s+/g, ' ');
+      if (!fullName) throw httpError(400, `Instructor ${i + 1}: full name is required`);
+      const email = String(item?.email ?? '').trim().toLowerCase();
+      if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw httpError(400, `Instructor ${i + 1}: email is not valid`);
+      entry = { fullName, ...(email ? { email } : {}) };
+    }
+    result.set(entry.user ? `u:${entry.user}` : `n:${entry.fullName.toLowerCase()}`, entry);
+  }
+  return [...result.values()];
+}
+
+/** Slot instructor: null / '' clears it; { user } links a staff account; { fullName } is free text. */
+async function resolveSectionInstructor(raw) {
+  if (raw === null || raw === '' || raw === undefined) return undefined;
+  if (raw.user) {
+    const user = await staffUser(raw.user);
+    return { user: user._id, fullName: user.fullName };
+  }
+  const fullName = String(raw.fullName ?? '').trim().replace(/\s+/g, ' ');
+  return fullName ? { fullName } : undefined;
+}
+
+/** Validates one slot payload for creation. groupNumber may stay undefined (assigned later). */
+async function parseNewSection(raw, index) {
+  const where = index === undefined ? '' : `Slot ${index + 1}: `;
+  try {
+    return {
+      type: parseSectionType(raw?.type),
+      groupNumber: parseGroupNumber(raw?.groupNumber),
+      label: raw?.label ? String(raw.label).trim() : undefined,
+      meetings: parseMeetings(raw?.meetings),
+      instructor: await resolveSectionInstructor(raw?.instructor),
+      capacity: parseCapacity(raw?.capacity),
+    };
+  } catch (err) {
+    if (where && err.status === 400) err.message = `${where}${err.message}`;
+    throw err;
+  }
+}
+
+/** Gives new slots without a group number the next free one, and rejects duplicates (Req 22). */
+function assignGroupNumbers(newSections, existingSections, courseCode) {
+  const taken = new Set(existingSections.map((s) => `${s.type}:${s.groupNumber}`));
+  newSections.forEach((s) => {
+    if (s.groupNumber === undefined) return;
+    const key = `${s.type}:${s.groupNumber}`;
+    if (taken.has(key)) throw httpError(409, `${courseCode} already has ${sectionLabel(s)}`);
+    taken.add(key);
+  });
+  const next = nextGroupNumbers([...existingSections, ...newSections.filter((s) => s.groupNumber !== undefined)]);
+  newSections.forEach((s) => {
+    if (s.groupNumber !== undefined) return;
+    s.groupNumber = next[s.type];
+    next[s.type] += 1;
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* Conflict + usage checks                                             */
+/* ------------------------------------------------------------------ */
+
+/** A slot as { id, label, meetings, instructor } for clash checks; instructor = who effectively teaches it. */
+function toSlot(section, courseCode, offeringInstructors) {
+  return {
+    id: section._id,
+    label: sectionLabel(section, courseCode),
+    meetings: section.meetings,
+    instructor: effectiveInstructor(section, offeringInstructors),
+  };
+}
+
+/** Other slots of the term for clash checks. */
+async function termSlots(termId, { excludeOffering } = {}) {
+  const filter = { term: termId };
+  if (excludeOffering) filter.offering = { $ne: excludeOffering };
+  const sections = await Section.find(filter).populate('course', 'code').populate('offering', 'instructors').lean();
+  return sections.map((s) => toSlot(s, s.course?.code, s.offering?.instructors));
+}
+
+/** Throws 400 when a slot's meeting count does not match its course (Req 22, curriculum "2 hours = 1 session"). */
+function assertMeetingCounts(course, sections) {
+  const problems = sections.map((s) => meetingCountProblem(course, s)).filter(Boolean);
+  if (problems.length) throw httpError(400, problems.join('; '), problems);
+}
+
+/** Throws 409 listing every room / instructor double-booking the candidates would create. */
+async function assertNoResourceConflicts(termId, candidates) {
+  const conflicts = findResourceConflicts(candidates, await termSlots(termId));
+  if (conflicts.length) {
+    throw httpError(409, `Timetable conflict: ${conflicts.map((c) => c.message).join('; ')}`, conflicts);
+  }
+}
+
+/**
+ * Req 25: changing a slot's meetings must not create a clash in the timetable of any student
+ * assigned to it, or of any standard schedule template (Req 28–30) that uses it.
+ */
+async function assertNoTimetableClashes(section, meetings) {
+  const path = `sections.${section.type}`;
+  const [schedules, templates] = await Promise.all([
+    Schedule.find({ term: section.term, items: { $elemMatch: { [path]: section._id, state: LIVE_ITEM } } })
+      .select('studentId items').lean(),
+    ScheduleGroup.find({ term: section.term, [`entries.${path}`]: section._id })
+      .select('major semester groupNumber label entries').lean(),
+  ]);
+  if (!schedules.length && !templates.length) return;
+
+  const otherIds = (slotSets) => slotSets.flatMap((sets) => SECTION_REF_PATHS.map((t) => sets?.[t]))
+    .filter((id) => id && idOf(id) !== idOf(section._id));
+  const scheduleSlots = schedules.map((s) => otherIds(s.items.filter((i) => i.state !== E.SCHEDULE_ITEM_STATES.REVOKED).map((i) => i.sections)));
+  const templateSlots = templates.map((t) => otherIds(t.entries.map((e) => e.sections)));
+
+  const allIds = [...new Set([...scheduleSlots, ...templateSlots].flat().map(idOf))];
+  const loaded = await Section.find({ _id: { $in: allIds } }).populate('course', 'code').lean();
+  const byId = new Map(loaded.map((s) => [idOf(s._id), { label: sectionLabel(s, s.course?.code), meetings: s.meetings }]));
+  const slotsFor = (ids) => ids.map((id) => byId.get(idOf(id))).filter(Boolean);
+
+  const conflicts = [];
+  schedules.forEach((s, i) => {
+    const clashes = findTimetableClashes(meetings, slotsFor(scheduleSlots[i]));
+    if (clashes.length) {
+      conflicts.push({ type: 'student_schedule', studentId: s.studentId, message: `Student ${s.studentId} would clash with ${clashes.join(', ')}` });
+    }
+  });
+  templates.forEach((t, i) => {
+    const clashes = findTimetableClashes(meetings, slotsFor(templateSlots[i]));
+    if (clashes.length) {
+      const name = t.label || `${t.major} semester ${t.semester} group ${t.groupNumber}`;
+      conflicts.push({ type: 'template', scheduleGroup: t._id, message: `Schedule template ${name} would clash with ${clashes.join(', ')}` });
+    }
+  });
+  if (conflicts.length) {
+    throw httpError(409, `Timetable conflict: ${conflicts.map((c) => c.message).join('; ')}`, conflicts);
+  }
+}
+
+/**
+ * What still uses these slots / this offering (Req 26, 27). Exported for later features.
+ *   sectionIds:  slots to check
+ *   offeringId:  also count schedule items / template entries pointing at the offering itself
+ *   publishedTemplatesOnly: unpublishing only cares about templates students can be assigned from
+ * Returns { schedules: [{ studentId, state }], templates: [name], pendingSlotChanges: n, assignedStudents: n }.
+ */
+export async function findUsage({ sectionIds = [], offeringId, publishedTemplatesOnly = false }) {
+  const sectionOr = SECTION_REF_PATHS.map((t) => ({ [`sections.${t}`]: { $in: sectionIds } }));
+  const itemMatch = { state: LIVE_ITEM, $or: offeringId ? [...sectionOr, { offering: offeringId }] : sectionOr };
+  const entryOr = SECTION_REF_PATHS.map((t) => ({ [`entries.sections.${t}`]: { $in: sectionIds } }));
+  if (offeringId) entryOr.push({ 'entries.offering': offeringId });
+  const templateFilter = { $or: entryOr };
+  if (publishedTemplatesOnly) templateFilter.status = E.PUBLICATION_STATUS.PUBLISHED;
+
+  const [schedules, templates, pendingSlotChanges, assigned] = await Promise.all([
+    Schedule.find({ items: { $elemMatch: itemMatch } }).select('studentId state').lean(),
+    ScheduleGroup.find(templateFilter).select('major semester groupNumber label').lean(),
+    SlotChangeRequest.countDocuments({
+      status: E.SLOT_CHANGE_STATUS.PENDING,
+      $or: [{ currentSection: { $in: sectionIds } }, { approvedSection: { $in: sectionIds } }],
+    }),
+    Section.aggregate([
+      { $match: { _id: { $in: sectionIds.map((id) => new mongoose.Types.ObjectId(idOf(id))) } } },
+      { $group: { _id: null, total: { $sum: '$assignedCount' } } },
+    ]),
+  ]);
+  return {
+    schedules: schedules.map((s) => ({ studentId: s.studentId, state: s.state })),
+    templates: templates.map((t) => t.label || `${t.major} semester ${t.semester} group ${t.groupNumber}`),
+    pendingSlotChanges,
+    assignedStudents: assigned[0]?.total || 0,
+  };
+}
+
+/** Human-readable reasons from findUsage(); empty when nothing blocks. */
+function usageReasons(usage, { countAssigned = true } = {}) {
+  const reasons = [];
+  if (countAssigned && usage.assignedStudents) {
+    reasons.push(`${usage.assignedStudents} student seat${usage.assignedStudents === 1 ? ' is' : 's are'} assigned; move or remove those students first`);
+  }
+  if (usage.schedules.length) {
+    reasons.push(`used by ${usage.schedules.length} student schedule${usage.schedules.length === 1 ? '' : 's'} (${namesList(usage.schedules.map((s) => s.studentId))})`);
+  }
+  if (usage.templates.length) {
+    reasons.push(`used by ${usage.templates.length} schedule template${usage.templates.length === 1 ? '' : 's'} (${namesList(usage.templates)})`);
+  }
+  if (usage.pendingSlotChanges) {
+    reasons.push(`${usage.pendingSlotChanges} pending slot-change request${usage.pendingSlotChanges === 1 ? '' : 's'} refer${usage.pendingSlotChanges === 1 ? 's' : ''} to it`);
+  }
+  return reasons;
+}
+
+/* ------------------------------------------------------------------ */
+/* Req 23: view                                                        */
+/* ------------------------------------------------------------------ */
+
+/** Seat and slot totals per offering, from one aggregation. */
+async function sectionSummaries(offeringIds) {
+  const rows = await Section.aggregate([
+    { $match: { offering: { $in: offeringIds } } },
+    {
+      $group: {
+        _id: { offering: '$offering', type: '$type' },
+        count: { $sum: 1 },
+        capacity: { $sum: '$capacity' },
+        assigned: { $sum: '$assignedCount' },
+      },
+    },
+  ]);
+  const map = new Map();
+  rows.forEach((r) => {
+    const key = idOf(r._id.offering);
+    const s = map.get(key) || { sectionCount: 0, slotCounts: { lecture: 0, tutorial: 0, lab: 0 }, totalCapacity: 0, assignedCount: 0 };
+    s.sectionCount += r.count;
+    s.slotCounts[r._id.type] = r.count;
+    s.totalCapacity += r.capacity;
+    s.assignedCount += r.assigned;
+    map.set(key, s);
+  });
+  return map;
+}
+
+/**
+ * Req 23: offerings of one term. Defaults to the current term.
+ * Filters: status (draft | published), search (course code or name), major + semester (eligible groups;
+ * an 'ALL' group matches every major).
+ */
+export async function listOfferings({ term: termId, status, search, major, semester } = {}) {
+  let term;
+  if (termId) term = await loadTerm(termId);
+  else {
+    term = await AcademicTerm.findOne({ isCurrent: true });
+    if (!term) throw httpError(400, 'Choose an academic term (no term is marked as current)');
+  }
+
+  const filter = { term: term._id };
+  if (status) {
+    if (!E.values(E.PUBLICATION_STATUS).includes(status)) throw httpError(400, `Status must be one of ${E.values(E.PUBLICATION_STATUS).join(', ')}`);
+    filter.status = status;
+  }
+  const text = typeof search === 'string' ? search.trim() : '';
+  if (text) {
+    const rx = new RegExp(escapeRegex(text), 'i');
+    const courseIds = await Course.find({ $or: [{ code: rx }, { name: rx }] }).distinct('_id');
+    filter.course = { $in: courseIds };
+  }
+  if (major || semester) {
+    const match = {};
+    if (major) match.major = { $in: [String(major).toUpperCase(), 'ALL'] };
+    if (semester) {
+      const n = Number(semester);
+      if (!Number.isInteger(n)) throw httpError(400, 'Semester must be a whole number');
+      match.semester = n;
+    }
+    filter.eligibleGroups = { $elemMatch: match };
+  }
+
+  const offerings = await CourseOffering.find(filter)
+    .populate('course', COURSE_FIELDS)
+    .sort({ courseCode: 1 });
+  const summaries = await sectionSummaries(offerings.map((o) => o._id));
+
+  return {
+    term: { _id: term._id, name: term.name, academicYear: term.academicYear, season: term.season },
+    offerings: offerings.map((o) => {
+      const summary = summaries.get(idOf(o._id))
+        || { sectionCount: 0, slotCounts: { lecture: 0, tutorial: 0, lab: 0 }, totalCapacity: 0, assignedCount: 0 };
+      const types = Object.entries(summary.slotCounts).filter(([, n]) => n > 0).map(([t]) => ({ type: t }));
+      return {
+        ...o.toJSON(),
+        summary: { ...summary, remainingCapacity: Math.max(0, summary.totalCapacity - summary.assignedCount) },
+        missingComponents: missingComponents(o.course, types),
+      };
+    }),
+  };
+}
+
+/**
+ * Req 23: one offering with every slot, computed remaining capacities, missing components and any
+ * live room / instructor conflicts (e.g. on copies made by duplication, Req 24).
+ */
+export async function getOfferingDetails(offeringId) {
+  const offering = await loadOffering(offeringId);
+  await offering.populate('term', 'name academicYear season');
+  const sections = sortSections(await Section.find({ offering: offering._id }));
+
+  const own = sections.map((s) => toSlot(s, offering.courseCode, offering.instructors));
+  const conflicts = findResourceConflicts(own, await termSlots(offering.term._id, { excludeOffering: offering._id }));
+  const json = offering.toJSON();
+  delete json.sections; // replaced below by the sorted, serialized list
+
+  // Instructor clashes cannot be checked for a lecture group when nobody is known to teach it.
+  const warnings = own
+    .filter((slot, i) => sections[i].type === E.COMPONENT_TYPES.LECTURE && !instructorKey(slot.instructor) && offering.instructors.length > 1)
+    .map((slot) => `${slot.label} has no instructor of its own and the offering lists ${offering.instructors.length} instructors, `
+      + 'so instructor clashes are not checked for it');
+
+  return {
+    ...json,
+    sections: sections.map(serializeSection),
+    missingComponents: missingComponents(offering.course, sections),
+    catalogueProblems: catalogueProblems(offering.course, offering.term),
+    meetingProblems: sections.map((s) => meetingCountProblem(offering.course, s)).filter(Boolean),
+    conflicts,
+    warnings,
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* Req 22: create                                                      */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Creates an offering (always an unpublished draft) with any slots given, in one transaction.
+ * body: { term, course | courseCode, instructors?, eligibleGroups?, sections? }
+ * eligibleGroups default to the course's catalogue placements (major + recommended semester).
+ */
+export async function createOffering(body, user) {
+  const term = await loadTerm(body.term);
+  const course = await loadCourse(body);
+  const problems = catalogueProblems(course, term);
+  if (problems.length) throw httpError(400, problems.join('; '), problems);
+
+  if (await CourseOffering.exists({ term: term._id, course: course._id })) {
+    throw httpError(409, `${course.code} already has an offering in ${term.name}`);
+  }
+
+  const instructors = await resolveOfferingInstructors(body.instructors ?? []);
+  const eligibleGroups = normalizeEligibleGroups(body.eligibleGroups
+    ?? (course.placements || []).map((p) => ({ major: p.major, semester: p.semester })));
+
+  if (body.sections !== undefined && !Array.isArray(body.sections)) throw httpError(400, 'Slots must be a list');
+  const newSections = [];
+  // eslint-disable-next-line no-restricted-syntax
+  for (const [i, raw] of (body.sections || []).entries()) newSections.push(await parseNewSection(raw, i)); // eslint-disable-line no-await-in-loop
+  assignGroupNumbers(newSections, [], course.code);
+  assertMeetingCounts(course, newSections);
+  await assertNoResourceConflicts(term._id, newSections.map((s) => toSlot(s, course.code, instructors)));
+
+  let offeringId;
+  await mongoose.connection.transaction(async (session) => {
+    const [offering] = await CourseOffering.create([{
+      term: term._id,
+      course: course._id,
+      courseCode: course.code,
+      instructors,
+      eligibleGroups,
+      status: E.PUBLICATION_STATUS.DRAFT,
+      createdBy: user._id,
+      updatedBy: user._id,
+    }], { session });
+    offeringId = offering._id;
+    if (newSections.length) {
+      await Section.insertMany(
+        newSections.map((s) => ({ ...s, offering: offering._id, term: term._id, course: course._id })),
+        { session },
+      );
+    }
+  }).catch((err) => {
+    // Two Administrators created the same offering at once: the unique (term, course) index wins.
+    if (err.code === 11000 && err.keyPattern?.course) throw httpError(409, `${course.code} already has an offering in ${term.name}`);
+    throw err;
+  });
+  return getOfferingDetails(offeringId);
+}
+
+/** Req 22: adds one lecture / tutorial / lab slot to an existing offering. */
+export async function addSection(offeringId, body, user) {
+  const offering = await loadOffering(offeringId);
+  const section = await parseNewSection(body);
+  const existing = await Section.find({ offering: offering._id }).select('type groupNumber').lean();
+  assignGroupNumbers([section], existing, offering.courseCode);
+  assertMeetingCounts(offering.course, [section]);
+  await assertNoResourceConflicts(offering.term, [toSlot(section, offering.courseCode, offering.instructors)]);
+
+  const created = await Section.create({ ...section, offering: offering._id, term: offering.term, course: offering.course._id });
+  await CourseOffering.updateOne({ _id: offering._id }, { $set: { updatedBy: user._id } });
+  return serializeSection(created);
+}
+
+/* ------------------------------------------------------------------ */
+/* Req 25: update                                                      */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Updates an offering's instructors and/or eligible groups. Term and course identify the offering
+ * and cannot change; publication status changes only through publish / unpublish (Req 27).
+ */
+export async function updateOffering(offeringId, body, user) {
+  const offering = await loadOffering(offeringId);
+  if (body.term !== undefined && idOf(body.term) !== idOf(offering.term)) throw httpError(400, 'The academic term of an offering cannot be changed');
+  if ((body.course !== undefined && idOf(body.course) !== idOf(offering.course._id))
+    || (body.courseCode !== undefined && String(body.courseCode).trim().toUpperCase() !== offering.courseCode.toUpperCase())) {
+    throw httpError(400, 'The course of an offering cannot be changed; delete it and create a new offering');
+  }
+  if (body.status !== undefined && body.status !== offering.status) throw httpError(400, 'Use publish / unpublish to change the publication status');
+
+  const set = { updatedBy: user._id };
+  if (body.instructors !== undefined) set.instructors = await resolveOfferingInstructors(body.instructors);
+  if (body.eligibleGroups !== undefined) set.eligibleGroups = normalizeEligibleGroups(body.eligibleGroups);
+  if (Object.keys(set).length === 1) throw httpError(400, 'Nothing to update: send instructors and/or eligibleGroups');
+
+  // A new sole instructor becomes the lecturer of lecture groups without their own instructor (Req 25).
+  if (set.instructors) {
+    const sections = await Section.find({ offering: offering._id }).lean();
+    await assertNoResourceConflicts(offering.term, sections.map((s) => toSlot(s, offering.courseCode, set.instructors)));
+  }
+
+  await CourseOffering.updateOne({ _id: offering._id }, { $set: set }, { runValidators: true });
+  return getOfferingDetails(offering._id);
+}
+
+/**
+ * Req 25: updates one slot (groupNumber, label, meetings, instructor, capacity). The slot type is fixed.
+ * Never creates a room / instructor double-booking or a clash for assigned students / templates,
+ * and never lowers capacity below the assigned-student count (checked atomically in the update filter).
+ */
+export async function updateSection(offeringId, sectionId, body, user) {
+  const offering = await loadOffering(offeringId);
+  const section = await loadSection(offering, sectionId);
+
+  if (body.type !== undefined && String(body.type).toLowerCase() !== section.type) {
+    throw httpError(400, 'A slot type cannot be changed; delete the slot and add a new one');
+  }
+
+  const set = {};
+  const unset = {};
+  if (body.groupNumber !== undefined) {
+    const groupNumber = parseGroupNumber(body.groupNumber);
+    if (groupNumber === undefined) throw httpError(400, 'Group number is required');
+    if (groupNumber !== section.groupNumber) {
+      const clash = await Section.exists({ offering: offering._id, type: section.type, groupNumber, _id: { $ne: section._id } });
+      if (clash) throw httpError(409, `${offering.courseCode} already has ${sectionLabel({ type: section.type, groupNumber })}`);
+      set.groupNumber = groupNumber;
+    }
+  }
+  if (body.label !== undefined) {
+    const label = String(body.label ?? '').trim();
+    if (label) set.label = label; else unset.label = 1;
+  }
+  if (body.meetings !== undefined) {
+    set.meetings = parseMeetings(body.meetings);
+    assertMeetingCounts(offering.course, [{ ...section.toObject(), meetings: set.meetings }]);
+  }
+  if (body.instructor !== undefined) {
+    const instructor = await resolveSectionInstructor(body.instructor);
+    if (instructor) set.instructor = instructor; else unset.instructor = 1;
+  }
+  let capacity;
+  if (body.capacity !== undefined) {
+    capacity = parseCapacity(body.capacity);
+    if (capacity < section.assignedCount) {
+      throw httpError(409, `Capacity cannot be lower than the ${section.assignedCount} student${section.assignedCount === 1 ? '' : 's'} already assigned`);
+    }
+    set.capacity = capacity;
+  }
+  if (!Object.keys(set).length && !Object.keys(unset).length) throw httpError(400, 'Nothing to update');
+
+  const meetings = set.meetings || section.meetings;
+  if (set.meetings || body.instructor !== undefined) {
+    const next = {
+      _id: section._id,
+      type: section.type,
+      groupNumber: set.groupNumber ?? section.groupNumber,
+      label: unset.label ? undefined : (set.label ?? section.label),
+      meetings,
+      instructor: unset.instructor ? undefined : (set.instructor ?? section.instructor),
+    };
+    await assertNoResourceConflicts(offering.term, [toSlot(next, offering.courseCode, offering.instructors)]);
+  }
+  if (set.meetings) await assertNoTimetableClashes(section, meetings);
+
+  // Capacity guard is in the filter, so a seat taken since the check above still cannot be overbooked.
+  const filter = { _id: section._id, offering: offering._id };
+  if (capacity !== undefined) filter.assignedCount = { $lte: capacity };
+  const update = {};
+  if (Object.keys(set).length) update.$set = set;
+  if (Object.keys(unset).length) update.$unset = unset;
+  const updated = await Section.findOneAndUpdate(filter, update, { returnDocument: 'after', runValidators: true });
+  if (!updated) {
+    const now = await Section.findById(section._id).select('assignedCount');
+    if (!now) throw httpError(404, 'Slot not found in this course offering');
+    throw httpError(409, `Capacity cannot be lower than the ${now.assignedCount} students already assigned`);
+  }
+  await CourseOffering.updateOne({ _id: offering._id }, { $set: { updatedBy: user._id } });
+  return serializeSection(updated);
+}
+
+/* ------------------------------------------------------------------ */
+/* Req 26: delete                                                      */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Deletes one slot. Blocked while students are assigned, while a schedule, template or pending
+ * slot-change request uses it, or when it is the last slot of a required component of a
+ * published offering (unpublish first, Req 27).
+ */
+export async function deleteSection(offeringId, sectionId, user) {
+  const offering = await loadOffering(offeringId);
+  const section = await loadSection(offering, sectionId);
+  const label = sectionLabel(section, offering.courseCode);
+
+  const reasons = usageReasons(await findUsage({ sectionIds: [section._id] }));
+  if (reasons.length) throw httpError(409, `${label} cannot be deleted: ${reasons.join('; ')}`, reasons);
+
+  if (offering.status === E.PUBLICATION_STATUS.PUBLISHED) {
+    const remaining = await Section.find({ offering: offering._id, _id: { $ne: section._id } }).select('type').lean();
+    if (missingComponents(offering.course, remaining).includes(section.type)) {
+      throw httpError(409, `${label} is the only ${section.type} group of a published offering; unpublish the offering first`);
+    }
+  }
+
+  // $and keeps the "assignedCount: 0" condition in the filter even though the model's delete guard
+  // adds its own assignedCount filter: a seat taken since the checks above stops the delete.
+  const { deletedCount } = await Section.deleteOne({ $and: [{ _id: section._id }, { assignedCount: 0 }] });
+  if (!deletedCount) throw httpError(409, `${label} cannot be deleted: a student was just assigned to it`);
+  await CourseOffering.updateOne({ _id: offering._id }, { $set: { updatedBy: user._id } });
+  return { message: `${label} was deleted` };
+}
+
+/** Deletes an offering and all of its slots in one transaction, under the same rules as deleteSection. */
+export async function deleteOffering(offeringId) {
+  const offering = await loadOffering(offeringId);
+  const sectionIds = await Section.find({ offering: offering._id }).distinct('_id');
+
+  const reasons = usageReasons(await findUsage({ sectionIds, offeringId: offering._id }));
+  if (reasons.length) throw httpError(409, `${offering.courseCode} offering cannot be deleted: ${reasons.join('; ')}`, reasons);
+
+  await mongoose.connection.transaction(async (session) => {
+    await Section.deleteMany({ $and: [{ offering: offering._id }, { assignedCount: 0 }] }, { session });
+    // A seat taken since the checks above leaves its slot behind: abort and undo the whole delete.
+    if (await Section.countDocuments({ offering: offering._id }).session(session)) {
+      throw httpError(409, `${offering.courseCode} offering cannot be deleted: a student was just assigned to one of its slots`);
+    }
+    await CourseOffering.deleteOne({ _id: offering._id }, { session });
+  });
+  return { message: `${offering.courseCode} offering was deleted` };
+}
+
+/* ------------------------------------------------------------------ */
+/* Req 27: publish / unpublish                                         */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Why an offering cannot be published yet (empty = publishable). Exported so duplication (Req 24)
+ * and the UI can show it before the Administrator presses Publish.
+ */
+export async function publishProblems(offering) {
+  const term = offering.term?.season ? offering.term : await AcademicTerm.findById(offering.term);
+  const course = offering.course?.code ? offering.course : await Course.findById(offering.course).select(COURSE_FIELDS);
+  const sections = await Section.find({ offering: offering._id }).lean();
+
+  // No separate "has no slots" rule: a course with contact hours is caught by missingComponents,
+  // and one without (e.g. a bachelor project) needs no slots.
+  const problems = catalogueProblems(course, term);
+  const missing = missingComponents(course, sections);
+  if (missing.length) problems.push(`missing ${missing.join(', ')} slot${missing.length === 1 ? '' : 's'} required by ${course.code}`);
+  // Re-checked here because the course's contact hours may have changed since the slots were made (Req 20).
+  sections.forEach((s) => { const p = meetingCountProblem(course, s); if (p) problems.push(p); });
+
+  const own = sections.map((s) => toSlot(s, course.code, offering.instructors));
+  const others = await termSlots(term._id, { excludeOffering: offering._id });
+  findResourceConflicts(own, others).forEach((c) => problems.push(c.message));
+  return problems;
+}
+
+async function publishOne(offering, user) {
+  if (offering.status === E.PUBLICATION_STATUS.PUBLISHED) return [`${offering.courseCode} is already published`];
+  const problems = await publishProblems(offering);
+  if (problems.length) return problems;
+  const set = {
+    status: E.PUBLICATION_STATUS.PUBLISHED, publishedAt: new Date(), publishedBy: user._id, updatedBy: user._id,
+  };
+  // The live conflict check above passed, so conflicts flagged by duplication (Req 24) are resolved.
+  if (offering.conflictFlags?.length) set['conflictFlags.$[].resolved'] = true;
+  const updated = await CourseOffering.findOneAndUpdate({ _id: offering._id, status: E.PUBLICATION_STATUS.DRAFT }, { $set: set });
+  return updated ? [] : [`${offering.courseCode} is already published`];
+}
+
+/** Unpublishing must not invalidate a draft, review-ready or processed schedule, or a published template. */
+async function unpublishOne(offering, user) {
+  if (offering.status !== E.PUBLICATION_STATUS.PUBLISHED) return [`${offering.courseCode} is not published`];
+  const sectionIds = await Section.find({ offering: offering._id }).distinct('_id');
+  const usage = await findUsage({ sectionIds, offeringId: offering._id, publishedTemplatesOnly: true });
+  const reasons = usageReasons(usage, { countAssigned: false });
+  if (usage.assignedStudents && !usage.schedules.length) {
+    reasons.push(`${usage.assignedStudents} student seat${usage.assignedStudents === 1 ? ' is' : 's are'} still assigned`);
+  }
+  if (reasons.length) return reasons;
+  const updated = await CourseOffering.findOneAndUpdate(
+    { _id: offering._id, status: E.PUBLICATION_STATUS.PUBLISHED },
+    { $set: { status: E.PUBLICATION_STATUS.DRAFT, updatedBy: user._id }, $unset: { publishedAt: 1, publishedBy: 1 } },
+  );
+  return updated ? [] : [`${offering.courseCode} is not published`];
+}
+
+export async function setPublished(offeringId, publish, user) {
+  const offering = await loadOffering(offeringId);
+  const problems = publish ? await publishOne(offering, user) : await unpublishOne(offering, user);
+  if (problems.length) {
+    throw httpError(409, `${offering.courseCode} cannot be ${publish ? 'published' : 'unpublished'}: ${problems.join('; ')}`, problems);
+  }
+  return getOfferingDetails(offering._id);
+}
+
+/**
+ * Req 27 "for a term": publishes / unpublishes the given offerings of a term, or every
+ * draft / published one when offeringIds is omitted. Each offering succeeds or fails on its own.
+ */
+export async function setPublishedForTerm({ term: termId, offeringIds }, publish, user) {
+  const term = await loadTerm(termId);
+  const filter = { term: term._id };
+  if (offeringIds !== undefined) {
+    if (!Array.isArray(offeringIds) || !offeringIds.length) throw httpError(400, 'Select at least one course offering');
+    if (offeringIds.some((id) => !mongoose.isValidObjectId(id))) throw httpError(400, 'Invalid course offering in the selection');
+    filter._id = { $in: offeringIds };
+  } else {
+    filter.status = publish ? E.PUBLICATION_STATUS.DRAFT : E.PUBLICATION_STATUS.PUBLISHED;
+  }
+  const offerings = await CourseOffering.find(filter).populate('course', COURSE_FIELDS).populate('term').sort({ courseCode: 1 });
+  if (offeringIds && offerings.length !== new Set(offeringIds.map(String)).size) {
+    throw httpError(404, 'Some selected course offerings were not found in this term');
+  }
+
+  const succeeded = [];
+  const failed = [];
+  // Sequential on purpose: publishing one offering can change whether the next has a conflict.
+  // eslint-disable-next-line no-restricted-syntax
+  for (const offering of offerings) {
+    // eslint-disable-next-line no-await-in-loop
+    const problems = publish ? await publishOne(offering, user) : await unpublishOne(offering, user);
+    const row = { _id: offering._id, courseCode: offering.courseCode };
+    if (problems.length) failed.push({ ...row, reasons: problems }); else succeeded.push(row);
+  }
+  const verb = publish ? 'published' : 'unpublished';
+  return {
+    message: `${succeeded.length} offering${succeeded.length === 1 ? '' : 's'} ${verb}${failed.length ? `, ${failed.length} could not be ${verb}` : ''}`,
+    [verb]: succeeded,
+    failed,
+  };
+}
