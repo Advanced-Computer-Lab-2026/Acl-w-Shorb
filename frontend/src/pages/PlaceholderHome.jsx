@@ -1,7 +1,7 @@
 // Temporary home page for every role until the real dashboards are built.
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowUpRight, BookOpenText, LogOut, Loader2, UserRound } from 'lucide-react';
+import { ArrowUpRight, BookOpenText, LogOut, Loader2, UserRound , CalendarDays } from 'lucide-react';
 import useAuth from '../context/useAuth';
 import { ROLE_LABELS, ROLES } from '../constants/roles';
 
@@ -58,6 +58,39 @@ export default function PlaceholderHome() {
           </Link>
         )}
       </div>
+      <div className="flex items-center gap-4 bg-white border border-gray-200 rounded-2xl shadow-sm px-6 py-4">  
+        {user.role === ROLES.STUDENT && (
+          <Link
+            to="/student/schedule"
+            className="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium text-indigo-600 bg-indigo-50 hover:bg-indigo-100 transition-colors"
+          >
+            <CalendarDays className="w-4 h-4" />
+            My Schedule
+          </Link>
+          )}
+
+          {user.role === ROLES.STUDENT && (
+          <Link
+            to="/student/schedule/swap"
+            className="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium text-indigo-600 bg-indigo-50 hover:bg-indigo-100 transition-colors"
+          >
+            <CalendarDays className="w-4 h-4" />
+            Schedule Swap
+          </Link>
+          )}
+
+         {[ROLES.COORDINATOR, ROLES.ADVISOR, ROLES.ADMINISTRATOR].includes(user.role) && (
+          <Link
+            to="/schedule/lookup"
+            className="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium text-indigo-600 bg-indigo-50 hover:bg-indigo-100 transition-colors"
+          >
+            <CalendarDays className="w-4 h-4" />
+            Lookup Student Schedule
+          </Link>
+          )} 
+      </div>
     </div>
+
+    
   );
 }
