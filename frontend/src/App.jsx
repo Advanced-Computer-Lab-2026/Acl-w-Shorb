@@ -2,6 +2,7 @@ import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-d
 import LoginPage from './pages/LoginPage';
 import ForgotPasswordPage from './pages/ForgotPasswordPage';
 import PlaceholderHome from './pages/PlaceholderHome';
+import StudentManagementPage from './pages/StudentManagementPage';
 import TransactionHistoryPage from './pages/TransactionHistoryPage';
 import AcademicHistoryPage from './pages/AcademicHistoryPage';
 import AuthProvider from './context/AuthProvider';
@@ -18,6 +19,10 @@ function App() {
         <Routes>
           <Route path="/login" element={<GuestRoute><LoginPage /></GuestRoute>} />
           <Route path="/forgot-password" element={<GuestRoute><ForgotPasswordPage /></GuestRoute>} />
+
+          {/* Student Management Routes - Accessible by Coordinators and Administrators */}
+          <Route path="/students" element={<ProtectedRoute roles={[ROLES.COORDINATOR, ROLES.ADMINISTRATOR]}><StudentManagementPage /></ProtectedRoute>} />
+
 
           {/* Placeholder homes until the real role areas are built. /student/* also covers future sub-pages. */}
           <Route path="/student/transaction-history" element={<ProtectedRoute roles={[ROLES.STUDENT]}><TransactionHistoryPage /></ProtectedRoute>} />

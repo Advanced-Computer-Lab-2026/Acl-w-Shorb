@@ -5,6 +5,7 @@ import authRoutes from './authRoutes.js';
 import notificationRoutes from './notificationRoutes.js';
 import userRoutes from './userRoutes.js';
 import advisorRoutes from './advisorRoutes.js';
+import studentRoutes from './studentRoutes.js';
 import courseOfferingRoutes from './courseOfferingRoutes.js';
 const router = Router();
 
@@ -19,5 +20,6 @@ router.use('/auth', authRoutes);
 router.use('/notifications', notificationRoutes);
 router.use('/users', userRoutes);
 router.use('/advisors', advisorRoutes);
+router.use('/students', studentRoutes);
 router.use('/course-offerings', courseOfferingRoutes);
 export default router;

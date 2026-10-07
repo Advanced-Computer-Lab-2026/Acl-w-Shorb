@@ -1,7 +1,7 @@
 // Temporary home page for every role until the real dashboards are built.
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowUpRight, BookOpenText, LogOut, Loader2 } from 'lucide-react';
+import { ArrowUpRight, BookOpenText, LogOut, Loader2, UserRound } from 'lucide-react';
 import useAuth from '../context/useAuth';
 import { ROLE_LABELS, ROLES } from '../constants/roles';
 
@@ -43,9 +43,20 @@ export default function PlaceholderHome() {
           title="Log out"
           aria-label="Log out"
           className="p-2 rounded-lg text-red-600 hover:bg-red-50 hover:text-red-700 transition-colors disabled:opacity-50"
-        >
+        > 
           {loggingOut ? <Loader2 className="w-5 h-5 animate-spin" /> : <LogOut className="w-5 h-5" />}
         </button>
+
+
+        {[ROLES.COORDINATOR, ROLES.ADMINISTRATOR].includes(user.role) && (
+          <Link
+            to="/students"
+            className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2"
+          >
+            <UserRound aria-hidden="true" className="h-4 w-4" />
+            Student Management
+          </Link>
+        )}
       </div>
     </div>
   );
