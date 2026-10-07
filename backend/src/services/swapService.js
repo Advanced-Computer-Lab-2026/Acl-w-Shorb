@@ -14,6 +14,10 @@ export async function getSwapScheduleData(studentId) {
     throw error; 
   }
 
+  if (!currentScheduleData.groupId) {
+    throw httpError(403, 'Whole-schedule swaps are only available for students assigned to a standard study group.');
+  }
+
   if (!currentScheduleData.courseSignature) {
     throw httpError(400, 'You do not have a valid course signature to swap with.');
   }
@@ -23,20 +27,15 @@ export async function getSwapScheduleData(studentId) {
     term: currentScheduleData.term,
     status: E.PUBLICATION_STATUS.PUBLISHED,
     courseSignature: currentScheduleData.courseSignature,
+    _id: { $ne: currentScheduleData.groupId } // Exclude current group
   };
-
-  // Exclude their current group if they are a normal student
-  if (currentScheduleData.groupId) {
-    query._id = { $ne: currentScheduleData.groupId };
-  }
 
   const eligibleGroups = await ScheduleGroup.find(query)
     .populate({ path: 'entries.course', select: 'code name' })
     .populate('entries.sections.lecture')
     .populate('entries.sections.tutorial')
     .populate('entries.sections.lab')
-    .sort({ groupNumber: 1 })
-    .lean();
+    .sort({ groupNumber: 1 });
 
   // 3. Return pre-formatted data for the React ScheduleGrid
   return {

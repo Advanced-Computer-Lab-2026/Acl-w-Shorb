@@ -1,5 +1,5 @@
 import React from 'react';
-import { X, ArrowRightLeft } from 'lucide-react';
+import { X, ArrowUpDown } from 'lucide-react';
 import ScheduleGrid from './ScheduleGrid'; 
 
 export default function ScheduleComparisonModal({ 
@@ -25,9 +25,9 @@ export default function ScheduleComparisonModal({
           </button>
         </div>
 
-        {/* Content - Side by Side Comparison */}
+        {/* Content - Vertical Comparison */}
         <div className="flex-1 overflow-y-auto p-6 bg-gray-50">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 relative">
+          <div className="flex flex-col gap-4 max-w-4xl mx-auto">
             
             {/* Current Schedule */}
             <div className="bg-white p-4 rounded-lg shadow-sm border border-gray-200">
@@ -44,7 +44,7 @@ export default function ScheduleComparisonModal({
 
             {/* Visual Separator for Desktop */}
             <div className="hidden lg:flex absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-10 h-10 bg-indigo-100 text-indigo-600 rounded-full items-center justify-center border-4 border-gray-50 z-10 shadow-sm">
-              <ArrowRightLeft size={20} />
+              <ArrowUpDown size={20} />
             </div>
 
             {/* Target Schedule */}

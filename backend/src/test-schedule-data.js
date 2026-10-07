@@ -1,31 +1,25 @@
 import mongoose from 'mongoose';
 import 'dotenv/config';
-import connectDB from './config/db.js';
+import connectDB from './config/db.js'; // Ensure path goes up one level if file is in src/
 import Schedule from './models/Schedule.js';
+import ScheduleGroup from './models/ScheduleGroup.js';
 import Course from './models/Course.js';
 import CourseOffering from './models/CourseOffering.js';
 import Section from './models/Section.js';
-import { User } from './models/User.js';
+import { User , Student } from './models/User.js';
 import AcademicTerm from './models/AcademicTerm.js';
 import * as E from './constants/index.js';
 
-/* ------------------------------------------------------------------ */
-/* Schedule Configuration & Time Slot Definitions                     */
-/* ------------------------------------------------------------------ */
-
 const TIME_SLOTS = [
-  { slot: 1, startMinute: 8 * 60 + 15,  endMinute: 10 * 60 },      // 08:15 - 10:00
-  { slot: 2, startMinute: 10 * 60 + 15, endMinute: 12 * 60 },      // 10:15 - 12:00
-  { slot: 3, startMinute: 12 * 60 + 15, endMinute: 14 * 60 },      // 12:15 - 14:00
-  { slot: 4, startMinute: 14 * 60 + 15, endMinute: 16 * 60 },      // 14:15 - 16:00
-  { slot: 5, startMinute: 16 * 60 + 15, endMinute: 18 * 60 },      // 16:15 - 18:00
+  { slot: 1, startMinute: 8 * 60 + 15,  endMinute: 10 * 60 },
+  { slot: 2, startMinute: 10 * 60 + 15, endMinute: 12 * 60 },
+  { slot: 3, startMinute: 12 * 60 + 15, endMinute: 14 * 60 },
+  { slot: 4, startMinute: 14 * 60 + 15, endMinute: 16 * 60 },
+  { slot: 5, startMinute: 16 * 60 + 15, endMinute: 18 * 60 },
 ];
 
 const DAYS = ['SAT', 'SUN', 'MON', 'TUE', 'WED', 'THU'];
 
-/**
- * Maps student semester numbers to typical course load sets.
- */
 const SEMESTER_COURSES = {
   1: ['CSEN 102', 'MATH 103', 'CHEMt 102', 'CHEMp 102', 'PHYS 101', 'EDPT 201'],
   2: ['MATH 203', 'PHYS 202', 'CSEN 202', 'ENGD 301', 'ELCT 201'],
@@ -39,9 +33,6 @@ const SEMESTER_COURSES = {
   10: ['CSEN 1001', 'CSEN 1002', 'CSEN 1003', 'HUMA 1001', 'CSEN 905'],
 };
 
-/**
- * Generates section parameters with time/day slots per component.
- */
 function createSectionSpecs(course, groupIndex = 1) {
   const contact = course.contactHours || { lecture: 2, tutorial: 2, lab: 0 };
   const sections = [];
@@ -50,10 +41,9 @@ function createSectionSpecs(course, groupIndex = 1) {
   let dayIdx = baseHash % DAYS.length;
   let slotIdx = baseHash % 3;
 
-  // Lecture Section
   if (contact.lecture > 0) {
     sections.push({
-      type: E.COMPONENT_TYPES?.LECTURE || 'LECTURE',
+      type: E.COMPONENT_TYPES?.LECTURE || 'lecture',
       groupNumber: groupIndex,
       label: `L0${groupIndex}`,
       capacity: 150,
@@ -67,11 +57,10 @@ function createSectionSpecs(course, groupIndex = 1) {
     slotIdx = (slotIdx + 1) % TIME_SLOTS.length;
   }
 
-  // Tutorial Section
   if (contact.tutorial > 0) {
     dayIdx = (dayIdx + 1) % DAYS.length;
     sections.push({
-      type: E.COMPONENT_TYPES?.TUTORIAL || 'TUTORIAL',
+      type: E.COMPONENT_TYPES?.TUTORIAL || 'tutorial',
       groupNumber: groupIndex,
       label: `T0${groupIndex}`,
       capacity: 30,
@@ -85,11 +74,10 @@ function createSectionSpecs(course, groupIndex = 1) {
     slotIdx = (slotIdx + 1) % TIME_SLOTS.length;
   }
 
-  // Lab Section
   if (contact.lab > 0) {
     dayIdx = (dayIdx + 2) % DAYS.length;
     sections.push({
-      type: E.COMPONENT_TYPES?.LAB || 'LAB',
+      type: E.COMPONENT_TYPES?.LAB || 'lab',
       groupNumber: groupIndex,
       label: `B0${groupIndex}`,
       capacity: 25,
@@ -105,58 +93,54 @@ function createSectionSpecs(course, groupIndex = 1) {
   return sections;
 }
 
-/* ------------------------------------------------------------------ */
-/* Main Test Data Creation Script                                     */
-/* ------------------------------------------------------------------ */
-
-async function createMultiSlotSchedules() {
+async function seedNormalStudentSchedulesWithGroups() {
   try {
     const conn = await connectDB();
     console.log(`Connected to database: ${conn.name}`);
 
+    try { await Schedule.collection.dropIndex('student_1_term_1'); } catch (e) {}
+
     await Schedule.syncIndexes();
-    console.log('Schedule indexes synced with schema.');
+    await ScheduleGroup.syncIndexes();
 
-    // 1. CLEAR ALL EXISTING SCHEDULES TO PREVENT DUPLICATE KEY ERRORS
-    console.log('Clearing all existing schedule documents...');
-    await Schedule.deleteMany({});
-    console.log('Schedule collection wiped clean.');
-
-    // 2. Fetch current active term (or fall back to first available)
     let term = await AcademicTerm.findOne({ isCurrent: true });
     if (!term) term = await AcademicTerm.findOne();
-
     if (!term) {
-      console.log('No AcademicTerm found. Please ensure terms exist in DB.');
+      console.log('No AcademicTerm found.');
       return;
     }
-    console.log(`Using Term: ${term.name || term.academicYear}`);
 
-    // 3. Helper function scoped to the whole script execution
+    console.log('Wiping existing Schedule and ScheduleGroup collections...');
+    await Schedule.deleteMany({});
+    await ScheduleGroup.deleteMany({});
+
     const buildItemsForGroup = async (targetCourseCodes, groupOffset) => {
       const scheduleItems = [];
 
       for (const code of targetCourseCodes) {
-        const course = await Course.findOne({ code });
-        if (!course) continue;
+        let course = await Course.findOne({ code });
+        if (!course) {
+          course = await Course.create({
+            code,
+            name: `${code} Course`,
+            creditHours: 3,
+            contactHours: { lecture: 2, tutorial: 2, lab: 0 },
+            courseType: E.COURSE_TYPES?.CORE || 'core',
+            offeringSeasons: [E.SEASONS?.WINTER || 'winter'],
+          });
+        }
 
-        // Find or create Course Offering
-        let offering = await CourseOffering.findOne({
-          term: term._id,
-          course: course._id,
-        });
-
+        let offering = await CourseOffering.findOne({ term: term._id, course: course._id });
         if (!offering) {
           offering = await CourseOffering.create({
             term: term._id,
             course: course._id,
             courseCode: course.code,
             instructors: [{ fullName: 'Dr. Test Professor', email: 'prof@guc.edu.eg' }],
-            status: E.PUBLICATION_STATUS?.PUBLISHED || 'PUBLISHED',
+            status: E.PUBLICATION_STATUS?.PUBLISHED || 'published',
           });
         }
 
-        // Generate section groups (e.g. group 1, group 2)
         const sectionSpecs = createSectionSpecs(course, groupOffset);
         const sectionRefIds = { lecture: null, tutorial: null, lab: null };
 
@@ -180,13 +164,9 @@ async function createMultiSlotSchedules() {
             });
           }
 
-          if (spec.type === (E.COMPONENT_TYPES?.LECTURE || 'LECTURE')) {
-            sectionRefIds.lecture = section._id;
-          } else if (spec.type === (E.COMPONENT_TYPES?.TUTORIAL || 'TUTORIAL')) {
-            sectionRefIds.tutorial = section._id;
-          } else if (spec.type === (E.COMPONENT_TYPES?.LAB || 'LAB')) {
-            sectionRefIds.lab = section._id;
-          }
+          if (spec.type === (E.COMPONENT_TYPES?.LECTURE || 'lecture')) sectionRefIds.lecture = section._id;
+          else if (spec.type === (E.COMPONENT_TYPES?.TUTORIAL || 'tutorial')) sectionRefIds.tutorial = section._id;
+          else if (spec.type === (E.COMPONENT_TYPES?.LAB || 'lab')) sectionRefIds.lab = section._id;
         }
 
         scheduleItems.push({
@@ -195,136 +175,106 @@ async function createMultiSlotSchedules() {
           creditHours: course.creditHours,
           offering: offering._id,
           sections: sectionRefIds,
-          source: E.SCHEDULE_ITEM_SOURCES?.TEMPLATE || 'TEMPLATE',
+          source: E.SCHEDULE_ITEM_SOURCES?.TEMPLATE || 'template',
           isMandatory: true,
-          state: E.SCHEDULE_ITEM_STATES?.ACTIVE || 'ACTIVE',
+          state: E.SCHEDULE_ITEM_STATES?.ACTIVE || 'active',
         });
       }
 
       return scheduleItems;
     };
 
-    // 4. Fetch all student users from DB
-    const students = await User.find({ role: { $in: ['student', 'STUDENT'] } });
-    if (students.length === 0) {
-      console.log('No students found in DB.');
-      return;
-    }
-    console.log(`Found ${students.length} students. Re-entering schedule data...`);
+    const mapToEntries = (items) => items.map(i => ({
+      course: i.course,
+      courseCode: i.courseCode,
+      offering: i.offering,
+      sections: i.sections,
+    }));
 
-    let studentsProcessed = 0;
+    // Cache created groups by "MAJOR_SEMESTER_GROUPNUM" to avoid re-creating
+    const groupCache = new Map();
+
+    const getOrCreateGroup = async (major, semester, groupNumber, courseCodes) => {
+      const key = `${major}_${semester}_${groupNumber}`;
+      if (groupCache.has(key)) return groupCache.get(key);
+
+      let group = await ScheduleGroup.findOne({ term: term._id, major, semester, groupNumber });
+      if (!group) {
+        const items = await buildItemsForGroup(courseCodes, groupNumber);
+        group = await ScheduleGroup.create({
+          term: term._id,
+          major,
+          semester,
+          groupNumber,
+          label: `${major} ${semester} - Group ${groupNumber}`,
+          status: E.PUBLICATION_STATUS?.PUBLISHED || 'published',
+          entries: mapToEntries(items),
+        });
+      }
+
+      groupCache.set(key, group);
+      return group;
+    };
+
+    // Process all normal students in DB
+    const students = await User.find({
+      role: { $in: [E.ROLES?.STUDENT || 'student', 'STUDENT'] },
+      studentType: E.STUDENT_TYPES?.NORMAL || 'normal',
+    });
+
+    console.log(`Creating groups and schedules for ${students.length} normal student(s)...`);
 
     for (const student of students) {
-      const semester = student.currentSemester || 7;
-      const targetCourseCodes = SEMESTER_COURSES[semester] || SEMESTER_COURSES[7];
+      const major = student.major || E.MAJORS?.CS || 'CS';
+      const semester = student.currentSemester || 5;
+      const courseCodes = SEMESTER_COURSES[semester] || SEMESTER_COURSES[5];
 
-      const isAdvisingStudent =
-        student.studentType === 'advising' ||
-        student.isAdvising === true ||
-        Boolean(student.advisingReasons?.length);
+      // 1. Assign student to Group 1
+      const group1 = await getOrCreateGroup(major, semester, 1, courseCodes);
+      
+      // 2. Pre-create Group 2 for Swapping (same courses, different time slots)
+      await getOrCreateGroup(major, semester, 2, courseCodes);
 
-      // Primary active items (Group 1)
-      const primaryItems = await buildItemsForGroup(targetCourseCodes, 1);
+      // Build items for the student's schedule
+      const primaryItems = await buildItemsForGroup(courseCodes, 1);
 
-      // Create EXACTLY ONE document per student per term to satisfy { student: 1, term: 1 } unique index
-      const scheduleData = {
+      // Create Schedule with standardGroup reference properly set!
+      await Schedule.create({
         student: student._id,
         studentId: student.studentId || 'S12345',
         term: term._id,
-        kind: 'standard',
-        state: E.SCHEDULE_STATES?.PROCESSED || 'PROCESSED',
+        kind: E.SCHEDULE_KINDS?.STANDARD || 'standard',
+        standardGroup: group1._id, // ✅ FIXED: Linked to the assigned ScheduleGroup!
+        state: E.SCHEDULE_STATES?.PROCESSED || 'processed',
         processedAt: new Date(),
         items: primaryItems,
-      };
-
-      // If student is an advising student, populate version history embedded inside the single document
-      if (isAdvisingStudent) {
-        const reviewReadyItems = await buildItemsForGroup(targetCourseCodes, 2);
-        const draftItems = await buildItemsForGroup(targetCourseCodes, 3);
-
-        scheduleData.versions = [
-          {
-            state: E.SCHEDULE_STATES?.PROCESSED || 'PROCESSED',
-            items: primaryItems,
-            createdAt: new Date(),
-          },
-          {
-            state: E.SCHEDULE_STATES?.READY_FOR_REVIEW || 'READY_FOR_REVIEW',
-            items: reviewReadyItems,
-            createdAt: new Date(Date.now() - 3600000), // 1 hour ago
-          },
-          {
-            state: E.SCHEDULE_STATES?.DRAFT || 'DRAFT',
-            items: draftItems,
-            createdAt: new Date(Date.now() - 7200000), // 2 hours ago
-          },
-        ];
-      }
-
-      await Schedule.create(scheduleData);
-
-      studentsProcessed++;
-      console.log(
-        `[${studentsProcessed}/${students.length}] Successfully re-entered schedule for ${student.fullName} (Advising: ${isAdvisingStudent})`
-      );
-    }
-
-    /* ------------------------------------------------------------------ */
-    /* Manual Add: Add a Draft Schedule Document for "Ahmed Khaled"       */
-    /* ------------------------------------------------------------------ */
-
-    const targetStudentName = 'Ahmed Khaled';
-    const targetStudent = await User.findOne({
-      fullName: { $regex: new RegExp(`^${targetStudentName}$`, 'i') },
-    });
-
-    if (targetStudent) {
-      // Avoid creating a duplicate draft if the script is run twice
-      const existingDraft = await Schedule.findOne({
-        student: targetStudent._id,
-        term: term._id,
-        kind: 'draft',
       });
 
-      if (existingDraft) {
-        console.log(
-          `\nDraft schedule already exists for ${targetStudent.fullName}. Skipping creation.`
-        );
-      } else {
-        const semester = targetStudent.currentSemester || 7;
-        const targetCourseCodes = SEMESTER_COURSES[semester] || SEMESTER_COURSES[7];
+      // Update User workflow
+      await Student.updateOne(
+        { _id: student._id },
+        {
+          $set: {
+            "workflow.term": term._id,
+            "workflow.status": E.WORKFLOW_STATUS?.SCHEDULE_ASSIGNED || 'schedule_assigned',
+          },
+        }
+      );
 
-        // Build a custom set of items for the draft (Group Offset 4 = L04, T04, B04)
-        const draftItems = await buildItemsForGroup(targetCourseCodes, 4);
-
-        // Create a SEPARATE Schedule document for the draft
-        await Schedule.create({
-          student: targetStudent._id,
-          studentId: targetStudent.studentId || 'S12345',
-          term: term._id,
-          kind: 'advising',                                        // <-- distinct from 'standard'
-          state: E.SCHEDULE_STATES?.DRAFT || 'draft',
-          processedAt: new Date(),
-          items: draftItems,
-        });
-
-        console.log(
-          `\nSuccessfully added a new DRAFT schedule document for ${targetStudent.fullName} (${targetStudent.studentId})!`
-        );
-      }
-    } else {
-      console.log(`\nTarget student "${targetStudentName}" not found in DB.`);
+      console.log(`Assigned ${student.fullName} (${student.studentId}) -> Group 1 (${group1._id})`);
     }
 
-    console.log('\nAll schedule entries cleared and re-entered successfully!');
-    console.log(
-      'Expected result: 1 "standard" schedule per student + 1 "draft" schedule for Ahmed Khaled.'
-    );
-  } catch (error) {
-    console.error('Error creating schedule test data:', error);
+    console.log('\nSeeding completed successfully!');
+    console.log('Every normal student now has:');
+    console.log('1. A populated `standardGroup` ID on their Schedule document');
+    console.log('2. A valid ScheduleGroup #1 assigned as their current schedule');
+    console.log('3. A valid ScheduleGroup #2 available in GET /api/swaps/swap-destinations');
+
+  } catch (err) {
+    console.error('Seeding Error:', err);
   } finally {
     await mongoose.disconnect();
   }
 }
 
-createMultiSlotSchedules();
+seedNormalStudentSchedulesWithGroups();

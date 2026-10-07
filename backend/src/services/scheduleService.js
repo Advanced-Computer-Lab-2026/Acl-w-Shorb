@@ -48,24 +48,40 @@ export async function fetchAndFormatSchedule(studentId) {
   const activeTermId = student.workflow?.term;
   if (!activeTermId) throw httpError(400, 'Student has no active term assigned.');
     
-  // ADVISING and NORMAL student schedules stored in Shedule document
-  const schedule = await Schedule.findOne({ student: studentId, kind: E.SCHEDULE_KINDS.ADVISING })
+  // FIX: Removed the "kind: E.SCHEDULE_KINDS.ADVISING" filter!
+  // Now it just finds the schedule for this student and this term.
+  const schedule = await Schedule.findOne({ 
+    student: studentId, 
+    term: activeTermId 
+  })
     .sort({ processedAt: -1, readyForReviewAt: -1 })
     .populate({ path: 'items.course', select: 'code name creditHours' })
     .populate({ path: 'items.offering', select: 'instructors' })
     .populate('items.sections.lecture')
     .populate('items.sections.tutorial')
     .populate('items.sections.lab')
+    .populate('standardGroup', 'groupNumber status courseSignature')
     .exec();
 
-  if (!schedule) throw httpError(404, 'No advising schedule found for this student.');
+  if (!schedule) throw httpError(404, 'No schedule found for this student in the active term.');
 
-  scheduleResponseData.state = schedule.state;
-  scheduleResponseData.courseSignature = schedule.courseSignature;
-  listToMap = schedule.items;
+  const scheduleResponseData = { 
+    studentId, 
+    term: activeTermId,
+    state: schedule.state,
+    events: mapToGridEvents(schedule.items)
+  };
 
+  // If it's a standard schedule, pass the group metadata back to the frontend
+  if (schedule.kind === E.SCHEDULE_KINDS.STANDARD && schedule.standardGroup) {
+    scheduleResponseData.groupNumber = schedule.standardGroup.groupNumber;
+    scheduleResponseData.groupId = schedule.standardGroup._id;
+    scheduleResponseData.groupStatus = schedule.standardGroup.status;
+    scheduleResponseData.courseSignature = schedule.standardGroup.courseSignature;
+  } else {
+    scheduleResponseData.courseSignature = schedule.courseSignature;
+  }
 
-  scheduleResponseData.events = mapToGridEvents(listToMap);
   return scheduleResponseData;
 }
 
