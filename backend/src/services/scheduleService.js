@@ -41,19 +41,29 @@ export const mapToGridEvents = (list = []) => {
   return events;
 };
 
-export async function fetchAndFormatSchedule(studentId) {
+export async function fetchAndFormatSchedule(studentId, userRole) {
   const student = await Student.findById(studentId).lean();
   if (!student) throw httpError(404, 'Student not found.');
 
   const activeTermId = student.workflow?.term;
   if (!activeTermId) throw httpError(400, 'Student has no active term assigned.');
-    
-  // FIX: Removed the "kind: E.SCHEDULE_KINDS.ADVISING" filter!
-  // Now it just finds the schedule for this student and this term.
-  const schedule = await Schedule.findOne({ 
+  
+  const query = { 
     student: studentId, 
     term: activeTermId 
-  })
+  };
+
+  // if user is student, only fetch processed or ready for review schedules
+  if (userRole && userRole == E.ROLES.STUDENT) {
+    query.state = {
+      $in: [
+        E.SCHEDULE_STATES?.PROCESSED || 'processed',
+        E.SCHEDULE_STATES?.READY_FOR_REVIEW || 'ready_for_review'
+      ]
+    };
+  }
+
+  const schedule = await Schedule.findOne(query)
     .sort({ processedAt: -1, readyForReviewAt: -1 })
     .populate({ path: 'items.course', select: 'code name creditHours' })
     .populate({ path: 'items.offering', select: 'instructors' })
@@ -85,8 +95,24 @@ export async function fetchAndFormatSchedule(studentId) {
   return scheduleResponseData;
 }
 
-export async function fetchScheduleVersions(studentId) {
-  return Schedule.find({ student: studentId })
+export async function fetchScheduleVersions(studentId, userRole) {
+  
+  const query = { 
+    student: studentId, 
+    term: activeTermId 
+  };
+
+  // if user is student, only fetch processed or ready for review schedules
+  if (userRole && userRole == E.ROLES.STUDENT) {
+    query.state = {
+      $in: [
+        E.SCHEDULE_STATES?.PROCESSED || 'processed',
+        E.SCHEDULE_STATES?.READY_FOR_REVIEW || 'ready_for_review'
+      ]
+    };
+  }
+  
+  return Schedule.find(query)
     .select('_id state kind createdAt updatedAt processedAt readyForReviewAt')
     .sort({ processedAt: -1, createdAt: -1 })
     .lean();

@@ -15,7 +15,7 @@ export async function getStudentSchedule(req, res, next) {
     }
 
     const targetStudentId = studentId || user._id;
-    const scheduleData = await scheduleService.fetchAndFormatSchedule(targetStudentId);
+    const scheduleData = await scheduleService.fetchAndFormatSchedule(targetStudentId, user.role);
 
     res.status(200).json(scheduleData);
   } catch (error) {
@@ -37,7 +37,7 @@ export async function getStudentScheduleVersions(req, res, next) {
       }
     }
 
-    const schedules = await scheduleService.fetchScheduleVersions(studentId);
+    const schedules = await scheduleService.fetchScheduleVersions(studentId, user.role);
     res.status(200).json({ schedules });
   } catch (error) {
     if (error.isHttpError) return next(error);
