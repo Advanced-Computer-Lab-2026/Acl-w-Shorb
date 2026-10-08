@@ -8,6 +8,7 @@ import SwapDestinationsPage from './pages/SwapDestinationsPage';
 import StudentManagementPage from './pages/StudentManagementPage';
 import TransactionHistoryPage from './pages/TransactionHistoryPage';
 import AcademicHistoryPage from './pages/AcademicHistoryPage';
+import SchedulingPreferencesPage from './pages/SchedulingPreferencesPage';
 import AuthProvider from './context/AuthProvider';
 import ProtectedRoute from './components/ProtectedRoute';
 import GuestRoute from './components/GuestRoute';
@@ -39,6 +40,7 @@ function App() {
           {/* Placeholder homes until the real role areas are built. /student/* also covers future sub-pages. */}
           
           <Route path="/student/schedule/swap" element={<ProtectedRoute roles={[ROLES.STUDENT]}><SwapDestinationsPage /></ProtectedRoute>} />
+          <Route path="/student/scheduling-preferences" element={<ProtectedRoute roles={[ROLES.STUDENT]}><SchedulingPreferencesPage /></ProtectedRoute>} />
           <Route path="/student/schedule" element={<ProtectedRoute roles={[ROLES.STUDENT]}><StudentSchedulePage /></ProtectedRoute>} />
           <Route path="/schedule/lookup" element={<ProtectedRoute roles={[ROLES.ADVISOR, ROLES.COORDINATOR, ROLES.ADMINISTRATOR]}><StudentScheduleLookup /></ProtectedRoute>} />
           <Route path="/student/transaction-history" element={<ProtectedRoute roles={[ROLES.STUDENT]}><TransactionHistoryPage /></ProtectedRoute>} />
