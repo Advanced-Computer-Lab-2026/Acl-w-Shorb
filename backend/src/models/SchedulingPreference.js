@@ -21,6 +21,7 @@ const preferenceItemSchema = new Schema(
   {
     kind: { type: String, enum: PREFERENCE_KINDS, required: true },
     priority: { type: Number, required: true, min: 1 }, // 1 = most important
+    note: { type: String, trim: true, maxlength: 1000 },
     day: { type: String, enum: E.WEEK_DAYS },
     startMinute: { type: Number, min: 0, max: 1439 },
     endMinute: { type: Number, min: 1, max: 1440 },

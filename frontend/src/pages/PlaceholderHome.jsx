@@ -10,7 +10,7 @@ export default function PlaceholderHome() {
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gray-50 p-6">
-      <div className="flex items-center gap-4 bg-white border border-gray-200 rounded-2xl shadow-sm px-6 py-4">
+      <div className="flex flex-wrap items-center gap-4 bg-white border border-gray-200 rounded-2xl shadow-sm px-6 py-4">
         <p className="text-lg font-semibold text-gray-900">Logged in: {ROLE_LABELS[user.role]}</p>
         {user.role === ROLES.STUDENT && (
           <Link
@@ -19,6 +19,15 @@ export default function PlaceholderHome() {
           >
             Wallet history
             <ArrowUpRight aria-hidden="true" className="h-4 w-4" />
+          </Link>
+        )}
+        {user.role === ROLES.STUDENT && user.studentType === 'advising' && (
+          <Link
+            to="/student/scheduling-preferences"
+            className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2"
+          >
+            <CalendarDays aria-hidden="true" className="h-4 w-4" />
+            Scheduling Preferences
           </Link>
         )}
         {[ROLES.STUDENT, ROLES.ADVISOR, ROLES.COORDINATOR].includes(user.role) && (
