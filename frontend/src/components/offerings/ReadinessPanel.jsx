@@ -1,5 +1,5 @@
 // Req 27: what still stops a draft offering from being published, straight from the API
-// (missing components, catalogue problems, meeting counts, room / instructor conflicts) plus warnings.
+// (missing components, catalogue problems, meeting counts, instructors, room / instructor conflicts) plus warnings.
 import { CheckCircle2, AlertTriangle, Info } from 'lucide-react';
 import Alert from '../ui/Alert';
 import { OFFERING_STATUS, hoursText } from '../../constants/courseOfferings';
@@ -19,6 +19,7 @@ export default function ReadinessPanel({ offering }) {
     ...offering.catalogueProblems,
     ...offering.missingComponents.map((t) => `No ${t} group yet (${courseCode} has ${hoursText(course.contactHours[t])} of ${t} a week)`),
     ...offering.meetingProblems,
+    ...(offering.instructorProblems ?? []),
     ...offering.conflicts.map((c) => c.message),
   ];
   const draft = offering.status === OFFERING_STATUS.DRAFT;

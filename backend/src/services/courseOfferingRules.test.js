@@ -4,6 +4,7 @@ import {
   parseTime, normalizeDay, parseMeetings, parseCapacity, normalizeEligibleGroups, missingComponents,
   nextGroupNumbers, findResourceConflicts, findTimetableClashes, sectionLabel, sortSections, instructorKey,
   effectiveInstructor, requiredMeetingCount, meetingCountProblem, isTermEnded,
+  personNameKey, matchInstructor, reconcileInstructors, instructorProblems,
 } from './courseOfferingRules.js';
 
 const meeting = (day, start, end, room = 'C7.201') => ({ day, startMinute: start, endMinute: end, room });
@@ -187,4 +188,65 @@ test('isTermEnded: open until termEnd, ended right after it', () => {
   assert.equal(isTermEnded(term, new Date('2026-01-31T00:00:01Z')), true);
   assert.equal(isTermEnded(term, new Date('2025-12-01T00:00:00Z')), false);
   assert.equal(isTermEnded({}, new Date()), false); // no end date: never treated as ended
+});
+
+test('personNameKey ignores titles, case and spacing, but not names that start like a title', () => {
+  assert.equal(personNameKey('Dr Karim ahmed'), 'karim ahmed');
+  assert.equal(personNameKey('  Dr.  Karim   AHMED '), 'karim ahmed');
+  assert.equal(personNameKey('Assoc. Prof. Dr. Karim Ahmed'), 'karim ahmed');
+  assert.equal(personNameKey('Drake Bell'), 'drake bell');
+  assert.equal(personNameKey('Dr.'), 'dr.'); // only a title: kept rather than emptied
+});
+
+test('instructorKey: the email identifies an instructor; titles do not matter for name-only records', () => {
+  assert.equal(instructorKey({ fullName: 'Karim Ahmed', email: ' K.Ahmed@guc.edu.eg ' }), 'email:k.ahmed@guc.edu.eg');
+  assert.equal(instructorKey({ fullName: 'Dr Karim ahmed' }), instructorKey({ fullName: 'Karim Ahmed' }));
+  const twoKarims = findResourceConflicts(
+    [slot('new', [meeting('MON', 600, 690, 'A')], { instructor: { fullName: 'Karim Ahmed', email: 'k1@guc.edu.eg' } })],
+    [slot('a', [meeting('MON', 600, 690, 'B')], { instructor: { fullName: 'Karim Ahmed', email: 'k2@guc.edu.eg' } })],
+  );
+  assert.deepEqual(twoKarims, []); // same name, different emails = different people
+});
+
+test('matchInstructor finds the offering instructor by email, or by an unambiguous name', () => {
+  const list = [
+    { fullName: 'Karim Ahmed', email: 'k1@guc.edu.eg' },
+    { fullName: 'Mona Hassan', email: 'mona@guc.edu.eg' },
+    { fullName: 'Mona Hassan', email: 'mona2@guc.edu.eg' },
+  ];
+  assert.equal(matchInstructor(list, { email: 'K1@guc.edu.eg' }), list[0]);
+  assert.equal(matchInstructor(list, { fullName: 'Dr Karim ahmed' }), list[0]);
+  assert.equal(matchInstructor(list, { fullName: 'Mona Hassan' }), null); // two people with that name
+  assert.equal(matchInstructor(list, { email: 'someone@guc.edu.eg' }), null);
+});
+
+test('reconcileInstructors: a known email keeps its stored name and refuses a different one', () => {
+  const known = [{ fullName: 'Karim Ahmed', email: 'k1@guc.edu.eg' }];
+  const same = reconcileInstructors([{ fullName: 'Dr Karim ahmed', email: 'k1@guc.edu.eg' }], known);
+  assert.deepEqual(same, { instructors: [{ fullName: 'Karim Ahmed', email: 'k1@guc.edu.eg' }], problems: [] });
+
+  const other = reconcileInstructors([{ fullName: 'Mona Hassan', email: 'k1@guc.edu.eg' }], known);
+  assert.deepEqual(other.problems.map((p) => p.type), ['email_taken']);
+});
+
+test('reconcileInstructors: a known name with a new email needs differentPerson', () => {
+  const known = [{ fullName: 'Karim Ahmed', email: 'k1@guc.edu.eg' }];
+  const entry = { fullName: 'Dr. Karim Ahmed', email: 'k2@guc.edu.eg' };
+  assert.deepEqual(reconcileInstructors([entry], known).problems.map((p) => p.type), ['same_name']);
+
+  const confirmed = reconcileInstructors([{ ...entry, differentPerson: true }], known);
+  assert.deepEqual(confirmed, { instructors: [entry], problems: [] }); // flag is not stored
+  assert.deepEqual(reconcileInstructors([{ fullName: 'New Person', email: 'new@guc.edu.eg' }], known).problems, []);
+});
+
+test('instructorProblems: publishing needs an instructor, emails, and slots taught by the offering instructors', () => {
+  const karim = { fullName: 'Karim Ahmed', email: 'k1@guc.edu.eg' };
+  const lecture = { type: 'lecture', groupNumber: 1, meetings: [] };
+  assert.deepEqual(instructorProblems('CSEN 401', [], [lecture]), ['CSEN 401 has no instructors; add at least one']);
+  assert.deepEqual(instructorProblems('CSEN 401', [karim], [lecture, { ...lecture, groupNumber: 2, instructor: karim }]), []);
+  assert.deepEqual(instructorProblems('CSEN 401', [{ fullName: 'Old Record' }], []), ['Instructor Old Record has no email']);
+  assert.deepEqual(
+    instructorProblems('CSEN 401', [karim], [{ type: 'tutorial', groupNumber: 3, meetings: [], instructor: { fullName: 'Some TA' } }]),
+    ["CSEN 401 Tutorial 3 is taught by Some TA, who is not one of the offering's instructors"],
+  );
 });

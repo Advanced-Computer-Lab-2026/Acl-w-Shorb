@@ -7,6 +7,7 @@ import ProblemAlert from '../ui/ProblemAlert';
 import InstructorsEditor from './InstructorsEditor';
 import EligibleGroupsEditor from './EligibleGroupsEditor';
 import { courseOfferingApi } from '../../api/courseOfferingApi';
+import useKnownInstructors from '../../hooks/useKnownInstructors';
 import { toProblem } from '../../utils/errorMessage';
 import { toInstructorRows, validateInstructors, instructorsPayload } from './offeringForm';
 
@@ -18,9 +19,10 @@ export default function EditOfferingDialog({
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState(null);
+  const known = useKnownInstructors(offering._id);
 
   const submit = async () => {
-    const instructorErrors = validateInstructors(instructors);
+    const instructorErrors = validateInstructors(instructors, known);
     setErrors(instructorErrors);
     if (Object.keys(instructorErrors).length) return;
 
@@ -54,7 +56,7 @@ export default function EditOfferingDialog({
       )}
     >
       <ProblemAlert problem={problem} />
-      <InstructorsEditor value={instructors} onChange={setInstructors} errors={errors} />
+      <InstructorsEditor value={instructors} onChange={setInstructors} errors={errors} known={known} />
       <EligibleGroupsEditor value={groups} onChange={setGroups} />
     </Dialog>
   );

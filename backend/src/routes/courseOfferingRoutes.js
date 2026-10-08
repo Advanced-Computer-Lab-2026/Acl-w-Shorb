@@ -3,7 +3,7 @@
 import { Router } from 'express';
 import * as E from '../constants/index.js';
 import {
-  listTerms, listOfferings, getOffering, createOffering, updateOffering, deleteOffering,
+  listTerms, listInstructors, listOfferings, getOffering, createOffering, updateOffering, deleteOffering,
   addSection, updateSection, deleteSection,
   publishOffering, unpublishOffering, publishForTerm, unpublishForTerm,
 } from '../controllers/courseOfferingController.js';
@@ -14,6 +14,7 @@ const router = Router();
 router.use(requireAuth, requireRole(E.ROLES.ADMINISTRATOR));
 
 router.get('/terms', listTerms);
+router.get('/instructors', listInstructors);
 router.get('/', listOfferings);
 router.post('/', createOffering);
 router.post('/publish', publishForTerm);

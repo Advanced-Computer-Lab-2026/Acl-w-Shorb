@@ -9,6 +9,12 @@ export const courseOfferingApi = {
     return data.terms;
   },
 
+  /** Instructors already used in offerings, one per email: [{ fullName, email }]. exclude: the offering being edited. */
+  async listInstructors(exclude) {
+    const { data } = await api.get(`${base}/instructors`, { params: exclude ? { exclude } : {} });
+    return data.instructors;
+  },
+
   /** params: { term, status?, search?, major?, semester? } -> { term, offerings } */
   async list(params) {
     const { data } = await api.get(base, { params });

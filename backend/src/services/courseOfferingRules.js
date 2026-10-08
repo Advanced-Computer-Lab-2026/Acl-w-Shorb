@@ -41,14 +41,113 @@ export function roomKey(room) {
   return String(room ?? '').trim().replace(/\s+/g, ' ').toUpperCase();
 }
 
+// Academic / courtesy titles ignored when comparing names: "Dr Karim Ahmed" = "Karim Ahmed".
+// A title must end in "." or a space, so names like "Drake" are left alone.
+const NAME_TITLES = /^(?:(?:dr|prof|professor|assoc|associate|asst|assistant|eng|mr|mrs|ms|miss)(?:\.\s*|\s+))+/i;
+
+/** "  Dr.  Karim   AHMED " -> "karim ahmed": the form used to compare instructor names (Req 22, 25). */
+export function personNameKey(name) {
+  const clean = String(name ?? '').trim().replace(/\s+/g, ' ');
+  return (clean.replace(NAME_TITLES, '') || clean).toLowerCase();
+}
+
+export const normalizeEmail = (email) => String(email ?? '').trim().toLowerCase();
+
 /**
- * Same instructor = same user account, or (for instructors without an account) the same full name.
- * Returns null when the slot has no instructor.
+ * Same instructor = same email (every offering instructor has one). Older records without an email
+ * fall back to the user account, then to the name without titles. Returns null when there is no instructor.
  */
 export function instructorKey(instructor) {
+  const email = normalizeEmail(instructor?.email);
+  if (email) return `email:${email}`;
   if (instructor?.user) return `user:${String(instructor.user)}`;
-  const name = String(instructor?.fullName ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+  const name = personNameKey(instructor?.fullName);
   return name ? `name:${name}` : null;
+}
+
+/**
+ * The offering instructor a slot instructor refers to (Req 25: only the offering's instructors teach its slots).
+ * Matches by email, else account, else name without titles (only when exactly one instructor has that name).
+ */
+export function matchInstructor(offeringInstructors, ref) {
+  const list = offeringInstructors || [];
+  const email = normalizeEmail(ref?.email);
+  if (email) return list.find((i) => normalizeEmail(i.email) === email) || null;
+  if (ref?.user) return list.find((i) => i.user && String(i.user) === String(ref.user)) || null;
+  const name = personNameKey(ref?.fullName);
+  if (!name) return null;
+  const hits = list.filter((i) => personNameKey(i.fullName) === name);
+  return hits.length === 1 ? hits[0] : null;
+}
+
+/**
+ * Req 22, 25: the email identifies an instructor across all offerings.
+ *   entries: this offering's instructors [{ fullName, email, user?, differentPerson? }]
+ *   known:   instructors of the other offerings [{ fullName, email }], most recently updated first
+ * - A known email keeps its known name ("Dr Karim ahmed" becomes the stored "Karim Ahmed"); a different
+ *   name with that email is refused.
+ * - A new email whose name already belongs to someone else needs differentPerson: true, so a typo in the
+ *   email does not silently create a second "Karim Ahmed".
+ * Returns { instructors (without differentPerson), problems: [{ type, email, fullName, existing, message }] }.
+ */
+export function reconcileInstructors(entries, known) {
+  const byEmail = new Map();
+  const byName = new Map();
+  (known || []).forEach((k) => {
+    const email = normalizeEmail(k.email);
+    if (!email || byEmail.has(email)) return;
+    byEmail.set(email, k);
+    const name = personNameKey(k.fullName);
+    byName.set(name, [...(byName.get(name) || []), k]);
+  });
+
+  const problems = [];
+  const instructors = entries.map(({ differentPerson, ...entry }) => {
+    const email = normalizeEmail(entry.email);
+    const existing = byEmail.get(email);
+    if (existing) {
+      if (personNameKey(existing.fullName) !== personNameKey(entry.fullName)) {
+        problems.push({
+          type: 'email_taken',
+          email,
+          fullName: entry.fullName,
+          existing: [{ fullName: existing.fullName, email }],
+          message: `${email} already belongs to ${existing.fullName}; use that name, or a different email for ${entry.fullName}`,
+        });
+      }
+      return { ...entry, fullName: existing.fullName };
+    }
+    const sameName = byName.get(personNameKey(entry.fullName)) || [];
+    if (sameName.length && !differentPerson) {
+      const who = sameName.map((k) => `${k.fullName} (${normalizeEmail(k.email)})`).join(', ');
+      problems.push({
+        type: 'same_name',
+        email,
+        fullName: entry.fullName,
+        existing: sameName.map((k) => ({ fullName: k.fullName, email: normalizeEmail(k.email) })),
+        message: `${entry.fullName} <${email}> has the same name as ${who}; use their email if it is the same person, or confirm it is a different person`,
+      });
+    }
+    return entry;
+  });
+  return { instructors, problems };
+}
+
+/**
+ * Req 22, 25, 27: instructor rules an offering must meet before it is published. At least one instructor,
+ * each with an email, and every slot taught by one of them. Returns the problems (empty = fine).
+ */
+export function instructorProblems(courseCode, offeringInstructors, sections) {
+  const list = offeringInstructors || [];
+  const problems = [];
+  if (!list.length) problems.push(`${courseCode} has no instructors; add at least one`);
+  list.filter((i) => !normalizeEmail(i.email)).forEach((i) => problems.push(`Instructor ${i.fullName} has no email`));
+  (sections || []).forEach((s) => {
+    if (instructorKey(s.instructor) && !matchInstructor(list, s.instructor)) {
+      problems.push(`${sectionLabel(s, courseCode)} is taught by ${s.instructor.fullName || 'an instructor'}, who is not one of the offering's instructors`);
+    }
+  });
+  return problems;
 }
 
 /**

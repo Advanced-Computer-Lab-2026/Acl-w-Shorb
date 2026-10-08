@@ -12,6 +12,7 @@ import {
   SLOT_TYPES, SLOT_TYPE_LABELS, WEEK_DAYS, requiredMeetings, slotName, hoursText,
 } from '../../constants/courseOfferings';
 import { inputClass, labelClass, iconButtonClass, linkButtonClass } from './fieldStyles';
+import { normalizeEmail, personNameKey } from './offeringForm';
 
 let nextKey = 0;
 const meetingRow = (m = {}) => ({
@@ -20,6 +21,21 @@ const meetingRow = (m = {}) => ({
 const resize = (rows, count) => (count > rows.length
   ? [...rows, ...Array.from({ length: count - rows.length }, () => meetingRow())]
   : rows.slice(0, Math.max(count, 1)));
+
+// Req 25: a slot is taught by one of the offering's instructors, picked by email (by name for older records).
+const LEGACY = 'legacy';
+const instructorValue = (ins) => (ins.email ? `email:${normalizeEmail(ins.email)}` : `name:${ins.fullName}`);
+const instructorRef = (value) => (value.startsWith('email:') ? { email: value.slice(6) } : { fullName: value.slice(5) });
+function initialInstructor(slot, offeringInstructors) {
+  const ref = slot?.instructor;
+  if (!ref?.fullName && !ref?.email) return '';
+  const email = normalizeEmail(ref.email);
+  const match = email
+    ? offeringInstructors.find((i) => normalizeEmail(i.email) === email)
+    : offeringInstructors.filter((i) => personNameKey(i.fullName) === personNameKey(ref.fullName));
+  if (Array.isArray(match)) return match.length === 1 ? instructorValue(match[0]) : LEGACY;
+  return match ? instructorValue(match) : LEGACY;
+}
 
 const sameMeetings = (rows, original) => rows.length === original.length && rows.every((r, i) => (
   r.day === original[i].day && r.startTime === original[i].startTime
@@ -35,7 +51,8 @@ export default function SlotFormDialog({
   const [groupNumber, setGroupNumber] = useState(slot ? String(slot.groupNumber) : '');
   const [label, setLabel] = useState(slot?.label ?? '');
   const [capacity, setCapacity] = useState(slot ? String(slot.capacity) : '');
-  const [instructor, setInstructor] = useState(slot?.instructor?.fullName ?? '');
+  const [originalInstructor] = useState(() => initialInstructor(slot, offering.instructors));
+  const [instructor, setInstructor] = useState(originalInstructor);
   const [meetings, setMeetings] = useState(() => (slot
     ? slot.meetings.map(meetingRow)
     : resize([], requiredMeetings(course, initialType))));
@@ -69,6 +86,7 @@ export default function SlotFormDialog({
       if (!m.room.trim()) problems.push('Enter a room.');
       if (problems.length) e.meetings[m.key] = problems.join(' ');
     });
+    if (instructor === LEGACY) e.instructor = 'Choose one of the offering\'s instructors, or none.';
     if (required && meetings.length !== required) {
       e.meetingCount = `${SLOT_TYPE_LABELS[type]} groups of ${course.code} meet exactly ${required} time${required === 1 ? '' : 's'} a week.`;
     }
@@ -85,7 +103,7 @@ export default function SlotFormDialog({
         meetings: meetingList,
         ...(groupNumber !== '' ? { groupNumber: Number(groupNumber) } : {}),
         ...(label.trim() ? { label: label.trim() } : {}),
-        ...(instructor.trim() ? { instructor: { fullName: instructor.trim() } } : {}),
+        ...(instructor ? { instructor: instructorRef(instructor) } : {}),
       };
     }
     // Only what changed, so untouched meetings are not re-checked against students' timetables.
@@ -93,7 +111,7 @@ export default function SlotFormDialog({
     if (Number(groupNumber) !== slot.groupNumber) body.groupNumber = Number(groupNumber);
     if (label.trim() !== (slot.label ?? '')) body.label = label.trim();
     if (Number(capacity) !== slot.capacity) body.capacity = Number(capacity);
-    if (instructor.trim() !== (slot.instructor?.fullName ?? '')) body.instructor = instructor.trim() ? { fullName: instructor.trim() } : null;
+    if (instructor !== originalInstructor) body.instructor = instructor ? instructorRef(instructor) : null;
     if (!sameMeetings(meetings, slot.meetings)) body.meetings = meetingList;
     return body;
   };
@@ -210,11 +228,29 @@ export default function SlotFormDialog({
         </div>
         <div className="space-y-2">
           <label htmlFor="slot-instructor" className={labelClass}>Instructor <span className="font-normal text-gray-400">(optional)</span></label>
-          <input id="slot-instructor" value={instructor} onChange={(e) => setInstructor(e.target.value)} placeholder="Full name" className={inputClass()} />
-          <p className="text-sm text-gray-500">
-            {type === 'lecture' && offering.instructors.length === 1
-              ? `Empty means ${offering.instructors[0].fullName}, the offering's instructor.`
-              : 'Used to check for instructor double-bookings.'}
+          <select
+            id="slot-instructor"
+            value={instructor}
+            onChange={(e) => setInstructor(e.target.value)}
+            aria-invalid={Boolean(errors.instructor)}
+            className={inputClass(errors.instructor)}
+          >
+            <option value="">No instructor</option>
+            {offering.instructors.map((ins) => (
+              <option key={instructorValue(ins)} value={instructorValue(ins)}>
+                {ins.fullName}{ins.email ? ` (${ins.email})` : ''}
+              </option>
+            ))}
+            {originalInstructor === LEGACY && (
+              <option value={LEGACY}>{slot.instructor.fullName} (not an instructor of this offering)</option>
+            )}
+          </select>
+          <p className={`text-sm ${errors.instructor ? 'text-red-600' : 'text-gray-500'}`}>
+            {errors.instructor
+              || (!offering.instructors.length && 'Add instructors with Edit offering first; only they can teach its slots.')
+              || (type === 'lecture' && offering.instructors.length === 1
+                ? `No instructor means ${offering.instructors[0].fullName}, the offering's instructor.`
+                : 'Only the offering\'s instructors can be chosen. Used to check for double-bookings.')}
           </p>
         </div>
       </div>

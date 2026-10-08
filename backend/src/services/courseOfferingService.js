@@ -20,6 +20,7 @@ import {
   parseMeetings, parseCapacity, parseSectionType, parseGroupNumber, normalizeEligibleGroups,
   missingComponents, nextGroupNumbers, findResourceConflicts, findTimetableClashes,
   sectionLabel, sortSections, effectiveInstructor, meetingCountProblem, instructorKey, isTermEnded,
+  normalizeEmail, personNameKey, matchInstructor, reconcileInstructors, instructorProblems,
 } from './courseOfferingRules.js';
 
 const COURSE_FIELDS = 'code name creditHours contactHours courseType offeringSeasons placements isArchived';
@@ -122,8 +123,36 @@ async function staffUser(id) {
   return user;
 }
 
-/** Offering instructors (Req 22): [{ user? } | { fullName, email? }] -> stored shape, no duplicates. */
-async function resolveOfferingInstructors(raw) {
+/**
+ * Instructors of every other offering, most recently updated first (Req 22, 25: the email identifies an
+ * instructor across offerings). Only those with an email, since older records may have none.
+ */
+async function knownInstructors(excludeOffering) {
+  const filter = { 'instructors.email': { $exists: true, $ne: '' } };
+  if (excludeOffering) filter._id = { $ne: excludeOffering };
+  const offerings = await CourseOffering.find(filter).sort({ updatedAt: -1 }).select('instructors').lean();
+  return offerings.flatMap((o) => o.instructors.filter((i) => normalizeEmail(i.email)));
+}
+
+/**
+ * Req 22, 25: one entry per email, for the name suggestions in the instructor editor.
+ * exclude: the offering being edited, so the editor checks names the same way the update does.
+ */
+export async function listKnownInstructors({ exclude } = {}) {
+  if (exclude && !mongoose.isValidObjectId(exclude)) throw httpError(400, 'Invalid course offering');
+  const seen = new Map();
+  (await knownInstructors(exclude)).forEach((i) => {
+    const email = normalizeEmail(i.email);
+    if (!seen.has(email)) seen.set(email, { fullName: i.fullName, email });
+  });
+  return [...seen.values()].sort((a, b) => personNameKey(a.fullName).localeCompare(personNameKey(b.fullName)));
+}
+
+/**
+ * Offering instructors (Req 22, 25): [{ user } | { fullName, email, differentPerson? }] -> stored shape.
+ * Every instructor needs an email; the same email is the same person (no duplicates, one name everywhere).
+ */
+async function resolveOfferingInstructors(raw, { excludeOffering } = {}) {
   if (!Array.isArray(raw)) throw httpError(400, 'Instructors must be a list');
   const result = new Map();
   // eslint-disable-next-line no-restricted-syntax
@@ -132,32 +161,44 @@ async function resolveOfferingInstructors(raw) {
     if (item?.user) {
       // eslint-disable-next-line no-await-in-loop
       const user = await staffUser(item.user);
-      entry = { user: user._id, fullName: user.fullName, email: user.email };
+      entry = { user: user._id, fullName: user.fullName, email: normalizeEmail(user.email) };
     } else {
       const fullName = String(item?.fullName ?? '').trim().replace(/\s+/g, ' ');
       if (!fullName) throw httpError(400, `Instructor ${i + 1}: full name is required`);
-      const email = String(item?.email ?? '').trim().toLowerCase();
-      if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw httpError(400, `Instructor ${i + 1}: email is not valid`);
-      entry = { fullName, ...(email ? { email } : {}) };
+      const email = normalizeEmail(item?.email);
+      if (!email) throw httpError(400, `Instructor ${i + 1} (${fullName}): email is required`);
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw httpError(400, `Instructor ${i + 1} (${fullName}): email is not valid`);
+      entry = { fullName, email, differentPerson: item.differentPerson === true };
     }
-    result.set(entry.user ? `u:${entry.user}` : `n:${entry.fullName.toLowerCase()}`, entry);
+    const dup = result.get(entry.email);
+    if (dup && personNameKey(dup.fullName) !== personNameKey(entry.fullName)) {
+      throw httpError(400, `${dup.fullName} and ${entry.fullName} have the same email (${entry.email}); each instructor needs their own`);
+    }
+    if (!dup) result.set(entry.email, entry);
   }
-  return [...result.values()];
+
+  const { instructors, problems } = reconcileInstructors([...result.values()], await knownInstructors(excludeOffering));
+  if (problems.length) throw httpError(409, problems.map((p) => p.message).join('; '), problems);
+  return instructors;
 }
 
-/** Slot instructor: null / '' clears it; { user } links a staff account; { fullName } is free text. */
-async function resolveSectionInstructor(raw) {
+/**
+ * Slot instructor (Req 25): null / '' clears it; otherwise it must be one of the offering's instructors,
+ * given as { email } (or { user } / { fullName } when that is unambiguous).
+ */
+function resolveSectionInstructor(raw, offeringInstructors) {
   if (raw === null || raw === '' || raw === undefined) return undefined;
-  if (raw.user) {
-    const user = await staffUser(raw.user);
-    return { user: user._id, fullName: user.fullName };
+  if (!instructorKey(raw)) return undefined;
+  const match = matchInstructor(offeringInstructors, raw);
+  if (!match) {
+    const who = raw.fullName || raw.email || 'This instructor';
+    throw httpError(400, `${who} is not one of this offering's instructors; add them to the offering first`);
   }
-  const fullName = String(raw.fullName ?? '').trim().replace(/\s+/g, ' ');
-  return fullName ? { fullName } : undefined;
+  return { fullName: match.fullName, email: normalizeEmail(match.email) || undefined, ...(match.user ? { user: match.user } : {}) };
 }
 
 /** Validates one slot payload for creation. groupNumber may stay undefined (assigned later). */
-async function parseNewSection(raw, index) {
+async function parseNewSection(raw, offeringInstructors, index) {
   const where = index === undefined ? '' : `Slot ${index + 1}: `;
   try {
     return {
@@ -165,7 +206,7 @@ async function parseNewSection(raw, index) {
       groupNumber: parseGroupNumber(raw?.groupNumber),
       label: raw?.label ? String(raw.label).trim() : undefined,
       meetings: parseMeetings(raw?.meetings),
-      instructor: await resolveSectionInstructor(raw?.instructor),
+      instructor: resolveSectionInstructor(raw?.instructor, offeringInstructors),
       capacity: parseCapacity(raw?.capacity),
     };
   } catch (err) {
@@ -446,6 +487,7 @@ export async function getOfferingDetails(offeringId) {
     missingComponents: missingComponents(offering.course, sections),
     catalogueProblems: catalogueProblems(offering.course, offering.term),
     meetingProblems: sections.map((s) => meetingCountProblem(offering.course, s)).filter(Boolean),
+    instructorProblems: instructorProblems(offering.courseCode, offering.instructors, sections),
     conflicts,
     warnings,
     termEnded: isTermEnded(offering.term), // ended terms are read-only (see assertTermOpen)
@@ -479,7 +521,7 @@ export async function createOffering(body, user) {
   if (body.sections !== undefined && !Array.isArray(body.sections)) throw httpError(400, 'Slots must be a list');
   const newSections = [];
   // eslint-disable-next-line no-restricted-syntax
-  for (const [i, raw] of (body.sections || []).entries()) newSections.push(await parseNewSection(raw, i)); // eslint-disable-line no-await-in-loop
+  for (const [i, raw] of (body.sections || []).entries()) newSections.push(await parseNewSection(raw, instructors, i)); // eslint-disable-line no-await-in-loop
   assignGroupNumbers(newSections, [], course.code);
   assertMeetingCounts(course, newSections);
   await assertNoResourceConflicts(term._id, newSections.map((s) => toSlot(s, course.code, instructors)));
@@ -524,7 +566,7 @@ function rethrowGroupTaken(courseCode, section) {
 /** Req 22: adds one lecture / tutorial / lab slot to an existing offering. */
 export async function addSection(offeringId, body, user) {
   const offering = await loadEditableOffering(offeringId);
-  const section = await parseNewSection(body);
+  const section = await parseNewSection(body, offering.instructors);
   const existing = await Section.find({ offering: offering._id }).select('type groupNumber').lean();
   assignGroupNumbers([section], existing, offering.courseCode);
   assertMeetingCounts(offering.course, [section]);
@@ -556,13 +598,22 @@ export async function updateOffering(offeringId, body, user) {
   if (body.status !== undefined && body.status !== offering.status) throw httpError(400, 'Use publish / unpublish to change the publication status');
 
   const set = { updatedBy: user._id };
-  if (body.instructors !== undefined) set.instructors = await resolveOfferingInstructors(body.instructors);
+  if (body.instructors !== undefined) {
+    set.instructors = await resolveOfferingInstructors(body.instructors, { excludeOffering: offering._id });
+  }
   if (body.eligibleGroups !== undefined) set.eligibleGroups = normalizeEligibleGroups(body.eligibleGroups);
   if (Object.keys(set).length === 1) throw httpError(400, 'Nothing to update: send instructors and/or eligibleGroups');
 
-  // A new sole instructor becomes the lecturer of lecture groups without their own instructor (Req 25).
   if (set.instructors) {
     const sections = await Section.find({ offering: offering._id }).lean();
+    // Req 25: a slot's instructor must stay one of the offering's instructors.
+    const orphaned = sections.filter((s) => instructorKey(s.instructor)
+      && matchInstructor(offering.instructors, s.instructor) && !matchInstructor(set.instructors, s.instructor));
+    if (orphaned.length) {
+      const list = sortSections(orphaned).map((s) => `${sectionLabel(s)} (${s.instructor.fullName})`).join(', ');
+      throw httpError(409, `Still teaching slots of this offering: ${list}. Change those slots' instructor first`);
+    }
+    // A new sole instructor becomes the lecturer of lecture groups without their own instructor (Req 25).
     await assertNoResourceConflicts(offering.term, sections.map((s) => toSlot(s, offering.courseCode, set.instructors)));
   }
 
@@ -603,7 +654,7 @@ export async function updateSection(offeringId, sectionId, body, user) {
     assertMeetingCounts(offering.course, [{ ...section.toObject(), meetings: set.meetings }]);
   }
   if (body.instructor !== undefined) {
-    const instructor = await resolveSectionInstructor(body.instructor);
+    const instructor = resolveSectionInstructor(body.instructor, offering.instructors);
     if (instructor) set.instructor = instructor; else unset.instructor = 1;
   }
   let capacity;
@@ -718,6 +769,7 @@ export async function publishProblems(offering, { sections: preloaded, termSlotL
   if (missing.length) problems.push(`missing ${missing.join(', ')} slot${missing.length === 1 ? '' : 's'} required by ${course.code}`);
   // Re-checked here because the course's contact hours may have changed since the slots were made (Req 20).
   sections.forEach((s) => { const p = meetingCountProblem(course, s); if (p) problems.push(p); });
+  problems.push(...instructorProblems(course.code, offering.instructors, sections));
 
   const own = sections.map((s) => toSlot(s, course.code, offering.instructors));
   const others = termSlotList
