@@ -103,7 +103,7 @@ export default function OfferingsTable({
                 </td>
                 <td className="px-4 py-4 text-gray-700">
                   {o.instructors.length
-                    ? <span className="block max-w-[12rem]">{o.instructors.map((i) => i.fullName).join(', ')}</span>
+                    ? <span className="block max-w-[12rem] [overflow-wrap:anywhere]">{o.instructors.map((i) => i.fullName).join(', ')}</span>
                     : <span className="text-gray-400">Not assigned</span>}
                 </td>
                 <td className="px-4 py-4"><SlotCounts offering={o} /></td>

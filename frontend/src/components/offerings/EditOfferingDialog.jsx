@@ -10,7 +10,9 @@ import { courseOfferingApi } from '../../api/courseOfferingApi';
 import { toProblem } from '../../utils/errorMessage';
 import { toInstructorRows, validateInstructors, instructorsPayload } from './offeringForm';
 
-export default function EditOfferingDialog({ offering, onClose, onSaved }) {
+export default function EditOfferingDialog({
+  offering, onClose, onSaved, onError,
+}) {
   const [instructors, setInstructors] = useState(() => toInstructorRows(offering.instructors));
   const [groups, setGroups] = useState(() => offering.eligibleGroups.map(({ major, semester }) => ({ major, semester })));
   const [errors, setErrors] = useState({});
@@ -32,6 +34,7 @@ export default function EditOfferingDialog({ offering, onClose, onSaved }) {
     } catch (err) {
       setProblem(toProblem(err, 'Could not save the offering.'));
       setSaving(false);
+      onError?.(); // the page may be out of date (e.g. another admin changed it): refresh it
     }
   };
 

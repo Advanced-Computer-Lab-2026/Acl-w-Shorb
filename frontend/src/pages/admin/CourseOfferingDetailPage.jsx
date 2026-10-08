@@ -102,6 +102,7 @@ export default function CourseOfferingDetailPage() {
       await done(message);
     } catch (err) {
       setProblem(toProblem(err, `Could not ${published ? 'unpublish' : 'publish'} the offering.`));
+      reload(); // another admin may have changed or deleted it
     } finally {
       setPublishing(false);
     }
@@ -116,6 +117,7 @@ export default function CourseOfferingDetailPage() {
       setDeleteState({ loading: false, error: null });
     } catch (err) {
       setDeleteState({ loading: false, error: toProblem(err, 'Could not delete the slot.') });
+      reload();
     }
   };
 
@@ -126,6 +128,7 @@ export default function CourseOfferingDetailPage() {
       navigate(backTo, { state: { flash: message } });
     } catch (err) {
       setDeleteState({ loading: false, error: toProblem(err, 'Could not delete the offering.') });
+      reload();
     }
   };
 
@@ -196,8 +199,8 @@ export default function CourseOfferingDetailPage() {
                 <li key={ins.user || ins.fullName} className="flex items-start gap-3">
                   <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-indigo-50"><UserRound className="h-4 w-4 text-indigo-600" /></span>
                   <span className="min-w-0">
-                    <span className="block text-sm font-medium text-gray-900">{ins.fullName}</span>
-                    {ins.email && <span className="flex items-center gap-1 break-all text-xs text-gray-500"><Mail className="h-3 w-3 shrink-0" />{ins.email}</span>}
+                    <span className="block text-sm font-medium text-gray-900 [overflow-wrap:anywhere]">{ins.fullName}</span>
+                    {ins.email && <span className="flex items-start gap-1 text-xs text-gray-500 [overflow-wrap:anywhere]"><Mail className="mt-0.5 h-3 w-3 shrink-0" />{ins.email}</span>}
                   </span>
                 </li>
               ))}
@@ -257,6 +260,7 @@ export default function CourseOfferingDetailPage() {
           initialType={slotForm.type || firstType}
           onClose={() => setSlotForm(null)}
           onSaved={async (message) => { await done(message); setSlotForm(null); }}
+          onError={reload}
         />
       )}
 
@@ -265,6 +269,7 @@ export default function CourseOfferingDetailPage() {
           offering={offering}
           onClose={() => setEditing(false)}
           onSaved={async (message) => { await done(message); setEditing(false); }}
+          onError={reload}
         />
       )}
 
@@ -289,7 +294,10 @@ export default function CourseOfferingDetailPage() {
         onConfirm={confirmDeleteOffering}
         onCancel={closeDelete}
       >
-        This removes the offering and all {sections.length} of its slots from {offering.term.name}. It cannot be undone, and it is blocked while any students are assigned.
+        {sections.length === 0 && `This removes the offering from ${offering.term.name}.`}
+        {sections.length === 1 && `This removes the offering and its only slot from ${offering.term.name}.`}
+        {sections.length > 1 && `This removes the offering and all ${sections.length} of its slots from ${offering.term.name}.`}
+        {' '}It cannot be undone, and it is blocked while any students are assigned.
       </ConfirmDialog>
     </div>
   );

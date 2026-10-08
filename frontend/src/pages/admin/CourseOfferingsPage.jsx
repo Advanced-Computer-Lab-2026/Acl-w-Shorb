@@ -86,6 +86,7 @@ export default function CourseOfferingsPage() {
       list.reload();
     } catch (err) {
       setProblem(toProblem(err, `Could not ${publish ? 'publish' : 'unpublish'} the offerings.`));
+      list.reload(); // e.g. another admin deleted one of the selected offerings
     } finally {
       setRunning(null);
       setConfirmAll(false);

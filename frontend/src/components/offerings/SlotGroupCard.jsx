@@ -80,7 +80,7 @@ export default function SlotGroupCard({
             <tbody className="divide-y divide-gray-100">
               {slots.map((slot) => (
                 <tr key={slot._id} className="align-top transition-colors hover:bg-gray-50/70">
-                  <td className="whitespace-nowrap px-5 py-4">
+                  <td className="px-5 py-4 [overflow-wrap:anywhere]">
                     <p className="font-semibold text-gray-900">{slotName(slot)}</p>
                     {slot.label && <p className="text-xs text-gray-500">Group {slot.groupNumber}</p>}
                   </td>
@@ -91,7 +91,7 @@ export default function SlotGroupCard({
                           <span className="whitespace-nowrap font-medium tabular-nums text-gray-900">
                             {DAY_SHORT[m.day] || m.day} {m.startTime}–{m.endTime}
                           </span>
-                          <span className="inline-flex items-center gap-1 text-gray-500">
+                          <span className="inline-flex min-w-0 items-center gap-1 text-gray-500 [overflow-wrap:anywhere]">
                             <MapPin className="h-3.5 w-3.5" />
                             {m.room}
                           </span>
@@ -99,7 +99,7 @@ export default function SlotGroupCard({
                       ))}
                     </ul>
                   </td>
-                  <td className="break-words px-5 py-4 text-gray-700">
+                  <td className="px-5 py-4 text-gray-700 [overflow-wrap:anywhere]">
                     {slot.instructor?.fullName || (singleLecturer
                       ? <span className="text-gray-500">{singleLecturer} <Badge>Offering</Badge></span>
                       : <span className="text-gray-400">Not set</span>)}

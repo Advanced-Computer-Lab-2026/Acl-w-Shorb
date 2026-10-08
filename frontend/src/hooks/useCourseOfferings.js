@@ -4,8 +4,20 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { courseOfferingApi } from '../api/courseOfferingApi';
 import errorMessage from '../utils/errorMessage';
+import { ELIGIBLE_MAJORS, OFFERING_STATUS, SEMESTERS } from '../constants/courseOfferings';
 
 const FILTER_KEYS = ['status', 'major', 'semester', 'q'];
+
+// A hand-edited or old link must not leave the page stuck on an error: unknown values are ignored.
+const ALLOWED = {
+  status: Object.values(OFFERING_STATUS),
+  major: ELIGIBLE_MAJORS.map((m) => m.value).filter((v) => v !== 'ALL'),
+  semester: SEMESTERS.map(String),
+};
+const readFilter = (params, key) => {
+  const value = params.get(key) || '';
+  return !ALLOWED[key] || ALLOWED[key].includes(value) ? value : '';
+};
 
 export default function useCourseOfferings() {
   const [params, setParams] = useSearchParams();
@@ -14,7 +26,7 @@ export default function useCourseOfferings() {
   const [result, setResult] = useState({ key: null, data: null, error: null });
   const [reloadCount, setReloadCount] = useState(0);
 
-  const filters = useMemo(() => Object.fromEntries(FILTER_KEYS.map((k) => [k, params.get(k) || ''])), [params]);
+  const filters = useMemo(() => Object.fromEntries(FILTER_KEYS.map((k) => [k, readFilter(params, k)])), [params]);
   const [searchText, setSearchText] = useState(filters.q);
 
   useEffect(() => {
@@ -25,14 +37,16 @@ export default function useCourseOfferings() {
     return () => { cancelled = true; };
   }, [termsAttempt]);
 
-  // No ?term= yet: the current term, else the newest one.
-  const termId = params.get('term') || (terms.list.find((t) => t.isCurrent) || terms.list[0])?._id || '';
+  // The ?term= one if it exists, else the current term, else the newest one.
+  const askedTerm = params.get('term');
+  const termId = (terms.list.some((t) => t._id === askedTerm) ? askedTerm : null)
+    || (terms.list.find((t) => t.isCurrent) || terms.list[0])?._id || '';
   const selectedTerm = terms.list.find((t) => t._id === termId) || null;
 
   const setParam = useCallback((changes) => {
     setParams((prev) => {
       const next = new URLSearchParams(prev);
-      if (!next.get('term') && termId) next.set('term', termId);
+      if (termId) next.set('term', termId);
       Object.entries(changes).forEach(([k, v]) => (v ? next.set(k, v) : next.delete(k)));
       return next;
     }, { replace: true });

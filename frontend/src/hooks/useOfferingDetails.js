@@ -25,13 +25,16 @@ export default function useOfferingDetails(id) {
     return () => { cancelled = true; };
   }, [id, attempt]);
 
-  // Keeps the current offering on screen while it refreshes; a failed refresh keeps the old data.
+  // Keeps the current offering on screen while it refreshes. If someone else deleted it meanwhile,
+  // the page switches to "not found"; any other failed refresh keeps the previous data.
   const reload = useCallback(async () => {
     try {
       const offering = await courseOfferingApi.get(id);
       setState({ offering, loading: false, error: null, notFound: false });
-    } catch {
-      // The change itself succeeded; the page still shows the previous data until the next refresh.
+    } catch (err) {
+      if (err.response?.status === 404) {
+        setState({ offering: null, loading: false, error: errorMessage(err), notFound: true });
+      }
     }
   }, [id]);
 

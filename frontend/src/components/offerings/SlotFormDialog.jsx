@@ -26,7 +26,9 @@ const sameMeetings = (rows, original) => rows.length === original.length && rows
   && r.endTime === original[i].endTime && r.room.trim() === original[i].room
 ));
 
-export default function SlotFormDialog({ offering, slot, initialType, onClose, onSaved }) {
+export default function SlotFormDialog({
+  offering, slot, initialType, onClose, onSaved, onError,
+}) {
   const editing = Boolean(slot);
   const { course } = offering;
   const [type, setType] = useState(slot?.type ?? initialType);
@@ -113,6 +115,7 @@ export default function SlotFormDialog({ offering, slot, initialType, onClose, o
     } catch (err) {
       setProblem(toProblem(err, 'Could not save the slot.'));
       setSaving(false);
+      onError?.(); // the page may be out of date (e.g. another admin changed it): refresh it
     }
   };
 
