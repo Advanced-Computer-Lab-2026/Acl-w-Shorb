@@ -1,0 +1,63 @@
+// State for the course catalogue page (Req 19). Filters live in the URL (?search=csen&courseType=core),
+// so a refresh, or a "Back to catalogue" link that carries them, shows the same filtered list.
+import { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import * as catalogueApi from '../api/courseCatalogueApi';
+import errorMessage from '../utils/errorMessage';
+
+const FILTER_KEYS = ['search', 'courseType', 'major', 'semester', 'season', 'includeArchived'];
+
+export default function useCourseCatalogue() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const query = searchParams.toString(); // changes whenever any filter changes
+  const urlSearch = searchParams.get('search') || '';
+  const [searchText, setSearchText] = useState(urlSearch); // what is typed, before the delay
+  const [result, setResult] = useState({ query: null, courses: [], error: '' });
+
+  const setFilter = useCallback((key, value) => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (value) next.set(key, value);
+      else next.delete(key);
+      return next;
+    }, { replace: true });
+  }, [setSearchParams]);
+
+  // Search 300ms after the user stops typing, not on every key press.
+  useEffect(() => {
+    if (searchText.trim() === urlSearch) return undefined;
+    const timer = setTimeout(() => setFilter('search', searchText.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [searchText, urlSearch, setFilter]);
+
+  // Load the courses whenever the filters change. A slower, older response never overwrites a newer one.
+  useEffect(() => {
+    let ignore = false;
+    catalogueApi.listCourses(Object.fromEntries(new URLSearchParams(query)))
+      .then((data) => { if (!ignore) setResult({ query, courses: data.courses, error: '' }); })
+      .catch((err) => {
+        if (!ignore) setResult({ query, courses: [], error: errorMessage(err, 'Could not load the course catalogue.') });
+      });
+    return () => { ignore = true; };
+  }, [query]);
+
+  const clearFilters = () => {
+    setSearchText('');
+    setSearchParams({}, { replace: true });
+  };
+
+  const filters = Object.fromEntries(FILTER_KEYS.map((k) => [k, searchParams.get(k) || '']));
+
+  return {
+    filters,
+    setFilter,
+    searchText,
+    setSearchText,
+    clearFilters,
+    hasFilters: FILTER_KEYS.some((k) => filters[k]),
+    courses: result.courses,
+    error: result.error,
+    loading: result.query !== query, // the shown result is for older filters (or none yet)
+    catalogueSearch: query ? `?${query}` : '', // passed to course pages so "Back to catalogue" keeps the filters
+  };
+}
