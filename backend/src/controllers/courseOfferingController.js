@@ -5,6 +5,11 @@ import * as offerings from '../services/courseOfferingService.js';
 // Express 5 leaves req.body undefined when no JSON is sent.
 const bodyOf = (req) => req.body ?? {};
 
+// GET /api/course-offerings/terms  → academic terms to pick from (Req 23)
+export async function listTerms(req, res) {
+  res.json(await offerings.listTerms());
+}
+
 // GET /api/course-offerings?term=&status=&search=&major=&semester=  (Req 23; term defaults to the current term)
 export async function listOfferings(req, res) {
   res.json(await offerings.listOfferings(req.query));

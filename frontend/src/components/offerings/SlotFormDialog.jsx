@@ -1,0 +1,263 @@
+// Req 22: add a lecture / tutorial / lab slot (group) to an offering. Req 25: update one.
+// A group meets as often as its course needs (2 contact hours = 1 meeting a week), so the meeting rows
+// start at that count. The backend re-checks everything, including room and instructor clashes.
+import { useState } from 'react';
+import { Plus, Trash2, Info } from 'lucide-react';
+import Dialog from '../ui/Dialog';
+import Button from '../ui/Button';
+import ProblemAlert from '../ui/ProblemAlert';
+import { courseOfferingApi } from '../../api/courseOfferingApi';
+import { toProblem } from '../../utils/errorMessage';
+import {
+  SLOT_TYPES, SLOT_TYPE_LABELS, WEEK_DAYS, requiredMeetings, slotName,
+} from '../../constants/courseOfferings';
+import { inputClass, labelClass, iconButtonClass, linkButtonClass } from './fieldStyles';
+
+let nextKey = 0;
+const meetingRow = (m = {}) => ({
+  key: `m${nextKey++}`, day: m.day || '', startTime: m.startTime || '', endTime: m.endTime || '', room: m.room || '',
+});
+const resize = (rows, count) => (count > rows.length
+  ? [...rows, ...Array.from({ length: count - rows.length }, () => meetingRow())]
+  : rows.slice(0, Math.max(count, 1)));
+
+const sameMeetings = (rows, original) => rows.length === original.length && rows.every((r, i) => (
+  r.day === original[i].day && r.startTime === original[i].startTime
+  && r.endTime === original[i].endTime && r.room.trim() === original[i].room
+));
+
+export default function SlotFormDialog({ offering, slot, initialType, onClose, onSaved }) {
+  const editing = Boolean(slot);
+  const { course } = offering;
+  const [type, setType] = useState(slot?.type ?? initialType);
+  const [groupNumber, setGroupNumber] = useState(slot ? String(slot.groupNumber) : '');
+  const [label, setLabel] = useState(slot?.label ?? '');
+  const [capacity, setCapacity] = useState(slot ? String(slot.capacity) : '');
+  const [instructor, setInstructor] = useState(slot?.instructor?.fullName ?? '');
+  const [meetings, setMeetings] = useState(() => (slot
+    ? slot.meetings.map(meetingRow)
+    : resize([], requiredMeetings(course, initialType))));
+  const [errors, setErrors] = useState({});
+  const [saving, setSaving] = useState(false);
+  const [problem, setProblem] = useState(null);
+
+  const required = requiredMeetings(course, type);
+  const nextGroup = 1 + Math.max(0, ...offering.sections.filter((s) => s.type === type).map((s) => s.groupNumber));
+  const assigned = slot?.assignedCount ?? 0;
+
+  const changeType = (t) => {
+    setType(t);
+    setMeetings((rows) => resize(rows, requiredMeetings(course, t)));
+    setErrors({});
+  };
+  const updateMeeting = (key, patch) => setMeetings((rows) => rows.map((r) => (r.key === key ? { ...r, ...patch } : r)));
+
+  const validate = () => {
+    const e = { meetings: {} };
+    const cap = Number(capacity);
+    if (capacity === '' || !Number.isInteger(cap) || cap < 1) e.capacity = 'Enter a whole number of at least 1';
+    else if (cap < assigned) e.capacity = `Cannot be lower than the ${assigned} students already assigned`;
+    if (groupNumber !== '' && (!Number.isInteger(Number(groupNumber)) || Number(groupNumber) < 1)) e.groupNumber = 'Enter a whole number of at least 1';
+    if (editing && groupNumber === '') e.groupNumber = 'Group number is required';
+    meetings.forEach((m) => {
+      const problems = [];
+      if (!m.day) problems.push('choose a day');
+      if (!m.startTime || !m.endTime) problems.push('set the start and end time');
+      else if (m.endTime <= m.startTime) problems.push('end time must be after the start time');
+      if (!m.room.trim()) problems.push('enter a room');
+      if (problems.length) e.meetings[m.key] = `Please ${problems.join(', ')}.`;
+    });
+    if (required && meetings.length !== required) {
+      e.meetingCount = `${SLOT_TYPE_LABELS[type]} groups of ${course.code} meet exactly ${required} time${required === 1 ? '' : 's'} a week.`;
+    }
+    if (!Object.keys(e.meetings).length) delete e.meetings;
+    return e;
+  };
+
+  const buildBody = () => {
+    const meetingList = meetings.map(({ day, startTime, endTime, room }) => ({ day, startTime, endTime, room: room.trim() }));
+    if (!editing) {
+      return {
+        type,
+        capacity: Number(capacity),
+        meetings: meetingList,
+        ...(groupNumber !== '' ? { groupNumber: Number(groupNumber) } : {}),
+        ...(label.trim() ? { label: label.trim() } : {}),
+        ...(instructor.trim() ? { instructor: { fullName: instructor.trim() } } : {}),
+      };
+    }
+    // Only what changed, so untouched meetings are not re-checked against students' timetables.
+    const body = {};
+    if (Number(groupNumber) !== slot.groupNumber) body.groupNumber = Number(groupNumber);
+    if (label.trim() !== (slot.label ?? '')) body.label = label.trim();
+    if (Number(capacity) !== slot.capacity) body.capacity = Number(capacity);
+    if (instructor.trim() !== (slot.instructor?.fullName ?? '')) body.instructor = instructor.trim() ? { fullName: instructor.trim() } : null;
+    if (!sameMeetings(meetings, slot.meetings)) body.meetings = meetingList;
+    return body;
+  };
+
+  const submit = async () => {
+    const e = validate();
+    setErrors(e);
+    if (Object.keys(e).length) return;
+    const body = buildBody();
+    if (editing && !Object.keys(body).length) { onClose(); return; }
+
+    setSaving(true);
+    setProblem(null);
+    try {
+      const { message } = editing
+        ? await courseOfferingApi.updateSlot(offering._id, slot._id, body)
+        : await courseOfferingApi.addSlot(offering._id, body);
+      await onSaved(message); // resolves once the page shows the saved data
+    } catch (err) {
+      setProblem(toProblem(err, 'Could not save the slot.'));
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Dialog
+      open
+      title={editing ? `Edit ${slotName(slot)}` : `Add a slot to ${offering.courseCode}`}
+      description={editing
+        ? 'Changes are checked against room and instructor bookings, and against the timetables of students assigned to this group.'
+        : 'A new group starts with no assigned students. Its room and instructor must be free at every meeting time.'}
+      size="xl"
+      busy={saving}
+      onClose={onClose}
+      onSubmit={submit}
+      footer={(
+        <>
+          <Button variant="secondary" onClick={onClose} disabled={saving}>Cancel</Button>
+          <Button type="submit" loading={saving} loadingText="Saving...">{editing ? 'Save changes' : 'Add slot'}</Button>
+        </>
+      )}
+    >
+      <ProblemAlert problem={problem} />
+
+      <fieldset>
+        <legend className={labelClass}>Slot type</legend>
+        {editing ? (
+          <p className="mt-2 text-sm text-gray-500">
+            {SLOT_TYPE_LABELS[type]} (a slot&apos;s type cannot change; delete it and add a new one instead)
+          </p>
+        ) : (
+          <div className="mt-2 grid grid-cols-3 gap-2" role="radiogroup" aria-label="Slot type">
+            {SLOT_TYPES.map((t) => {
+              const hours = course.contactHours?.[t] || 0;
+              const active = type === t;
+              return (
+                <label
+                  key={t}
+                  className={`flex flex-col items-center rounded-xl border px-3 py-2.5 text-center transition-colors focus-within:ring-2 focus-within:ring-indigo-500 ${
+                    !hours ? 'cursor-not-allowed border-gray-100 bg-gray-50 text-gray-400'
+                      : active ? 'cursor-pointer border-indigo-600 bg-indigo-50 text-indigo-700' : 'cursor-pointer border-gray-200 text-gray-700 hover:bg-gray-50'
+                  }`}
+                >
+                  <input type="radio" name="slot-type" value={t} checked={active} disabled={!hours} onChange={() => changeType(t)} className="sr-only" />
+                  <span className="text-sm font-semibold">{SLOT_TYPE_LABELS[t]}</span>
+                  <span className="text-xs">{hours ? `${hours} h / week` : 'No hours'}</span>
+                </label>
+              );
+            })}
+          </div>
+        )}
+      </fieldset>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="space-y-2">
+          <label htmlFor="slot-group" className={labelClass}>Group number</label>
+          <input
+            id="slot-group"
+            type="number"
+            min="1"
+            inputMode="numeric"
+            value={groupNumber}
+            onChange={(e) => setGroupNumber(e.target.value)}
+            placeholder={editing ? '' : `Next free: ${nextGroup}`}
+            aria-invalid={Boolean(errors.groupNumber)}
+            className={inputClass(errors.groupNumber)}
+          />
+          <p className={`text-sm ${errors.groupNumber ? 'text-red-600' : 'text-gray-500'}`}>
+            {errors.groupNumber || (editing ? 'Must be unique among this course\'s groups of this type.' : 'Leave empty to use the next free number.')}
+          </p>
+        </div>
+        <div className="space-y-2">
+          <label htmlFor="slot-label" className={labelClass}>Display label <span className="font-normal text-gray-400">(optional)</span></label>
+          <input id="slot-label" value={label} onChange={(e) => setLabel(e.target.value)} placeholder="e.g. T07" className={inputClass()} />
+          <p className="text-sm text-gray-500">Shown instead of &quot;{SLOT_TYPE_LABELS[type]} {groupNumber || nextGroup}&quot;.</p>
+        </div>
+        <div className="space-y-2">
+          <label htmlFor="slot-capacity" className={labelClass}>Maximum capacity</label>
+          <input
+            id="slot-capacity"
+            type="number"
+            min={Math.max(1, assigned)}
+            inputMode="numeric"
+            value={capacity}
+            onChange={(e) => setCapacity(e.target.value)}
+            placeholder="e.g. 30"
+            aria-invalid={Boolean(errors.capacity)}
+            className={inputClass(errors.capacity)}
+          />
+          <p className={`text-sm ${errors.capacity ? 'text-red-600' : 'text-gray-500'}`}>
+            {errors.capacity || (editing ? `${assigned} student${assigned === 1 ? ' is' : 's are'} assigned to this group.` : 'Remaining capacity is calculated from this.')}
+          </p>
+        </div>
+        <div className="space-y-2">
+          <label htmlFor="slot-instructor" className={labelClass}>Instructor <span className="font-normal text-gray-400">(optional)</span></label>
+          <input id="slot-instructor" value={instructor} onChange={(e) => setInstructor(e.target.value)} placeholder="Full name" className={inputClass()} />
+          <p className="text-sm text-gray-500">
+            {type === 'lecture' && offering.instructors.length === 1
+              ? `Empty means ${offering.instructors[0].fullName}, the offering's instructor.`
+              : 'Used to check for instructor double-bookings.'}
+          </p>
+        </div>
+      </div>
+
+      <fieldset className="space-y-3">
+        <legend className={labelClass}>Weekly meetings</legend>
+        {required > 0 && (
+          <p className="-mt-1 flex items-start gap-2 text-sm text-gray-500">
+            <Info className="mt-0.5 h-4 w-4 shrink-0 text-indigo-500" />
+            {course.code} has {course.contactHours[type]} {type} hours a week, so each group meets {required} time{required === 1 ? '' : 's'}.
+          </p>
+        )}
+
+        {meetings.map((m, i) => (
+          <div key={m.key} className="rounded-xl border border-gray-200 bg-gray-50/60 p-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold uppercase tracking-wide text-gray-500">Meeting {i + 1}</span>
+              <button
+                type="button"
+                onClick={() => setMeetings((rows) => rows.filter((r) => r.key !== m.key))}
+                disabled={meetings.length === 1}
+                aria-label={`Remove meeting ${i + 1}`}
+                className={iconButtonClass('red')}
+              >
+                <Trash2 className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="mt-1 grid gap-2 sm:grid-cols-[1.2fr_1fr_1fr_1.2fr]">
+              <select value={m.day} onChange={(e) => updateMeeting(m.key, { day: e.target.value })} aria-label={`Meeting ${i + 1} day`} className={inputClass(errors.meetings?.[m.key] && !m.day)}>
+                <option value="">Day</option>
+                {WEEK_DAYS.map((d) => <option key={d.value} value={d.value}>{d.label}</option>)}
+              </select>
+              <input type="time" value={m.startTime} onChange={(e) => updateMeeting(m.key, { startTime: e.target.value })} aria-label={`Meeting ${i + 1} start time`} className={inputClass(errors.meetings?.[m.key] && !m.startTime)} />
+              <input type="time" value={m.endTime} onChange={(e) => updateMeeting(m.key, { endTime: e.target.value })} aria-label={`Meeting ${i + 1} end time`} className={inputClass(errors.meetings?.[m.key] && !m.endTime)} />
+              <input value={m.room} onChange={(e) => updateMeeting(m.key, { room: e.target.value })} placeholder="Room, e.g. C7.201" aria-label={`Meeting ${i + 1} room`} className={inputClass(errors.meetings?.[m.key] && !m.room.trim())} />
+            </div>
+            {errors.meetings?.[m.key] && <p className="mt-2 text-sm text-red-600">{errors.meetings[m.key]}</p>}
+          </div>
+        ))}
+
+        {errors.meetingCount && <p className="text-sm text-red-600">{errors.meetingCount}</p>}
+        <button type="button" onClick={() => setMeetings((rows) => [...rows, meetingRow()])} className={linkButtonClass}>
+          <Plus className="h-4 w-4" />
+          Add meeting
+        </button>
+      </fieldset>
+    </Dialog>
+  );
+}

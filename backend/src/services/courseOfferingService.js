@@ -327,6 +327,13 @@ function usageReasons(usage, { countAssigned = true } = {}) {
 /* Req 23: view                                                        */
 /* ------------------------------------------------------------------ */
 
+/** Req 23: the academic terms an Administrator can pick from, newest first, flagging the current and ended ones. */
+export async function listTerms() {
+  const terms = await AcademicTerm.find().select('name academicYear season termStart termEnd isCurrent')
+    .sort({ termStart: -1 }).lean();
+  return { terms: terms.map((t) => ({ ...t, isEnded: isTermEnded(t) })) };
+}
+
 /** Seat and slot totals per offering, from one aggregation. */
 async function sectionSummaries(offeringIds) {
   const rows = await Section.aggregate([
@@ -416,7 +423,7 @@ export async function getOfferingDetails(offeringId) {
   const offering = await loadOffering(offeringId);
   const termId = offering.term;
   const [, rawSections, others] = await Promise.all([
-    offering.populate('term', 'name academicYear season'),
+    offering.populate('term', 'name academicYear season termEnd'),
     Section.find({ offering: offering._id }),
     termSlots(termId, { excludeOffering: offering._id }),
   ]);
@@ -441,6 +448,7 @@ export async function getOfferingDetails(offeringId) {
     meetingProblems: sections.map((s) => meetingCountProblem(offering.course, s)).filter(Boolean),
     conflicts,
     warnings,
+    termEnded: isTermEnded(offering.term), // ended terms are read-only (see assertTermOpen)
   };
 }
 
