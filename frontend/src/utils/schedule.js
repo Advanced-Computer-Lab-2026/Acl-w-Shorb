@@ -14,3 +14,12 @@ export function itemSections(item) {
   if (Array.isArray(item?.sections)) return item.sections;
   return Object.entries(item?.sections || {}).filter(([, section]) => section).map(([type, section]) => typeof section === 'object' ? { type, ...section } : { type, id: section });
 }
+
+export function getDeadlineStatus(value, now = Date.now()) {
+  if (!value) return { isKnown: false, isPassed: false, timestamp: null };
+
+  const timestamp = new Date(value).getTime();
+  if (!Number.isFinite(timestamp)) return { isKnown: false, isPassed: false, timestamp: null };
+
+  return { isKnown: true, isPassed: timestamp <= now, timestamp };
+}
