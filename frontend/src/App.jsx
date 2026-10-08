@@ -18,6 +18,8 @@ import CourseDetails from './pages/CourseDetailPage'
 
 import AppLayout from './components/layout/AppLayout';
 import CourseCataloguePage from './pages/admin/CourseCataloguePage';
+import CourseOfferingsPage from './pages/admin/CourseOfferingsPage';
+import CourseOfferingDetailPage from './pages/admin/CourseOfferingDetailPage';
 
 import { ROLES } from './constants/roles';
 import { LOGIN_REQUIRED_MESSAGE } from './constants/messages';
@@ -50,6 +52,8 @@ function App() {
           <Route path="/admin" element={<ProtectedRoute roles={[ROLES.ADMINISTRATOR]}><AppLayout /></ProtectedRoute>}>
             <Route index element={<Navigate to="courses" replace />} />
             <Route path="courses" element={<CourseCataloguePage />} />
+            <Route path="offerings" element={<CourseOfferingsPage />} />
+            <Route path="offerings/:id" element={<CourseOfferingDetailPage />} />
             <Route path="*" element={<Navigate to="courses" replace />} />
           </Route>
 

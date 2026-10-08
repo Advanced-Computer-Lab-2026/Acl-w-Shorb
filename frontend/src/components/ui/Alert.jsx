@@ -15,7 +15,7 @@ export default function Alert({ variant = 'error', icon: Icon, children }) {
       className={`flex items-start gap-3 p-3 rounded-md text-sm animate-fade-in ${VARIANTS[variant]}`}
     >
       {Icon && <Icon className="w-4 h-4 mt-0.5 shrink-0" />}
-      <div>{children}</div>
+      <div className="min-w-0 flex-1">{children}</div>
     </div>
   );
 }
