@@ -20,7 +20,7 @@ import {
   parseMeetings, parseCapacity, parseSectionType, parseGroupNumber, normalizeEligibleGroups,
   missingComponents, nextGroupNumbers, findResourceConflicts, findTimetableClashes,
   sectionLabel, sortSections, effectiveInstructor, meetingCountProblem, instructorKey, isTermEnded,
-  normalizeEmail, personNameKey, matchInstructor, reconcileInstructors, instructorProblems,
+  normalizeEmail, matchInstructor, instructorProblems,
 } from './courseOfferingRules.js';
 
 const COURSE_FIELDS = 'code name creditHours contactHours courseType offeringSeasons placements isArchived';
@@ -116,70 +116,50 @@ function catalogueProblems(course, term) {
   return problems;
 }
 
-async function staffUser(id) {
-  if (!mongoose.isValidObjectId(id)) throw httpError(400, 'Invalid instructor account');
-  const user = await User.findById(id);
-  if (!user || user.role === E.ROLES.STUDENT) throw httpError(400, 'Instructor account must be a staff account');
-  return user;
+// Req 22, 25: instructors are existing, active staff accounts (the seeded advisors, coordinator and
+// administrator). There is no separate instructor list, and no free-text instructors.
+const INSTRUCTOR_FIELDS = 'fullName email role title department';
+const INSTRUCTOR_ACCOUNTS = {
+  kind: E.USER_KINDS.STAFF, role: { $ne: E.ROLES.STUDENT }, accountStatus: E.ACCOUNT_STATUS.ACTIVE,
+};
+
+/** Req 22, 25: the staff accounts an Administrator can pick as instructors, by name. */
+export async function listInstructorAccounts() {
+  return User.find(INSTRUCTOR_ACCOUNTS).select(INSTRUCTOR_FIELDS).sort({ fullName: 1 }).lean();
 }
 
 /**
- * Instructors of every other offering, most recently updated first (Req 22, 25: the email identifies an
- * instructor across offerings). Only those with an email, since older records may have none.
+ * Offering instructors (Req 22, 25): [{ user } | { email }] -> [{ user, fullName, email }] from the account.
+ * Every entry must be an active staff account; the same account listed twice is kept once.
  */
-async function knownInstructors(excludeOffering) {
-  const filter = { 'instructors.email': { $exists: true, $ne: '' } };
-  if (excludeOffering) filter._id = { $ne: excludeOffering };
-  const offerings = await CourseOffering.find(filter).sort({ updatedAt: -1 }).select('instructors').lean();
-  return offerings.flatMap((o) => o.instructors.filter((i) => normalizeEmail(i.email)));
-}
-
-/**
- * Req 22, 25: one entry per email, for the name suggestions in the instructor editor.
- * exclude: the offering being edited, so the editor checks names the same way the update does.
- */
-export async function listKnownInstructors({ exclude } = {}) {
-  if (exclude && !mongoose.isValidObjectId(exclude)) throw httpError(400, 'Invalid course offering');
-  const seen = new Map();
-  (await knownInstructors(exclude)).forEach((i) => {
-    const email = normalizeEmail(i.email);
-    if (!seen.has(email)) seen.set(email, { fullName: i.fullName, email });
-  });
-  return [...seen.values()].sort((a, b) => personNameKey(a.fullName).localeCompare(personNameKey(b.fullName)));
-}
-
-/**
- * Offering instructors (Req 22, 25): [{ user } | { fullName, email, differentPerson? }] -> stored shape.
- * Every instructor needs an email; the same email is the same person (no duplicates, one name everywhere).
- */
-async function resolveOfferingInstructors(raw, { excludeOffering } = {}) {
+async function resolveOfferingInstructors(raw) {
   if (!Array.isArray(raw)) throw httpError(400, 'Instructors must be a list');
-  const result = new Map();
-  // eslint-disable-next-line no-restricted-syntax
-  for (const [i, item] of raw.entries()) {
-    let entry;
+  const refs = raw.map((item, i) => {
+    const what = item?.fullName || item?.email || item?.user || `Instructor ${i + 1}`;
     if (item?.user) {
-      // eslint-disable-next-line no-await-in-loop
-      const user = await staffUser(item.user);
-      entry = { user: user._id, fullName: user.fullName, email: normalizeEmail(user.email) };
-    } else {
-      const fullName = String(item?.fullName ?? '').trim().replace(/\s+/g, ' ');
-      if (!fullName) throw httpError(400, `Instructor ${i + 1}: full name is required`);
-      const email = normalizeEmail(item?.email);
-      if (!email) throw httpError(400, `Instructor ${i + 1} (${fullName}): email is required`);
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw httpError(400, `Instructor ${i + 1} (${fullName}): email is not valid`);
-      entry = { fullName, email, differentPerson: item.differentPerson === true };
+      if (!mongoose.isValidObjectId(item.user)) throw httpError(400, `${what} is not a valid staff account`);
+      return { what, user: String(item.user) };
     }
-    const dup = result.get(entry.email);
-    if (dup && personNameKey(dup.fullName) !== personNameKey(entry.fullName)) {
-      throw httpError(400, `${dup.fullName} and ${entry.fullName} have the same email (${entry.email}); each instructor needs their own`);
-    }
-    if (!dup) result.set(entry.email, entry);
-  }
+    const email = normalizeEmail(item?.email);
+    if (!email) throw httpError(400, `${what} is not a staff account; choose instructors from the existing staff accounts`);
+    return { what, email };
+  });
 
-  const { instructors, problems } = reconcileInstructors([...result.values()], await knownInstructors(excludeOffering));
-  if (problems.length) throw httpError(409, problems.map((p) => p.message).join('; '), problems);
-  return instructors;
+  const accounts = refs.length ? await User.find({
+    kind: E.USER_KINDS.STAFF,
+    $or: [{ _id: { $in: refs.filter((r) => r.user).map((r) => r.user) } }, { email: { $in: refs.filter((r) => r.email).map((r) => r.email) } }],
+  }).select(`${INSTRUCTOR_FIELDS} accountStatus`).lean() : [];
+
+  const result = new Map();
+  refs.forEach((ref) => {
+    const account = accounts.find((a) => (ref.user ? idOf(a._id) === ref.user : a.email === ref.email));
+    if (!account || account.role === E.ROLES.STUDENT) {
+      throw httpError(400, `${ref.what} is not an existing staff account; only staff accounts can be instructors`);
+    }
+    if (account.accountStatus !== E.ACCOUNT_STATUS.ACTIVE) throw httpError(400, `${account.fullName}'s account is deactivated`);
+    result.set(idOf(account._id), { user: account._id, fullName: account.fullName, email: account.email });
+  });
+  return [...result.values()];
 }
 
 /**
@@ -599,7 +579,7 @@ export async function updateOffering(offeringId, body, user) {
 
   const set = { updatedBy: user._id };
   if (body.instructors !== undefined) {
-    set.instructors = await resolveOfferingInstructors(body.instructors, { excludeOffering: offering._id });
+    set.instructors = await resolveOfferingInstructors(body.instructors);
   }
   if (body.eligibleGroups !== undefined) set.eligibleGroups = normalizeEligibleGroups(body.eligibleGroups);
   if (Object.keys(set).length === 1) throw httpError(400, 'Nothing to update: send instructors and/or eligibleGroups');

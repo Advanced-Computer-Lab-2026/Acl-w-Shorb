@@ -9,9 +9,9 @@ export const courseOfferingApi = {
     return data.terms;
   },
 
-  /** Instructors already used in offerings, one per email: [{ fullName, email }]. exclude: the offering being edited. */
-  async listInstructors(exclude) {
-    const { data } = await api.get(`${base}/instructors`, { params: exclude ? { exclude } : {} });
+  /** Active staff accounts that can be instructors: [{ _id, fullName, email, role, title, department }]. */
+  async listInstructors() {
+    const { data } = await api.get(`${base}/instructors`);
     return data.instructors;
   },
 

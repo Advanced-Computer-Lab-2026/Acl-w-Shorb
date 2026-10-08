@@ -10,7 +10,7 @@ import ProblemAlert from '../ui/ProblemAlert';
 import InstructorsEditor from './InstructorsEditor';
 import EligibleGroupsEditor from './EligibleGroupsEditor';
 import { courseOfferingApi } from '../../api/courseOfferingApi';
-import useKnownInstructors from '../../hooks/useKnownInstructors';
+import useInstructorAccounts from '../../hooks/useInstructorAccounts';
 import errorMessage, { toProblem } from '../../utils/errorMessage';
 import { validateInstructors, instructorsPayload } from './offeringForm';
 import { SLOT_TYPES, SLOT_TYPE_LABELS } from '../../constants/courseOfferings';
@@ -33,7 +33,7 @@ export default function CreateOfferingDialog({ term, onClose, onCreated }) {
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState(null);
-  const known = useKnownInstructors();
+  const accounts = useInstructorAccounts();
 
   // Active catalogue courses offered in this term's season, and which already have an offering here.
   useEffect(() => {
@@ -68,7 +68,7 @@ export default function CreateOfferingDialog({ term, onClose, onCreated }) {
   };
 
   const submit = async () => {
-    const instructorErrors = validateInstructors(instructors, known);
+    const instructorErrors = validateInstructors(instructors);
     const next = { course: course ? undefined : 'Choose a course from the catalogue', instructors: instructorErrors };
     setErrors(next);
     if (next.course || Object.keys(instructorErrors).length) return;
@@ -183,7 +183,7 @@ export default function CreateOfferingDialog({ term, onClose, onCreated }) {
 
       {course && (
         <div className="space-y-6 animate-fade-in">
-          <InstructorsEditor value={instructors} onChange={setInstructors} errors={errors.instructors} known={known} />
+          <InstructorsEditor value={instructors} onChange={setInstructors} errors={errors.instructors} accounts={accounts} />
           <div className="space-y-2">
             <EligibleGroupsEditor value={groups} onChange={setGroups} />
             <p className="text-sm text-gray-500">Filled in from {course.code}&apos;s catalogue placements. Adjust them if this term differs.</p>

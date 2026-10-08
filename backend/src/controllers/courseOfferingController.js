@@ -10,9 +10,9 @@ export async function listTerms(req, res) {
   res.json(await offerings.listTerms());
 }
 
-// GET /api/course-offerings/instructors?exclude=<offeringId>  → instructors already used in offerings, one per email (Req 22, 25)
+// GET /api/course-offerings/instructors  → active staff accounts that can be instructors (Req 22, 25)
 export async function listInstructors(req, res) {
-  res.json({ instructors: await offerings.listKnownInstructors({ exclude: req.query.exclude }) });
+  res.json({ instructors: await offerings.listInstructorAccounts() });
 }
 
 // GET /api/course-offerings?term=&status=&search=&major=&semester=  (Req 23; term defaults to the current term)
