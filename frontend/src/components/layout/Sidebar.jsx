@@ -5,18 +5,18 @@ import { GraduationCap, X } from 'lucide-react';
 import useAuth from '../../context/useAuth';
 import { navLinksFor } from '../../constants/navigation';
 
-function SidebarContent({ onNavigate, onClose }) {
+function SidebarContent({ onNavigate, onClose, collapsed = false }) {
   const { user } = useAuth();
   const links = navLinksFor(user);
 
   return (
     <div className="flex h-full flex-col bg-indigo-900">
-      <div className="flex items-center justify-between gap-3 px-5 py-5">
+      <div className={`flex items-center gap-3 px-5 py-5 ${collapsed ? 'lg:justify-center lg:px-3' : 'justify-between'}`}>
         <div className="flex items-center gap-3">
           <div className="bg-white/10 p-2 rounded-xl">
             <GraduationCap className="w-6 h-6 text-white" />
           </div>
-          <span className="text-lg font-bold text-white">GUC Portal</span>
+          <span className={`text-lg font-bold text-white ${collapsed ? 'lg:hidden' : ''}`}>GUC Portal</span>
         </div>
         {onClose && (
           <button
@@ -32,17 +32,20 @@ function SidebarContent({ onNavigate, onClose }) {
       </div>
 
       <nav className="flex-1 space-y-1 px-3 py-2" aria-label="Main">
-        {links.map(({ to, label, icon: Icon }) => (
+        {links.map(({ to, label, icon: Icon, end }) => (
           <NavLink
             key={to}
             to={to}
+            end={end}
             onClick={onNavigate}
-            className={({ isActive }) => `flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 ${
+            title={collapsed ? label : undefined}
+            aria-label={label}
+            className={({ isActive }) => `flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 ${collapsed ? 'lg:justify-center lg:px-2' : ''} ${
               isActive ? 'bg-white/10 text-white' : 'text-indigo-200 hover:bg-white/5 hover:text-white'
             }`}
           >
             <Icon className="w-5 h-5" />
-            {label}
+            <span className={collapsed ? 'lg:sr-only' : ''}>{label}</span>
           </NavLink>
         ))}
       </nav>
@@ -50,12 +53,27 @@ function SidebarContent({ onNavigate, onClose }) {
   );
 }
 
-export default function Sidebar({ open, onClose }) {
+export default function Sidebar({ open, onClose, expanded, onExpand, onCollapse }) {
+  const collapsed = !expanded;
+
   return (
     <>
       {/* Large screens: fixed column */}
-      <aside className="hidden lg:fixed lg:inset-y-0 lg:left-0 lg:block lg:w-64">
-        <SidebarContent />
+      <aside
+        onMouseEnter={onExpand}
+        onMouseLeave={(event) => {
+          const keyboardFocusedItem = event.currentTarget.querySelector(':focus-visible');
+          if (!keyboardFocusedItem) onCollapse();
+        }}
+        onFocusCapture={onExpand}
+        onBlurCapture={(event) => {
+          const focusRemainsInside = event.currentTarget.contains(event.relatedTarget);
+          const pointerRemainsInside = event.currentTarget.matches(':hover');
+          if (!focusRemainsInside && !pointerRemainsInside) onCollapse();
+        }}
+        className={`hidden overflow-hidden transition-[width] duration-200 ease-out lg:fixed lg:inset-y-0 lg:left-0 lg:block ${collapsed ? 'lg:w-20' : 'lg:w-64'}`}
+      >
+        <SidebarContent collapsed={collapsed} />
       </aside>
 
       {/* Small screens: drawer over the page */}
