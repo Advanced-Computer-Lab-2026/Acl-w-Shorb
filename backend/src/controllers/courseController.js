@@ -2,7 +2,9 @@
 // The catalogue follows the MET and DMET Curriculum structure (code format, lecture/tutorial/lab hours,
 // prerequisites) but is not limited to the courses in that sheet.
 import * as E from '../constants/index.js';
+import AcademicTerm from '../models/AcademicTerm.js';
 import Course from '../models/Course.js';
+import CourseOffering from '../models/CourseOffering.js';
 import { normalizeCourseCode } from '../models/_shared.js';
 import httpError from '../utils/httpError.js';
 
@@ -221,7 +223,7 @@ export async function updateCourse(req, res) {
 // DELETE /api/courses/:id  → removes a course from the catalogue (Req 21).
 // Always archives (never hard-deletes) so transcripts, schedules and requests keep pointing at a real course.
 // Archived courses are hidden from the catalogue list and cannot be updated.
-// Blocked while another active course lists it as a prerequisite.
+// Blocked while another active course lists it as a prerequisite, or while it has a course offering in the current or a future term.
 export async function deleteCourse(req, res) {
     const course = await Course.findById(req.params.id);
     if (!course) throw httpError(404, 'Course not found');
@@ -231,6 +233,16 @@ export async function deleteCourse(req, res) {
     if (dependents.length) {
         const codes = dependents.map((c) => c.code).join(', ');
         throw httpError(409, `${course.code} is a prerequisite of ${codes}. Remove it from those courses first`);
+    }
+
+    // An offering of a deleted course could still be scheduled by advisors (Reqs 22-27), so block while it has one
+    // in the current or a future term. Offerings in finished terms are history and do not block.
+    const activeTerms = await AcademicTerm.find({ $or: [{ isCurrent: true }, { termEnd: { $gte: new Date() } }] }).select('_id');
+    const offerings = await CourseOffering.find({ course: course._id, term: { $in: activeTerms.map((t) => t._id) } })
+        .populate('term', 'name').select('term');
+    if (offerings.length) {
+        const terms = offerings.map((o) => o.term?.name ?? 'an unknown term').join(', ');
+        throw httpError(409, `${course.code} has a course offering in ${terms}. Delete the offering first`);
     }
 
     course.isArchived = true;
