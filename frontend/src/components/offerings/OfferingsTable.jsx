@@ -15,12 +15,12 @@ function SlotCounts({ offering }) {
   return (
     <div className="flex flex-wrap gap-1.5">
       {types.map((t) => (offering.missingComponents.includes(t) ? (
-        <span key={t} className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800 ring-1 ring-inset ring-amber-200" title={`No ${t} group yet`}>
+        <span key={t} className="inline-flex items-center gap-1 whitespace-nowrap rounded-md bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800 ring-1 ring-inset ring-amber-200" title={`No ${t} group yet`}>
           <AlertTriangle className="h-3 w-3" />
           {SHORT[t]} missing
         </span>
       ) : (
-        <span key={t} className="rounded-md bg-gray-100 px-2 py-0.5 text-xs font-semibold tabular-nums text-gray-700" title={`${counts[t]} ${SLOT_TYPE_LABELS[t].toLowerCase()} group(s)`}>
+        <span key={t} className="whitespace-nowrap rounded-md bg-gray-100 px-2 py-0.5 text-xs font-semibold tabular-nums text-gray-700" title={`${counts[t]} ${SLOT_TYPE_LABELS[t].toLowerCase()} group(s)`}>
           {SHORT[t]} {counts[t]}
         </span>
       )))}
@@ -36,7 +36,7 @@ export default function OfferingsTable({
 
   return (
     <div className="relative overflow-x-auto">
-      <table className="min-w-full divide-y divide-gray-200 text-sm">
+      <table className="w-full min-w-[60rem] divide-y divide-gray-200 text-sm">
         <thead className="whitespace-nowrap bg-indigo-900 text-left text-xs font-medium uppercase tracking-wider text-white">
           <tr>
             {selectable && (
@@ -88,7 +88,7 @@ export default function OfferingsTable({
                   >
                     {o.courseCode}
                   </Link>
-                  <p className="max-w-[16rem] text-gray-500">{o.course?.name}</p>
+                  <p className="min-w-[11rem] max-w-[16rem] text-gray-500">{o.course?.name}</p>
                 </td>
                 <td className="px-4 py-4">
                   {o.eligibleGroups.length ? (

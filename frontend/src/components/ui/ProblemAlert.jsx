@@ -10,17 +10,27 @@ function heading(message, details) {
   return message.slice(0, -joined.length).replace(/[:\s]+$/, '') || 'Please fix the following:';
 }
 
-export default function ProblemAlert({ problem, variant = 'error' }) {
+// The problem's text on its own, for places that already draw the alert box (e.g. ConfirmDialog's `error`).
+export function ProblemText({ problem }) {
   if (!problem?.message) return null;
   const details = problem.details || [];
   return (
-    <Alert variant={variant} icon={AlertCircle}>
+    <>
       <p className="font-semibold">{heading(problem.message, details)}</p>
       {details.length > 1 && (
         <ul className="mt-1 list-disc space-y-0.5 pl-4">
           {details.map((d) => <li key={d}>{d}</li>)}
         </ul>
       )}
+    </>
+  );
+}
+
+export default function ProblemAlert({ problem, variant = 'error' }) {
+  if (!problem?.message) return null;
+  return (
+    <Alert variant={variant} icon={AlertCircle}>
+      <ProblemText problem={problem} />
     </Alert>
   );
 }

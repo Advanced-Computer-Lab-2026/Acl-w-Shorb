@@ -39,3 +39,6 @@ export const courseSlotTypes = (course) => SLOT_TYPES.filter((t) => (course?.con
 export const slotName = (slot) => slot.label || `${SLOT_TYPE_LABELS[slot.type]} ${slot.groupNumber}`;
 
 export const groupLabel = (g) => (g.major === 'ALL' ? `All majors, sem ${g.semester}` : `${MAJOR_LABELS[g.major] || g.major} sem ${g.semester}`);
+
+/** "1 hour" / "2 hours". */
+export const hoursText = (n) => `${n} hour${n === 1 ? '' : 's'}`;

@@ -3,12 +3,12 @@
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
-  Send, EyeOff, Pencil, Trash2, Loader2, RotateCw, SearchX, CheckCircle2, Lock, UserRound, Mail, CalendarRange,
+  Send, EyeOff, Pencil, Trash2, Loader2, RotateCw, SearchX, CheckCircle2, Lock, UserRound, Mail, CalendarRange, AlertCircle,
 } from 'lucide-react';
 import BackLink from '../../components/ui/BackLink';
 import Button from '../../components/ui/Button';
 import Alert from '../../components/ui/Alert';
-import ProblemAlert from '../../components/ui/ProblemAlert';
+import ProblemAlert, { ProblemText } from '../../components/ui/ProblemAlert';
 import EmptyState from '../../components/ui/EmptyState';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
 import OfferingStatusBadge from '../../components/offerings/OfferingStatusBadge';
@@ -18,7 +18,7 @@ import SlotFormDialog from '../../components/offerings/SlotFormDialog';
 import EditOfferingDialog from '../../components/offerings/EditOfferingDialog';
 import useOfferingDetails from '../../hooks/useOfferingDetails';
 import { courseOfferingApi } from '../../api/courseOfferingApi';
-import errorMessage, { toProblem } from '../../utils/errorMessage';
+import { toProblem } from '../../utils/errorMessage';
 import {
   SLOT_TYPES, SLOT_TYPE_LABELS, OFFERING_STATUS, courseSlotTypes, groupLabel, slotName,
 } from '../../constants/courseOfferings';
@@ -76,7 +76,7 @@ export default function CourseOfferingDetailPage() {
           <EmptyState icon={SearchX} title="Course offering not found" description="It may have been deleted." action={<BackLink to="/admin/offerings">Back to course offerings</BackLink>} />
         ) : (
           <div className="space-y-4">
-            <Alert>{error}</Alert>
+            <Alert icon={AlertCircle}>{error}</Alert>
             <Button variant="secondary" icon={RotateCw} onClick={retry}>Try again</Button>
           </div>
         )}
@@ -115,7 +115,7 @@ export default function CourseOfferingDetailPage() {
       setDeleteSlot(null);
       setDeleteState({ loading: false, error: null });
     } catch (err) {
-      setDeleteState({ loading: false, error: errorMessage(err, 'Could not delete the slot.') });
+      setDeleteState({ loading: false, error: toProblem(err, 'Could not delete the slot.') });
     }
   };
 
@@ -125,7 +125,7 @@ export default function CourseOfferingDetailPage() {
       const { message } = await courseOfferingApi.remove(offering._id);
       navigate(backTo, { state: { flash: message } });
     } catch (err) {
-      setDeleteState({ loading: false, error: errorMessage(err, 'Could not delete the offering.') });
+      setDeleteState({ loading: false, error: toProblem(err, 'Could not delete the offering.') });
     }
   };
 
@@ -143,7 +143,7 @@ export default function CourseOfferingDetailPage() {
         <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-3">
-              <span className="text-sm font-bold uppercase tracking-wide text-indigo-600">{offering.courseCode}</span>
+              <span className="text-sm font-bold tracking-wide text-indigo-600">{offering.courseCode}</span>
               <OfferingStatusBadge status={offering.status} />
               {loading && <Loader2 className="h-4 w-4 animate-spin text-indigo-600" aria-label="Refreshing" />}
             </div>
@@ -273,7 +273,7 @@ export default function CourseOfferingDetailPage() {
         title={deleteSlot ? `Delete ${slotName(deleteSlot)}?` : ''}
         confirmLabel="Delete slot"
         loading={deleteState.loading}
-        error={deleteState.error}
+        error={deleteState.error && <ProblemText problem={deleteState.error} />}
         onConfirm={confirmDeleteSlot}
         onCancel={closeDelete}
       >
@@ -285,7 +285,7 @@ export default function CourseOfferingDetailPage() {
         title={`Delete the ${offering.courseCode} offering?`}
         confirmLabel="Delete offering"
         loading={deleteState.loading}
-        error={deleteState.error}
+        error={deleteState.error && <ProblemText problem={deleteState.error} />}
         onConfirm={confirmDeleteOffering}
         onCancel={closeDelete}
       >

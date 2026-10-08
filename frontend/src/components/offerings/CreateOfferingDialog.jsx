@@ -1,7 +1,7 @@
 // Req 22: create a course offering for the selected term. It starts as an unpublished draft;
 // its lecture, tutorial and lab slots are added on the offering's page right after.
 import { useEffect, useMemo, useState } from 'react';
-import { Loader2, Search, CalendarRange, RotateCw } from 'lucide-react';
+import { Loader2, Search, CalendarRange, RotateCw, AlertCircle } from 'lucide-react';
 import Dialog from '../ui/Dialog';
 import Button from '../ui/Button';
 import Badge from '../ui/Badge';
@@ -129,7 +129,7 @@ export default function CreateOfferingDialog({ term, onClose, onCreated }) {
           )}
           {!catalogue.loading && catalogue.error && (
             <div className="space-y-3 p-4">
-              <Alert>{catalogue.error}</Alert>
+              <Alert icon={AlertCircle}>{catalogue.error}</Alert>
               <Button variant="secondary" icon={RotateCw} onClick={retry}>Try again</Button>
             </div>
           )}

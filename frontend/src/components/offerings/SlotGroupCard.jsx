@@ -6,7 +6,9 @@ import {
 import Button from '../ui/Button';
 import Badge from '../ui/Badge';
 import CapacityBar from './CapacityBar';
-import { SLOT_TYPE_LABELS, SLOT_TYPE_PLURALS, DAY_SHORT, requiredMeetings, slotName } from '../../constants/courseOfferings';
+import {
+  SLOT_TYPE_LABELS, SLOT_TYPE_PLURALS, DAY_SHORT, requiredMeetings, slotName, hoursText,
+} from '../../constants/courseOfferings';
 import { iconButtonClass } from './fieldStyles';
 
 const TYPE_ICONS = { lecture: Presentation, tutorial: Users, lab: FlaskConical };
@@ -34,7 +36,7 @@ export default function SlotGroupCard({
             </h2>
             <p className="text-sm text-gray-500">
               {hours
-                ? `${hours} hours a week, ${meetings} meeting${meetings === 1 ? '' : 's'} per group`
+                ? `${hoursText(hours)} a week, ${meetings} meeting${meetings === 1 ? '' : 's'} per group`
                 : `${offering.courseCode} has no ${type} hours`}
             </p>
           </div>
@@ -56,7 +58,7 @@ export default function SlotGroupCard({
       ) : (
         <div className="relative overflow-x-auto">
           {/* Fixed column widths so the lecture, tutorial and lab tables line up. */}
-          <table className="w-[56rem] min-w-full table-fixed divide-y divide-gray-100 text-sm">
+          <table className="w-[64rem] min-w-full table-fixed divide-y divide-gray-100 text-sm">
             <colgroup>
               <col className="w-36" />
               <col />

@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
-  Plus, Search, CalendarRange, Layers, Loader2, RotateCw, Send, EyeOff, X, CheckCircle2, AlertTriangle, Lock, FilterX,
+  Plus, Search, CalendarRange, Layers, Loader2, RotateCw, Send, EyeOff, X, CheckCircle2, AlertTriangle, AlertCircle, Lock, FilterX,
 } from 'lucide-react';
 import Button from '../../components/ui/Button';
 import Alert from '../../components/ui/Alert';
@@ -129,7 +129,7 @@ export default function CourseOfferingsPage() {
     return (
       <div className="space-y-6">
         {header}
-        <Alert>{list.termsError}</Alert>
+        <Alert icon={AlertCircle}>{list.termsError}</Alert>
         <Button variant="secondary" icon={RotateCw} onClick={list.retryTerms}>Try again</Button>
       </div>
     );
@@ -147,7 +147,7 @@ export default function CourseOfferingsPage() {
   if (list.error) {
     body = (
       <div className="space-y-4 p-6">
-        <Alert>{list.error}</Alert>
+        <Alert icon={AlertCircle}>{list.error}</Alert>
         <Button variant="secondary" icon={RotateCw} onClick={list.reload}>Try again</Button>
       </div>
     );
@@ -280,7 +280,7 @@ export default function CourseOfferingsPage() {
                 {loading && hasResult && <Loader2 className="ml-2 inline h-4 w-4 animate-spin text-indigo-600" />}
               </p>
             )}
-            {!readOnly && (
+            {!readOnly && !(hasResult && !offerings.length && !list.hasFilters) && (
               <button
                 type="button"
                 onClick={() => { clearFeedback(); setConfirmAll(true); }}
@@ -300,6 +300,7 @@ export default function CourseOfferingsPage() {
         title={`Publish every draft in ${selectedTerm?.name}?`}
         confirmLabel="Publish drafts"
         confirmVariant="primary"
+        icon={Send}
         loading={running === 'publishAll'}
         onConfirm={() => runBulk(true)}
         onCancel={() => setConfirmAll(false)}

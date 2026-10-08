@@ -1,20 +1,44 @@
 // Pop-up for forms: title, scrollable body and a footer for the buttons. Same look as ConfirmDialog.
 // Esc and the backdrop close it unless `busy` (a save is running). Wrap body + footer in a <form> by
 // passing `onSubmit`, so Enter submits and the footer's submit button works.
-import { useEffect, useId } from 'react';
+// Keyboard: focus moves to the first field on open, Tab stays inside, and focus returns on close.
+import { useEffect, useId, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
 const SIZES = { md: 'max-w-lg', lg: 'max-w-2xl', xl: 'max-w-3xl' };
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 export default function Dialog({
   open, title, description, size = 'lg', busy = false, onClose, onSubmit, footer, children,
 }) {
   const titleId = useId();
+  const panelRef = useRef(null);
+  const bodyRef = useRef(null);
+
+  // Runs once per opening (not on every render): focus the first field, give focus back on close.
+  useEffect(() => {
+    if (!open) return undefined;
+    const opener = document.activeElement;
+    const first = bodyRef.current?.querySelector(FOCUSABLE) || panelRef.current?.querySelector(FOCUSABLE);
+    first?.focus();
+    return () => { if (opener?.isConnected) opener.focus(); };
+  }, [open]);
 
   useEffect(() => {
     if (!open) return undefined;
-    const onKeyDown = (e) => { if (e.key === 'Escape' && !busy) onClose(); };
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape' && !busy) onClose();
+      if (e.key !== 'Tab' || !panelRef.current) return;
+      // Keep Tab / Shift+Tab inside the dialog.
+      const items = [...panelRef.current.querySelectorAll(FOCUSABLE)].filter((el) => el.offsetParent !== null);
+      if (!items.length) return;
+      const firstItem = items[0];
+      const lastItem = items[items.length - 1];
+      if (e.shiftKey && document.activeElement === firstItem) { e.preventDefault(); lastItem.focus(); }
+      else if (!e.shiftKey && document.activeElement === lastItem) { e.preventDefault(); firstItem.focus(); }
+      else if (!panelRef.current.contains(document.activeElement)) { e.preventDefault(); firstItem.focus(); }
+    };
     window.addEventListener('keydown', onKeyDown);
     document.body.style.overflow = 'hidden';
     return () => {
@@ -32,6 +56,7 @@ export default function Dialog({
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-gray-900/50 animate-fade-in" onClick={close} />
       <div
+        ref={panelRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
@@ -53,7 +78,7 @@ export default function Dialog({
           </button>
         </div>
         <Body {...bodyProps} className="flex min-h-0 flex-1 flex-col">
-          <div className="flex-1 space-y-6 overflow-y-auto px-6 py-5">{children}</div>
+          <div ref={bodyRef} className="flex-1 space-y-6 overflow-y-auto px-6 py-5">{children}</div>
           {footer && (
             <div className="flex flex-col-reverse gap-3 border-t border-gray-100 px-6 py-4 sm:flex-row sm:justify-end">
               {footer}

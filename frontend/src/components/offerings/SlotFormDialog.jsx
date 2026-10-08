@@ -9,7 +9,7 @@ import ProblemAlert from '../ui/ProblemAlert';
 import { courseOfferingApi } from '../../api/courseOfferingApi';
 import { toProblem } from '../../utils/errorMessage';
 import {
-  SLOT_TYPES, SLOT_TYPE_LABELS, WEEK_DAYS, requiredMeetings, slotName,
+  SLOT_TYPES, SLOT_TYPE_LABELS, WEEK_DAYS, requiredMeetings, slotName, hoursText,
 } from '../../constants/courseOfferings';
 import { inputClass, labelClass, iconButtonClass, linkButtonClass } from './fieldStyles';
 
@@ -61,11 +61,11 @@ export default function SlotFormDialog({ offering, slot, initialType, onClose, o
     if (editing && groupNumber === '') e.groupNumber = 'Group number is required';
     meetings.forEach((m) => {
       const problems = [];
-      if (!m.day) problems.push('choose a day');
-      if (!m.startTime || !m.endTime) problems.push('set the start and end time');
-      else if (m.endTime <= m.startTime) problems.push('end time must be after the start time');
-      if (!m.room.trim()) problems.push('enter a room');
-      if (problems.length) e.meetings[m.key] = `Please ${problems.join(', ')}.`;
+      if (!m.day) problems.push('Choose a day.');
+      if (!m.startTime || !m.endTime) problems.push('Set the start and end time.');
+      else if (m.endTime <= m.startTime) problems.push('End time must be after the start time.');
+      if (!m.room.trim()) problems.push('Enter a room.');
+      if (problems.length) e.meetings[m.key] = problems.join(' ');
     });
     if (required && meetings.length !== required) {
       e.meetingCount = `${SLOT_TYPE_LABELS[type]} groups of ${course.code} meet exactly ${required} time${required === 1 ? '' : 's'} a week.`;
@@ -221,7 +221,7 @@ export default function SlotFormDialog({ offering, slot, initialType, onClose, o
         {required > 0 && (
           <p className="-mt-1 flex items-start gap-2 text-sm text-gray-500">
             <Info className="mt-0.5 h-4 w-4 shrink-0 text-indigo-500" />
-            {course.code} has {course.contactHours[type]} {type} hours a week, so each group meets {required} time{required === 1 ? '' : 's'}.
+            {course.code} has {hoursText(course.contactHours[type])} of {type} a week, so each group meets {required} time{required === 1 ? '' : 's'}.
           </p>
         )}
 
