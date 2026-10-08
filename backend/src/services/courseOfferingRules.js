@@ -82,7 +82,7 @@ export function matchInstructor(offeringInstructors, ref) {
 
 /**
  * Req 22, 25, 27: instructor rules an offering must meet before it is published. At least one instructor,
- * each a staff account (older records may be free text), and every slot taught by one of them.
+ * each a staff account (older records may be free text), and every slot taught by one of them (Req 25).
  * Returns the problems (empty = fine).
  */
 export function instructorProblems(courseCode, offeringInstructors, sections) {
@@ -91,7 +91,8 @@ export function instructorProblems(courseCode, offeringInstructors, sections) {
   if (!list.length) problems.push(`${courseCode} has no instructors; add at least one`);
   list.filter((i) => !i.user).forEach((i) => problems.push(`Instructor ${i.fullName} is not a staff account; replace them with one`));
   (sections || []).forEach((s) => {
-    if (instructorKey(s.instructor) && !matchInstructor(list, s.instructor)) {
+    if (!instructorKey(s.instructor)) problems.push(`${sectionLabel(s, courseCode)} has no instructor`);
+    else if (!matchInstructor(list, s.instructor)) {
       problems.push(`${sectionLabel(s, courseCode)} is taught by ${s.instructor.fullName || 'an instructor'}, who is not one of the offering's instructors`);
     }
   });

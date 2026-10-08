@@ -163,12 +163,15 @@ async function resolveOfferingInstructors(raw) {
 }
 
 /**
- * Slot instructor (Req 25): null / '' clears it; otherwise it must be one of the offering's instructors,
+ * Slot instructor (Req 25): required, and must be one of the offering's instructors,
  * given as { email } (or { user } / { fullName } when that is unambiguous).
  */
 function resolveSectionInstructor(raw, offeringInstructors) {
-  if (raw === null || raw === '' || raw === undefined) return undefined;
-  if (!instructorKey(raw)) return undefined;
+  if (!instructorKey(raw)) {
+    throw httpError(400, offeringInstructors?.length
+      ? 'Instructor is required: choose one of the offering\'s instructors'
+      : 'Instructor is required: add instructors to the offering first');
+  }
   const match = matchInstructor(offeringInstructors, raw);
   if (!match) {
     const who = raw.fullName || raw.email || 'This instructor';
@@ -634,8 +637,7 @@ export async function updateSection(offeringId, sectionId, body, user) {
     assertMeetingCounts(offering.course, [{ ...section.toObject(), meetings: set.meetings }]);
   }
   if (body.instructor !== undefined) {
-    const instructor = resolveSectionInstructor(body.instructor, offering.instructors);
-    if (instructor) set.instructor = instructor; else unset.instructor = 1;
+    set.instructor = resolveSectionInstructor(body.instructor, offering.instructors);
   }
   let capacity;
   if (body.capacity !== undefined) {
@@ -655,7 +657,7 @@ export async function updateSection(offeringId, sectionId, body, user) {
       groupNumber: set.groupNumber ?? section.groupNumber,
       label: unset.label ? undefined : (set.label ?? section.label),
       meetings,
-      instructor: unset.instructor ? undefined : (set.instructor ?? section.instructor),
+      instructor: set.instructor ?? section.instructor,
     };
     await assertNoResourceConflicts(offering.term, [toSlot(next, offering.courseCode, offering.instructors)]);
   }

@@ -223,8 +223,8 @@ test('matchInstructor finds the offering instructor by email, or by an unambiguo
 test('instructorProblems: publishing needs an instructor, staff accounts, and slots taught by the offering instructors', () => {
   const karim = { user: 'u1', fullName: 'Karim Ahmed', email: 'k1@guc.edu.eg' };
   const lecture = { type: 'lecture', groupNumber: 1, meetings: [] };
-  assert.deepEqual(instructorProblems('CSEN 401', [], [lecture]), ['CSEN 401 has no instructors; add at least one']);
-  assert.deepEqual(instructorProblems('CSEN 401', [karim], [lecture, { ...lecture, groupNumber: 2, instructor: karim }]), []);
+  assert.deepEqual(instructorProblems('CSEN 401', [], [lecture]), ['CSEN 401 has no instructors; add at least one', 'CSEN 401 Lecture 1 has no instructor']);
+  assert.deepEqual(instructorProblems('CSEN 401', [karim], [{ ...lecture, instructor: karim }]), []);
   assert.deepEqual(instructorProblems('CSEN 401', [{ fullName: 'Old Record', email: 'old@guc.edu.eg' }], []), ['Instructor Old Record is not a staff account; replace them with one']);
   assert.deepEqual(
     instructorProblems('CSEN 401', [karim], [{ type: 'tutorial', groupNumber: 3, meetings: [], instructor: { fullName: 'Some TA' } }]),

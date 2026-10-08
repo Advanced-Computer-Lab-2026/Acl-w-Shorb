@@ -52,7 +52,9 @@ export default function SlotFormDialog({
   const [label, setLabel] = useState(slot?.label ?? '');
   const [capacity, setCapacity] = useState(slot ? String(slot.capacity) : '');
   const [originalInstructor] = useState(() => initialInstructor(slot, offering.instructors));
-  const [instructor, setInstructor] = useState(originalInstructor);
+  // A new slot of an offering with a single instructor starts with that instructor chosen.
+  const [instructor, setInstructor] = useState(() => originalInstructor
+    || (!slot && offering.instructors.length === 1 ? instructorValue(offering.instructors[0]) : ''));
   const [meetings, setMeetings] = useState(() => (slot
     ? slot.meetings.map(meetingRow)
     : resize([], requiredMeetings(course, initialType))));
@@ -86,7 +88,8 @@ export default function SlotFormDialog({
       if (!m.room.trim()) problems.push('Enter a room.');
       if (problems.length) e.meetings[m.key] = problems.join(' ');
     });
-    if (instructor === LEGACY) e.instructor = 'Choose one of the offering\'s instructors, or none.';
+    if (!instructor) e.instructor = offering.instructors.length ? 'Choose who teaches this group.' : 'Add instructors with Edit offering first.';
+    else if (instructor === LEGACY) e.instructor = 'Choose one of the offering\'s instructors.';
     if (required && meetings.length !== required) {
       e.meetingCount = `${SLOT_TYPE_LABELS[type]} groups of ${course.code} meet exactly ${required} time${required === 1 ? '' : 's'} a week.`;
     }
@@ -103,7 +106,7 @@ export default function SlotFormDialog({
         meetings: meetingList,
         ...(groupNumber !== '' ? { groupNumber: Number(groupNumber) } : {}),
         ...(label.trim() ? { label: label.trim() } : {}),
-        ...(instructor ? { instructor: instructorRef(instructor) } : {}),
+        instructor: instructorRef(instructor),
       };
     }
     // Only what changed, so untouched meetings are not re-checked against students' timetables.
@@ -111,7 +114,7 @@ export default function SlotFormDialog({
     if (Number(groupNumber) !== slot.groupNumber) body.groupNumber = Number(groupNumber);
     if (label.trim() !== (slot.label ?? '')) body.label = label.trim();
     if (Number(capacity) !== slot.capacity) body.capacity = Number(capacity);
-    if (instructor !== originalInstructor) body.instructor = instructor ? instructorRef(instructor) : null;
+    if (instructor !== originalInstructor) body.instructor = instructorRef(instructor);
     if (!sameMeetings(meetings, slot.meetings)) body.meetings = meetingList;
     return body;
   };
@@ -227,7 +230,7 @@ export default function SlotFormDialog({
           </p>
         </div>
         <div className="space-y-2">
-          <label htmlFor="slot-instructor" className={labelClass}>Instructor <span className="font-normal text-gray-400">(optional)</span></label>
+          <label htmlFor="slot-instructor" className={labelClass}>Instructor</label>
           <select
             id="slot-instructor"
             value={instructor}
@@ -235,7 +238,7 @@ export default function SlotFormDialog({
             aria-invalid={Boolean(errors.instructor)}
             className={inputClass(errors.instructor)}
           >
-            <option value="">No instructor</option>
+            <option value="" disabled>Choose an instructor</option>
             {offering.instructors.map((ins) => (
               <option key={instructorValue(ins)} value={instructorValue(ins)}>
                 {ins.fullName}{ins.email ? ` (${ins.email})` : ''}
@@ -248,9 +251,7 @@ export default function SlotFormDialog({
           <p className={`text-sm ${errors.instructor ? 'text-red-600' : 'text-gray-500'}`}>
             {errors.instructor
               || (!offering.instructors.length && 'Add instructors with Edit offering first; only they can teach its slots.')
-              || (type === 'lecture' && offering.instructors.length === 1
-                ? `No instructor means ${offering.instructors[0].fullName}, the offering's instructor.`
-                : 'Only the offering\'s instructors can be chosen. Used to check for double-bookings.')}
+              || 'Only the offering\'s instructors can be chosen. Used to check for double-bookings.'}
           </p>
         </div>
       </div>

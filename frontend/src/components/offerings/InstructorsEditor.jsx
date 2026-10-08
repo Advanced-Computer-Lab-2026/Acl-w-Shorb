@@ -30,7 +30,7 @@ export default function InstructorsEditor({
       <legend className={labelClass}>Instructors</legend>
       <p className="-mt-1 text-sm text-gray-500">
         Choose from the existing staff accounts, including whoever teaches the tutorials and labs; only these
-        instructors can be given its slots. With exactly one instructor, they teach the lecture groups that name no one else.
+        instructors can be given its slots, and every slot needs one.
       </p>
 
       {value.length === 0 && (
