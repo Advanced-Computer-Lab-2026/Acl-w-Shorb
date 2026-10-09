@@ -1,3 +1,4 @@
+import axios from 'axios';
 import api from './axios';
 
 export const scheduleApi = {
@@ -17,6 +18,11 @@ export const scheduleApi = {
    */
   async getStudentScheduleVersions(studentId, config = {}) {
     const response = await api.get(`/schedule/${studentId}/versions`, config);
+    return response.data;
+  },
+
+  async getStudentCourseSchedule(studentId, courseId) {
+    const response = await api.get(`/schedule/${studentId}/course/${courseId}`);
     return response.data;
   }
 };

@@ -1,5 +1,5 @@
 import express from 'express';
-import { getStudentSchedule , getStudentScheduleVersions } from '../controllers/scheduleController.js';
+import { getStudentSchedule , getStudentScheduleVersions , getCourseScheduleForStudent } from '../controllers/scheduleController.js';
 import { requireAuth } from '../middleware/auth.js';
 
 const router = express.Router();
@@ -17,10 +17,13 @@ router.get('/', requireAuth, getStudentSchedule);
  */
 router.get('/:studentId/versions', requireAuth, getStudentScheduleVersions);
 
+// Get specific course timings for a student
+router.get('/:studentId/course/:courseId', requireAuth, getCourseScheduleForStudent);
 /**
  * Get a specific schedule for a student by ID.
  * Supports query params like `?scheduleId=123`
  */
 router.get('/:studentId', requireAuth, getStudentSchedule);
+
 
 export default router;
