@@ -117,12 +117,15 @@ export async function listCourses(req, res) {
     if (courseType) filter.courseType = courseType;
     if (season) filter.offeringSeasons = season;
 
+    // A common course (major ALL) is taught to CS and DMET, so filtering by either also returns it.
+    const majors = major === E.MAJORS.CS || major === E.MAJORS.DMET ? [major, 'ALL'] : [major];
+
     if (semester != null && semester !== '') {
         const n = Number(semester);
         if (!Number.isInteger(n) || n < 1 || n > 12) throw httpError(400, 'Semester must be a whole number from 1 to 12');
-        filter.placements = { $elemMatch: major ? { major, semester: n } : { semester: n } };
+        filter.placements = { $elemMatch: major ? { major: { $in: majors }, semester: n } : { semester: n } };
     } else if (major) {
-        filter['placements.major'] = major;
+        filter['placements.major'] = { $in: majors };
     }
 
     if (search?.trim()) {
