@@ -1,4 +1,13 @@
 import { Router } from 'express';
+<<<<<<< HEAD
+import * as E from '../constants/index.js';
+import { assignAdvisor } from '../controllers/studentController.js';
+import { requireAuth, requireRole } from '../middleware/auth.js';
+
+const router = Router();
+
+router.put('/:id/advisor', requireAuth, requireRole(E.ROLES.COORDINATOR), assignAdvisor);
+=======
 import { getStudents, getStudentById } from '../controllers/userController.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { ROLES } from '../constants/index.js';
@@ -18,5 +27,6 @@ router.get('/', requireAuth, requireRole(ROLES.COORDINATOR, ROLES.ADMINISTRATOR)
  * @access  Protected (Coordinator, Administrator)
  */
 router.get('/:id', requireAuth, requireRole(ROLES.COORDINATOR, ROLES.ADMINISTRATOR), getStudentById);
+>>>>>>> origin/main
 
 export default router;
