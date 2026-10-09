@@ -5,24 +5,41 @@
  *   npm run seed:check   builds + validates every document, touches no database
  *
  * Seeded accounts share one password: SEED_PASSWORD from .env, or "Password123!".
- * A normal student in data.js may set its own `password` instead.
+ * A student in data.js may set its own `password` instead.
+ *
+ * Besides the Mongoose schema validation, the build checks the business rules the API enforces
+ * (offering publish rules, template and schedule clashes, seats, prerequisites, credit hours,
+ * wallet balances), so the seed never contains data the app would reject.
  */
 import 'dotenv/config';
 import bcrypt from 'bcryptjs';
 import mongoose from 'mongoose';
 import connectDB from '../config/db.js';
 import models, {
-  AcademicTerm, Course, CourseAttempt, CourseOffering, Instructor, Notification, Program, Section, Setting, Staff,
-  Student, TermStanding,
-  DEFAULT_SETTINGS, syncAllIndexes,
+  AcademicTerm, Course, CourseAttempt, CourseOffering, ExtraHoursRequest, FinancialRecord, Instructor, Notification,
+  Program, Schedule,
+  ScheduleActivity, ScheduleGroup, SchedulingPreference, Section, Setting, SlotChangeRequest, Staff, Student,
+  SwapRequest, TermStanding, WalletTransaction, DEFAULT_SETTINGS, syncAllIndexes,
 } from '../models/index.js';
+import { buildCourseSignature } from '../models/_shared.js';
 import * as E from '../constants/index.js';
 import * as data from './data.js';
 import { buildHistory } from './history.js';
 import { passwordProblems } from '../utils/password.js';
+import personSnapshot from '../utils/personSnapshot.js';
+import { findClashes } from '../utils/timetable.js';
+import {
+  effectiveInstructor, findResourceConflicts, instructorProblems, meetingCountProblem, missingComponents,
+  sectionLabel, tutorialOnlyProblem,
+} from '../services/courseOfferingRules.js';
+import { cohortName, templateLabel } from '../services/scheduleGroupService.js';
 
 const DRY_RUN = process.argv.includes('--dry-run');
 const PASSWORD = process.env.SEED_PASSWORD || 'Password123!';
+const COMPONENTS = E.values(E.COMPONENT_TYPES);
+const HOUR = 60 * 60 * 1000;
+
+const setting = (key) => DEFAULT_SETTINGS.find((s) => s.key === key).value;
 
 // Seeded passwords must follow the same rules as a password reset.
 function checkPassword(password, owner) {
@@ -30,31 +47,52 @@ function checkPassword(password, owner) {
   if (problems.length) throw new Error(`Seed password for ${owner} must contain ${problems.join(', ')}`);
 }
 
+// Collects rule violations so one dry run reports all of them.
+function assertNone(problems, what) {
+  if (problems.length) throw new Error(`Seed ${what} break the app's rules:\n  ${problems.join('\n  ')}`);
+}
+
+/** Req 59: standard allowance for the semester, 25% less (rounded up) on probation. */
+function creditAllowance(student) {
+  const band = setting('creditHours.standardAllowance')
+    .find((b) => student.currentSemester >= b.fromSemester && student.currentSemester <= b.toSemester);
+  if (!band) return null;
+  if (student.academicStanding !== E.ACADEMIC_STANDING.PROBATION) return band.hours;
+  return Math.ceil(band.hours * (1 - setting('creditHours.probationReductionPercent') / 100));
+}
+
 async function buildDocuments() {
   checkPassword(PASSWORD, 'all seeded accounts (SEED_PASSWORD)');
-  data.normalStudents.forEach((s) => s.password && checkPassword(s.password, s.email));
+  [...data.advisingStudents, ...data.normalStudents].forEach((s) => s.password && checkPassword(s.password, s.email || s.fullName));
   const passwordHash = await bcrypt.hash(PASSWORD, 10);
+  const hashFor = async (password) => (password ? bcrypt.hash(password, 10) : passwordHash);
   const now = new Date();
+  const hoursAgo = (h) => new Date(now.getTime() - h * HOUR);
 
   const settings = DEFAULT_SETTINGS.map((s) => new Setting(s));
   const programs = data.programs.map((p) => new Program(p));
   const term = new AcademicTerm(data.currentTerm);
-
-  // ---- ADDED BY YAHIA (Req 16, 17): extra test terms, see the end of data.js.
+  // Extra terms (Req 16, 17): one past, one upcoming. Neither is current.
   const testTerms = (data.testTerms || []).map((t) => new AcademicTerm(t));
-  // ---- end ADDED BY YAHIA
 
   // Courses: create first so every course has an _id, then resolve prerequisite codes.
   const courses = data.courses.map(({ prerequisiteCodes, ...c }) => new Course(c));
-  const idByCode = new Map(courses.map((c) => [c.code.toUpperCase(), c._id]));
+  const courseByCode = new Map(courses.map((c) => [c.code.toUpperCase(), c]));
+  const courseOf = (code) => {
+    const course = courseByCode.get(code.toUpperCase());
+    if (!course) throw new Error(`Seed: unknown course "${code}"`);
+    return course;
+  };
   data.courses.forEach(({ code, prerequisiteCodes }, i) => {
     courses[i].prerequisites = prerequisiteCodes.map((p) => {
-      const id = idByCode.get(p.toUpperCase());
-      if (!id) throw new Error(`${code}: unknown prerequisite "${p}"`);
-      return id;
+      if (!courseByCode.has(p.toUpperCase())) throw new Error(`${code}: unknown prerequisite "${p}"`);
+      return courseOf(p)._id;
     });
   });
 
+  /* ---------------------------------------------------------------- */
+  /* Staff and instructors                                             */
+  /* ---------------------------------------------------------------- */
   const staffDoc = (person, role, isAdvisingMember = false) => new Staff({
     ...person,
     role,
@@ -71,29 +109,75 @@ async function buildDocuments() {
     advisor.advising.history[0].by = coordinator._id;
     return advisor;
   });
+  // Advisor accounts outside the advising system, for Req 11 "add advisor".
+  const otherAdvisors = (data.advisorsOutsideAdvising || []).map((a) => staffDoc(a, E.ROLES.ADVISOR, false));
 
   // Doctors and TAs (Req 22, 25): assignable to slots only, never able to log in.
   const instructors = [
     ...data.doctors.map((d) => new Instructor({ ...d, kind: E.INSTRUCTOR_KINDS.DOCTOR })),
     ...data.tas.map((t) => new Instructor({ ...t, kind: E.INSTRUCTOR_KINDS.TA })),
   ];
+  const instructorByEmail = new Map(instructors.map((i) => [i.email, i]));
+  // Same shape the offering service stores on offerings and slots.
+  const instructorRef = (email) => {
+    const doc = instructorByEmail.get(email);
+    if (!doc) throw new Error(`Seed: no doctor or TA has the email "${email}"`);
+    return { instructorId: doc._id, kind: doc.kind, fullName: doc.fullName, email: doc.email };
+  };
 
-  const probationThreshold = DEFAULT_SETTINGS.find((s) => s.key === 'gpa.probationThreshold').value;
+  /* ---------------------------------------------------------------- */
+  /* Students and transcripts                                          */
+  /* ---------------------------------------------------------------- */
+  const probationThreshold = setting('gpa.probationThreshold');
   const attempts = [];
   const standings = [];
-  const students = data.advisingStudents.map((spec) => {
-    const { advisor, fullName, targetGpa, ...s } = spec;
+  const attemptsByStudent = new Map(); // student _id -> attempt data (for prerequisite checks)
+  const addHistory = (spec, student) => {
+    const history = buildHistory({ spec, student, courses, current: data.currentTerm, probationThreshold });
+    attempts.push(...history.attempts.map((a) => new CourseAttempt(a)));
+    standings.push(...history.standings.map((t) => new TermStanding(t)));
+    attemptsByStudent.set(String(student._id), history.attempts);
+    student.set(history.summary);
+  };
+  // Courses whose latest attempt is failed / unattended (Req 61 mandatory candidates).
+  const mandatoryCodes = (student) => {
+    const latest = new Map();
+    (attemptsByStudent.get(String(student._id)) || [])
+      .filter((a) => a.result !== E.ATTEMPT_RESULTS.IN_PROGRESS)
+      .forEach((a) => latest.set(a.courseCode.toUpperCase(), a));
+    return [...latest.values()]
+      .filter((a) => [E.ATTEMPT_RESULTS.FAILED, E.ATTEMPT_RESULTS.UNATTENDED].includes(a.result))
+      .map((a) => a.courseCode.toUpperCase());
+  };
+  const studentProblems = [];
+
+  const students = await Promise.all(data.advisingStudents.map(async (spec) => {
+    const {
+      advisor, previousAdvisor, fullName, targetGpa, password, email, historyCases, uniformGrades, ...s
+    } = spec;
     const advisorId = advisor == null ? null : advisors[advisor]._id;
     const [first, last] = fullName.toLowerCase().split(' ');
+    // Req 14: a reassignment closes the old entry and keeps it in the history.
+    const reassignedAt = previousAdvisor && hoursAgo(previousAdvisor.unassignedHoursAgo);
+    const advisorHistory = [
+      ...(previousAdvisor ? [{
+        advisor: advisors[previousAdvisor.advisor]._id,
+        assignedAt: previousAdvisor.assignedAt,
+        assignedBy: coordinator._id,
+        unassignedAt: reassignedAt,
+        unassignedBy: coordinator._id,
+      }] : []),
+      ...(advisorId ? [{ advisor: advisorId, assignedAt: reassignedAt || now, assignedBy: coordinator._id }] : []),
+    ];
     const student = new Student({
       ...s,
       fullName,
-      email: `${first}.${last}@student.guc.edu.eg`,
-      passwordHash,
+      email: email || `${first}.${last}@student.guc.edu.eg`,
+      passwordHash: await hashFor(password),
       studentType: E.STUDENT_TYPES.ADVISING,
       faculty: E.FACULTIES.MET,
       assignedAdvisor: advisorId,
-      advisorHistory: advisorId ? [{ advisor: advisorId, assignedAt: now, assignedBy: coordinator._id }] : [],
+      advisorHistory,
       transfer: s.transfer && { ...s.transfer, transferredAt: now },
       workflow: {
         term: term._id,
@@ -106,45 +190,190 @@ async function buildDocuments() {
 
     // GPA, completed hours and standing come from the generated transcript, and the
     // 'probation' advising reason follows the calculated standing.
-    const history = buildHistory({ spec, student, courses, current: data.currentTerm, probationThreshold });
-    attempts.push(...history.attempts.map((a) => new CourseAttempt(a)));
-    standings.push(...history.standings.map((t) => new TermStanding(t)));
-    student.set(history.summary);
+    addHistory(spec, student);
     const otherReasons = s.advisingReasons.filter((r) => r !== E.ADVISING_REASONS.PROBATION);
-    student.advisingReasons = history.summary.academicStanding === E.ACADEMIC_STANDING.PROBATION
+    student.advisingReasons = student.academicStanding === E.ACADEMIC_STANDING.PROBATION
       ? [E.ADVISING_REASONS.PROBATION, ...otherReasons]
       : otherReasons;
-    return student;
-  });
-
-  // Normal students: no advisor. A transcript is generated only when targetGpa is given.
-  // Workflow stays empty until a Coordinator assigns a schedule group (Req 30).
-  // ADDED BY YAHIA: testNormalStudents (end of data.js) are seeded the same way.
-  const normalSpecs = [...data.normalStudents, ...(data.testNormalStudents || [])];
-  const normalStudents = await Promise.all(normalSpecs.map(async (spec) => {
-    const { password, targetGpa, uniformGrades, ...s } = spec;
-    const student = new Student({
-      ...s,
-      passwordHash: password ? await bcrypt.hash(password, 10) : passwordHash,
-      studentType: E.STUDENT_TYPES.NORMAL,
-      faculty: E.FACULTIES.MET,
-    });
-    if (targetGpa != null) {
-      const history = buildHistory({ spec, student, courses, current: data.currentTerm, probationThreshold });
-      attempts.push(...history.attempts.map((a) => new CourseAttempt(a)));
-      standings.push(...history.standings.map((t) => new TermStanding(t)));
-      student.set(history.summary);
-    }
+    if (!student.advisingReasons.length) studentProblems.push(`${fullName} is an advising student without an advising reason (Req 59)`);
     return student;
   }));
 
-  // Notifications: recipient is looked up by email among the seeded users.
-  const users = [coordinator, administrator, ...advisors, ...students, ...normalStudents];
+  // Normal students: no advisor, no wallet. A transcript is generated only when targetGpa is given.
+  // Workflow stays empty until they are placed in a schedule group (Req 30, below).
+  const normalSpecs = [...data.normalStudents, ...(data.testNormalStudents || [])];
+  const normalStudents = await Promise.all(normalSpecs.map(async (spec) => {
+    const {
+      password, targetGpa, uniformGrades, historyCases, advisor, advisingReasons, walletBalance, ...s
+    } = spec;
+    if (advisor != null || advisingReasons?.length || walletBalance) {
+      studentProblems.push(`${spec.fullName}: only advising students have an advisor, advising reasons or a wallet balance`);
+    }
+    const student = new Student({
+      ...s,
+      passwordHash: await hashFor(password),
+      studentType: E.STUDENT_TYPES.NORMAL,
+      faculty: E.FACULTIES.MET,
+    });
+    if (targetGpa != null) addHistory(spec, student);
+    // A failed / unattended course or probation is an advising reason (Req 59).
+    if (mandatoryCodes(student).length || student.academicStanding === E.ACADEMIC_STANDING.PROBATION) {
+      studentProblems.push(`${spec.fullName} has failed/unattended courses or is on probation, so must be an advising student`);
+    }
+    return student;
+  }));
+  assertNone(studentProblems, 'students');
+  const allStudents = [...students, ...normalStudents];
+  const studentById = new Map(allStudents.map((s) => [s.studentId, s]));
+  const studentOf = (studentId) => {
+    const s = studentById.get(studentId);
+    if (!s) throw new Error(`Seed: no student has the ID "${studentId}"`);
+    return s;
+  };
+
+  const users = [coordinator, administrator, ...advisors, ...otherAdvisors, ...allStudents];
   const userByEmail = new Map(users.map((u) => [u.email, u]));
-  const notifications = data.notifications.map(({ to, hoursAgo, read, emailRequested, ...n }) => {
+
+  /* ---------------------------------------------------------------- */
+  /* Extra-hours history: request -> approval -> payment -> refund     */
+  /* (Req 83-102), and the wallet movements it caused (Req 89)         */
+  /* ---------------------------------------------------------------- */
+  const walletProblems = [];
+  const coordinatorSnap = personSnapshot(coordinator);
+  const studentSnap = (s) => ({ ...personSnapshot(s), role: E.ROLES.STUDENT });
+  const extraHoursRequests = [];
+  const financialRecords = [];
+  const walletEvents = []; // { at, student, type, reason, amount, record, request, reference }
+  (data.extraHoursHistory || []).forEach((spec, i) => {
+    const student = studentOf(spec.studentId);
+    const fail = (message) => walletProblems.push(`${spec.studentId} ${spec.course}: ${message}`);
+    const termDoc = testTerms.find((t) => t.academicYear === spec.term.academicYear && t.season === spec.term.season);
+    if (!termDoc) { fail('term must be one of the testTerms'); return; }
+    if (student.studentType !== E.STUDENT_TYPES.ADVISING) fail('extra hours are for advising students (Req 83)');
+    const course = courseOf(spec.course);
+    if (!course.offeringSeasons.includes(termDoc.season)) fail(`${course.code} is not offered in ${termDoc.season}`);
+    const history = attemptsByStudent.get(String(student._id)) || [];
+    const before = history.filter((a) => a.semesterNumber < spec.semester);
+    if (before.some((a) => a.courseCode === course.code && a.result === E.ATTEMPT_RESULTS.PASSED)) fail('course was already passed');
+    // Req 83 rules, as they stood in that term.
+    const standing = standings.find((t) => String(t.student) === String(student._id) && t.semesterNumber === spec.semester - 1);
+    const isProbation = standing?.standing === E.ACADEMIC_STANDING.PROBATION;
+    if (isProbation) fail('probation students can never get extra hours (Req 59, 83)');
+    const standardAllowance = creditAllowance({ currentSemester: spec.semester, academicStanding: standing?.standing });
+    const maxTotalHours = Math.min(setting('creditHours.maxTotal'), standardAllowance + setting('creditHours.maxExtraIfNotGraduating'));
+    const resultingTotalHours = spec.scheduledHours + course.creditHours;
+    if (resultingTotalHours <= standardAllowance) fail('the schedule is within the allowance, so these are not extra hours');
+    if (resultingTotalHours > maxTotalHours) fail(`${resultingTotalHours} hours is over the ${maxTotalHours}-hour limit (Req 83)`);
+    const isRepeated = before.some((a) => a.courseCode === course.code);
+    const pricePerHour = setting(isRepeated ? 'pricing.repeatedCoursePerHour' : 'pricing.newCoursePerHour');
+    const amount = course.creditHours * pricePerHour;
+    const advisorSnap = personSnapshot(advisors[spec.advisor]);
+    const ref = String(i + 1).padStart(3, '0');
+
+    const request = new ExtraHoursRequest({
+      term: termDoc._id,
+      student: student._id,
+      studentSnapshot: studentSnap(student),
+      requestedBy: advisorSnap,
+      courses: [{
+        course: course._id, courseCode: course.code, courseName: course.name, creditHours: course.creditHours, isRepeated, pricePerHour,
+      }],
+      eligibility: {
+        standardAllowance,
+        isProbation,
+        graduatingWithinOneYear: false,
+        maxTotalHours,
+        resultingTotalHours,
+        passed: true,
+        checks: [
+          { rule: 'probation_blocked', passed: true, message: 'Not on probation' },
+          { rule: 'plus_3_rule', passed: true, message: `${resultingTotalHours} of at most ${maxTotalHours} hours` },
+          { rule: 'max_34_hours', passed: true },
+        ],
+      },
+      decision: { status: E.DECISION_STATUS.APPROVED, decidedBy: coordinatorSnap, decidedAt: spec.approvedAt },
+      createdAt: spec.requestedAt,
+    });
+    const record = new FinancialRecord({
+      kind: E.FINANCIAL_RECORD_KINDS.PAYMENT,
+      reference: spec.payment.reference,
+      student: student._id,
+      studentSnapshot: studentSnap(student),
+      extraHoursRequest: request._id,
+      term: termDoc._id,
+      amount,
+      status: E.FINANCIAL_RECORD_STATUS.REFUNDED,
+      payment: {
+        method: spec.payment.method,
+        attempt: 1,
+        ...(spec.payment.method === E.PAYMENT_METHODS.GATEWAY
+          ? { gatewayProvider: 'sandbox', gatewayTransactionId: spec.payment.gatewayTransactionId } : {}),
+        paidAt: spec.payment.at,
+      },
+      document: { number: `RCPT-2025-${ref}`, issuedAt: spec.payment.at },
+      reversal: {
+        kind: E.REVERSAL_TYPES.REFUND, reversedAt: spec.reversal.at, reversedBy: coordinatorSnap, reason: spec.reversal.reason,
+      },
+      createdAt: spec.payment.at,
+    });
+    request.set({
+      settlement: {
+        option: E.SETTLEMENT_OPTIONS.PAY_NOW,
+        status: E.SETTLEMENT_STATUS.REFUNDED,
+        chosenAt: spec.payment.at,
+        settledAt: spec.payment.at,
+        activeRecord: record._id,
+      },
+      activatedAt: spec.payment.at, // paid -> hours active (Req 91)
+      revokedAt: spec.reversal.at, // refunded -> hours revoked (Req 102)
+      history: [
+        { from: E.DECISION_STATUS.PENDING, to: E.DECISION_STATUS.APPROVED, by: coordinatorSnap, at: spec.approvedAt },
+        { from: E.SETTLEMENT_STATUS.AWAITING_PAYMENT_CHOICE, to: E.SETTLEMENT_STATUS.PAID, by: studentSnap(student), at: spec.payment.at },
+        { from: E.SETTLEMENT_STATUS.PAID, to: E.SETTLEMENT_STATUS.REFUNDED, by: coordinatorSnap, at: spec.reversal.at, note: spec.reversal.reason },
+      ],
+    });
+    extraHoursRequests.push(request);
+    financialRecords.push(record);
+    const event = { student, amount, record, request };
+    if (spec.payment.method === E.PAYMENT_METHODS.WALLET) {
+      walletEvents.push({ ...event, at: spec.payment.at, type: E.WALLET_TX_TYPES.DEBIT, reason: E.WALLET_TX_REASONS.PAYMENT, reference: `WAL-2025-${ref}P` });
+    }
+    walletEvents.push({ ...event, at: spec.reversal.at, type: E.WALLET_TX_TYPES.CREDIT, reason: E.WALLET_TX_REASONS.REFUND, reference: `WAL-2025-${ref}R` });
+  });
+
+  // Each balanceAfter follows from the previous one; a wallet payment needs the full amount (no split payments).
+  const balance = new Map(); // student _id -> running balance
+  const walletTransactions = walletEvents.sort((a, b) => a.at - b.at).map((e) => {
+    const key = String(e.student._id);
+    const after = (balance.get(key) ?? 0) + (e.type === E.WALLET_TX_TYPES.CREDIT ? e.amount : -e.amount);
+    if (after < 0) walletProblems.push(`${e.reference}: the wallet does not cover ${e.amount} (no split payments, Req 91)`);
+    balance.set(key, after);
+    const tx = new WalletTransaction({
+      student: e.student._id,
+      type: e.type,
+      reason: e.reason,
+      amount: e.amount,
+      balanceAfter: after,
+      financialRecord: e.record._id,
+      extraHoursRequest: e.request._id,
+      reference: e.reference,
+      createdAt: e.at,
+    });
+    if (e.reason === E.WALLET_TX_REASONS.PAYMENT) e.record.payment.walletTransaction = tx._id;
+    else e.record.reversal.walletTransaction = tx._id;
+    return tx;
+  });
+  allStudents.forEach((s) => {
+    const expected = balance.get(String(s._id)) ?? 0;
+    if ((s.walletBalance ?? 0) !== expected) walletProblems.push(`${s.fullName}: walletBalance ${s.walletBalance} should be ${expected}, the last wallet balance`);
+  });
+  assertNone(walletProblems, 'extra-hours history and wallet');
+
+  // Notifications: recipient is looked up by email among the seeded users.
+  const notifications = data.notifications.map(({ to, hoursAgo: h, read, emailRequested, ...n }) => {
     const recipient = userByEmail.get(to);
     if (!recipient) throw new Error(`Notification "${n.title}": unknown recipient "${to}"`);
-    const createdAt = new Date(now.getTime() - hoursAgo * 60 * 60 * 1000);
+    const createdAt = hoursAgo(h);
     return new Notification({
       ...n,
       recipient: recipient._id,
@@ -156,45 +385,545 @@ async function buildDocuments() {
     });
   });
 
-  // ---- ADDED BY YAHIA (Req 28-30): published offerings + sections for the current term,
-  // built from the plain data at the end of data.js (codes resolved to ids here).
-  const timetable = data.buildTestTimetable ? data.buildTestTimetable() : { offerings: [], sections: [] };
-  const offeringByCode = new Map();
-  const testOfferings = timetable.offerings.map(({ courseCode, ...o }) => {
-    const offering = new CourseOffering({
-      ...o,
+  /* ---------------------------------------------------------------- */
+  /* Course offerings + slots (Req 22-27): current term, plus history in the previous term */
+  /* ---------------------------------------------------------------- */
+  // Builds one term's offerings and slots, and checks them with the publish rules of
+  // courseOfferingService.publishProblems (Req 22, 25, 27), run without a database. Drafts are
+  // checked too, so the Administrator can publish them.
+  const offeringProblems = [];
+  const buildTermOfferings = (termDoc, plan) => {
+    const timetable = data.buildTestTimetable(plan);
+    const offeringByCode = new Map();
+    const offerings = timetable.offerings.map(({ courseCode, instructors: emails, status, ...o }) => {
+      const published = status === E.PUBLICATION_STATUS.PUBLISHED;
+      const offering = new CourseOffering({
+        ...o,
+        term: termDoc._id,
+        course: courseOf(courseCode)._id,
+        courseCode,
+        instructors: emails.map(instructorRef),
+        status,
+        ...(published ? { publishedAt: now, publishedBy: administrator._id } : {}),
+        createdBy: administrator._id,
+      });
+      offeringByCode.set(courseCode, offering);
+      return offering;
+    });
+    const sectionByKey = new Map(); // `${code}|${type}|${groupNumber}` -> Section
+    const sections = timetable.sections.map(({ courseCode, instructorEmail, ...s }) => {
+      const section = new Section({
+        ...s,
+        offering: offeringByCode.get(courseCode)._id,
+        term: termDoc._id,
+        course: courseOf(courseCode)._id,
+        instructor: instructorRef(instructorEmail),
+      });
+      sectionByKey.set(`${courseCode}|${s.type}|${s.groupNumber}`, section);
+      return section;
+    });
+
+    const slots = [];
+    offerings.forEach((offering) => {
+      const course = courseOf(offering.courseCode);
+      const own = sections.filter((s) => String(s.offering) === String(offering._id));
+      if (!course.offeringSeasons.includes(termDoc.season)) offeringProblems.push(`${course.code} is not offered in ${termDoc.season}`);
+      const tutorialOnly = tutorialOnlyProblem(course);
+      if (tutorialOnly) offeringProblems.push(tutorialOnly);
+      const missing = missingComponents(course, own);
+      if (missing.length) offeringProblems.push(`${course.code} is missing ${missing.join(', ')} slots`);
+      own.forEach((s) => { const p = meetingCountProblem(course, s); if (p) offeringProblems.push(p); });
+      offeringProblems.push(...instructorProblems(course.code, offering.instructors, own));
+      own.forEach((s) => slots.push({
+        id: s._id, label: sectionLabel(s, course.code), meetings: s.meetings, instructor: effectiveInstructor(s, offering.instructors),
+      }));
+    });
+    findResourceConflicts(slots, []).forEach((c) => offeringProblems.push(`${termDoc.name || termDoc.academicYear}: ${c.message}`));
+    const sectionOf = (code, type, groupNumber) => (groupNumber == null ? null : sectionByKey.get(`${code}|${type}|${groupNumber}`));
+    return {
+      offerings, sections, offeringByCode, sectionOf, studyGroups: timetable.studyGroups,
+    };
+  };
+
+  const current = buildTermOfferings(term, undefined);
+  const pastTerm = testTerms.find((t) => t.academicYear === data.PAST_TERM_PLAN.academicYear && t.season === data.PAST_TERM_PLAN.season);
+  if (!pastTerm) throw new Error('Seed: PAST_TERM_PLAN must name one of the testTerms');
+  const past = buildTermOfferings(pastTerm, data.PAST_TERM_PLAN);
+  assertNone(offeringProblems, 'course offerings');
+  const { offeringByCode, sectionOf } = current;
+  const isPublished = (code) => offeringByCode.get(code)?.status === E.PUBLICATION_STATUS.PUBLISHED;
+
+  /* ---------------------------------------------------------------- */
+  /* Published schedule templates (Req 28, 29)                         */
+  /* ---------------------------------------------------------------- */
+  const templateProblems = [];
+  // Same course list as scheduleGroupService.getTemplateCourses: published, eligible, not elective.
+  const templateCodes = (major, semester) => current.offerings
+    .filter((o) => o.status === E.PUBLICATION_STATUS.PUBLISHED)
+    .filter((o) => o.eligibleGroups.some((g) => g.semester === semester && [major, 'ALL'].includes(g.major)))
+    .map((o) => courseOf(o.courseCode))
+    .filter((c) => !c.isArchived && c.courseType !== E.COURSE_TYPES.ELECTIVE)
+    .map((c) => c.code)
+    .sort();
+  const owner = new Map(); // tutorial / lab section id -> template name (each belongs to one template)
+  const scheduleGroups = current.studyGroups.filter((g) => g.isTemplate).map(({
+    major, semester, groupNumber, sections: picks,
+  }) => {
+    const name = cohortName(major, semester, groupNumber);
+    const codes = Object.keys(picks).sort();
+    const expected = templateCodes(major, semester);
+    if (codes.join('|') !== expected.join('|')) templateProblems.push(`${name} must contain exactly ${expected.join(', ')}`);
+    const entries = codes.map((code) => {
+      const course = courseOf(code);
+      const chosen = Object.fromEntries(COMPONENTS.map((t) => [t, sectionOf(code, t, picks[code][t])]));
+      course.requiredComponents.forEach((t) => { if (!chosen[t]) templateProblems.push(`${name}: ${code} has no ${t}`); });
+      ['tutorial', 'lab'].forEach((t) => {
+        if (!chosen[t]) return;
+        const id = String(chosen[t]._id);
+        if (owner.has(id)) templateProblems.push(`${name}: ${code} ${t} already belongs to ${owner.get(id)}`);
+        owner.set(id, name);
+      });
+      return {
+        course: course._id,
+        courseCode: course.code,
+        offering: offeringByCode.get(code)._id,
+        sections: Object.fromEntries(COMPONENTS.map((t) => [t, chosen[t]?._id || null])),
+      };
+    });
+    const blocks = entries.flatMap((e) => COMPONENTS.filter((t) => e.sections[t]).map((t) => {
+      const s = sectionOf(e.courseCode, t, picks[e.courseCode][t]);
+      return { label: sectionLabel(s, e.courseCode), meetings: s.meetings };
+    }));
+    findClashes(blocks).forEach(({ first, second }) => templateProblems.push(`${name}: ${first.label} clashes with ${second.label}`));
+    return new ScheduleGroup({
       term: term._id,
-      course: idByCode.get(courseCode.toUpperCase()),
-      courseCode,
+      major,
+      semester,
+      groupNumber,
+      label: templateLabel(major, semester, groupNumber),
+      entries,
+      courseSignature: buildCourseSignature(entries.map((e) => e.courseCode)),
       status: E.PUBLICATION_STATUS.PUBLISHED,
       publishedAt: now,
-      publishedBy: administrator._id,
-      createdBy: administrator._id,
+      studentsChangedAt: now,
+      createdBy: coordinator._id,
     });
-    offeringByCode.set(courseCode, offering);
-    return offering;
   });
-  const testSections = timetable.sections.map(({ courseCode, ...s }) => new Section({
-    ...s,
-    offering: offeringByCode.get(courseCode)._id,
-    term: term._id,
-    course: idByCode.get(courseCode.toUpperCase()),
+  assertNone(templateProblems, 'schedule templates');
+  const groupOf = (major, semester, groupNumber) => scheduleGroups
+    .find((g) => g.major === major && g.semester === semester && g.groupNumber === groupNumber);
+  const groupById = new Map(scheduleGroups.map((g) => [String(g._id), g]));
+  const sectionById = new Map(current.sections.map((s) => [String(s._id), s]));
+
+  /* ---------------------------------------------------------------- */
+  /* Normal students' processed schedules (Req 30-34, 49)              */
+  /* ---------------------------------------------------------------- */
+  const scheduleProblems = [];
+  const schedules = [];
+  const activities = [];
+  const coordinatorSnapshot = personSnapshot(coordinator);
+  const workflowFor = (status, blockingStep, updatedAt, pendingRequestTypes = []) => ({
+    term: term._id, status, blockingStep, pendingRequestTypes, updatedAt,
+  });
+  const ASSIGNED_HOURS_AGO = 100;
+  const standardScheduleOf = new Map(); // studentId -> Schedule
+  // scheduleGroupService.toScheduleItems
+  const templateItems = (group) => group.entries.map((e) => ({
+    course: e.course,
+    courseCode: e.courseCode,
+    creditHours: courseOf(e.courseCode).creditHours,
+    offering: e.offering,
+    sections: e.sections,
+    source: E.SCHEDULE_ITEM_SOURCES.TEMPLATE,
+    addedBy: coordinator._id,
   }));
-  // ---- end ADDED BY YAHIA
+
+  Object.entries(data.groupAssignments || {}).forEach(([studentId, groupNumber]) => {
+    const student = studentOf(studentId);
+    const group = groupOf(student.major, student.currentSemester, groupNumber);
+    // Same checks as scheduleAssignmentService.checkStudents (Req 30).
+    if (student.studentType !== E.STUDENT_TYPES.NORMAL) scheduleProblems.push(`${studentId}: only normal students join schedule groups`);
+    if (student.accountStatus !== E.ACCOUNT_STATUS.ACTIVE) scheduleProblems.push(`${studentId}: account is deactivated`);
+    if (student.enrollmentStatus !== E.ENROLLMENT_STATUS.ACTIVE) scheduleProblems.push(`${studentId}: is not currently enrolled`);
+    if (!group) {
+      scheduleProblems.push(`${studentId}: there is no ${cohortName(student.major, student.currentSemester, groupNumber)}`);
+      return;
+    }
+    const at = hoursAgo(ASSIGNED_HOURS_AGO);
+    const schedule = new Schedule({
+      student: student._id,
+      studentId,
+      term: term._id,
+      kind: E.SCHEDULE_KINDS.STANDARD,
+      standardGroup: group._id,
+      items: templateItems(group),
+      state: E.SCHEDULE_STATES.PROCESSED,
+      createdBy: coordinatorSnapshot,
+      processedAt: at,
+      processedBy: coordinatorSnapshot,
+    });
+    schedules.push(schedule);
+    standardScheduleOf.set(studentId, schedule);
+    activities.push(new ScheduleActivity({
+      student: student._id,
+      studentId,
+      studentName: student.fullName,
+      schedule: schedule._id,
+      term: term._id,
+      scheduleRevision: schedule.revision,
+      action: E.SCHEDULE_ACTIVITY_ACTIONS.GROUP_ASSIGNED,
+      actor: coordinatorSnapshot,
+      details: { fromGroup: null, toGroup: { id: String(group._id), name: cohortName(group.major, group.semester, group.groupNumber) } },
+      at,
+    }));
+    student.workflow = workflowFor(E.WORKFLOW_STATUS.SCHEDULE_ASSIGNED, null, at);
+  });
+
+  /* ---------------------------------------------------------------- */
+  /* Whole-schedule swap requests (Req 34-39), applied oldest first    */
+  /* ---------------------------------------------------------------- */
+  const swapProblems = [];
+  const swaps = [...(data.swapRequests || [])].sort((a, b) => b.hoursAgo - a.hoursAgo).map((spec) => {
+    const requester = studentOf(spec.requester);
+    const fail = (message) => swapProblems.push(`swap by ${spec.requester}: ${message}`);
+    const schedule = standardScheduleOf.get(spec.requester);
+    if (!schedule) { fail('the requester needs a processed standard schedule (Req 35)'); return null; }
+    const cohortGroup = (n) => groupOf(requester.major, requester.currentSemester, n);
+    const fromGroup = cohortGroup(spec.fromGroup);
+    const desired = spec.desiredGroups.map(cohortGroup);
+    if (String(schedule.standardGroup) !== String(fromGroup?._id)) fail(`the requester is not in group ${spec.fromGroup}`);
+    if (desired.some((g) => !g) || spec.desiredGroups.includes(spec.fromGroup)) fail('desired groups must be other groups of the same cohort (Req 34)');
+    const signature = buildCourseSignature(schedule.items.map((i) => i.courseCode));
+    if (desired.some((g) => g && g.courseSignature !== signature)) fail('desired groups must have exactly the same courses (Req 34)');
+    if (term.swapDeadline < hoursAgo(spec.hoursAgo)) fail('requests are blocked after the swap deadline (Req 16)');
+
+    const request = new SwapRequest({
+      term: term._id,
+      requester: requester._id,
+      requesterStudentId: requester.studentId,
+      requesterSchedule: schedule._id,
+      currentGroup: fromGroup?._id,
+      desiredGroups: desired.filter(Boolean).map((g) => g._id),
+      courseSignature: signature,
+      status: spec.status,
+      expiresAt: term.swapDeadline,
+      createdAt: hoursAgo(spec.hoursAgo),
+    });
+    if (spec.status === E.SWAP_STATUS.WITHDRAWN) request.withdrawnAt = hoursAgo(spec.withdrawnHoursAgo);
+    if (spec.status === E.SWAP_STATUS.COMPLETED) {
+      // Req 37: the completer's group must be one of the desired groups; then both students
+      // exchange their group and every slot (seat counts do not change).
+      const completer = studentOf(spec.completedBy);
+      const other = standardScheduleOf.get(spec.completedBy);
+      if (!other || !desired.some((g) => g && String(g._id) === String(other.standardGroup))) {
+        fail(`${spec.completedBy} must be in one of the desired groups`);
+      } else {
+        Object.assign(request, {
+          completedBy: completer._id,
+          completedAt: hoursAgo(spec.completedHoursAgo),
+          completedBySchedule: other._id,
+          completedWithGroup: other.standardGroup,
+        });
+        const [groupA, itemsA] = [schedule.standardGroup, schedule.items.map((i) => i.toObject())];
+        schedule.set({ standardGroup: other.standardGroup, items: other.items.map((i) => i.toObject()) });
+        other.set({ standardGroup: groupA, items: itemsA });
+      }
+    }
+    return request;
+  }).filter(Boolean);
+  const openBy = swaps.filter((s) => s.status === E.SWAP_STATUS.OPEN).map((s) => String(s.requester));
+  if (new Set(openBy).size !== openBy.length) swapProblems.push('a student may have only one open swap request (Req 35)');
+  assertNone(swapProblems, 'swap requests');
+
+  // Normal-student workflow (Req 6): from their latest swap action, else Schedule Assigned.
+  standardScheduleOf.forEach((schedule, studentId) => {
+    const student = studentOf(studentId);
+    const mine = swaps.filter((s) => String(s.requester) === String(student._id) || String(s.completedBy) === String(student._id));
+    const open = mine.find((s) => s.status === E.SWAP_STATUS.OPEN && String(s.requester) === String(student._id));
+    const actionAt = (s) => s.completedAt || s.withdrawnAt || s.createdAt;
+    const latest = mine.sort((a, b) => actionAt(b) - actionAt(a))[0];
+    if (open) {
+      student.workflow = workflowFor(E.WORKFLOW_STATUS.SWAP_REQUEST_OPEN, E.BLOCKING_STEPS.SWAP_PARTNER, open.createdAt, [E.PENDING_REQUEST_TYPES.SWAP]);
+    } else if (latest?.status === E.SWAP_STATUS.COMPLETED) {
+      student.workflow = workflowFor(E.WORKFLOW_STATUS.SWAP_COMPLETED, null, latest.completedAt);
+    } else if (latest?.status === E.SWAP_STATUS.WITHDRAWN) {
+      student.workflow = workflowFor(E.WORKFLOW_STATUS.SWAP_WITHDRAWN, null, latest.withdrawnAt);
+    }
+  });
+
+  /* ---------------------------------------------------------------- */
+  /* Advising schedules built by the assigned advisor (Req 31-33, 79)  */
+  /* ---------------------------------------------------------------- */
+  // Hours ago of each action; they match the notifications in data.js.
+  const ADVISING_TIMES = {
+    draft: { created: 2 },
+    ready_for_review: { created: 30, ready: 12 },
+    processed: { created: 40, ready: 24, processed: 10 },
+    reopened: { created: 60, ready: 50, processed: 45, reopened: 20 },
+  };
+  const advisingScheduleOf = new Map(); // studentId -> Schedule
+  (data.advisingSchedules || []).forEach(({
+    studentId, state, studyGroup, sectionsFrom = {}, courses: codes, reopenReason,
+  }) => {
+    const student = studentOf(studentId);
+    const advisor = advisors.find((a) => String(a._id) === String(student.assignedAdvisor));
+    const fail = (message) => scheduleProblems.push(`${studentId} ${student.fullName}: ${message}`);
+    if (student.studentType !== E.STUDENT_TYPES.ADVISING) return fail('only advising students get advising schedules');
+    if (!advisor) return fail('needs an assigned advisor to build the schedule');
+    const times = ADVISING_TIMES[state];
+    if (!times) return fail(`schedule state must be one of ${Object.keys(ADVISING_TIMES).join(', ')}`);
+    if (state === 'reopened' && !reopenReason) return fail('a reopened schedule needs a reason (Req 82)');
+    const picksFor = (code) => {
+      const g = sectionsFrom[code] || studyGroup;
+      return current.studyGroups.find((s) => s.major === g.major && s.semester === g.semester && s.groupNumber === g.groupNumber)?.sections?.[code];
+    };
+
+    const history = attemptsByStudent.get(String(student._id)) || [];
+    const passed = new Set(history.filter((a) => a.result === E.ATTEMPT_RESULTS.PASSED).map((a) => a.courseCode.toUpperCase()));
+    const taken = new Set(history.map((a) => a.courseCode.toUpperCase()));
+    const mandatory = mandatoryCodes(student);
+    const items = codes.map((code) => {
+      const course = courseOf(code);
+      const picks = picksFor(course.code);
+      if (!isPublished(course.code) || !picks) {
+        fail(`${code} has no published offering in the chosen study group (Req 27)`);
+        return null;
+      }
+      if (passed.has(course.code.toUpperCase())) fail(`${code} is already passed`);
+      courses.filter((c) => course.prerequisites.some((p) => String(p) === String(c._id)))
+        .filter((pre) => !passed.has(pre.code.toUpperCase()))
+        .forEach((pre) => fail(`${code} needs ${pre.code} first (Req 79)`));
+      const isMandatory = mandatory.includes(course.code.toUpperCase());
+      return {
+        course: course._id,
+        courseCode: course.code,
+        creditHours: course.creditHours,
+        offering: offeringByCode.get(course.code)._id,
+        sections: Object.fromEntries(COMPONENTS.map((t) => [t, sectionOf(course.code, t, picks[t])?._id || null])),
+        source: isMandatory ? E.SCHEDULE_ITEM_SOURCES.MANDATORY : E.SCHEDULE_ITEM_SOURCES.ELIGIBLE,
+        isMandatory,
+        isRepeated: taken.has(course.code.toUpperCase()),
+        addedBy: advisor._id,
+        addedAt: hoursAgo(times.created),
+      };
+    }).filter(Boolean);
+    // Req 63, 79: mandatory courses offered this term must be in the schedule.
+    mandatory.filter((code) => isPublished(courseOf(code).code) && !items.some((i) => i.courseCode.toUpperCase() === code))
+      .forEach((code) => fail(`mandatory course ${code} is offered this term but missing`));
+    const allowance = creditAllowance(student);
+    const hours = items.reduce((sum, i) => sum + i.creditHours, 0);
+    if (allowance == null) fail(`no credit-hour allowance is defined for semester ${student.currentSemester}`);
+    else if (hours > allowance) fail(`${hours} credit hours is over the ${allowance}-hour allowance (Req 59)`);
+
+    const advisorSnapshot = personSnapshot(advisor);
+    const at = (step) => (times[step] == null ? undefined : hoursAgo(times[step]));
+    const reopened = state === 'reopened';
+    const schedule = new Schedule({
+      student: student._id,
+      studentId,
+      term: term._id,
+      kind: E.SCHEDULE_KINDS.ADVISING,
+      items,
+      // Reopen (Req 82) puts the schedule back to a draft and starts a new version.
+      state: reopened ? E.SCHEDULE_STATES.DRAFT : state,
+      revision: reopened ? 2 : 1,
+      credit: { standardAllowance: allowance, approvedExtraHours: 0 },
+      validation: { checkedAt: at('ready') || at('created'), isComplete: true, issues: [] },
+      createdBy: advisorSnapshot,
+      ...(times.ready ? { readyForReviewAt: at('ready'), readyForReviewBy: advisorSnapshot } : {}),
+      ...(times.processed ? { processedAt: at('processed'), processedBy: advisorSnapshot } : {}),
+      ...(reopened ? { lastReopenedAt: at('reopened'), lastReopenedBy: coordinatorSnapshot, lastReopenReason: reopenReason } : {}),
+    });
+    schedules.push(schedule);
+    advisingScheduleOf.set(studentId, schedule);
+    const activity = (action, step, actor = advisorSnapshot, revision = 1, extra = {}) => new ScheduleActivity({
+      student: student._id,
+      studentId,
+      studentName: student.fullName,
+      schedule: schedule._id,
+      term: term._id,
+      scheduleRevision: revision,
+      action,
+      actor,
+      at: at(step),
+      ...extra,
+    });
+    activities.push(activity(E.SCHEDULE_ACTIVITY_ACTIONS.CREATED, 'created'));
+    if (times.ready) activities.push(activity(E.SCHEDULE_ACTIVITY_ACTIONS.READY_FOR_REVIEW, 'ready'));
+    if (times.processed) activities.push(activity(E.SCHEDULE_ACTIVITY_ACTIONS.PROCESSED, 'processed'));
+    if (reopened) {
+      activities.push(activity(E.SCHEDULE_ACTIVITY_ACTIONS.REOPENED, 'reopened', coordinatorSnapshot, 2, { reason: reopenReason }));
+    }
+    // Workflow status is derived from these actions (Req 6, 122), never typed in.
+    // A pending slot-change request (below) moves Ready for Student Review to Change Request Pending.
+    const WORKFLOW = {
+      draft: [E.WORKFLOW_STATUS.DRAFT, E.BLOCKING_STEPS.BUILD_DRAFT, 'created'],
+      ready_for_review: [E.WORKFLOW_STATUS.READY_FOR_STUDENT_REVIEW, E.BLOCKING_STEPS.STUDENT_REVIEW, 'ready'],
+      processed: [E.WORKFLOW_STATUS.PROCESSED, null, 'processed'],
+      reopened: [E.WORKFLOW_STATUS.REOPENED, E.BLOCKING_STEPS.BUILD_DRAFT, 'reopened'],
+    };
+    const [status, blockingStep, step] = WORKFLOW[state];
+    student.workflow = workflowFor(status, blockingStep, at(step));
+    return null;
+  });
+
+  /* ---------------------------------------------------------------- */
+  /* Slot-change requests (Req 40-48)                                  */
+  /* ---------------------------------------------------------------- */
+  const slotChangeProblems = [];
+  const slotChanges = (data.slotChangeRequests || []).map(({
+    studentId, courseCode, componentType, preferenceNote, hoursAgo: h,
+  }) => {
+    const student = studentOf(studentId);
+    const schedule = advisingScheduleOf.get(studentId);
+    const item = schedule?.items.find((i) => i.courseCode === courseOf(courseCode).code);
+    // Same checks as slotChangeRequestService.createSlotChangeRequest (Req 40).
+    if (schedule?.state !== E.SCHEDULE_STATES.READY_FOR_REVIEW) slotChangeProblems.push(`${studentId}: requests need a schedule that is Ready for Student Review`);
+    if (term.advisingDeadline < hoursAgo(h)) slotChangeProblems.push(`${studentId}: requests are blocked after the advising deadline`);
+    if (!item?.sections?.[componentType]) slotChangeProblems.push(`${studentId}: ${courseCode} has no ${componentType} in the schedule`);
+    student.workflow = workflowFor(
+      E.WORKFLOW_STATUS.CHANGE_REQUEST_PENDING,
+      E.BLOCKING_STEPS.SLOT_CHANGE_DECISION,
+      hoursAgo(h),
+      [E.PENDING_REQUEST_TYPES.SLOT_CHANGE],
+    );
+    return new SlotChangeRequest({
+      term: term._id,
+      schedule: schedule?._id,
+      scheduleItem: item?._id,
+      student: student._id,
+      studentSnapshot: { ...personSnapshot(student), role: E.ROLES.STUDENT },
+      advisor: student.assignedAdvisor,
+      course: item?.course,
+      courseCode: item?.courseCode,
+      componentType,
+      currentSection: item?.sections?.[componentType],
+      preferenceNote,
+      status: E.SLOT_CHANGE_STATUS.PENDING,
+      createdAt: hoursAgo(h),
+    });
+  });
+  assertNone(slotChangeProblems, 'slot-change requests');
+
+  // Seats (Req 22, 30, 76): every schedule takes one seat in each of its sections; no clashes inside a schedule.
+  schedules.forEach((schedule) => {
+    const blocks = schedule.items.flatMap((i) => COMPONENTS.filter((t) => i.sections[t]).map((t) => {
+      const s = sectionById.get(String(i.sections[t]));
+      s.assignedCount += 1;
+      return { label: sectionLabel(s, i.courseCode), meetings: s.meetings };
+    }));
+    findClashes(blocks).forEach(({ first, second }) => scheduleProblems.push(`${schedule.studentId}: ${first.label} clashes with ${second.label}`));
+  });
+  current.sections.filter((s) => s.assignedCount > s.capacity)
+    .forEach((s) => scheduleProblems.push(`${courses.find((c) => String(c._id) === String(s.course)).code} ${s.label} has ${s.assignedCount} students for ${s.capacity} seats`));
+  // A standard schedule is always a copy of its group's template (Req 30, 37).
+  standardScheduleOf.forEach((schedule) => {
+    const group = groupById.get(String(schedule.standardGroup));
+    const key = (list) => list.map((x) => `${x.courseCode}:${COMPONENTS.map((t) => x.sections[t] || '').join(',')}`).sort().join('|');
+    if (key(schedule.items) !== key(group.entries)) scheduleProblems.push(`${schedule.studentId}: schedule does not match its group's template`);
+  });
+  assertNone(scheduleProblems, 'schedules');
+
+  // Current courses (Req 32, 54): one in-progress attempt per course of a processed schedule.
+  schedules.filter((s) => s.state === E.SCHEDULE_STATES.PROCESSED).forEach((schedule) => {
+    const student = studentOf(schedule.studentId);
+    schedule.items.forEach((item) => attempts.push(new CourseAttempt({
+      student: student._id,
+      course: item.course,
+      courseCode: item.courseCode,
+      courseName: courseOf(item.courseCode).name,
+      creditHours: item.creditHours,
+      academicYear: term.academicYear,
+      season: term.season,
+      term: term._id,
+      semesterNumber: student.currentSemester,
+      attemptType: E.ATTEMPT_TYPES.REGULAR,
+      result: E.ATTEMPT_RESULTS.IN_PROGRESS,
+      countsInGpa: false,
+    })));
+  });
+
+  /* ---------------------------------------------------------------- */
+  /* Scheduling preferences (Req 57, 58)                               */
+  /* ---------------------------------------------------------------- */
+  const preferenceProblems = [];
+  const preferences = (data.schedulingPreferences || []).map(({ studentId, items, note }) => {
+    const student = studentOf(studentId);
+    if (student.studentType !== E.STUDENT_TYPES.ADVISING) preferenceProblems.push(`${studentId}: only advising students submit preferences`);
+    const majors = student.major === E.MAJORS.UNDECLARED ? ['ALL'] : ['ALL', student.major];
+    return new SchedulingPreference({
+      student: student._id,
+      term: term._id,
+      note,
+      items: items.map(({ course: code, ...item }) => {
+        if (!code) return item;
+        const offering = offeringByCode.get(courseOf(code).code);
+        // Same course list the preferences page offers: published offerings for the student's major.
+        if (!isPublished(courseOf(code).code) || !offering.eligibleGroups.some((g) => majors.includes(g.major))) {
+          preferenceProblems.push(`${studentId}: ${code} is not offered to ${student.major} students this term`);
+        } else if (!sectionOf(courseOf(code).code, item.componentType, item.groupNumber)) {
+          preferenceProblems.push(`${studentId}: ${code} has no ${item.componentType} group ${item.groupNumber}`);
+        }
+        return { ...item, course: courseOf(code)._id };
+      }),
+    });
+  });
+  assertNone(preferenceProblems, 'scheduling preferences');
 
   return {
     Setting: settings,
     Program: programs,
-    AcademicTerm: [term, ...testTerms], // ADDED BY YAHIA: ...testTerms
+    AcademicTerm: [term, ...testTerms],
     Course: courses,
     Instructor: instructors,
     User: users,
     CourseAttempt: attempts,
     TermStanding: standings,
+    ExtraHoursRequest: extraHoursRequests,
+    FinancialRecord: financialRecords,
+    WalletTransaction: walletTransactions,
     Notification: notifications,
-    CourseOffering: testOfferings, // ADDED BY YAHIA
-    Section: testSections, // ADDED BY YAHIA
+    CourseOffering: [...current.offerings, ...past.offerings],
+    Section: [...current.sections, ...past.sections],
+    ScheduleGroup: scheduleGroups,
+    Schedule: schedules,
+    ScheduleActivity: activities,
+    SwapRequest: swaps,
+    SlotChangeRequest: slotChanges,
+    SchedulingPreference: preferences,
   };
+}
+
+// Does a document fall under a partial index? Supports the filter forms the models use:
+// equality, { $type: 'string' } and { $in: [...] }.
+function matchesPartialFilter(doc, filter = {}) {
+  return Object.entries(filter).every(([path, cond]) => {
+    const value = doc.get(path);
+    if (cond && typeof cond === 'object' && '$type' in cond) return cond.$type === 'string' && typeof value === 'string';
+    if (cond && typeof cond === 'object' && '$in' in cond) return cond.$in.includes(value);
+    return String(value) === String(cond);
+  });
+}
+
+// Unique indexes are enforced by MongoDB on insert, not by validate(); check them here so a
+// duplicate fails `seed:check` instead of failing halfway through `npm run seed`.
+function checkUniqueIndexes(groups) {
+  const errors = [];
+  Object.entries(groups).forEach(([name, docs]) => {
+    models[name].schema.indexes().filter(([, options]) => options.unique).forEach(([fields, options]) => {
+      const caseInsensitive = options.collation?.strength <= 2;
+      const seen = new Map();
+      docs.filter((doc) => matchesPartialFilter(doc, options.partialFilterExpression)).forEach((doc) => {
+        const key = JSON.stringify(Object.keys(fields).map((path) => {
+          const value = doc.get(path) ?? null;
+          return caseInsensitive && typeof value === 'string' ? value.toLowerCase() : String(value);
+        }));
+        if (seen.has(key)) errors.push(`${name} ${options.name || Object.keys(fields).join('+')}: duplicate ${key}`);
+        seen.set(key, doc);
+      });
+    });
+  });
+  if (errors.length) throw new Error(`Seed data breaks unique indexes:\n  ${errors.join('\n  ')}`);
 }
 
 async function validateAll(groups) {
@@ -203,6 +932,7 @@ async function validateAll(groups) {
     errors.push(`${doc.constructor.modelName} ${doc.code || doc.email || doc.key || doc._id}: ${err.message}`);
   })));
   if (errors.length) throw new Error(`Invalid seed data:\n  ${errors.join('\n  ')}`);
+  checkUniqueIndexes(groups);
 }
 
 async function wipeDatabase() {
@@ -216,9 +946,28 @@ async function wipeDatabase() {
   }
 }
 
+// Which student account to log in as for what: ID, name, type, standing, advisor, workflow status.
+function printStudents(groups) {
+  const users = groups.User;
+  const nameOf = (id) => users.find((u) => String(u._id) === String(id))?.fullName || '-';
+  const rows = users.filter((u) => u.studentId).map((s) => [
+    s.studentId,
+    s.fullName,
+    `${s.studentType}${s.accountStatus === E.ACCOUNT_STATUS.INACTIVE ? ' (deactivated)' : ''}`,
+    `${s.major} ${s.currentSemester}`,
+    s.academicStanding,
+    s.studentType === E.STUDENT_TYPES.ADVISING ? nameOf(s.assignedAdvisor) : '-',
+    E.WORKFLOW_STATUS_LABELS[s.workflow?.status] || 'No schedule yet',
+  ]);
+  const widths = rows[0].map((_, i) => Math.max(...rows.map((r) => String(r[i]).length)));
+  console.log('Students:');
+  rows.forEach((r) => console.log(`  ${r.map((c, i) => String(c).padEnd(widths[i])).join('  ')}`));
+}
+
 async function main() {
   const groups = await buildDocuments();
   await validateAll(groups);
+  printStudents(groups);
 
   const counts = Object.entries(groups).map(([name, docs]) => `${name}: ${docs.length}`).join(', ');
   if (DRY_RUN) {
@@ -227,6 +976,11 @@ async function main() {
   }
 
   const conn = await connectDB();
+  // MONGO_URI points at the shared team cluster; each member wipes only their own usms_<name> database.
+  if (!/^usms_/i.test(conn.name) && !process.argv.includes('--any-db')) {
+    throw new Error(`Refusing to wipe database "${conn.name}": seed only your own usms_<name> database `
+      + '(set the database name in MONGO_URI), or pass --any-db if you are sure.');
+  }
   console.log(`Connected to database "${conn.name}". Wiping app collections...`);
   await wipeDatabase();
   await syncAllIndexes();
