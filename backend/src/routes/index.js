@@ -4,6 +4,11 @@ import authRoutes from './authRoutes.js';
 import notificationRoutes from './notificationRoutes.js';
 import userRoutes from './userRoutes.js';
 import advisorRoutes from './advisorRoutes.js';
+import termRoutes from './termRoutes.js';
+import scheduleGroupRoutes from './scheduleGroupRoutes.js';
+import offeringRoutes from './offeringRoutes.js';
+import academicRecordRoutes from './academicRecordRoutes.js';
+import swapRoutes from './swapRoutes.js';
 import studentRoutes from './studentRoutes.js';
 
 const router = Router();
@@ -18,6 +23,9 @@ router.use('/auth', authRoutes);
 router.use('/notifications', notificationRoutes);
 router.use('/users', userRoutes);
 router.use('/advisors', advisorRoutes);
+router.use('/terms', termRoutes);
+router.use('/schedule-groups', scheduleGroupRoutes);
+router.use('/swaps', swapRoutes);
 router.use('/students', studentRoutes);
 
 export default router;
