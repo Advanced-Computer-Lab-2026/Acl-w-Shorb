@@ -29,8 +29,9 @@ test('missing and badly formatted fields are reported', () => {
 test('date order matches the backend rules', () => {
   assert.match(validateTerm({ ...valid, termEnd: '2027-09-01' }).termEnd, /after term start/);
   assert.match(validateTerm({ ...valid, teachingStart: '2027-09-01' }).teachingStart, /within the term/);
-  assert.match(validateTerm({ ...valid, advisingDeadline: '2028-02-20T23:59' }).advisingDeadline, /within the term/);
-  assert.match(validateTerm({ ...valid, swapDeadline: '2027-09-01T10:00' }).swapDeadline, /within the term/);
+  assert.match(validateTerm({ ...valid, advisingDeadline: '2028-02-20T23:59' }).advisingDeadline, /on or before the term end/);
+  // A deadline before the term starts is fine: advising and swaps happen ahead of teaching.
+  assert.equal(validateTerm({ ...valid, swapDeadline: '2027-09-01T10:00' }).swapDeadline, undefined);
 });
 
 test('editing sends only the changed fields', () => {

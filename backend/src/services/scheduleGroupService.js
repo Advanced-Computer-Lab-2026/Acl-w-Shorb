@@ -22,6 +22,7 @@ import { CourseOffering, ScheduleGroup, Section } from '../models/index.js';
 import httpError from '../utils/httpError.js';
 import { describeMeeting, findClashes } from '../utils/timetable.js';
 import { minutesToHHmm } from '../models/_shared.js';
+import { effectiveInstructor, sectionLabel } from './courseOfferingRules.js';
 
 const COMPONENTS = E.values(E.COMPONENT_TYPES); // lecture, tutorial, lab
 const EXCLUSIVE_COMPONENTS = [E.COMPONENT_TYPES.TUTORIAL, E.COMPONENT_TYPES.LAB];
@@ -263,6 +264,10 @@ export async function loadTemplate(id) {
     .populate('entries.course', 'code name creditHours contactHours courseType')
     .populate(SECTION_PATHS);
   if (!group) throw httpError(404, 'Schedule group not found');
+  // Each offering's instructors, so a lecture without its own instructor shows the offering's lecturer
+  // (same rule as the offerings pages). Kept in $locals so entries.offering stays an id.
+  const offerings = await CourseOffering.find({ _id: { $in: group.entries.map((e) => e.offering) } }).select('instructors').lean();
+  group.$locals.offeringInstructors = new Map(offerings.map((o) => [String(o._id), o.instructors]));
   return group;
 }
 
@@ -282,14 +287,18 @@ export async function checkStoredTemplate(group) {
   return validateEntries({ termId, templateCourses, entries, excludeGroupId: group._id });
 }
 
-/** Plain JSON for one section, with readable times and seats left. */
-export function sectionView(section) {
+/**
+ * Plain JSON for one section, with readable times and seats left. The label and instructor follow the
+ * offerings' rules (courseOfferingRules): "Lecture 1" when unlabelled, and a lecture without its own
+ * instructor shows the offering's lecturer (offeringInstructors = that offering's instructors).
+ */
+export function sectionView(section, offeringInstructors = []) {
   if (!section) return null;
   return {
     id: String(section._id),
     type: section.type,
     groupNumber: section.groupNumber,
-    label: section.label || `${section.type} ${section.groupNumber}`,
+    label: sectionLabel(section),
     meetings: (section.meetings || []).map((m) => ({
       day: m.day,
       startMinute: m.startMinute,
@@ -301,7 +310,7 @@ export function sectionView(section) {
     capacity: section.capacity,
     assignedCount: section.assignedCount,
     remainingCapacity: Math.max(0, (section.capacity || 0) - (section.assignedCount || 0)),
-    instructor: section.instructor?.fullName || null,
+    instructor: effectiveInstructor(section, offeringInstructors)?.fullName || null,
   };
 }
 
@@ -322,7 +331,9 @@ export function templateView(group, validation) {
         ? { id: String(e.course._id), code: e.course.code, name: e.course.name, creditHours: e.course.creditHours }
         : { id: String(e.course), code: e.courseCode },
       offering: String(e.offering),
-      sections: Object.fromEntries(COMPONENTS.map((t) => [t, sectionView(e.sections?.[t])])),
+      sections: Object.fromEntries(COMPONENTS.map((t) => [
+        t, sectionView(e.sections?.[t], group.$locals?.offeringInstructors?.get(String(e.offering))),
+      ])),
     })),
     validation: validation || undefined,
     createdAt: group.createdAt,
@@ -362,7 +373,7 @@ export async function getBuilderData(term, major, semester, { excludeGroupId = n
         requiredComponents: course.requiredComponents,
         sections: Object.fromEntries(course.requiredComponents.map((t) => [t, own
           .filter((s) => s.type === t)
-          .map((s) => ({ ...sectionView(s), takenBy: owner.get(String(s._id)) || null }))])),
+          .map((s) => ({ ...sectionView(s, offering.instructors), takenBy: owner.get(String(s._id)) || null }))])),
       };
     }),
   };

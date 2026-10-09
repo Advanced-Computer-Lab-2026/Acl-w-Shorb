@@ -49,12 +49,13 @@ academicTermSchema.pre('validate', function checkDates() {
   if (after('teachingStart', 'teachingEnd')) this.invalidate('teachingEnd', 'Teaching end must be after teaching start');
   if (after('termStart', 'teachingStart')) this.invalidate('teachingStart', 'Teaching must start within the term');
   if (after('teachingEnd', 'termEnd')) this.invalidate('teachingEnd', 'Teaching must end within the term');
-  // Req 16: both deadlines fall inside the term they belong to.
-  if (after('termStart', 'advisingDeadline') || after('advisingDeadline', 'termEnd')) {
-    this.invalidate('advisingDeadline', 'The advising deadline must fall within the term');
+  // Req 16: a deadline cannot be after its term ends. It may fall before the term starts, because
+  // advising and swaps happen ahead of teaching.
+  if (after('advisingDeadline', 'termEnd')) {
+    this.invalidate('advisingDeadline', 'The advising deadline must be on or before the term end');
   }
-  if (after('termStart', 'swapDeadline') || after('swapDeadline', 'termEnd')) {
-    this.invalidate('swapDeadline', 'The swap deadline must fall within the term');
+  if (after('swapDeadline', 'termEnd')) {
+    this.invalidate('swapDeadline', 'The swap deadline must be on or before the term end');
   }
   // "2026/2027": the second year must directly follow the first.
   if (ACADEMIC_YEAR.test(this.academicYear || '')) {

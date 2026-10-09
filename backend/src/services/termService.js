@@ -7,6 +7,7 @@ import mongoose from 'mongoose';
 import * as E from '../constants/index.js';
 import { AcademicTerm, SwapRequest } from '../models/index.js';
 import httpError from '../utils/httpError.js';
+import { WorkflowService } from './workflowService.js';
 
 const DEADLINE_LABELS = {
   [E.TERM_DEADLINES.ADVISING]: 'advising deadline',
@@ -33,9 +34,10 @@ export async function resolveTerm(termId) {
   return term;
 }
 
-/** Throws 400 once the term is over, e.g. to stop preparing schedules for a past term. */
+/** Throws 409 once the term is over, e.g. to stop preparing schedules for a past term. */
 export function assertTermNotEnded(term, now = new Date()) {
-  if (now > term.termEnd) throw httpError(400, `${term.name} has already ended`);
+  // Same status as the offerings' ended-term rule (courseOfferingService.assertTermOpen).
+  if (now > term.termEnd) throw httpError(409, `${term.name} has already ended`);
 }
 
 export function isBeforeDeadline(term, deadline, now = new Date()) {
@@ -53,6 +55,7 @@ export function assertBeforeDeadline(term, deadline, now = new Date()) {
  * Saves a new or edited term inside one transaction:
  *   - makeCurrent: unmarks the previous current term first (only one term can be current)
  *   - a changed swap deadline is copied to the term's open swap requests (SwapRequest.expiresAt)
+ *   - a newly current term: every student's workflow moves to it (Student.workflow is per current term)
  */
 export async function saveTerm(term, { makeCurrent = false } = {}) {
   const swapDeadlineChanged = !term.isNew && term.isModified('swapDeadline');
@@ -68,6 +71,7 @@ export async function saveTerm(term, { makeCurrent = false } = {}) {
         term.isCurrent = true;
       }
       await term.save({ session });
+      if (makeCurrent) await WorkflowService.moveToTerm(term._id, session);
       if (swapDeadlineChanged) {
         await SwapRequest.updateMany(
           { term: term._id, status: E.SWAP_STATUS.OPEN },

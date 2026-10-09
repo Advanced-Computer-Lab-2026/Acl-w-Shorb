@@ -51,12 +51,8 @@ export function validateTerm(values) {
   if (after('teachingStart', 'teachingEnd')) setOnce('teachingEnd', 'Teaching end must be after teaching start');
   if (after('termStart', 'teachingStart')) setOnce('teachingStart', 'Teaching must start within the term');
   if (after('teachingEnd', 'termEnd')) setOnce('teachingEnd', 'Teaching must end within the term');
-  if (after('termStart', 'advisingDeadline') || after('advisingDeadline', 'termEnd')) {
-    setOnce('advisingDeadline', 'The advising deadline must fall within the term');
-  }
-  if (after('termStart', 'swapDeadline') || after('swapDeadline', 'termEnd')) {
-    setOnce('swapDeadline', 'The swap deadline must fall within the term');
-  }
+  if (after('advisingDeadline', 'termEnd')) setOnce('advisingDeadline', 'The advising deadline must be on or before the term end');
+  if (after('swapDeadline', 'termEnd')) setOnce('swapDeadline', 'The swap deadline must be on or before the term end');
   if (values.installmentDueDate && !values.installmentLabel.trim()) {
     errors.installmentLabel = 'Name the installment, e.g. Spring 2027 installment';
   }

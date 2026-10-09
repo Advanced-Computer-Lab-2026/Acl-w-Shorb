@@ -98,7 +98,7 @@ export default function TermFormDialog({ term, onClose, onSaved }) {
         </div>
       </Section>
 
-      <Section title="Deadlines" description="Both deadlines fall within the term. Actions are blocked right after the time shown.">
+      <Section title="Deadlines" description="Each deadline must be on or before the term end. Actions are blocked right after the time shown.">
         <div className="grid gap-4 sm:grid-cols-2">
           {TERM_DEADLINE_FIELDS.map(({ name: field, label, hint }) => (
             <TextField key={field} type="datetime-local" label={label} value={values[field]} onChange={set(field)} error={errors[field]} hint={hint} />
