@@ -4,7 +4,8 @@ import {
   parseTime, normalizeDay, parseMeetings, parseCapacity, normalizeEligibleGroups, missingComponents,
   nextGroupNumbers, findResourceConflicts, findTimetableClashes, sectionLabel, sortSections, instructorKey,
   effectiveInstructor, requiredMeetingCount, meetingCountProblem, isTermEnded,
-  personNameKey, matchInstructor, instructorProblems,
+  personNameKey, matchInstructor, instructorProblems, instructorKindFor, instructorKindProblem,
+  isTutorialOnlyCourse, tutorialOnlyProblem,
 } from './courseOfferingRules.js';
 
 const meeting = (day, start, end, room = 'C7.201') => ({ day, startMinute: start, endMinute: end, room });
@@ -138,17 +139,50 @@ test('findTimetableClashes returns the clashing slots of a timetable', () => {
   assert.deepEqual(clashes, ['MATH 501 Lecture 1']);
 });
 
-test('effectiveInstructor: own instructor wins; a sole offering instructor teaches lecture groups only', () => {
-  const lecturer = { fullName: 'Dr. Lecturer' };
-  const ta = { fullName: 'TA One' };
-  assert.equal(effectiveInstructor({ type: 'tutorial', instructor: ta }, [lecturer]), ta);
-  assert.equal(effectiveInstructor({ type: 'lecture' }, [lecturer]), lecturer);
-  assert.equal(effectiveInstructor({ type: 'tutorial' }, [lecturer]), undefined);
-  assert.equal(effectiveInstructor({ type: 'lecture' }, [lecturer, ta]), undefined); // unknown which one
+test('effectiveInstructor: own instructor wins; a sole doctor teaches lecture groups only', () => {
+  const doctor = { instructorId: 'd1', kind: 'doctor', fullName: 'Dr. Lecturer', email: 'lect@guc.edu.eg' };
+  const ta = { instructorId: 't1', kind: 'ta', fullName: 'TA One', email: 'ta1@guc.edu.eg' };
+  assert.equal(effectiveInstructor({ type: 'tutorial', instructor: ta }, [doctor]), ta);
+  assert.equal(effectiveInstructor({ type: 'lecture' }, [doctor, ta]), doctor); // a TA never lectures
+  assert.equal(effectiveInstructor({ type: 'tutorial' }, [doctor, ta]), undefined);
+  assert.equal(effectiveInstructor({ type: 'lecture' }, [doctor, { ...doctor, instructorId: 'd2', email: 'd2@guc.edu.eg' }]), undefined);
+  assert.equal(effectiveInstructor({ type: 'lecture' }, [ta]), undefined);
+  // Legacy offerings (instructors without a kind) keep the old rule: a sole instructor lectures.
+  const legacy = { fullName: 'Dr. Old' };
+  assert.equal(effectiveInstructor({ type: 'lecture' }, [legacy]), legacy);
 });
 
-test('parallel tutorials without their own instructor do not clash; two lectures of a sole lecturer do', () => {
-  const offeringInstructors = [{ fullName: 'Dr. Lecturer' }];
+test('the same doctor or TA cannot teach two overlapping slots, even in different courses', () => {
+  const ta = { instructorId: 't1', kind: 'ta', fullName: 'Eng. Hana Tarek', email: 'hana.tarek@guc.edu.eg' };
+  const conflicts = findResourceConflicts(
+    [{ id: 'new', label: 'CSEN 401 Tutorial 1', meetings: [meeting('SUN', 600, 690, 'C7.201')], instructor: ta }],
+    [{ id: 'other', label: 'CSEN 301 Tutorial 4', meetings: [meeting('SUN', 645, 735, 'C3.104')], instructor: { ...ta } }],
+  );
+  assert.deepEqual(conflicts.map((c) => c.type), ['instructor']);
+  assert.match(conflicts[0].message, /Eng\. Hana Tarek already teaches CSEN 301 Tutorial 4/);
+  // Back to back is fine.
+  assert.deepEqual(findResourceConflicts(
+    [slot('new', [meeting('SUN', 600, 690, 'A')], { instructor: ta })],
+    [slot('other', [meeting('SUN', 690, 780, 'B')], { instructor: ta })],
+  ), []);
+});
+
+test('instructorKindFor / instructorKindProblem: doctors teach lectures, TAs teach tutorials and labs', () => {
+  assert.equal(instructorKindFor('lecture'), 'doctor');
+  assert.equal(instructorKindFor('tutorial'), 'ta');
+  assert.equal(instructorKindFor('lab'), 'ta');
+  const doctor = { kind: 'doctor', fullName: 'Dr. A' };
+  const ta = { kind: 'ta', fullName: 'Eng. B' };
+  assert.equal(instructorKindProblem('lecture', doctor), null);
+  assert.equal(instructorKindProblem('tutorial', ta), null);
+  assert.equal(instructorKindProblem('lab', ta), null);
+  assert.equal(instructorKindProblem('lecture', ta), 'Eng. B is not a doctor; lectures must be taught by a doctor');
+  assert.equal(instructorKindProblem('tutorial', doctor), 'Dr. A is not a TA; tutorials must be taught by a TA');
+  assert.match(instructorKindProblem('lab', doctor), /labs must be taught by a TA/);
+});
+
+test('parallel tutorials without their own instructor do not clash; two lectures of a sole doctor do', () => {
+  const offeringInstructors = [{ instructorId: 'd1', kind: 'doctor', fullName: 'Dr. Lecturer', email: 'lect@guc.edu.eg' }];
   const asSlot = (id, type, room) => slot(id, [meeting('SAT', 495, 585, room)], { instructor: effectiveInstructor({ type }, offeringInstructors) });
   assert.deepEqual(findResourceConflicts([asSlot('t1', 'tutorial', 'A'), asSlot('t2', 'tutorial', 'B')], []), []);
   assert.deepEqual(
@@ -220,14 +254,56 @@ test('matchInstructor finds the offering instructor by email, or by an unambiguo
   assert.equal(matchInstructor(list, { email: 'someone@guc.edu.eg' }), null);
 });
 
-test('instructorProblems: publishing needs an instructor, staff accounts, and slots taught by the offering instructors', () => {
-  const karim = { user: 'u1', fullName: 'Karim Ahmed', email: 'k1@guc.edu.eg' };
+test('instructorProblems: publishing needs doctors / TAs, slots taught by them, and the right kind per slot', () => {
+  const doctor = { instructorId: 'd1', kind: 'doctor', fullName: 'Dr. Karim Ahmed', email: 'k1@guc.edu.eg' };
+  const ta = { instructorId: 't1', kind: 'ta', fullName: 'Eng. Hana Tarek', email: 'hana@guc.edu.eg' };
   const lecture = { type: 'lecture', groupNumber: 1, meetings: [] };
+  const tutorial = { type: 'tutorial', groupNumber: 3, meetings: [] };
   assert.deepEqual(instructorProblems('CSEN 401', [], [lecture]), ['CSEN 401 has no instructors; add at least one', 'CSEN 401 Lecture 1 has no instructor']);
-  assert.deepEqual(instructorProblems('CSEN 401', [karim], [{ ...lecture, instructor: karim }]), []);
-  assert.deepEqual(instructorProblems('CSEN 401', [{ fullName: 'Old Record', email: 'old@guc.edu.eg' }], []), ['Instructor Old Record is not a staff account; replace them with one']);
+  assert.deepEqual(instructorProblems('CSEN 401', [doctor, ta], [{ ...lecture, instructor: doctor }, { ...tutorial, instructor: ta }]), []);
+  // Older offerings named staff accounts (advisors) or free text: they must be replaced.
   assert.deepEqual(
-    instructorProblems('CSEN 401', [karim], [{ type: 'tutorial', groupNumber: 3, meetings: [], instructor: { fullName: 'Some TA' } }]),
+    instructorProblems('CSEN 401', [{ user: 'u1', fullName: 'Dr. Mona Hassan', email: 'mona.hassan@guc.edu.eg' }], []),
+    ['Instructor Dr. Mona Hassan is not a doctor or TA; replace them with one'],
+  );
+  assert.deepEqual(
+    instructorProblems('CSEN 401', [doctor], [{ ...tutorial, instructor: { fullName: 'Some TA' } }]),
     ["CSEN 401 Tutorial 3 is taught by Some TA, who is not one of the offering's instructors"],
   );
+  assert.deepEqual(
+    instructorProblems('CSEN 401', [doctor, ta], [{ ...lecture, instructor: ta }, { ...tutorial, instructor: doctor }]),
+    [
+      'CSEN 401 Lecture 1: Eng. Hana Tarek is not a doctor; lectures must be taught by a doctor',
+      'CSEN 401 Tutorial 3: Dr. Karim Ahmed is not a TA; tutorials must be taught by a TA',
+    ],
+  );
+});
+
+test('matchInstructor prefers the instructor record', () => {
+  const list = [
+    { instructorId: 'd1', kind: 'doctor', fullName: 'Dr. A', email: 'a@guc.edu.eg' },
+    { instructorId: 't1', kind: 'ta', fullName: 'Eng. B', email: 'b@guc.edu.eg' },
+  ];
+  assert.equal(matchInstructor(list, { instructorId: 't1' }), list[1]);
+  assert.equal(matchInstructor(list, { instructorId: 'x9' }), null);
+});
+
+test('English and German courses are tutorial-only', () => {
+  const german = { code: 'DE 101', discipline: 'german', contactHours: { lecture: 0, tutorial: 4, lab: 0 } };
+  const oldGerman = { code: 'DE 101', discipline: 'german', contactHours: { lecture: 4, tutorial: 0, lab: 0 } };
+  const english = { code: 'AS 102', discipline: 'english', contactHours: { lecture: 0, tutorial: 2, lab: 0 } };
+  const math = { code: 'MATH 103', discipline: 'math', contactHours: { lecture: 4, tutorial: 4, lab: 0 } };
+  assert.equal(isTutorialOnlyCourse(german), true);
+  assert.equal(isTutorialOnlyCourse(english), true);
+  assert.equal(isTutorialOnlyCourse(math), false);
+
+  assert.equal(tutorialOnlyProblem(german), null);
+  assert.equal(tutorialOnlyProblem(math), null);
+  assert.match(tutorialOnlyProblem(oldGerman), /DE 101 is an English \/ German course, which is taught in tutorials only/);
+
+  const twoMeetings = [meeting('SAT', 495, 585), meeting('MON', 495, 585)];
+  assert.equal(meetingCountProblem(german, { type: 'tutorial', groupNumber: 1, meetings: twoMeetings }), null);
+  assert.match(meetingCountProblem(german, { type: 'lecture', groupNumber: 1, meetings: twoMeetings }), /only has tutorial groups \(no lectures\)/);
+  assert.match(meetingCountProblem(oldGerman, { type: 'lecture', groupNumber: 1, meetings: twoMeetings }), /only has tutorial groups/);
+  assert.deepEqual(missingComponents(english, []), ['tutorial']);
 });

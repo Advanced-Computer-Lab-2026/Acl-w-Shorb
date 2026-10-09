@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import BackLink from '../../components/ui/BackLink';
 import Button from '../../components/ui/Button';
+import Badge from '../../components/ui/Badge';
 import Alert from '../../components/ui/Alert';
 import ProblemAlert, { ProblemText } from '../../components/ui/ProblemAlert';
 import EmptyState from '../../components/ui/EmptyState';
@@ -20,7 +21,7 @@ import useOfferingDetails from '../../hooks/useOfferingDetails';
 import { courseOfferingApi } from '../../api/courseOfferingApi';
 import { toProblem } from '../../utils/errorMessage';
 import {
-  SLOT_TYPES, SLOT_TYPE_LABELS, OFFERING_STATUS, courseSlotTypes, groupLabel, slotName,
+  SLOT_TYPES, SLOT_TYPE_LABELS, OFFERING_STATUS, INSTRUCTOR_KIND_LABELS, courseSlotTypes, groupLabel, slotName,
 } from '../../constants/courseOfferings';
 
 function Stat({ label, value }) {
@@ -196,10 +197,15 @@ export default function CourseOfferingDetailPage() {
           {offering.instructors.length ? (
             <ul className="mt-2 space-y-2">
               {offering.instructors.map((ins) => (
-                <li key={ins.user || ins.fullName} className="flex items-start gap-3">
+                <li key={ins.instructorId || ins.user || ins.fullName} className="flex items-start gap-3">
                   <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-indigo-50"><UserRound className="h-4 w-4 text-indigo-600" /></span>
                   <span className="min-w-0">
-                    <span className="block text-sm font-medium text-gray-900 [overflow-wrap:anywhere]">{ins.fullName}</span>
+                    <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium text-gray-900 [overflow-wrap:anywhere]">
+                      {ins.fullName}
+                      {ins.instructorId
+                        ? <Badge color={ins.kind === 'doctor' ? 'indigo' : 'violet'}>{INSTRUCTOR_KIND_LABELS[ins.kind] || ins.kind}</Badge>
+                        : <Badge color="red">Not a doctor or TA</Badge>}
+                    </span>
                     {ins.email && <span className="flex items-start gap-1 text-xs text-gray-500 [overflow-wrap:anywhere]"><Mail className="mt-0.5 h-3 w-3 shrink-0" />{ins.email}</span>}
                   </span>
                 </li>

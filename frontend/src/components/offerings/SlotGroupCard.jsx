@@ -20,7 +20,9 @@ export default function SlotGroupCard({
   const hours = offering.course?.contactHours?.[type] || 0;
   const meetings = requiredMeetings(offering.course, type);
   const missing = offering.missingComponents.includes(type);
-  const singleLecturer = type === 'lecture' && offering.instructors.length === 1 ? offering.instructors[0].fullName : null;
+  // Older lecture groups without their own instructor are taught by the offering's only doctor (see backend effectiveInstructor).
+  const doctors = offering.instructors.filter((i) => i.kind === 'doctor');
+  const singleLecturer = type === 'lecture' && doctors.length === 1 ? doctors[0].fullName : null;
 
   return (
     <section className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm" aria-labelledby={`slots-${type}`}>

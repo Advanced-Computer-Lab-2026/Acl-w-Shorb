@@ -90,6 +90,22 @@ courseSchema.virtual('requiredComponents').get(function requiredComponents() {
   return E.values(E.COMPONENT_TYPES).filter((t) => (c[t] || 0) > 0);
 });
 
+/** English and German courses are taught in tutorials only. */
+courseSchema.virtual('isTutorialOnly').get(function isTutorialOnly() {
+  return E.TUTORIAL_ONLY_DISCIPLINES.includes(this.discipline);
+});
+
+// English / German courses have tutorial hours only. Checked when the hours or discipline change,
+// so an older catalogue entry can still be edited until its hours are fixed.
+courseSchema.pre('validate', function tutorialOnlyHours() {
+  if (!this.isTutorialOnly) return;
+  if (!this.isNew && !this.isModified('contactHours') && !this.isModified('discipline')) return;
+  const c = this.contactHours || {};
+  if ((c.lecture || 0) > 0 || (c.lab || 0) > 0) {
+    this.invalidate('contactHours', 'English and German courses are taught in tutorials only; put all their hours under tutorial');
+  }
+});
+
 courseSchema.pre('validate', function noSelfPrerequisite() {
   if (this._id && (this.prerequisites || []).some((p) => String(p) === String(this._id))) {
     this.invalidate('prerequisites', 'A course cannot be its own prerequisite');

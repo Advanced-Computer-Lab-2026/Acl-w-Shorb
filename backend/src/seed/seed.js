@@ -12,8 +12,8 @@ import bcrypt from 'bcryptjs';
 import mongoose from 'mongoose';
 import connectDB from '../config/db.js';
 import models, {
-  AcademicTerm, Course, CourseAttempt, CourseOffering, Notification, Program, Section, Setting, Staff, Student,
-  TermStanding,
+  AcademicTerm, Course, CourseAttempt, CourseOffering, Instructor, Notification, Program, Section, Setting, Staff,
+  Student, TermStanding,
   DEFAULT_SETTINGS, syncAllIndexes,
 } from '../models/index.js';
 import * as E from '../constants/index.js';
@@ -71,6 +71,12 @@ async function buildDocuments() {
     advisor.advising.history[0].by = coordinator._id;
     return advisor;
   });
+
+  // Doctors and TAs (Req 22, 25): assignable to slots only, never able to log in.
+  const instructors = [
+    ...data.doctors.map((d) => new Instructor({ ...d, kind: E.INSTRUCTOR_KINDS.DOCTOR })),
+    ...data.tas.map((t) => new Instructor({ ...t, kind: E.INSTRUCTOR_KINDS.TA })),
+  ];
 
   const probationThreshold = DEFAULT_SETTINGS.find((s) => s.key === 'gpa.probationThreshold').value;
   const attempts = [];
@@ -181,6 +187,7 @@ async function buildDocuments() {
     Program: programs,
     AcademicTerm: [term, ...testTerms], // ADDED BY YAHIA: ...testTerms
     Course: courses,
+    Instructor: instructors,
     User: users,
     CourseAttempt: attempts,
     TermStanding: standings,

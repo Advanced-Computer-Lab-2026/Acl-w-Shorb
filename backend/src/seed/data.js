@@ -98,20 +98,21 @@ const coreRows = [
   ['DMET 1002', 'Advanced Media Lab', 0, 0, 4, 4, DMET(10), []],
   ['DMET 1003', 'Audio and Acoustics', 2, 2, 0, 4, DMET(10), ['DMET 603', 'COMM 401']],
   // English — sheet gives total hours only and "usually semesters 1–4"; semesters are a guess.
-  ['AS 102', 'English for Academic Purposes', 2, 0, 0, 2, ALL(1), []],
-  ['SM 101', 'Scientific Methods', 2, 0, 0, 2, ALL(2), []],
-  ['RPW 401', 'Research Paper Writing', 2, 0, 0, 2, ALL(3), []],
-  ['CPS 402', 'Communication and Presentation Skills', 2, 0, 0, 2, ALL(4), []],
+  // English and German courses are taught in tutorials only, so all their hours are tutorial hours.
+  ['AS 102', 'English for Academic Purposes', 0, 2, 0, 2, ALL(1), []],
+  ['SM 101', 'Scientific Methods', 0, 2, 0, 2, ALL(2), []],
+  ['RPW 401', 'Research Paper Writing', 0, 2, 0, 2, ALL(3), []],
+  ['CPS 402', 'Communication and Presentation Skills', 0, 2, 0, 2, ALL(4), []],
 ];
 
 // Humanities per Req 60: German courses, Introduction to Management, Project Management.
 const humaRows = [
   ['MNGT 601', 'Introduction to Management', 2, 0, 0, 2, ALL(6), []],
   ['HUMA 1001', 'Project Management', 2, 2, 0, 4, ALL(10), []],
-  ['DE 101', 'German 1', 4, 0, 0, 4, ALL(1), []],
-  ['DE 202', 'German 2', 4, 0, 0, 4, ALL(2), ['DE 101']],
-  ['DE 303', 'German 3', 4, 0, 0, 4, ALL(3), ['DE 202']],
-  ['DE 404', 'German 4', 4, 0, 0, 4, ALL(4), ['DE 303']],
+  ['DE 101', 'German 1', 0, 4, 0, 4, ALL(1), []],
+  ['DE 202', 'German 2', 0, 4, 0, 4, ALL(2), ['DE 101']],
+  ['DE 303', 'German 3', 0, 4, 0, 4, ALL(3), ['DE 202']],
+  ['DE 404', 'German 4', 0, 4, 0, 4, ALL(4), ['DE 303']],
 ];
 
 // 10 mock electives (curriculum sheet only has "Elective I / II" placeholders in semesters 9–10).
@@ -190,6 +191,35 @@ export const advisors = [
 
 export const coordinator = { fullName: 'Dr. Tarek Samir', email: 'coordinator@guc.edu.eg', department: 'MET' };
 export const administrator = { fullName: 'Nour Ibrahim', email: 'admin@guc.edu.eg', department: 'MET' };
+
+/* ------------------------------------------------------------------ */
+/* Instructors (Req 22, 25): doctors teach lectures, TAs teach         */
+/* tutorials and labs. Not user accounts: they cannot log in.          */
+/* ------------------------------------------------------------------ */
+export const doctors = [
+  { fullName: 'Dr. Ahmed Fathy', email: 'ahmed.fathy@guc.edu.eg', department: 'CSEN' },
+  { fullName: 'Dr. Rania Abdelaziz', email: 'rania.abdelaziz@guc.edu.eg', department: 'CSEN' },
+  { fullName: 'Dr. Hossam Eldin', email: 'hossam.eldin@guc.edu.eg', department: 'CSEN' },
+  { fullName: 'Dr. Yasmine Kamal', email: 'yasmine.kamal@guc.edu.eg', department: 'DMET' },
+  { fullName: 'Dr. Sherif Galal', email: 'sherif.galal@guc.edu.eg', department: 'DMET' },
+  { fullName: 'Dr. Nadia Saleh', email: 'nadia.saleh@guc.edu.eg', department: 'MATH' },
+  { fullName: 'Dr. Waleed Ragab', email: 'waleed.ragab@guc.edu.eg', department: 'PHYS' },
+  { fullName: 'Dr. Mai Lotfy', email: 'mai.lotfy@guc.edu.eg', department: 'MNGT' },
+];
+
+export const tas = [
+  { fullName: 'Eng. Mostafa Adly', email: 'mostafa.adly@guc.edu.eg', department: 'CSEN' },
+  { fullName: 'Eng. Hana Tarek', email: 'hana.tarek@guc.edu.eg', department: 'CSEN' },
+  { fullName: 'Eng. Khaled Mansour', email: 'khaled.mansour@guc.edu.eg', department: 'CSEN' },
+  { fullName: 'Eng. Dina Fawzy', email: 'dina.fawzy@guc.edu.eg', department: 'CSEN' },
+  { fullName: 'Eng. Amr Zaki', email: 'amr.zaki@guc.edu.eg', department: 'DMET' },
+  { fullName: 'Eng. Nourhan Essam', email: 'nourhan.essam@guc.edu.eg', department: 'DMET' },
+  { fullName: 'Eng. Ziad Hamdy', email: 'ziad.hamdy@guc.edu.eg', department: 'MATH' },
+  { fullName: 'Ms. Sara Weber', email: 'sara.weber@guc.edu.eg', department: 'German' },
+  { fullName: 'Ms. Laura Klein', email: 'laura.klein@guc.edu.eg', department: 'German' },
+  { fullName: 'Ms. Reem Shawky', email: 'reem.shawky@guc.edu.eg', department: 'English' },
+  { fullName: 'Mr. Tamer Hosny', email: 'tamer.hosny@guc.edu.eg', department: 'English' },
+];
 
 /* ------------------------------------------------------------------ */
 /* Advising students                                                   */

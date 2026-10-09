@@ -12,6 +12,7 @@ import ExitExamRequest from './ExitExamRequest.js';
 import ExtraHoursRequest from './ExtraHoursRequest.js';
 import FinancialRecord from './FinancialRecord.js';
 import GraduationPlan from './GraduationPlan.js';
+import Instructor from './Instructor.js';
 import MandatoryCourseRemovalRequest from './MandatoryCourseRemovalRequest.js';
 import Notification from './Notification.js';
 import OtpToken from './OtpToken.js';
@@ -37,6 +38,7 @@ const models = {
   ExtraHoursRequest,
   FinancialRecord,
   GraduationPlan,
+  Instructor,
   MandatoryCourseRemovalRequest,
   Notification,
   OtpToken,
@@ -80,6 +82,7 @@ export {
   ExtraHoursRequest,
   FinancialRecord,
   GraduationPlan,
+  Instructor,
   MandatoryCourseRemovalRequest,
   Notification,
   OtpToken,
