@@ -76,7 +76,9 @@ export function notFound(req, res) {
   // Errors we threw on purpose with httpError(), or client errors from Express itself.
   const status = err.status || err.statusCode;
   if (status && (status < 500 || err.expose)) {
-    return res.status(status).json({ message: err.message });
+    return res.status(status).json(err.details === undefined
+      ? { message: err.message }
+      : { message: err.message, details: err.details });
   }
 
   // Anything else is a bug: log it, but don't leak internals to the client.

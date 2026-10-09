@@ -1,0 +1,273 @@
+import { useMemo, useState } from 'react';
+import Modal from './Modal';
+import CourseDetailModal from './CourseDetailModal';
+
+// Modular configuration for major period timings and breaks
+export const MAJOR_PERIOD_CONFIGS = {
+  engineering: {
+    id: 'engineering',
+    name: 'Engineering Major',
+    periods: [
+      { id: 'P1', title: '1st Period', startTime: '08:15', endTime: '09:45' },
+      { id: 'P2', title: '2nd Period', startTime: '10:00', endTime: '11:30' },
+      { id: 'P3', title: '3rd Period', startTime: '11:45', endTime: '13:15' },
+      { id: 'P4', title: '4th Period', startTime: '13:45', endTime: '15:15' },
+      { id: 'P5', title: '5th Period', startTime: '15:45', endTime: '17:15' },
+    ],
+    breaks: [
+      { id: 'B1', title: 'Break', startTime: '09:45', endTime: '10:00', afterPeriodIndex: 0 },
+      { id: 'B2', title: 'Break', startTime: '13:15', endTime: '13:45', afterPeriodIndex: 2 },
+      { id: 'B3', title: 'Break', startTime: '15:15', endTime: '15:45', afterPeriodIndex: 3 },
+    ],
+  },
+  management: {
+    id: 'management',
+    name: 'Management Major',
+    periods: [
+      { id: 'P1', title: '1st Period', startTime: '08:30', endTime: '10:00' },
+      { id: 'P2', title: '2nd Period', startTime: '10:15', endTime: '11:45' },
+      { id: 'P3', title: '3rd Period', startTime: '12:00', endTime: '13:30' },
+      { id: 'P4', title: '4th Period', startTime: '14:00', endTime: '15:30' },
+      { id: 'P5', title: '5th Period', startTime: '15:45', endTime: '17:15' },
+    ],
+    breaks: [
+      { id: 'B1', title: 'Break', startTime: '10:00', endTime: '10:15', afterPeriodIndex: 0 },
+      { id: 'B2', title: 'Break', startTime: '13:30', endTime: '14:00', afterPeriodIndex: 2 },
+    ],
+  },
+};
+
+const DAYS_MAP = [
+  { code: 'SUN', label: 'Sunday' },
+  { code: 'MON', label: 'Monday' },
+  { code: 'TUE', label: 'Tuesday' },
+  { code: 'WED', label: 'Wednesday' },
+  { code: 'THU', label: 'Thursday' },
+];
+
+const parseTimeToMinutes = (timeStr) => {
+  if (!timeStr) return 0;
+  const [h, m] = timeStr.split(':').map(Number);
+  return h * 60 + m;
+};
+
+// Deterministic color palette generator per course
+const generateCourseColor = (courseCode) => {
+  const palette = [
+    { bg: 'bg-indigo-600', hover: 'hover:bg-indigo-700', badge: 'bg-indigo-800' },
+    { bg: 'bg-emerald-600', hover: 'hover:bg-emerald-700', badge: 'bg-emerald-800' },
+    { bg: 'bg-amber-600', hover: 'hover:bg-amber-700', badge: 'bg-amber-800' },
+    { bg: 'bg-rose-600', hover: 'hover:bg-rose-700', badge: 'bg-rose-800' },
+    { bg: 'bg-cyan-600', hover: 'hover:bg-cyan-700', badge: 'bg-cyan-800' },
+    { bg: 'bg-purple-600', hover: 'hover:bg-purple-700', badge: 'bg-purple-800' },
+    { bg: 'bg-teal-600', hover: 'hover:bg-teal-700', badge: 'bg-teal-800' },
+    { bg: 'bg-blue-600', hover: 'hover:bg-blue-700', badge: 'bg-blue-800' },
+  ];
+
+  if (!courseCode) return palette[0];
+  let hash = 0;
+  for (let i = 0; i < courseCode.length; i++) {
+    hash = courseCode.charCodeAt(i) + ((hash << 5) - hash);
+  }
+  return palette[Math.abs(hash) % palette.length];
+};
+
+const ScheduleGrid = ({
+  events = [],
+  majorConfig = MAJOR_PERIOD_CONFIGS.engineering
+}) => {
+  const [selectedEvent, setSelectedEvent] = useState(null);
+  const periods = majorConfig.periods;
+  const breaks = majorConfig.breaks || [];
+
+  // Build ordered list of columns (periods + breaks)
+  const columns = useMemo(() => {
+    const cols = [];
+    periods.forEach((period, idx) => {
+      cols.push({ ...period, isBreak: false });
+      const breakAfter = breaks.find((b) => b.afterPeriodIndex === idx);
+      if (breakAfter) {
+        cols.push({ ...breakAfter, isBreak: true });
+      }
+    });
+    return cols;
+  }, [periods, breaks]);
+
+  const filteredEvents = events;
+
+  // Calculate which days have no events to mark them as "Days Off"
+  const daysStatus = useMemo(() => {
+    const activeDays = new Set(filteredEvents.map(e => e.day));
+    return DAYS_MAP.map(day => ({
+      ...day,
+      isOff: !activeDays.has(day.code)
+    }));
+  }, [filteredEvents]);
+
+  // Helper to match an event to a period column
+  const getPeriodColumnIndex = (event) => {
+    const eventStart = parseTimeToMinutes(event.startTime);
+
+    const periodIdx = periods.findIndex((p) => {
+      const pStart = parseTimeToMinutes(p.startTime);
+      const pEnd = parseTimeToMinutes(p.endTime);
+      return Math.abs(eventStart - pStart) <= 15 || (eventStart >= pStart && eventStart < pEnd);
+    });
+
+    if (periodIdx === -1) return -1;
+
+    const period = periods[periodIdx];
+    return columns.findIndex((c) => !c.isBreak && c.id === period.id);
+  };
+
+  const handleCardClick = (event) => {
+    setSelectedEvent(event);
+    // if (onEventClick) onEventClick(event); // Optional: add if passed via props
+  };
+
+  return (
+    <div className="flex flex-col gap-4 w-full overflow-x-auto pb-4">
+      {/* Grid Container */}
+      <div
+        className="grid gap-1 bg-gray-100 p-1.5 rounded-xl border border-gray-200 w-full"
+        style={{
+          gridTemplateColumns: `100px ${columns
+            .map((c) => (c.isBreak ? '50px' : 'minmax(0, 1fr)'))
+            .join(' ')}`,
+          gridTemplateRows: `auto repeat(${DAYS_MAP.length}, minmax(80px, auto))`,
+        }}
+      >
+        {/* Header Corner */}
+        <div className="bg-white rounded-lg p-2 flex items-center justify-center font-semibold text-xs text-gray-400 border border-gray-100">
+          Day / Period
+        </div>
+
+        {/* X-Axis Header: Periods & Breaks */}
+        {columns.map((col, idx) => (
+          <div
+            key={idx}
+            className={`rounded-lg p-2 text-center flex flex-col justify-center border shadow-2xs ${
+              col.isBreak
+                ? 'bg-gray-50 border-dashed border-gray-200 text-gray-400'
+                : 'bg-white border-gray-100 text-gray-700'
+            }`}
+          >
+            <span className="text-xs font-bold">{col.title}</span>
+            <span className="text-[10px] text-gray-400 font-medium mt-0.5">
+              {col.startTime} - {col.endTime}
+            </span>
+          </div>
+        ))}
+
+        {/* Y-Axis: Days */}
+        {daysStatus.map((dayObj, idx) => (
+          <div
+            key={dayObj.code}
+            className={`rounded-lg px-2 py-3 text-xs font-bold flex items-center justify-center shadow-2xs border transition-colors ${
+              dayObj.isOff 
+                ? 'bg-gray-50 text-gray-400 border-gray-200/60' // Dim the day label if it's a day off
+                : 'bg-white text-gray-700 border-gray-100'
+            }`}
+            style={{ gridRowStart: idx + 2, gridColumnStart: 1 }}
+          >
+            {dayObj.label}
+          </div>
+        ))}
+
+        {/* Empty Cells & Days Off Overlays */}
+        {daysStatus.map((dayObj, dayIdx) => {
+          if (dayObj.isOff) {
+            // Render a single wide block for the Day Off
+            return (
+              <div
+                key={`day-off-${dayIdx}`}
+                className="rounded-lg bg-gray-50 border-2 border-dashed border-gray-200 flex items-center justify-center min-h-[80px]"
+                style={{
+                  gridRowStart: dayIdx + 2,
+                  gridColumnStart: 2,
+                  gridColumnEnd: columns.length + 2,
+                }}
+              >
+                <span className="text-gray-400 font-semibold tracking-[0.2em] uppercase text-sm bg-white/50 px-4 py-1 rounded-full border border-gray-100">
+                  Day Off
+                </span>
+              </div>
+            );
+          }
+
+          // Render normal empty cells for days with events
+          return columns.map((col, colIdx) => (
+            <div
+              key={`${dayIdx}-${colIdx}`}
+              className={`rounded-lg border ${
+                col.isBreak
+                  ? 'bg-gray-100/50 border-dashed border-gray-200/60'
+                  : 'bg-white/60 border-dashed border-gray-200/50'
+              }`}
+              style={{
+                gridRowStart: dayIdx + 2,
+                gridColumnStart: colIdx + 2,
+              }}
+            />
+          ));
+        })}
+
+        {/* Events Overlay */}
+        {filteredEvents.map((event, index) => {
+          const dayIndex = DAYS_MAP.findIndex((d) => d.code === event.day);
+          const colIndex = getPeriodColumnIndex(event);
+
+          if (dayIndex === -1 || colIndex === -1) return null;
+
+          const rowIndex = dayIndex + 2;
+          const color = generateCourseColor(event.courseCode);
+
+          return (
+            <div
+              key={`${event.courseCode}-${index}`}
+              onClick={() => handleCardClick(event)}
+              style={{
+                gridRowStart: rowIndex,
+                gridRowEnd: rowIndex + 1,
+                gridColumnStart: colIndex + 2,
+                gridColumnEnd: colIndex + 3,
+              }}
+              className={`z-10 m-0.5 p-2 rounded-lg text-white shadow-xs cursor-pointer transition-all duration-150 hover:scale-[1.02] hover:shadow-md flex flex-col justify-between ${color.bg} ${color.hover}`}
+            >
+              <div>
+                <div className="flex justify-between items-start gap-1">
+                  <span className="font-bold text-[11px] uppercase tracking-wide">
+                    {event.courseCode}
+                  </span>
+                  <span className={`text-[9px] px-1 py-0.2 rounded font-semibold ${color.badge}`}>
+                    {event.type ? event.type.toUpperCase() : event.slotLabel}
+                  </span>
+                </div>
+                <p className="text-[11px] font-medium line-clamp-1 opacity-90 mt-0.5">
+                  {event.courseName}
+                </p>
+              </div>
+
+              <div className="text-[10px] opacity-80 flex justify-between items-center mt-1.5 pt-1 border-t border-white/20 font-medium">
+                <span>{event.room}</span>
+                <span>
+                  {event.startTime} - {event.endTime}
+                </span>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      <Modal
+        open={!!selectedEvent}
+        onClose={() => setSelectedEvent(null)}
+        title="Course Details"
+      >
+        <CourseDetailModal event={selectedEvent} />
+      </Modal>
+    </div>
+  );
+};
+
+export default ScheduleGrid;

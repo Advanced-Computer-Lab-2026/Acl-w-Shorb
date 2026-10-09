@@ -1,3 +1,4 @@
+import jwt from 'jsonwebtoken';
 import mongoose from 'mongoose';
 import * as E from '../constants/index.js';
 <<<<<<< HEAD
@@ -9,10 +10,51 @@ import httpError from '../utils/httpError.js';
 import { WorkflowService } from '../services/workflowService.js';
 
 /**
+ * User Authentication logic for logging in and obtaining a JWT.
+ */
+export const login = async (req, res) => {
+  try {
+    const { email, password } = req.body;
+
+    if (!email || !password) throw httpError(400, 'Email and password are required');
+
+    const user = await User.findOne({ email }).select('+password');
+
+    if (!user || !(await user.comparePassword(password))) {
+      throw httpError(401, 'Invalid email or password');
+    }
+
+    if (user.accountStatus !== E.ACCOUNT_STATUS.ACTIVE) {
+      throw httpError(403, `Account is ${user.accountStatus}. Please contact an administrator.`);
+    }
+
+    const token = jwt.sign(
+      { id: user._id, role: user.role },
+      process.env.JWT_SECRET,
+      { expiresIn: '24h' }
+    );
+
+    res.status(200).json({
+      success: true,
+      token,
+      user: {
+        id: user._id,
+        fullName: user.fullName,
+        email: user.email,
+        role: user.role,
+      },
+    });
+  } catch (error) {
+    throw error;
+  }
+};
+
+/**
  * StudentController handles the management of students for Coordinators and Admins.
  * Implements requirements 6, 7, 8, and 9 from Book1.csv.
  */
 export const getStudents = async (req, res) => {
+
   try {
     const {
       search,
@@ -278,6 +320,52 @@ export async function getMyProfile(req, res) {
 	});
 }
 
+// GET /api/users/students/search — Search students by fullName, email, or studentId
+export async function searchStudents(req, res) {
+    try {
+        const { q } = req.query;
+
+        if (!q || !q.trim()) {
+            return res.json({ students: [] });
+        }
+
+        const allowedRoles = ['ADVISOR', 'COORDINATOR', 'ADMINISTRATOR', 'advisor', 'coordinator', 'administrator'];
+        if (!allowedRoles.includes(req.user.role)) {
+            return res.status(403).json({ message: 'Permission denied.' });
+        }
+
+        const queryRegex = new RegExp(q.trim(), 'i');
+
+        // Search for users with the 'student' role matching fullName, email, or studentId
+        const students = await User.find({
+            role: { $in: ['student', 'STUDENT'] },$or: [
+                { fullName: queryRegex },
+                { email: queryRegex },
+                { studentId: queryRegex },
+            ],
+        })
+        .select('_id fullName email studentId major studentType faculty isAdvising assignedAdvisor')
+        .limit(10)
+        .lean();
+
+        // Format search output for frontend consumer components
+        const formattedStudents = students.map((s) => ({
+            _id: s._id,
+            fullName: s.fullName,
+            email: s.email,
+            studentId: s.studentId,
+            major: s.major,
+            faculty: s.faculty,
+            isAdvising: s.studentType === 'advising' || Boolean(s.isAdvising),
+            assignedAdvisor: s.assignedAdvisor
+        }));
+
+        res.json({ students: formattedStudents });
+    } catch (error) {
+        console.error(`[searchStudents] Error: ${error.message}`);
+        res.status(500).json({ message: 'An error occurred while searching for students.' });
+    }
+}
 // PATCH /api/users/:id/status  { status: 'active' | 'inactive' } — Req 10 (Administrator only)
 // Only flips accountStatus. Nothing is deleted, so academic, scheduling and audit history stays.
 export async function updateAccountStatus(req, res) {

@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { fetchStudents } from '../api/userApi';
+import { userApi } from '../api/userApi';
 
 export const useStudentList = () => {
     const [students, setStudents] = useState([]);
@@ -23,7 +23,7 @@ export const useStudentList = () => {
     setError(null);
     try {
         const params = { search: currentSearch, ...currentFilters };
-        
+
         // Clean up empty parameters (falsy values)
         Object.keys(params).forEach(key => {
         if (params[key] === '' || params[key] === null || params[key] === undefined) {
@@ -31,7 +31,7 @@ export const useStudentList = () => {
         }
         });
 
-        const response = await fetchStudents(params);
+        const response = await userApi.fetchStudents(params);
 
         const studentList = response.data || [];
         setStudents(studentList);
