@@ -1,18 +1,17 @@
 import { Router } from 'express';
-<<<<<<< HEAD
-import * as E from '../constants/index.js';
-import { assignAdvisor } from '../controllers/studentController.js';
-import { requireAuth, requireRole } from '../middleware/auth.js';
-
-const router = Router();
-
-router.put('/:id/advisor', requireAuth, requireRole(E.ROLES.COORDINATOR), assignAdvisor);
-=======
 import { getStudents, getStudentById } from '../controllers/userController.js';
+import { assignAdvisor, getMyAdvisor } from '../controllers/studentController.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { ROLES } from '../constants/index.js';
 
 const router = Router();
+
+/**
+ * @route   GET /api/students/me/advisor
+ * @desc    An advising student sees their assigned advisor's name and GUC email (Req 15)
+ * @access  Protected (Student)
+ */
+router.get('/me/advisor', requireAuth, requireRole(ROLES.STUDENT), getMyAdvisor);
 
 /**
  * @route   GET /api/students
@@ -27,6 +26,12 @@ router.get('/', requireAuth, requireRole(ROLES.COORDINATOR, ROLES.ADMINISTRATOR)
  * @access  Protected (Coordinator, Administrator)
  */
 router.get('/:id', requireAuth, requireRole(ROLES.COORDINATOR, ROLES.ADMINISTRATOR), getStudentById);
->>>>>>> origin/main
+
+/**
+ * @route   PUT /api/students/:id/advisor   { advisorEmail }
+ * @desc    Assign or reassign an advisor to an advising student (Req 14)
+ * @access  Protected (Coordinator)
+ */
+router.put('/:id/advisor', requireAuth, requireRole(ROLES.COORDINATOR), assignAdvisor);
 
 export default router;

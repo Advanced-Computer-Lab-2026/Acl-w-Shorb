@@ -4,6 +4,26 @@ import * as E from '../constants/index.js';
 import { User, Student } from '../models/User.js';
 import httpError from '../utils/httpError.js';
 
+// GET /api/students/me/advisor — Req 15: an advising student sees only their advisor's name and GUC email.
+export async function getMyAdvisor(req, res) {
+    const student = req.user; // loaded by requireAuth
+    if (student.studentType !== E.STUDENT_TYPES.ADVISING) {
+        throw httpError(403, 'Only advising students have an assigned advisor');
+    }
+
+    await student.populate({ path: 'assignedAdvisor', select: 'fullName email' });
+    if (!student.assignedAdvisor) {
+        return res.json({ advisor: null, message: 'No advisor has been assigned to you yet' });
+    }
+
+    res.json({
+        advisor: {
+            fullName: student.assignedAdvisor.fullName,
+            email: student.assignedAdvisor.email,
+        },
+    });
+}
+
 // PUT /api/students/:id/advisor  { advisorEmail }
 // Only touches assignedAdvisor + advisorHistory. Schedule, requests and plans are never modified.
 export async function assignAdvisor(req, res) {
