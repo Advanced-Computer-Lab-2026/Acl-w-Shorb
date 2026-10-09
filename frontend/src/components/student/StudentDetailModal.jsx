@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { X, User, Mail, Hash, BookOpen, Clock, AlertCircle } from 'lucide-react';
 import { userApi } from '../../api/userApi';
-import StatusBadge from './statusBadge';
+import StatusBadge from './StatusBadge';
 
 const StudentDetailsModal = ({ studentId, onClose }) => {
   const [student, setStudent] = useState(null);
