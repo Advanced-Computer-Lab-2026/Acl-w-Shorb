@@ -20,7 +20,6 @@ export function toFormValues(term) {
     swapDeadline: toDeadlineInput(term?.swapDeadline),
     installmentLabel: term?.installment?.label ?? '',
     installmentDueDate: toDayInput(term?.installment?.dueDate),
-    isCurrent: false,
   };
 }
 
@@ -79,11 +78,10 @@ export function toTermBody(values, initial = null) {
   if (installmentChanged && (values.installmentLabel.trim() || values.installmentDueDate)) {
     full.installment = { label: values.installmentLabel.trim(), dueDate: values.installmentDueDate || undefined };
   }
-  if (values.isCurrent) full.isCurrent = true;
   if (!initial) return full;
 
-  const before = toTermBody({ ...initial, isCurrent: false });
+  const before = toTermBody(initial);
   return Object.fromEntries(Object.entries(full).filter(([key, value]) => (
-    key === 'installment' || key === 'isCurrent' || value !== before[key]
+    key === 'installment' || value !== before[key]
   )));
 }

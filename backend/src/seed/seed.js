@@ -28,6 +28,7 @@ import { buildHistory } from './history.js';
 import { passwordProblems } from '../utils/password.js';
 import personSnapshot from '../utils/personSnapshot.js';
 import { findClashes } from '../utils/timetable.js';
+import { neighbourGapProblems } from '../utils/termRules.js';
 import {
   effectiveInstructor, findResourceConflicts, instructorProblems, meetingCountProblem, missingComponents,
   sectionLabel, tutorialOnlyProblem,
@@ -74,6 +75,12 @@ async function buildDocuments() {
   const term = new AcademicTerm(data.currentTerm);
   // Extra terms (Req 16, 17): one past, one upcoming. Neither is current.
   const testTerms = (data.testTerms || []).map((t) => new AcademicTerm(t));
+  // Terms are validated one by one by the model; the gap between neighbours needs them all (Req 16).
+  const termInfo = [term, ...testTerms].map((t) => ({
+    name: `${t.season[0].toUpperCase()}${t.season.slice(1)} ${t.academicYear}`, season: t.season, termStart: t.termStart, termEnd: t.termEnd,
+  }));
+  assertNone(termInfo.flatMap((t, i) => neighbourGapProblems(t, termInfo.filter((_, j) => j !== i))
+    .map((p) => `${t.name}: ${p.message}`)), 'academic terms');
 
   // Courses: create first so every course has an _id, then resolve prerequisite codes.
   const courses = data.courses.map(({ prerequisiteCodes, ...c }) => new Course(c));

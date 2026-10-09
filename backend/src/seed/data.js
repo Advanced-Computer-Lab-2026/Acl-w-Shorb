@@ -17,14 +17,14 @@ export const currentTerm = {
   season: 'winter',
   termStart: new Date('2026-09-19'),
   termEnd: new Date('2027-01-31'),
-  // Teaching starts late on purpose: both deadlines must fall in the first week of teaching (Req 16), so
-  // this keeps swaps (Req 35-39) and advising actions (Req 40, 57) open while the team tests.
-  // To test "blocked after the deadline", move teaching start and the deadline into the past on the
-  // admin terms page, then move them back.
-  teachingStart: new Date('2026-10-17'),
+  // Teaching starts as late as September allows and both deadlines are as late as the rules allow
+  // (end of the 2nd teaching week, Req 16), so swaps (Req 35-39) and advising actions (Req 40, 57)
+  // stay open for testing until 14 Oct 2026. To test "blocked after the deadline", move the deadline
+  // earlier (it must stay on or after teaching start) on the admin terms page.
+  teachingStart: new Date('2026-09-30'),
   teachingEnd: new Date('2027-01-07'),
-  advisingDeadline: new Date('2026-10-24T23:59:59'),
-  swapDeadline: new Date('2026-10-24T23:59:59'),
+  advisingDeadline: new Date('2026-10-14T23:59:59'),
+  swapDeadline: new Date('2026-10-14T23:59:59'),
   installment: { label: 'Spring 2027 installment', dueDate: new Date('2027-02-01') },
   isCurrent: true,
 };
@@ -449,17 +449,17 @@ export const testTerms = [
     termStart: new Date('2026-02-07'),
     termEnd: new Date('2026-06-30'),
     teachingStart: new Date('2026-02-14'),
-    teachingEnd: new Date('2026-05-28'),
+    teachingEnd: new Date('2026-06-11'),
     advisingDeadline: new Date('2026-02-21T23:59:59'),
     swapDeadline: new Date('2026-02-20T23:59:59'),
   },
   {
     academicYear: '2026/2027',
     season: 'spring',
-    termStart: new Date('2027-02-06'),
+    termStart: new Date('2027-02-07'), // 1 week after Winter 2026/2027 ends
     termEnd: new Date('2027-06-30'),
     teachingStart: new Date('2027-02-13'),
-    teachingEnd: new Date('2027-05-27'),
+    teachingEnd: new Date('2027-06-10'),
     advisingDeadline: new Date('2027-02-20T23:59:59'),
     swapDeadline: new Date('2027-02-19T23:59:59'),
     installment: { label: 'Summer 2027 installment', dueDate: new Date('2027-07-01') },

@@ -15,7 +15,7 @@ import {
 } from '../../constants/terms';
 import { toFormValues, validateTerm, toTermBody } from './termForm';
 import {
-  currentTermBlock, seasonBounds, suggestedDates, summerGapFor,
+  TERM_MARGIN_DAYS, DEADLINE_WEEKS, neighbourGapsFor, suggestedDates, teachingBounds,
 } from './termRules';
 
 const DATE_FIELDS = ['termStart', 'termEnd', 'teachingStart', 'teachingEnd', 'advisingDeadline', 'swapDeadline'];
@@ -36,19 +36,21 @@ function Section({ title, description, children }) {
 const shiftDay = (day, days) => (day ? new Date(new Date(day).getTime() + days * DAY).toISOString().slice(0, 10) : undefined);
 const weeks = (from, to) => Math.round((new Date(to) - new Date(from)) / (7 * DAY));
 const validDay = (day) => /^\d{4}-\d{2}-\d{2}$/.test(day || '');
+// The term end is a whole day (midnight UTC); the backend treats the term as over right after it.
+const isTermOver = (day, now = new Date()) => validDay(day) && new Date(day) < now;
 
 // The allowed range of each date picker, so impossible dates cannot be picked (the rules still check typed ones).
 function pickerBounds(values) {
-  const { start = {}, end = {} } = seasonBounds(values.academicYear.trim(), values.season, values.termStart);
-  const lastTeachingWeekDay = shiftDay(values.teachingStart, 7);
+  const { start = {}, end = {} } = teachingBounds(values.academicYear.trim(), values.season, values.teachingStart);
+  const deadlineLastDay = shiftDay(values.teachingStart, DEADLINE_WEEKS * 7);
   return {
-    termStart: start,
-    termEnd: end,
-    teachingStart: { min: values.termStart || undefined, max: values.termEnd || undefined },
-    teachingEnd: { min: shiftDay(values.teachingStart, 1), max: values.termEnd || undefined },
-    swapDeadline: validDay(values.teachingStart) ? { min: `${values.teachingStart}T00:00`, max: `${lastTeachingWeekDay}T23:59` } : {},
-    advisingDeadline: validDay(values.termStart) && lastTeachingWeekDay
-      ? { min: `${shiftDay(values.termStart, -56)}T00:00`, max: `${lastTeachingWeekDay}T23:59` } : {},
+    teachingStart: start,
+    teachingEnd: end,
+    termStart: { min: shiftDay(values.teachingStart, -TERM_MARGIN_DAYS), max: values.teachingStart || undefined },
+    termEnd: { min: values.teachingEnd || undefined, max: shiftDay(values.teachingEnd, TERM_MARGIN_DAYS) },
+    swapDeadline: validDay(values.teachingStart) ? { min: `${values.teachingStart}T00:00`, max: `${deadlineLastDay}T23:59` } : {},
+    advisingDeadline: validDay(values.termStart) && deadlineLastDay
+      ? { min: `${values.termStart}T00:00`, max: `${deadlineLastDay}T23:59` } : {},
   };
 }
 
@@ -80,11 +82,12 @@ export default function TermFormDialog({
     setErrors((e) => ({ ...e, [name]: undefined }));
   };
 
-  // Every problem with the form, including the Summer -> next Winter gap (needs the other terms).
+  // Every problem with the form, including the gaps to the previous and next terms (needs the other terms).
   const findErrors = () => {
     const found = validateTerm(values);
-    const gap = summerGapFor(values, terms, term?._id);
-    if (gap && !found[gap.field]) found[gap.field] = gap.message;
+    neighbourGapsFor(values, terms, term?._id).forEach(({ field, message }) => { if (!found[field]) found[field] = message; });
+    // Only current or upcoming terms can be created: an ended term is read-only (same rule as the backend).
+    if (!editing && !found.termEnd && isTermOver(values.termEnd)) found.termEnd = 'This term would already have ended. Only current or upcoming terms can be created';
     return found;
   };
 
@@ -100,7 +103,7 @@ export default function TermFormDialog({
     setProblem(null);
     try {
       const saved = editing ? await termApi.update(term._id, body) : await termApi.create(body);
-      await onSaved(`${saved.name} was ${editing ? 'updated' : 'created'}${saved.isCurrent && values.isCurrent ? ' and is now the current term' : ''}.`);
+      await onSaved(`${saved.name} was ${editing ? 'updated' : 'created'}${!editing && saved.isCurrent ? ' and is now the current term' : ''}.`);
     } catch (err) {
       setProblem(toProblem(err, `Could not ${editing ? 'save' : 'create'} the term.`));
       setSaving(false);
@@ -112,13 +115,6 @@ export default function TermFormDialog({
   const allDatesSet = DATE_FIELDS.every((f) => values[f]);
   const now = new Date();
   const pastDeadlines = !editing && TERM_DEADLINE_FIELDS.filter(({ name: f }) => values[f] && new Date(values[f]) < now);
-  // Whether this term may become current, with the same rules as the backend (termController).
-  const currentBlock = values.termStart && values.termEnd
-    ? currentTermBlock({
-      _id: term?._id, name, termStart: values.termStart, termEnd: values.termEnd, isCurrent: term?.isCurrent,
-    }, terms, now)
-    : null;
-
   return (
     <Dialog
       open
@@ -145,12 +141,12 @@ export default function TermFormDialog({
           <SelectField label="Season" value={values.season} onChange={set('season')} error={errors.season} options={SEASON_OPTIONS} placeholder="Choose a season" />
         </div>
         <p className="text-sm text-gray-500">
-          Winter runs September to January and Spring February to June. Summer starts in July or August, lasts exactly 4 weeks, and ends at least 2 weeks before the next Winter.
+          Teaching runs September to January (Winter), February to June (Spring), or 4 weeks starting in July or August (Summer). Consecutive terms are at least 1 week apart.
           {editing && ' The academic year and season cannot change once the term has course offerings, templates or schedules.'}
         </p>
       </Section>
 
-      <Section title="Dates" description="Term start ≤ teaching start < teaching end ≤ term end.">
+      <Section title="Dates" description="The term wraps teaching: it can start up to 4 weeks before teaching (registration and advising) and end up to 4 weeks after it (exams).">
         <div className="grid gap-4 sm:grid-cols-2">
           {TERM_DAY_FIELDS.map(({ name: field, label }) => (
             <TextField
@@ -178,8 +174,8 @@ export default function TermFormDialog({
               onChange={set(field)}
               error={errors[field]}
               hint={field === 'swapDeadline'
-                ? `${hint} Must be in the first week of teaching.`
-                : `${hint} From 8 weeks before the term starts to the first week of teaching.`}
+                ? `${hint} Must be in the first 2 weeks of teaching.`
+                : `${hint} From the term start to the end of the 2nd week of teaching.`}
               min={bounds[field]?.min}
               max={bounds[field]?.max}
             />
@@ -207,26 +203,11 @@ export default function TermFormDialog({
         </div>
       </Section>
 
-      {!term?.isCurrent && (
-        <label className={`flex items-start gap-3 rounded-xl border border-gray-200 p-4 ${currentBlock ? 'cursor-not-allowed bg-gray-50' : 'cursor-pointer hover:bg-gray-50'}`}>
-          <input
-            type="checkbox"
-            checked={values.isCurrent && !currentBlock}
-            disabled={Boolean(currentBlock)}
-            onChange={(e) => setValues((v) => ({ ...v, isCurrent: e.target.checked }))}
-            className="mt-0.5 h-4 w-4 cursor-pointer rounded accent-indigo-600 disabled:cursor-not-allowed"
-          />
-          <span>
-            <span className="block text-sm font-semibold text-gray-900">Make {name} the current term</span>
-            <span className="block text-sm text-gray-500">
-              {currentBlock
-                ? `Not possible right now: ${currentBlock}.`
-                : 'Students, advisors and coordinators work in the current term. The previous current term stops being current.'}
-            </span>
-          </span>
-        </label>
-      )}
-      {term?.isCurrent && <Alert variant="notice">{term.name} is the current term. To change that, set another term as current once its teaching ends.</Alert>}
+      <Alert variant="notice" icon={Info}>
+        {term?.isCurrent
+          ? `${term.name} is the current term. The next term becomes current by itself when it starts.`
+          : 'A term becomes the current term by itself on its start date; students, advisors and coordinators then work in it.'}
+      </Alert>
     </Dialog>
   );
 }
