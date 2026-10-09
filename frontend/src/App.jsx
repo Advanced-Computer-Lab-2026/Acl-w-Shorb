@@ -29,6 +29,10 @@ import CourseDetailsPage from './pages/admin/CourseDetailsPage';
 import CourseFormPage from './pages/admin/CourseFormPage';
 import CourseOfferingsPage from './pages/admin/CourseOfferingsPage';
 import CourseOfferingDetailPage from './pages/admin/CourseOfferingDetailPage';
+import AcademicTermsPage from './pages/admin/AcademicTermsPage';
+import ScheduleTemplatesPage from './pages/coordinator/ScheduleTemplatesPage';
+import TemplateBuilderPage from './pages/coordinator/TemplateBuilderPage';
+import TemplateDetailPage from './pages/coordinator/TemplateDetailPage';
 
 import { ROLES } from './constants/roles';
 import { STUDENT_TYPES } from './constants/student';
@@ -66,6 +70,12 @@ function App() {
             <Route path="/coordinator/academic-history" element={<ProtectedRoute roles={[ROLES.COORDINATOR]}><Navigate to="/students?studentType=advising" replace /></ProtectedRoute>} />
             <Route path="/student/*" element={<ProtectedRoute roles={[ROLES.STUDENT]}><PlaceholderHome /></ProtectedRoute>} />
             <Route path="/advisor/*" element={<ProtectedRoute roles={[ROLES.ADVISOR]}><PlaceholderHome /></ProtectedRoute>} />
+            <Route path="/coordinator/templates" element={<ProtectedRoute roles={[ROLES.COORDINATOR]}><Outlet /></ProtectedRoute>}>
+              <Route index element={<ScheduleTemplatesPage />} />
+              <Route path="new" element={<TemplateBuilderPage />} />
+              <Route path=":id" element={<TemplateDetailPage />} />
+              <Route path=":id/edit" element={<TemplateBuilderPage />} />
+            </Route>
             <Route path="/coordinator/*" element={<ProtectedRoute roles={[ROLES.COORDINATOR]}><PlaceholderHome /></ProtectedRoute>} />
             <Route path="/courses/:termId/:courseId" element={<ProtectedRoute roles={[ROLES.STUDENT]}><CourseDetails /></ProtectedRoute>} />
             <Route path="/admin" element={<ProtectedRoute roles={[ROLES.ADMINISTRATOR]}><Outlet /></ProtectedRoute>}>
@@ -76,6 +86,7 @@ function App() {
               <Route path="courses/:id/edit" element={<CourseFormPage />} />
               <Route path="offerings" element={<CourseOfferingsPage />} />
               <Route path="offerings/:id" element={<CourseOfferingDetailPage />} />
+              <Route path="terms" element={<AcademicTermsPage />} />
               <Route path="*" element={<Navigate to="courses" replace />} />
             </Route>
           </Route>

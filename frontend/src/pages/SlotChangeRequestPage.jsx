@@ -29,7 +29,7 @@ export default function SlotChangeRequestPage() {
   useEffect(() => {
     let ignore = false;
     // The schedule comes from /schedule and the advising deadline from the current term.
-    Promise.all([scheduleApi.getMySchedule(), termApi.getCurrentTerm()]).then(([data, term]) => { if (!ignore) { setSchedule(data); setDeadline(term?.advisingDeadline || null); setServerAllowsRequest(null); } }).catch((err) => { if (!ignore) setError(errorMessage(err, 'Could not load your schedule.')); }).finally(() => { if (!ignore) setLoading(false); });
+    Promise.all([scheduleApi.getMySchedule(), termApi.getCurrent()]).then(([data, term]) => { if (!ignore) { setSchedule(data); setDeadline(term?.advisingDeadline || null); setServerAllowsRequest(null); } }).catch((err) => { if (!ignore) setError(errorMessage(err, 'Could not load your schedule.')); }).finally(() => { if (!ignore) setLoading(false); });
     return () => { ignore = true; };
   }, []);
 

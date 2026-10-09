@@ -8,6 +8,7 @@ import {
   CalendarDays,
   CalendarRange,
   LayoutDashboard,
+  LayoutTemplate,
   Repeat,
   UserRound,
   UsersRound,
@@ -25,6 +26,7 @@ const COMMON_LINKS = [
 export const NAV_LINKS = Object.freeze({
   [ROLES.ADMINISTRATOR]: [
     { to: '/admin/courses', label: 'Course Catalogue', icon: BookOpen, end: true },
+    { to: '/admin/terms', label: 'Academic Terms', icon: CalendarClock, end: true },
     { to: '/admin/offerings', label: 'Course Offerings', icon: CalendarRange, end: true },
     { to: '/students', label: 'Student Management', icon: UsersRound, end: false },
     ...COMMON_LINKS,
@@ -49,6 +51,7 @@ export const NAV_LINKS = Object.freeze({
   [ROLES.COORDINATOR]: [
     { to: '/coordinator', label: 'Dashboard', icon: LayoutDashboard, end: true },
     { to: '/students', label: 'Student Management', icon: UsersRound, end: false },
+    { to: '/coordinator/templates', label: 'Schedule Templates', icon: LayoutTemplate, end: false },
     ...COMMON_LINKS,
   ],
 });
