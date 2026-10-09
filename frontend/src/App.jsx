@@ -6,6 +6,8 @@ import StudentSchedulePage from './pages/StudentSchedulePage';
 import StudentScheduleLookup from './pages/StudentScheduleLookup';
 import SwapDestinationsPage from './pages/SwapDestinationsPage';
 import StudentManagementPage from './pages/StudentManagementPage';
+import StudentDetailPage, { StudentOverviewPage, StudentProfilePage, StudentAcademicHistoryPage } from './pages/StudentDetailPage';
+import StudentRecordSchedulePage from './pages/StudentRecordSchedulePage';
 import TransactionHistoryPage from './pages/TransactionHistoryPage';
 import AcademicHistoryPage from './pages/AcademicHistoryPage';
 import SchedulingPreferencesPage from './pages/SchedulingPreferencesPage';
@@ -35,15 +37,23 @@ function App() {
           <Route path="/forgot-password" element={<GuestRoute><ForgotPasswordPage /></GuestRoute>} />
 
           <Route element={<ProtectedRoute><AppLayout /></ProtectedRoute>}>
-            <Route path="/students" element={<ProtectedRoute roles={[ROLES.COORDINATOR, ROLES.ADMINISTRATOR]}><StudentManagementPage /></ProtectedRoute>} />
+            <Route path="/students" element={<ProtectedRoute roles={[ROLES.ADVISOR, ROLES.COORDINATOR, ROLES.ADMINISTRATOR]}><Outlet /></ProtectedRoute>}>
+              <Route index element={<StudentManagementPage />} />
+              <Route path=":studentId" element={<StudentDetailPage />}>
+                <Route index element={<StudentOverviewPage />} />
+                <Route path="profile" element={<StudentProfilePage />} />
+                <Route path="schedule" element={<StudentRecordSchedulePage />} />
+                <Route path="academic-history" element={<StudentAcademicHistoryPage />} />
+              </Route>
+            </Route>
             <Route path="/student/schedule/swap" element={<ProtectedRoute roles={[ROLES.STUDENT]}><SwapDestinationsPage /></ProtectedRoute>} />
             <Route path="/student/scheduling-preferences" element={<ProtectedRoute roles={[ROLES.STUDENT]}><SchedulingPreferencesPage /></ProtectedRoute>} />
             <Route path="/student/schedule" element={<ProtectedRoute roles={[ROLES.STUDENT]}><StudentSchedulePage /></ProtectedRoute>} />
             <Route path="/schedule/lookup" element={<ProtectedRoute roles={[ROLES.ADVISOR, ROLES.COORDINATOR, ROLES.ADMINISTRATOR]}><StudentScheduleLookup /></ProtectedRoute>} />
             <Route path="/student/transaction-history" element={<ProtectedRoute roles={[ROLES.STUDENT]}><TransactionHistoryPage /></ProtectedRoute>} />
             <Route path="/student/academic-history" element={<ProtectedRoute roles={[ROLES.STUDENT]}><AcademicHistoryPage /></ProtectedRoute>} />
-            <Route path="/advisor/academic-history" element={<ProtectedRoute roles={[ROLES.ADVISOR]}><AcademicHistoryPage /></ProtectedRoute>} />
-            <Route path="/coordinator/academic-history" element={<ProtectedRoute roles={[ROLES.COORDINATOR]}><AcademicHistoryPage /></ProtectedRoute>} />
+            <Route path="/advisor/academic-history" element={<ProtectedRoute roles={[ROLES.ADVISOR]}><Navigate to="/students" replace /></ProtectedRoute>} />
+            <Route path="/coordinator/academic-history" element={<ProtectedRoute roles={[ROLES.COORDINATOR]}><Navigate to="/students?studentType=advising" replace /></ProtectedRoute>} />
             <Route path="/student/*" element={<ProtectedRoute roles={[ROLES.STUDENT]}><PlaceholderHome /></ProtectedRoute>} />
             <Route path="/advisor/*" element={<ProtectedRoute roles={[ROLES.ADVISOR]}><PlaceholderHome /></ProtectedRoute>} />
             <Route path="/coordinator/*" element={<ProtectedRoute roles={[ROLES.COORDINATOR]}><PlaceholderHome /></ProtectedRoute>} />

@@ -5,7 +5,6 @@ import {
   CalendarDays,
   CalendarRange,
   LayoutDashboard,
-  Search,
   UsersRound,
   WalletCards,
 } from 'lucide-react';
@@ -15,8 +14,7 @@ export const NAV_LINKS = Object.freeze({
   [ROLES.ADMINISTRATOR]: [
     { to: '/admin/courses', label: 'Course Catalogue', icon: BookOpen, end: true },
     { to: '/admin/offerings', label: 'Course Offerings', icon: CalendarRange, end: true },
-    { to: '/students', label: 'Student Management', icon: UsersRound, end: true },
-    { to: '/schedule/lookup', label: 'Schedule Lookup', icon: Search, end: true },
+    { to: '/students', label: 'Student Management', icon: UsersRound, end: false },
   ],
   [ROLES.STUDENT]: [
     { to: '/student', label: 'Dashboard', icon: LayoutDashboard, end: true },
@@ -28,14 +26,12 @@ export const NAV_LINKS = Object.freeze({
   ],
   [ROLES.ADVISOR]: [
     { to: '/advisor', label: 'Dashboard', icon: LayoutDashboard, end: true },
-    { to: '/schedule/lookup', label: 'Schedule Lookup', icon: Search, end: true },
+    { to: '/students', label: 'Advising Students', icon: UsersRound, end: false },
     { to: '/advisor/academic-history', label: 'Academic History', icon: BookOpen, end: true },
   ],
   [ROLES.COORDINATOR]: [
     { to: '/coordinator', label: 'Dashboard', icon: LayoutDashboard, end: true },
-    { to: '/students', label: 'Student Management', icon: UsersRound, end: true },
-    { to: '/schedule/lookup', label: 'Schedule Lookup', icon: Search, end: true },
-    { to: '/coordinator/academic-history', label: 'Academic History', icon: BookOpen, end: true },
+    { to: '/students', label: 'Student Management', icon: UsersRound, end: false },
   ],
 });
 

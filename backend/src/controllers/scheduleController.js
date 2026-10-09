@@ -15,11 +15,11 @@ export async function getStudentSchedule(req, res, next) {
     }
 
     const targetStudentId = studentId || user._id;
-    const scheduleData = await scheduleService.fetchAndFormatSchedule(targetStudentId, user.role);
+    const scheduleData = await scheduleService.fetchAndFormatSchedule(targetStudentId, user.role, req.query.scheduleId);
 
     res.status(200).json(scheduleData);
   } catch (error) {
-    if (error.expose) return next(error); // errors made with httpError() keep their status and message
+    if (error.expose) return next(error);
     console.error(`[getStudentSchedule] Error: ${error.message}`);
     next(httpError(500, 'An unexpected error occurred while retrieving the student schedule.'));
   }

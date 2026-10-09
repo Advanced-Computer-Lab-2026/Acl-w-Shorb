@@ -1,4 +1,5 @@
 import Schedule from '../models/Schedule.js';
+import mongoose from 'mongoose';
 import { Student } from '../models/User.js'; // Adjust path
 import httpError from '../utils/httpError.js';
 import * as E from '../constants/index.js';
@@ -41,7 +42,9 @@ export const mapToGridEvents = (list = []) => {
   return events;
 };
 
-export async function fetchAndFormatSchedule(studentId, userRole) {
+export async function fetchAndFormatSchedule(studentId, userRole, scheduleId) {
+  if (!mongoose.isValidObjectId(studentId)) throw httpError(400, 'Invalid student ID.');
+  if (scheduleId != null && !mongoose.isValidObjectId(scheduleId)) throw httpError(400, 'Invalid schedule ID.');
   const student = await Student.findById(studentId).lean();
   if (!student) throw httpError(404, 'Student not found.');
 
@@ -52,6 +55,7 @@ export async function fetchAndFormatSchedule(studentId, userRole) {
     student: studentId, 
     term: activeTermId 
   };
+  if (scheduleId) query._id = scheduleId;
 
   // if user is student, only fetch processed or ready for review schedules
   if (userRole && userRole == E.ROLES.STUDENT) {
@@ -76,6 +80,7 @@ export async function fetchAndFormatSchedule(studentId, userRole) {
   if (!schedule) throw httpError(404, 'No schedule found for this student in the active term.');
 
   const scheduleResponseData = { 
+    scheduleId: schedule._id,
     studentId, 
     term: activeTermId,
     state: schedule.state,
@@ -96,6 +101,7 @@ export async function fetchAndFormatSchedule(studentId, userRole) {
 }
 
 export async function fetchScheduleVersions(studentId, userRole) {
+  if (!mongoose.isValidObjectId(studentId)) throw httpError(400, 'Invalid student ID.');
   const student = await Student.findById(studentId).lean();
   if (!student) throw httpError(404, 'Student not found.');
 

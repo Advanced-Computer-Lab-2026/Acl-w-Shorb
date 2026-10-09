@@ -1,0 +1,149 @@
+import { useEffect, useState } from 'react';
+import { Link, Outlet, useLocation, useOutletContext, useParams } from 'react-router-dom';
+import { ArrowUpRight, BookOpen, CalendarDays, Loader2, UserRound } from 'lucide-react';
+import { userApi } from '../api/userApi';
+import useAuth from '../context/useAuth';
+import { ROLES } from '../constants/roles';
+import BackLink from '../components/ui/BackLink';
+import errorMessage from '../utils/errorMessage';
+import AcademicHistoryPage from './AcademicHistoryPage';
+
+function label(value) {
+  return value == null || value === '' ? 'Not available' : String(value).replace(/_/g, ' ');
+}
+
+export default function StudentDetailPage() {
+  const { studentId } = useParams();
+  return <StudentDetails key={studentId} studentId={studentId} />;
+}
+
+function StudentDetails({ studentId }) {
+  const { user } = useAuth();
+  const location = useLocation();
+  const [result, setResult] = useState({ loading: true, student: null, error: '' });
+  const [attempt, setAttempt] = useState(0);
+  const basePath = `/students/${studentId}`;
+  const directorySearch = location.state?.directorySearch || '';
+  const navigationState = { directorySearch };
+  const isOverview = location.pathname.replace(/\/$/, '') === basePath;
+
+  useEffect(() => {
+    const controller = new AbortController();
+    userApi.fetchStudentById(studentId, { signal: controller.signal })
+      .then((response) => {
+        if (!controller.signal.aborted) setResult({ loading: false, student: response.data, error: '' });
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted) setResult({ loading: false, student: null, error: errorMessage(error, 'Student details could not be loaded.') });
+      });
+    return () => controller.abort();
+  }, [studentId, attempt]);
+
+  const { student, loading, error } = result;
+  const canViewAcademicHistory = student?.studentType === 'advising'
+    && [ROLES.ADVISOR, ROLES.COORDINATOR].includes(user?.role);
+
+  return (
+    <div className="min-w-0 space-y-6">
+      <nav aria-label="Student navigation" className="flex flex-wrap items-center gap-x-6 gap-y-3">
+        <BackLink to={`/students${directorySearch}`}>Back to students</BackLink>
+        {!isOverview && <BackLink to={basePath} state={navigationState}>Back to student overview</BackLink>}
+      </nav>
+      {loading ? (
+        <div role="status" className="flex min-h-64 items-center justify-center gap-3 text-gray-500"><Loader2 aria-hidden="true" className="h-5 w-5 animate-spin" />Loading student details…</div>
+      ) : error ? (
+        <div role="alert" className="rounded-xl border border-red-200 bg-white p-8">
+          <h1 className="text-xl font-semibold text-gray-900">Student unavailable</h1>
+          <p className="mt-2 text-sm text-red-700">{error}</p>
+          <button type="button" onClick={() => { setResult({ loading: true, student: null, error: '' }); setAttempt((value) => value + 1); }} className="mt-5 rounded-lg bg-indigo-700 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600">Try again</button>
+        </div>
+      ) : student ? (
+        <>
+          <header className="overflow-hidden rounded-xl bg-indigo-900 text-white">
+            <div className="flex flex-col gap-5 px-6 py-8 sm:flex-row sm:items-center sm:px-8">
+              <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl border border-white/20 bg-white/10"><UserRound aria-hidden="true" className="h-8 w-8" /></div>
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-semibold uppercase tracking-widest text-indigo-200">Student overview</p>
+                <h1 className="mt-2 break-words text-2xl font-semibold sm:text-3xl">{student.fullName}</h1>
+                <p className="mt-2 break-all text-sm text-indigo-100">{student.email}</p>
+              </div>
+              <div className="text-sm text-indigo-100 sm:border-l sm:border-white/20 sm:pl-6">
+                <p className="font-semibold text-white">{student.studentId}</p>
+                <p className="mt-1">{label(student.major)} · Semester {student.currentSemester ?? '—'}</p>
+                <p className="mt-1 capitalize">{label(student.studentType)} student</p>
+              </div>
+            </div>
+          </header>
+          <Outlet context={{ student, basePath, navigationState, canViewAcademicHistory }} />
+        </>
+      ) : <p role="status">Student not found.</p>}
+    </div>
+  );
+}
+
+export function StudentOverviewPage() {
+  const { basePath, navigationState, canViewAcademicHistory } = useOutletContext();
+  const pages = [
+    { path: 'profile', title: 'View profile', description: 'Academic information, advisor and workflow status', icon: UserRound },
+    { path: 'schedule', title: 'View schedule', description: 'Weekly timetable and available schedule versions', icon: CalendarDays },
+    ...(canViewAcademicHistory ? [{ path: 'academic-history', title: 'View academic history', description: 'Course results, current courses and remaining courses', icon: BookOpen }] : []),
+  ];
+  return (
+    <section aria-labelledby="student-pages-title" className="rounded-xl border border-gray-200 bg-white p-5 sm:p-8">
+      <h2 id="student-pages-title" className="text-lg font-semibold text-gray-900">Student pages</h2>
+      <p className="mt-1 text-sm text-gray-500">Choose what you would like to view for this student.</p>
+      <div className="mt-6 grid gap-px overflow-hidden rounded-lg border border-gray-200 bg-gray-200 sm:grid-cols-2">
+        {pages.map(({ path, title, description, icon: Icon }, index) => (
+          <Link key={path} to={`${basePath}/${path}`} state={navigationState} className={`group relative flex min-h-48 flex-col items-center justify-center bg-white px-6 py-8 text-center transition-colors hover:bg-indigo-50 focus-visible:z-10 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-600 ${pages.length % 2 && index === pages.length - 1 ? 'sm:col-span-2' : ''}`}>
+            <Icon aria-hidden="true" className="h-9 w-9 text-gray-400 transition-colors group-hover:text-indigo-600" strokeWidth={1.5} />
+            <span className="mt-4 text-base font-semibold text-indigo-900">{title}</span>
+            <span className="mt-2 max-w-sm text-sm text-gray-500">{description}</span>
+            <ArrowUpRight aria-hidden="true" className="absolute right-5 top-5 h-4 w-4 text-gray-400 group-hover:text-indigo-600" />
+          </Link>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+export function StudentProfilePage() {
+  const { student } = useOutletContext();
+  const groups = [
+    { title: 'Academic profile', values: [
+      ['Faculty', student.faculty], ['Major', student.major], ['Current semester', student.currentSemester],
+      ['Academic standing', student.academicStanding], ['GPA', student.gpa], ['Completed credit hours', student.completedCreditHours],
+      ['Assigned advisor', student.assignedAdvisor?.fullName || 'Unassigned'], ['Advisor email', student.assignedAdvisor?.email],
+    ] },
+    { title: 'Workflow and account', values: [
+      ['Student type', student.studentType], ['Account status', student.accountStatus], ['Enrollment status', student.enrollmentStatus],
+      ['Workflow status', student.calculatedStatus], ['Blocking step', student.calculatedBlockingStep || 'None'],
+      ['Last updated', student.workflow?.updatedAt ? new Date(student.workflow.updatedAt).toLocaleString() : 'No updates yet'],
+    ] },
+  ];
+  return (
+    <section aria-labelledby="profile-title" className="space-y-5">
+      <h2 id="profile-title" className="text-xl font-semibold text-gray-900">Student profile</h2>
+      <div className="grid gap-6 lg:grid-cols-2">
+        {groups.map(({ title, values }) => (
+          <section key={title} className="overflow-hidden rounded-xl border border-gray-200 bg-white">
+            <h3 className="border-b border-gray-200 px-6 py-4 font-semibold text-gray-900">{title}</h3>
+            <dl className="divide-y divide-gray-100 px-6">
+              {values.map(([name, value]) => (
+                <div key={name} className="grid gap-1 py-4 sm:grid-cols-2 sm:gap-4">
+                  <dt className="text-sm text-gray-500">{name}</dt>
+                  <dd className="break-words text-sm font-medium text-gray-900 first-letter:uppercase">{label(value)}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+export function StudentAcademicHistoryPage() {
+  const { student, canViewAcademicHistory } = useOutletContext();
+  if (!canViewAcademicHistory) return <p role="alert" className="rounded-lg border border-gray-200 bg-white p-6 text-gray-700">You do not have access to academic history for this student.</p>;
+  return <AcademicHistoryPage key={student._id} studentId={student._id} embedded />;
+}

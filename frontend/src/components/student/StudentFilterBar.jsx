@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { Filter, ChevronDown, ChevronUp } from 'lucide-react';
 
-const StudentFilterBar = ({ filters, updateFilter }) => {
+const StudentFilterBar = ({ filters, updateFilter, advisingOnly = false }) => {
   const [isExpanded, setIsExpanded] = useState(false);
 
   // Key names updated to match the state keys in useStudentList.js
@@ -45,23 +45,27 @@ const StudentFilterBar = ({ filters, updateFilter }) => {
 
   return (
     <div className="bg-gray-50 border border-gray-200 rounded-lg p-4 mb-6">
-      <div 
-        className="flex items-center justify-between cursor-pointer"
+      <button
+        type="button"
+        aria-expanded={isExpanded}
+        aria-controls="student-filters"
+        className="flex w-full items-center justify-between rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-indigo-600"
         onClick={() => setIsExpanded(!isExpanded)}
       >
-        <div className="flex items-center text-gray-900 font-medium">
+        <span className="flex items-center text-gray-900 font-medium">
           <Filter className="w-5 h-5 mr-2 text-indigo-600" />
           Advanced Filters
-        </div>
+        </span>
         {isExpanded ? <ChevronUp className="w-5 h-5 text-gray-500" /> : <ChevronDown className="w-5 h-5 text-gray-500" />}
-      </div>
+      </button>
       
       {isExpanded && (
-        <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-4 mt-4 animate-step-in">
-          {filterConfigs.map((config) => (
-            <div key={config.key} className="flex flex-col">
-              <label className="text-xs font-medium text-gray-700 mb-1">{config.label}</label>
+        <div id="student-filters" className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-4 mt-4 animate-step-in">
+          {filterConfigs.filter((config) => !advisingOnly || config.key !== 'studentType').map((config) => (
+            <div key={config.key} className="flex min-w-0 flex-col">
+              <label htmlFor={`student-filter-${config.key}`} className="text-xs font-medium text-gray-700 mb-1">{config.label}</label>
               <select
+                id={`student-filter-${config.key}`}
                 className="w-full bg-white border border-gray-300 rounded-md py-2 px-3 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent"
                 /* FALLBACK: Guarantee a string value to prevent undefined */
                 value={filters[config.key] || ''}
@@ -75,18 +79,15 @@ const StudentFilterBar = ({ filters, updateFilter }) => {
             </div>
           ))}
           <div className="flex flex-col">
-            <label className="text-xs font-medium text-gray-700 mb-1">Assigned Advisor</label>
+            <label htmlFor="student-filter-advisor" className="text-xs font-medium text-gray-700 mb-1">Assigned Advisor</label>
             <input
+              id="student-filter-advisor"
               type="text"
               placeholder="Advisor Name..."
               className="w-full bg-white border border-gray-300 rounded-md py-2 px-3 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent"
               /* FALLBACK: Check both possible key names and fallback to empty string */
-              value={filters.assignedAdvisor || filters.advisor || ''}
-              onChange={(e) => {
-                // Keep key name consistent with your backend parameter expectations
-                updateFilter('assignedAdvisor', e.target.value);
-                updateFilter('advisor', e.target.value);
-              }}
+              value={filters.advisor || ''}
+              onChange={(e) => updateFilter('advisor', e.target.value)}
             />
           </div>
         </div>

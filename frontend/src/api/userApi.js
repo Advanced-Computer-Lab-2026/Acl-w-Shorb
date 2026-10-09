@@ -37,8 +37,8 @@ export const userApi = {
    * Fetch a list of students with optional filtering parameters.
    * @param {object} params - Filtering and pagination parameters.
    */
-  async fetchStudents(params) {
-    const response = await api.get('/students', { params });
+  async fetchStudents(params, config = {}) {
+    const response = await api.get('/students', { ...config, params });
     return response.data;
   },
 
@@ -46,8 +46,8 @@ export const userApi = {
    * Fetch detailed information for a specific student.
    * @param {string} id - The student ID.
    */
-  async fetchStudentById(id) {
-    const response = await api.get(`/students/${id}`);
+  async fetchStudentById(id, config = {}) {
+    const response = await api.get(`/students/${id}`, config);
     return response.data;
   },
 };

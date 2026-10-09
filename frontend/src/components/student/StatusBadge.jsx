@@ -1,8 +1,7 @@
-import React from 'react';
-
-const StatusBadge = ({ status, type }) => {
+const StatusBadge = ({ status: rawStatus, type }) => {
+  const status = rawStatus?.replace(/_/g, ' ').replace(/\b\w/g, (character) => character.toUpperCase());
   const getBadgeStyles = () => {
-    if (type === 'Normal') {
+    if (type?.toLowerCase() === 'normal') {
       switch (status) {
         case 'Schedule Assigned': return 'bg-indigo-100 text-indigo-800 border-indigo-200';
         case 'Swap Request Open': return 'bg-blue-100 text-blue-800 border-blue-200';
