@@ -6,6 +6,7 @@ import {
 } from '../models/index.js';
 import httpError from '../utils/httpError.js';
 import { getCurrentTerm, saveTerm } from '../services/termService.js';
+import { summerGapNeighbour, summerGapProblem } from '../utils/termRules.js';
 
 // Every date a term needs (Req 16 rules), with the label used in error messages.
 const DATE_FIELDS = {
@@ -71,6 +72,41 @@ async function isTermInUse(termId) {
   return found.some(Boolean);
 }
 
+const dayText = (d) => new Date(d).toLocaleDateString('en-GB', {
+  day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC',
+});
+const hasEnded = (term, now) => now > term.termEnd;
+
+/**
+ * Req 16/17: when a term may become the current one.
+ *   - not one that has ended
+ *   - not while the current term is still teaching (students and staff are working in it)
+ *   - no skipping: every other term that starts earlier and has not ended must have been current first
+ * `term` may be unsaved (create). Throws 409.
+ */
+async function assertCanBecomeCurrent(term, now = new Date()) {
+  if (hasEnded(term, now)) throw httpError(409, `${term.name} has ended, so it cannot become the current term`);
+  const current = await AcademicTerm.findOne({ isCurrent: true, _id: { $ne: term._id } });
+  if (current && current.teachingStart <= now && now <= current.teachingEnd) {
+    throw httpError(409, `${current.name} is still teaching until ${dayText(current.teachingEnd)}. Switch the current term after its teaching ends`);
+  }
+  const skipped = await AcademicTerm.findOne({
+    _id: { $nin: [term._id, current?._id].filter(Boolean) },
+    termStart: { $lt: term.termStart },
+    termEnd: { $gte: now },
+  }).sort({ termStart: 1 });
+  if (skipped) throw httpError(409, `${skipped.name} comes first and has not ended. Make it the current term before ${term.name}`);
+}
+
+/** Summer must end at least 2 weeks before the next Winter starts (checked from whichever side is saved). */
+async function assertSummerGap(term) {
+  const neighbourKey = summerGapNeighbour(term.academicYear, term.season);
+  if (!neighbourKey) return;
+  const neighbour = await AcademicTerm.findOne(neighbourKey);
+  const problem = summerGapProblem(term, neighbour);
+  if (problem) throw httpError(400, problem.message, [problem]);
+}
+
 async function findTerm(id) {
   if (!mongoose.isValidObjectId(id)) throw httpError(400, 'Invalid term id');
   const term = await AcademicTerm.findById(id);
@@ -102,13 +138,20 @@ export async function createTerm(req, res) {
   await assertYearAndSeasonFree(data.academicYear, data.season);
 
   const term = new AcademicTerm({ ...data, createdBy: req.user._id, updatedBy: req.user._id });
-  await saveTerm(term, { makeCurrent: req.body.isCurrent === true });
+  const makeCurrent = req.body.isCurrent === true;
+  await term.validate(); // date problems first, so the message points at the field
+  await assertSummerGap(term);
+  if (makeCurrent) await assertCanBecomeCurrent(term);
+  await saveTerm(term, { makeCurrent });
   res.status(201).json(term);
 }
 
 // PATCH /api/terms/:id  (Administrator) — Req 17. Send only the fields that change.
 export async function updateTerm(req, res) {
   const term = await findTerm(req.params.id);
+  const now = new Date();
+  // Like ended offerings, an ended term is history: read-only.
+  if (hasEnded(term, now)) throw httpError(409, `${term.name} has ended, so it can no longer be changed`);
   const data = readTermFields(req.body, { creating: false });
   const makeCurrent = req.body.isCurrent === true && !term.isCurrent;
 
@@ -128,6 +171,13 @@ export async function updateTerm(req, res) {
 
   term.set(data);
   term.updatedBy = req.user._id;
+  // Ending the current term early would lock everyone out of their work in it.
+  if (term.isCurrent && hasEnded(term, now)) {
+    throw httpError(409, 'The current term cannot end in the past. Make another term current first');
+  }
+  await term.validate();
+  await assertSummerGap(term);
+  if (makeCurrent) await assertCanBecomeCurrent(term, now);
   await saveTerm(term, { makeCurrent });
   res.json(term);
 }

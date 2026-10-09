@@ -107,6 +107,7 @@ export default function AcademicTermsPage() {
       {form && (
         <TermFormDialog
           term={form.term}
+          terms={terms}
           onClose={() => setForm(null)}
           onSaved={async (message) => { await done(message); setForm(null); }}
         />

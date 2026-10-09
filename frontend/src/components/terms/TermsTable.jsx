@@ -5,6 +5,7 @@ import Badge from '../ui/Badge';
 import TermStatusBadge from './TermStatusBadge';
 import { iconButtonClass } from '../offerings/fieldStyles';
 import { formatDay, formatDeadline, termStatus } from '../../constants/terms';
+import { currentTermBlock } from './termRules';
 
 function Deadline({ value, open }) {
   return (
@@ -52,18 +53,28 @@ export default function TermsTable({ terms, onEdit, onMakeCurrent }) {
               <td className="px-4 py-4"><Deadline value={t.swapDeadline} open={t.swapOpen} /></td>
               <td className="px-4 py-4">
                 <div className="flex items-center justify-end gap-1">
-                  {!t.isCurrent && termStatus(t) !== 'ended' && (
-                    <button
-                      type="button"
-                      onClick={() => onMakeCurrent(t)}
-                      className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-1.5 text-sm font-semibold text-indigo-600 transition-colors hover:bg-indigo-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-                    >
-                      <Star className="h-4 w-4" /> Set as current
+                  {!t.isCurrent && termStatus(t) !== 'ended' && (() => {
+                    // Same rules as the backend: not while the current term is teaching, and no skipping a term.
+                    const blocked = currentTermBlock(t, terms);
+                    return (
+                      <button
+                        type="button"
+                        onClick={() => onMakeCurrent(t)}
+                        disabled={Boolean(blocked)}
+                        title={blocked ? `Cannot set as current: ${blocked}` : undefined}
+                        aria-label={blocked ? `Set ${t.name} as current (not possible: ${blocked})` : `Set ${t.name} as current`}
+                        className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-1.5 text-sm font-semibold text-indigo-600 transition-colors hover:bg-indigo-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:text-gray-400 disabled:hover:bg-transparent"
+                      >
+                        <Star className="h-4 w-4" /> Set as current
+                      </button>
+                    );
+                  })()}
+                  {/* Ended terms are read-only (like ended course offerings). */}
+                  {termStatus(t) !== 'ended' && (
+                    <button type="button" onClick={() => onEdit(t)} aria-label={`Edit ${t.name}`} title="Edit" className={iconButtonClass()}>
+                      <Pencil className="h-4 w-4" />
                     </button>
                   )}
-                  <button type="button" onClick={() => onEdit(t)} aria-label={`Edit ${t.name}`} title="Edit" className={iconButtonClass()}>
-                    <Pencil className="h-4 w-4" />
-                  </button>
                 </div>
               </td>
             </tr>

@@ -17,13 +17,14 @@ export const currentTerm = {
   season: 'winter',
   termStart: new Date('2026-09-19'),
   termEnd: new Date('2027-01-31'),
-  teachingStart: new Date('2026-09-26'),
+  // Teaching starts late on purpose: both deadlines must fall in the first week of teaching (Req 16), so
+  // this keeps swaps (Req 35-39) and advising actions (Req 40, 57) open while the team tests.
+  // To test "blocked after the deadline", move teaching start and the deadline into the past on the
+  // admin terms page, then move them back.
+  teachingStart: new Date('2026-10-17'),
   teachingEnd: new Date('2027-01-07'),
-  // Late on purpose so swaps (Req 35-39) and advising actions (Req 40, 57) stay open while the team
-  // tests. To test "blocked after the deadline" (Req 16, 17), move a deadline into the past on the
-  // admin terms page, then move it back.
-  advisingDeadline: new Date('2027-01-21T23:59:59'),
-  swapDeadline: new Date('2027-01-14T23:59:59'),
+  advisingDeadline: new Date('2026-10-24T23:59:59'),
+  swapDeadline: new Date('2026-10-24T23:59:59'),
   installment: { label: 'Spring 2027 installment', dueDate: new Date('2027-02-01') },
   isCurrent: true,
 };
@@ -438,8 +439,8 @@ export const testTerms = [
     termEnd: new Date('2026-01-31'),
     teachingStart: new Date('2025-09-27'),
     teachingEnd: new Date('2026-01-08'),
-    advisingDeadline: new Date('2025-10-21T23:59:59'),
-    swapDeadline: new Date('2025-10-15T23:59:59'),
+    advisingDeadline: new Date('2025-10-04T23:59:59'),
+    swapDeadline: new Date('2025-10-03T23:59:59'),
     installment: { label: 'Spring 2026 installment', dueDate: new Date('2026-02-01') },
   },
   {
@@ -449,8 +450,8 @@ export const testTerms = [
     termEnd: new Date('2026-06-30'),
     teachingStart: new Date('2026-02-14'),
     teachingEnd: new Date('2026-05-28'),
-    advisingDeadline: new Date('2026-03-05T23:59:59'),
-    swapDeadline: new Date('2026-02-28T23:59:59'),
+    advisingDeadline: new Date('2026-02-21T23:59:59'),
+    swapDeadline: new Date('2026-02-20T23:59:59'),
   },
   {
     academicYear: '2026/2027',
@@ -459,8 +460,8 @@ export const testTerms = [
     termEnd: new Date('2027-06-30'),
     teachingStart: new Date('2027-02-13'),
     teachingEnd: new Date('2027-05-27'),
-    advisingDeadline: new Date('2027-03-04T23:59:59'),
-    swapDeadline: new Date('2027-02-27T23:59:59'),
+    advisingDeadline: new Date('2027-02-20T23:59:59'),
+    swapDeadline: new Date('2027-02-19T23:59:59'),
     installment: { label: 'Summer 2027 installment', dueDate: new Date('2027-07-01') },
   },
 ];
