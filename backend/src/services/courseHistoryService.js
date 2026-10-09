@@ -60,11 +60,13 @@ function gradeLabel(attempt) {
   return 'F';
 }
 
-function describeCourse(course, attempt = {}) {
+function describeAttempt(attempt) {
+  // All recorded attempts, including active, failed and unattended ones, use
+  // their original snapshot. Missing historical values must not come from today's catalogue.
   return {
-    code: course?.code || attempt.courseCode || '—',
-    name: course?.name || attempt.courseName || '—',
-    creditHours: course?.creditHours ?? attempt.creditHours ?? '—',
+    code: attempt.courseCode || '—',
+    name: attempt.courseName || '—',
+    creditHours: attempt.creditHours ?? '—',
   };
 }
 
@@ -87,10 +89,8 @@ export function classifyCourseHistory({
   student,
   attempts,
   curriculumCourses,
-  attemptCourses = [],
   approvedRemovalCourseIds = [],
 }) {
-  const coursesById = new Map([...attemptCourses, ...curriculumCourses].map((course) => [String(course._id), course]));
   const approvedRemovals = new Set(approvedRemovalCourseIds.map(String));
   const attemptsByCourse = new Map();
 
@@ -105,7 +105,6 @@ export function classifyCourseHistory({
 
   attemptsByCourse.forEach((courseAttempts, id) => {
     const ordered = [...courseAttempts].sort(compareAttempts);
-    const source = coursesById.get(id);
     const active = ordered.filter((attempt) => attempt.result === E.ATTEMPT_RESULTS.IN_PROGRESS);
     const passed = ordered.filter((attempt) => attempt.result === E.ATTEMPT_RESULTS.PASSED);
     const failed = ordered.filter((attempt) => [
@@ -133,7 +132,7 @@ export function classifyCourseHistory({
       .forEach((attempt) => {
         categories.completed.push({
           id: attempt._id ? String(attempt._id) : undefined,
-          ...describeCourse(source, attempt),
+          ...describeAttempt(attempt),
           term: termLabel(attempt),
           grade: gradeLabel(attempt),
           result: attempt.result,
@@ -146,7 +145,7 @@ export function classifyCourseHistory({
     if (activeIsLatestOutcome) {
       const attempt = latestActive;
       categories.inProgress.push({
-        ...describeCourse(source, attempt),
+        ...describeAttempt(attempt),
         term: termLabel(attempt),
         attemptType: attempt.attemptType || E.ATTEMPT_TYPES.REGULAR,
         academicYear: attempt.academicYear,
@@ -157,7 +156,7 @@ export function classifyCourseHistory({
       // Approved removals affect the current repeat list, not the historical transcript above.
       const attempt = latestFailed;
       categories.failed.push({
-        ...describeCourse(source, attempt),
+        ...describeAttempt(attempt),
         term: termLabel(attempt),
         grade: gradeLabel(attempt),
         result: attempt.result,
@@ -178,7 +177,9 @@ export function classifyCourseHistory({
       ? 'missed'
       : recommendedSemester === student.currentSemester ? 'current' : 'upcoming';
     categories.notTaken.push({
-      ...describeCourse(course),
+      code: course.code || '—',
+      name: course.name || '—',
+      creditHours: course.creditHours ?? '—',
       recommendedSemester,
       prerequisites: (course.prerequisites || []).map((prerequisite) => prerequisite.code).filter(Boolean),
       planningStatus,
@@ -209,30 +210,21 @@ export async function getStudentAcademicHistory(authenticatedUserId) {
       'decision.status': E.DECISION_STATUS.APPROVED,
     }),
   ]);
-  const attemptCourseIds = [...new Set(attempts.map(courseId))];
   const applicableMajors = student.major === E.MAJORS.UNDECLARED
     ? ['ALL']
     : ['ALL', student.major];
-  const [attemptCourses, curriculumCourses] = await Promise.all([
-    attemptCourseIds.length
-      ? Course.find({ _id: { $in: attemptCourseIds } })
-        .select('code name creditHours')
-        .lean()
-      : [],
-    Course.find({
-      isArchived: false,
-      courseType: { $ne: E.COURSE_TYPES.ELECTIVE },
-      'placements.major': { $in: applicableMajors },
-    })
-      .select('code name creditHours placements prerequisites')
-      .populate('prerequisites', 'code')
-      .lean(),
-  ]);
+  const curriculumCourses = await Course.find({
+    isArchived: false,
+    courseType: { $ne: E.COURSE_TYPES.ELECTIVE },
+    'placements.major': { $in: applicableMajors },
+  })
+    .select('code name creditHours placements prerequisites')
+    .populate('prerequisites', 'code')
+    .lean();
 
   const { categories } = classifyCourseHistory({
     student,
     attempts,
-    attemptCourses,
     curriculumCourses,
     approvedRemovalCourseIds,
   });
