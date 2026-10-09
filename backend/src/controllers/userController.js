@@ -89,31 +89,29 @@ export const getStudents = async (req, res) => {
 };
 
 export const getStudentById = async (req, res) => {
-  try {
-    const { id } = req.params;
-    const student = await Student.findById(id).populate('assignedAdvisor', 'fullName').lean();
+  const { id } = req.params;
+  if (!mongoose.isValidObjectId(id)) throw httpError(400, 'Invalid student ID');
 
-    if (!student) {
-      return res.status(404).json({
-        success: false,
-        message: 'Student not found',
-      });
-    }
+  const student = await Student.findById(id).populate('assignedAdvisor', 'fullName').lean();
 
-    assertStudentDirectoryAccess(req.user, student);
-    const { status, blockingStep } = WorkflowService.calculateStatus(student);
-
-    res.status(200).json({
-      success: true,
-      data: {
-        ...student,
-        calculatedStatus: status,
-        calculatedBlockingStep: blockingStep,
-      },
+  if (!student) {
+    return res.status(404).json({
+      success: false,
+      message: 'Student not found',
     });
-  } catch (error) {
-    throw error;
   }
+
+  assertStudentDirectoryAccess(req.user, student);
+  const { status, blockingStep } = WorkflowService.calculateStatus(student);
+
+  res.status(200).json({
+    success: true,
+    data: {
+      ...student,
+      calculatedStatus: status,
+      calculatedBlockingStep: blockingStep,
+    },
+  });
 };
 
 export async function getMyProfile(req, res) {
