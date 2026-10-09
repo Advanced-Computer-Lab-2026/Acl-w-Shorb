@@ -329,3 +329,226 @@ export const notifications = [
   { to: 'coordinator@guc.edu.eg', type: 'exit_exam_requested', title: 'New exit exam request', message: 'Seif Amr (57-0593) requested an exit exam.', link: '/coordinator', hoursAgo: 3 },
   { to: 'admin@guc.edu.eg', type: 'financial_reversal_requested', title: 'Financial reversal requested', message: 'A refund reversal is waiting for your review.', link: '/admin', hoursAgo: 6 },
 ];
+
+/* ================================================================== */
+/* ADDED BY YAHIA: test data for Reqs 16, 17 and 28-30                */
+/* (branch feat/academicterm-scheduletemplate)                         */
+/*                                                                     */
+/* Everything below this line was added on top of the original seed:   */
+/*   1. testTerms: 2 extra academic terms (past + upcoming).  Req 16/17 */
+/*   2. Published course offerings with lecture, tutorial and lab      */
+/*      sections for the current term (Winter 2026/2027), for CS 5,    */
+/*      DMET 5, CS 7 and CS 9 plus all 10 electives, so schedule       */
+/*      templates can be built from them.                   Req 28-30  */
+/*   3. testNormalStudents: 8 normal students to assign.     Req 30     */
+/* It only reuses catalogue courses; nothing above is changed.         */
+/* To remove it: delete this section and every "ADDED BY YAHIA" block  */
+/* in seed.js.                                                         */
+/* ================================================================== */
+
+// Extra terms around currentTerm (Winter 2026/2027), so term lists and
+// "mark as current" can be tested. Neither is current.
+export const testTerms = [
+  {
+    academicYear: '2025/2026',
+    season: 'spring',
+    termStart: new Date('2026-02-07'),
+    termEnd: new Date('2026-06-30'),
+    teachingStart: new Date('2026-02-14'),
+    teachingEnd: new Date('2026-05-28'),
+    advisingDeadline: new Date('2026-03-05T23:59:59'),
+    swapDeadline: new Date('2026-02-28T23:59:59'),
+  },
+  {
+    academicYear: '2026/2027',
+    season: 'spring',
+    termStart: new Date('2027-02-06'),
+    termEnd: new Date('2027-06-30'),
+    teachingStart: new Date('2027-02-13'),
+    teachingEnd: new Date('2027-05-27'),
+    advisingDeadline: new Date('2027-03-04T23:59:59'),
+    swapDeadline: new Date('2027-02-27T23:59:59'),
+    installment: { label: 'Summer 2027 installment', dueDate: new Date('2027-07-01') },
+  },
+];
+
+// ---- Course offerings + sections for the current term (Req 28-30) ----------
+// Times use the GUC periods the student schedule grid draws (minutes since midnight).
+const TEST_DAYS = ['SAT', 'SUN', 'MON', 'TUE', 'WED', 'THU'];
+const TEST_PERIODS = {
+  1: [495, 585], // 08:15-09:45
+  2: [600, 690], // 10:00-11:30
+  3: [705, 795], // 11:45-13:15
+  4: [825, 915], // 13:45-15:15
+  5: [945, 1035], // 15:45-17:15
+};
+const TEST_CAPACITY = { lecture: 200, tutorial: 25, lab: 25, elective: 30 };
+
+// One lecture group per course, shared by every study group (and major) taking it.
+// 'MON2' = Monday, 2nd period. Lectures only use periods 1-2.
+const TEST_LECTURES = {
+  'MATH 501': ['SAT1'],
+  'DMET 501': ['SAT2'],
+  'CSEN 501': ['SUN1'],
+  'CSEN 503': ['SUN2'],
+  'CSEN 605': ['MON1'],
+  'CSEN 502': ['MON2', 'TUE1'],
+  'DMET 502': ['TUE2'],
+  'CSEN 701': ['WED1', 'WED2'],
+  'CSEN 703': ['THU1'],
+  'CSEN 702': ['THU2', 'MON2'],
+  'DMET 901': ['SAT1'],
+  'CSEN 901': ['SUN1'],
+};
+
+// Each cohort (one major + semester) gets 3 study groups. Electives are not part of a
+// cohort: students pick them separately, so they never appear in a schedule template.
+const TEST_COHORTS = [
+  { major: 'CS', semester: 5, courses: ['MATH 501', 'DMET 501', 'CSEN 501', 'CSEN 503', 'CSEN 605', 'CSEN 502'] },
+  { major: 'DMET', semester: 5, courses: ['MATH 501', 'DMET 501', 'CSEN 501', 'CSEN 503', 'CSEN 605', 'DMET 502'] },
+  { major: 'CS', semester: 7, courses: ['DMET 502', 'CSEN 701', 'CSEN 703', 'CSEN 702', 'CSEN 704'] },
+  { major: 'CS', semester: 9, courses: ['DMET 901', 'CSEN 901', 'CSEN 903'] },
+];
+const TEST_GROUPS_PER_COHORT = 3;
+
+// "Elective blocks": every elective meets in one of two fixed blocks that CS 9 keeps free,
+// so any Elective I + Elective II pair fits around a CS 9 week.
+const TEST_ELECTIVE_BLOCKS = [
+  { lecture: 'WED1', tutorial: 'WED2', courses: ['CSEN 905', 'CSEN 909', 'CSEN 913', 'DMET 905', 'DMET 909'] },
+  { lecture: 'THU1', tutorial: 'THU2', courses: ['CSEN 907', 'CSEN 911', 'CSEN 915', 'DMET 907', 'DMET 911'] },
+];
+
+// Up to 6 classes run at the same time (e.g. WED1 lectures, SAT3 tutorials), so each list keeps
+// spare names: a slot that meets twice a week needs someone free at both times.
+const TEST_PROFESSORS = ['Dr. Amr Fathy', 'Dr. Rania Samy', 'Dr. Tamer Elshazly', 'Dr. Dina Kamel', 'Dr. Hany Saad', 'Dr. Mai Abdelaziz', 'Dr. Sherif Nagy', 'Dr. Laila Fouad'];
+const TEST_TAS = ['Eng. Nourhan Adel', 'Eng. Omar Zaki', 'Eng. Salma Reda', 'Eng. Kareem Lotfy', 'Eng. Hana Magdy', 'Eng. Youssef Nabil', 'Eng. Farida Samir', 'Eng. Ali Mansour'];
+
+const toMeeting = (slot, room) => {
+  const [, day, period] = slot.match(/^([A-Z]{3})(\d)$/);
+  const [startMinute, endMinute] = TEST_PERIODS[period];
+  return { day, startMinute, endMinute, room };
+};
+const LABELS = { lecture: 'Lec', tutorial: 'Tut', lab: 'Lab' };
+
+/**
+ * Builds plain offering/section data (course codes, not ids; seed.js resolves them).
+ * Tutorials and labs are placed per study group: study group g fills its own free
+ * afternoon slots (periods 3-5) in order, starting with period 3+g on each day, so
+ * no study group ever has two classes at the same time.
+ * Also returns `studyGroups`: which section of each course suits each study group
+ * (a cheat sheet for creating clash-free templates; it is not inserted).
+ */
+export function buildTestTimetable(courseList = courses) {
+  const courseByCode = new Map(courseList.map((c) => [c.code, c]));
+  const meetingsOf = (code, type) => Math.ceil((courseByCode.get(code).contactHours[type] || 0) / 2);
+  const offerings = new Map(); // code -> { courseCode, eligibleGroups, instructors }
+  const sections = [];
+  const studyGroups = [];
+  const nextGroupNumber = {}; // `${code}|${type}` -> last used group number
+  const counters = { room: 0, staff: 0 };
+
+  // Who teaches when ('MON2' = Monday, 2nd period), so nobody gets two classes at the same time
+  // (Req 22/25 instructor clashes). Takes the next person in rotation who is free at every slot.
+  const busy = new Map(); // name -> Set of slots
+  const pickFree = (pool, slots) => {
+    for (let i = 0; i < pool.length; i += 1) {
+      const name = pool[(counters.staff + i) % pool.length];
+      const taken = busy.get(name) || new Set();
+      if (slots.every((s) => !taken.has(s))) {
+        counters.staff += 1;
+        slots.forEach((s) => taken.add(s));
+        busy.set(name, taken);
+        return name;
+      }
+    }
+    throw new Error(`Seed: nobody in [${pool.join(', ')}] is free at ${slots.join(', ')}; add a name to the list`);
+  };
+
+  // The lecturer is chosen when the lecture is placed (its time is known then).
+  const offeringFor = (code, major, semester) => {
+    if (!offerings.has(code)) offerings.set(code, { courseCode: code, eligibleGroups: [], instructors: [] });
+    const offering = offerings.get(code);
+    if (!offering.eligibleGroups.some((g) => g.major === major && g.semester === semester)) {
+      offering.eligibleGroups.push({ major, semester });
+    }
+    return offering;
+  };
+  const addSection = (code, type, slots, capacity, instructorName) => {
+    const key = `${code}|${type}`;
+    nextGroupNumber[key] = (nextGroupNumber[key] || 0) + 1;
+    const groupNumber = nextGroupNumber[key];
+    counters.room += 1;
+    const room = type === 'lecture' ? `H${counters.room}` : `${type === 'lab' ? 'C6' : 'C7'}.${100 + counters.room}`;
+    sections.push({
+      courseCode: code,
+      type,
+      groupNumber,
+      label: `${LABELS[type]} ${groupNumber}`,
+      meetings: slots.map((s) => toMeeting(s, room)),
+      capacity,
+      instructor: { fullName: instructorName },
+    });
+    return groupNumber;
+  };
+
+  // Shared lectures first.
+  TEST_COHORTS.forEach(({ major, semester, courses: codes }) => codes.forEach((code) => offeringFor(code, major, semester)));
+  const lectureGroup = {};
+  Object.entries(TEST_LECTURES).forEach(([code, slots]) => {
+    const professor = pickFree(TEST_PROFESSORS, slots);
+    offerings.get(code).instructors = [{ fullName: professor }];
+    lectureGroup[code] = addSection(code, 'lecture', slots, TEST_CAPACITY.lecture, professor);
+  });
+  // Courses without a lecture still get a responsible professor (no time to book).
+  offerings.forEach((o) => { if (!o.instructors.length) o.instructors = [{ fullName: pickFree(TEST_PROFESSORS, []) }]; });
+
+  // Tutorials and labs, cohort by cohort, study group by study group. They go on the
+  // cohort's lecture days first, so the remaining days stay free (days off, Req 31).
+  TEST_COHORTS.forEach(({ major, semester, courses: codes }) => {
+    const lectureDays = new Set(codes.flatMap((code) => (TEST_LECTURES[code] || []).map((s) => s.slice(0, 3))));
+    for (let g = 0; g < TEST_GROUPS_PER_COHORT; g += 1) {
+      const afternoon = (days) => [0, 1, 2].flatMap((shift) => days.map((day) => `${day}${3 + ((g + shift) % 3)}`));
+      const freeSlots = [
+        ...afternoon(TEST_DAYS.filter((d) => lectureDays.has(d))),
+        ...afternoon(TEST_DAYS.filter((d) => !lectureDays.has(d))),
+      ];
+      const take = (n) => freeSlots.splice(0, n);
+      const chosen = {};
+      codes.forEach((code) => { chosen[code] = { lecture: lectureGroup[code] ?? null, tutorial: null, lab: null }; });
+      ['tutorial', 'lab'].forEach((type) => codes.forEach((code) => {
+        const n = meetingsOf(code, type);
+        if (!n) return;
+        const slots = take(n);
+        chosen[code][type] = addSection(code, type, slots, TEST_CAPACITY[type], pickFree(TEST_TAS, slots));
+      }));
+      studyGroups.push({ major, semester, groupNumber: g + 1, sections: chosen });
+    }
+  });
+
+  // Electives: one lecture + one tutorial each, inside their block.
+  TEST_ELECTIVE_BLOCKS.forEach(({ lecture, tutorial, courses: codes }) => codes.forEach((code) => {
+    const professor = pickFree(TEST_PROFESSORS, [lecture]);
+    offerings.set(code, {
+      courseCode: code,
+      eligibleGroups: courseByCode.get(code).placements.map(({ major, semester }) => ({ major, semester })),
+      instructors: [{ fullName: professor }],
+    });
+    addSection(code, 'lecture', [lecture], TEST_CAPACITY.elective, professor);
+    addSection(code, 'tutorial', [tutorial], TEST_CAPACITY.elective, pickFree(TEST_TAS, [tutorial]));
+  }));
+
+  return { offerings: [...offerings.values()], sections, studyGroups };
+}
+
+// ---- Normal students to assign to schedule groups (Req 30) ------------------
+// Same shape as normalStudents above; all use the shared seed password.
+export const testNormalStudents = [
+  { studentId: '62-1101', fullName: 'Karim Mostafa', email: 'karim.mostafa@student.guc.edu.eg', major: 'CS', currentSemester: 5, targetGpa: 1.7 },
+  { studentId: '62-1102', fullName: 'Salma Hegazy', email: 'salma.hegazy@student.guc.edu.eg', major: 'CS', currentSemester: 5, targetGpa: 2.3 },
+  { studentId: '62-2101', fullName: 'Nour Elshamy', email: 'nour.elshamy@student.guc.edu.eg', major: 'DMET', currentSemester: 5, targetGpa: 1.9 },
+  { studentId: '62-2102', fullName: 'Adham Raafat', email: 'adham.raafat@student.guc.edu.eg', major: 'DMET', currentSemester: 5, targetGpa: 2.6 },
+  { studentId: '61-1103', fullName: 'Malak Ezzat', email: 'malak.ezzat@student.guc.edu.eg', major: 'CS', currentSemester: 7, targetGpa: 1.5 },
+  { studentId: '61-1104', fullName: 'Hazem Galal', email: 'hazem.galal@student.guc.edu.eg', major: 'CS', currentSemester: 7, targetGpa: 2.4 },
+  { studentId: '60-1105', fullName: 'Jana Wagdy', email: 'jana.wagdy@student.guc.edu.eg', major: 'CS', currentSemester: 9, targetGpa: 1.8 },
+  { studentId: '60-1106', fullName: 'Ziad Hamdy', email: 'ziad.hamdy@student.guc.edu.eg', major: 'CS', currentSemester: 9, targetGpa: 2.2 },
+];
