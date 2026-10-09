@@ -2,7 +2,7 @@
  * Reqs 54–56, 59, 61, 64, 70, 83, 103, 118.
  *
  * CourseAttempt — one document per attempt = one transcript line.
- *   completed courses   -> result 'passed' / 'transferred'
+ *   completed courses   -> result 'passed'
  *   current courses     -> result 'in_progress'
  *   mandatory candidates (Req 61) -> latest attempt per course is 'failed' / 'unattended'
  *   repeated vs new pricing (Req 83) -> any earlier attempt exists
@@ -38,7 +38,7 @@ const courseAttemptSchema = new Schema(
     result: { type: String, enum: E.values(E.ATTEMPT_RESULTS), required: true },
     grade: {
       numeric: { type: Number, min: 0.7, max: 5.0 }, // GUC scale; empty while in progress / unattended
-      letter: { type: String, trim: true },          // 'A+', 'B', 'F', 'FA' …
+      letter: { type: String, trim: true },          // 'A+', 'B', 'F', 'U' …
     },
     countsInGpa: { type: Boolean, default: true },
   },
