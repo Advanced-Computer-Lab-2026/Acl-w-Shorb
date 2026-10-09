@@ -4,6 +4,7 @@ import * as E from '../constants/index.js';
 import { User, Student } from '../models/User.js';
 import httpError from '../utils/httpError.js';
 import { WorkflowService } from '../services/workflowService.js';
+import { setAuthCookie } from '../utils/tokens.js';
 
 /**
  * User Authentication logic for logging in and obtaining a JWT.
@@ -24,15 +25,11 @@ export const login = async (req, res) => {
       throw httpError(403, `Account is ${user.accountStatus}. Please contact an administrator.`);
     }
 
-    const token = jwt.sign(
-      { id: user._id, role: user.role },
-      process.env.JWT_SECRET,
-      { expiresIn: '24h' }
-    );
+    // Use the project standard: setAuthCookie handles token creation and httpOnly cookie
+    setAuthCookie(res, user);
 
     res.status(200).json({
       success: true,
-      token,
       user: {
         id: user._id,
         fullName: user.fullName,
@@ -50,6 +47,7 @@ export const login = async (req, res) => {
  * Implements requirements 6, 7, 8, and 9 from Book1.csv.
  */
 export const getStudents = async (req, res) => {
+
   try {
     const {
       search,

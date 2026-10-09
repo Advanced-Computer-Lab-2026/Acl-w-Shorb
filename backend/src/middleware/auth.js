@@ -1,8 +1,5 @@
-<<<<<<< HEAD
-=======
 // Route guards. Usage: router.get('/courses', requireAuth, requireRole(E.ROLES.ADMINISTRATOR), handler)
->>>>>>> 01ae104134fb6683d1e6f2f02377e9d99b17f167
-import { User } from '../models/index.js';
+import { User } from '../models/User.js';
 import httpError from '../utils/httpError.js';
 import { AUTH_COOKIE, verifyAuthToken } from '../utils/tokens.js';
 import { ROLES } from '../constants/index.js';
@@ -43,9 +40,6 @@ export function authorize(...roles) {
     next();
   };
 }
-<<<<<<< HEAD
 
 /** Specifically for the Coordinator/Administrator access required by Book1.csv */
 export const isAdminOrCoordinator = authorize(ROLES.ADMINISTRATOR, ROLES.COORDINATOR);
-=======
->>>>>>> 01ae104134fb6683d1e6f2f02377e9d99b17f167
