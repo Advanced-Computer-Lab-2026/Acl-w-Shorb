@@ -170,7 +170,7 @@ async function resolveOfferingInstructors(raw) {
  * a doctor for a lecture, a TA for a tutorial or lab. Given as { instructorId } or { email }
  * (or { fullName } when that is unambiguous).
  */
-function resolveSectionInstructor(raw, offeringInstructors, type) {
+export function resolveSectionInstructor(raw, offeringInstructors, type) {
   const needed = KIND_NAMES[instructorKindFor(type)];
   if (!instructorKey(raw)) {
     throw httpError(400, offeringInstructors?.some((i) => i.kind === instructorKindFor(type))
@@ -185,7 +185,10 @@ function resolveSectionInstructor(raw, offeringInstructors, type) {
   if (!match.instructorId) throw httpError(400, `${match.fullName} is not a doctor or TA; choose one of the offering's ${needed}s`);
   const kindProblem = instructorKindProblem(type, match);
   if (kindProblem) throw httpError(400, kindProblem);
-  return instructorRef({ ...match, _id: match.instructorId, email: normalizeEmail(match.email) || undefined });
+  // Fields read one by one: `match` may be a Mongoose subdocument, whose fields a `{ ...match }` spread drops.
+  return instructorRef({
+    _id: match.instructorId, kind: match.kind, fullName: match.fullName, email: normalizeEmail(match.email) || undefined,
+  });
 }
 
 /** Validates one slot payload for creation. groupNumber may stay undefined (assigned later). */
