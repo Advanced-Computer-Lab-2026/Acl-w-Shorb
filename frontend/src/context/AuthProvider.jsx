@@ -28,10 +28,12 @@ export default function AuthProvider({ children }) {
 
   const logout = useCallback(async () => {
     try {
-      await authApi.logout();
+      await authApi.logout(); // ask the backend to clear the login cookie
+    } catch {
+      // Ignore the error so logout() never throws. The finally block still logs the user out here.
     } finally {
-      setLoggedOut(true);
-      setUser(null);
+      setLoggedOut(true); // stops route guards showing "Please log in to access this page"
+      setUser(null); // forget the user, so ProtectedRoute sends them to /login
     }
   }, []);
 
