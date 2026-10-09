@@ -67,6 +67,14 @@ const DISCIPLINES = Object.freeze({
 
 const COMPONENT_TYPES = Object.freeze({ LECTURE: 'lecture', TUTORIAL: 'tutorial', LAB: 'lab' });
 
+// Req 22, 25: who can teach a slot. Doctors and TAs are not users and cannot log in;
+// they exist only to be assigned to slots. Doctors teach lectures, TAs tutorials and labs.
+const INSTRUCTOR_KINDS = Object.freeze({ DOCTOR: 'doctor', TA: 'ta' });
+const INSTRUCTOR_KIND_FOR_SLOT = Object.freeze({ lecture: 'doctor', tutorial: 'ta', lab: 'ta' });
+
+// English and German courses are taught in tutorials only (no lectures or labs).
+const TUTORIAL_ONLY_DISCIPLINES = Object.freeze(['english', 'german']);
+
 const PUBLICATION_STATUS = Object.freeze({ DRAFT: 'draft', PUBLISHED: 'published' });
 
 const SCHEDULE_KINDS = Object.freeze({ STANDARD: 'standard', ADVISING: 'advising' });
@@ -172,6 +180,8 @@ const VALIDATION_ISSUE_CODES = Object.freeze({
   PENDING_SLOT_CHANGE: 'pending_slot_change',
   UNRESOLVED_APPROVAL: 'unresolved_approval',
   UNRESOLVED_PAYMENT_CHOICE: 'unresolved_payment_choice',
+  INVALID_SECTION: 'invalid_section', // Req 28/29: section is not a valid choice for that course/slot
+  SECTION_TAKEN: 'section_taken',     // Req 28/29: tutorial/lab already belongs to another template
   OTHER: 'other',
 });
 
@@ -234,7 +244,7 @@ const REVERSAL_TYPES = Object.freeze({ REFUND: 'refund_to_wallet', CANCEL_DEFERR
 
 const WALLET_TX_TYPES = Object.freeze({ CREDIT: 'credit', DEBIT: 'debit' });
 const WALLET_TX_REASONS = Object.freeze({
-  REFUND: 'refund', PAYMENT: 'payment', ADJUSTMENT: 'adjustment', TOP_UP: 'top_up',
+  REFUND: 'refund', PAYMENT: 'payment',
 });
 
 // Req 103–113
@@ -256,8 +266,6 @@ const ATTEMPT_RESULTS = Object.freeze({
   PASSED: 'passed',
   FAILED: 'failed',
   UNATTENDED: 'unattended',
-  WITHDRAWN: 'withdrawn',
-  TRANSFERRED: 'transferred',   // credit from another major / university
 });
 
 const NOTIFICATION_TYPES = Object.freeze({
@@ -303,11 +311,18 @@ const SCHEDULE_ACTIVITY_ACTIONS = Object.freeze({
   SLOT_CHANGE_APPLIED: 'slot_change_applied',
   EXTRA_HOURS_APPLIED: 'extra_hours_applied',
   EXTRA_HOURS_REVOKED: 'extra_hours_revoked',
+  GROUP_ASSIGNED: 'group_assigned',     // Req 30: normal student placed in a standard schedule group
+  GROUP_REASSIGNED: 'group_reassigned', // Req 30: moved to another group of the same cohort
+  GROUP_TEMPLATE_UPDATED: 'group_template_updated', // Req 29: the student's group template was edited
 });
 
 const CALENDAR_PROVIDERS = Object.freeze({ GOOGLE: 'google', MICROSOFT: 'microsoft' });
 
 const OTP_PURPOSES = Object.freeze({ PASSWORD_RESET: 'password_reset' });
+
+// Req 16/17: each value is the AcademicTerm date field that closes that group of actions.
+// Use with termService.assertBeforeDeadline(term, E.TERM_DEADLINES.SWAP).
+const TERM_DEADLINES = Object.freeze({ ADVISING: 'advisingDeadline', SWAP: 'swapDeadline' });
 
 const EMAIL_DOMAINS = Object.freeze({
   STAFF: '@guc.edu.eg',
@@ -319,13 +334,13 @@ const values = (obj) => Object.values(obj);
 export {
   ROLES, USER_KINDS, ACCOUNT_STATUS, ENROLLMENT_STATUS, STUDENT_TYPES, MAJORS, PLACEMENT_MAJORS,
   FACULTIES, ACADEMIC_STANDING, ADVISING_REASONS, SEASONS, WEEK_DAYS, COURSE_TYPES, DISCIPLINES,
-  COMPONENT_TYPES, PUBLICATION_STATUS, SCHEDULE_KINDS, SCHEDULE_STATES, WORKFLOW_STATUS,
+  COMPONENT_TYPES, INSTRUCTOR_KINDS, INSTRUCTOR_KIND_FOR_SLOT, TUTORIAL_ONLY_DISCIPLINES, PUBLICATION_STATUS, SCHEDULE_KINDS, SCHEDULE_STATES, WORKFLOW_STATUS,
   WORKFLOW_STATUS_LABELS, BLOCKING_STEPS, PENDING_REQUEST_TYPES, SCHEDULE_ITEM_SOURCES,
   SCHEDULE_ITEM_STATES, VALIDATION_ISSUE_CODES, SWAP_STATUS, SLOT_CHANGE_STATUS, DECISION_STATUS,
   MANDATORY_REMOVAL_REASONS, SETTLEMENT_OPTIONS, SETTLEMENT_STATUS, PAYMENT_METHODS,
   FINANCIAL_RECORD_KINDS, FINANCIAL_RECORD_STATUS, REVERSAL_TYPES, WALLET_TX_TYPES,
   WALLET_TX_REASONS, GRADUATION_PLAN_STATUS, EXIT_EXAM_JUSTIFICATIONS, ATTEMPT_TYPES,
   ATTEMPT_RESULTS, NOTIFICATION_TYPES, SCHEDULE_ACTIVITY_ACTIONS, CALENDAR_PROVIDERS,
-  OTP_PURPOSES, EMAIL_DOMAINS,
+  OTP_PURPOSES, EMAIL_DOMAINS, TERM_DEADLINES,
   values,
 };

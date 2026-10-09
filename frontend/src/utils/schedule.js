@@ -1,4 +1,5 @@
-export const entityId = (value) => String(value?.id || value?._id || value || '');
+// Swap requests come back as { requestId }, everything else as { id } or { _id }.
+export const entityId = (value) => String(value?.id || value?._id || value?.requestId || value || '');
 
 export function groupLabel(group) {
   if (!group) return 'Not available';

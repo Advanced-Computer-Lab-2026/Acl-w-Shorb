@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { BadgeInfo, BriefcaseBusiness, Building2, GraduationCap, Loader2, UserRound } from 'lucide-react';
 import useAuth from '../context/useAuth';
 import { homeFor, ROLE_LABELS } from '../constants/roles';
-import { getMyProfile } from '../api/userApi';
+import { userApi } from '../api/userApi';
 import PageShell from '../components/PageShell';
 import errorMessage from '../utils/errorMessage';
 
@@ -27,7 +27,7 @@ export default function ProfilePage() {
 
   useEffect(() => {
     let ignore = false;
-    getMyProfile().then((data) => { if (!ignore) setProfile(data); }).catch((err) => { if (!ignore) setError(errorMessage(err, 'Could not load profile.')); }).finally(() => { if (!ignore) setLoading(false); });
+    userApi.getMyProfile().then((data) => { if (!ignore) setProfile(data); }).catch((err) => { if (!ignore) setError(errorMessage(err, 'Could not load profile.')); }).finally(() => { if (!ignore) setLoading(false); });
     return () => { ignore = true; };
   }, []);
 

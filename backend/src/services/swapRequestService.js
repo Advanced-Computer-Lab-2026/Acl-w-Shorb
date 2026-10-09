@@ -1,0 +1,411 @@
+// Reqs 36, 38, 39 — listings plus withdraw for whole-schedule swap requests (normal students).
+// The Req 37 (complete) commit reuses expireStaleRequests(), getCurrentTerm(),
+// loadProcessedStandardSchedule() and myRequestSummary() below, and must follow the
+// transaction recipe documented in models/SwapRequest.js.
+//
+// TODO (when 37 and notifications land): send NOTIFICATION_TYPES.SWAP_COMPLETED / SWAP_EXPIRED
+//   where those actions happen and recompute Student.workflow — workflowService does not exist
+//   on main yet. No notifications or workflow updates yet.
+import mongoose from 'mongoose';
+import * as E from '../constants/index.js';
+import { AcademicTerm, Schedule, SwapRequest } from '../models/index.js';
+import httpError from '../utils/httpError.js';
+
+// Display fields only: a ScheduleGroup carries no student identity.
+const GROUP_VIEW = 'groupNumber label major semester';
+
+/**
+ * Lazy expiry: persists every `open` request whose expiresAt has passed as `expired`.
+ * Run before ANY read or write touches a request, so statuses stay truthful.
+ * `filter` narrows the scan, e.g. { term } or { requester }.
+ * Returns how many requests were expired.
+ */
+export async function expireStaleRequests(filter = {}) {
+  const now = new Date();
+  const result = await SwapRequest.updateMany(
+    { ...filter, status: E.SWAP_STATUS.OPEN, expiresAt: { $lte: now } },
+    {
+      $set: { status: E.SWAP_STATUS.EXPIRED, expiredAt: now },
+      $push: { history: { from: E.SWAP_STATUS.OPEN, to: E.SWAP_STATUS.EXPIRED, at: now } },
+    },
+  );
+  return result.modifiedCount;
+}
+
+/** The term flagged `isCurrent`, or null when none has been set. */
+export async function getCurrentTerm() {
+  return AcademicTerm.findOne({ isCurrent: true });
+}
+
+/**
+ * A student's processed standard Schedule for the current term (or a given term).
+ * Returns null when no term exists, the term has no schedule for the student, or the
+ * schedule is not processed yet — callers treat all three as "nothing to show".
+ */
+export async function loadProcessedStandardSchedule(studentId, termId = null) {
+  const term = termId ?? (await getCurrentTerm())?._id;
+  if (!term) return null;
+  return Schedule.findOne({
+    student: studentId,
+    term,
+    kind: E.SCHEDULE_KINDS.STANDARD,
+    state: E.SCHEDULE_STATES.PROCESSED,
+  });
+}
+
+/** ScheduleGroup -> display fields. A deleted / unpopulated group becomes null. */
+function groupView(group) {
+  if (!group) return null;
+  return {
+    _id: group._id,
+    groupNumber: group.groupNumber,
+    label: group.label ?? null,
+    major: group.major,
+    semester: group.semester,
+  };
+}
+
+/**
+ * One Section -> identity-free slot view. `meetings` are plain subdocs, so the
+ * startTime / endTime virtuals are available on the document instance.
+ */
+function sectionView(section) {
+  if (!section?.type) return null; // unpopulated ObjectId or missing section
+  return {
+    sectionId: section._id,
+    type: section.type,
+    groupNumber: section.groupNumber,
+    label: section.label ?? null,
+    meetings: (section.meetings || []).map((m) => ({
+      day: m.day,
+      startTime: m.startTime,
+      endTime: m.endTime,
+      room: m.room,
+    })),
+  };
+}
+
+/**
+ * The requester's complete weekly schedule, built only from fields that were
+ * explicitly selected — Schedule.student / studentId / createdBy never enter the JSON.
+ */
+function weeklyScheduleView(schedule) {
+  return {
+    items: (schedule.items || [])
+      .filter((item) => item.state !== E.SCHEDULE_ITEM_STATES.REVOKED)
+      .map((item) => ({
+        courseCode: item.courseCode,
+        courseName: item.course?.name ?? null,
+        creditHours: item.creditHours,
+        sections: {
+          lecture: sectionView(item.sections?.lecture),
+          tutorial: sectionView(item.sections?.tutorial),
+          lab: sectionView(item.sections?.lab),
+        },
+      })),
+  };
+}
+
+/**
+ * Req 36 — open swap requests the viewer is eligible to complete, anonymously.
+ * Visibility: same term, identical courseSignature, my group in their desiredGroups,
+ * not my own request, and BOTH schedules still processed. The requester's identity
+ * (name / email / studentId / user id) must never reach the response.
+ */
+export async function listEligibleRequests(viewerId) {
+  const term = await getCurrentTerm();
+  if (!term) return [];
+
+  await expireStaleRequests({ term: term._id });
+
+  const mine = await loadProcessedStandardSchedule(viewerId, term._id);
+  if (!mine || !mine.standardGroup) return [];
+
+  const candidates = await SwapRequest.find({
+    term: term._id,
+    status: E.SWAP_STATUS.OPEN,
+    expiresAt: { $gt: new Date() },
+    courseSignature: mine.courseSignature,
+    desiredGroups: mine.standardGroup,
+    requester: { $ne: viewerId },
+  })
+    // requester / requesterStudentId are deliberately NOT selected.
+    .select('requesterSchedule currentGroup desiredGroups expiresAt createdAt')
+    .populate({ path: 'currentGroup', select: GROUP_VIEW })
+    .populate({ path: 'desiredGroups', select: GROUP_VIEW })
+    .sort({ createdAt: -1 });
+
+  if (!candidates.length) return [];
+
+  // Revalidate the requester's side: still processed, same term, same subjects —
+  // the schedule may have changed since the request was filed.
+  const schedules = await Schedule.find({
+    _id: { $in: candidates.map((r) => r.requesterSchedule) },
+    term: term._id,
+    state: E.SCHEDULE_STATES.PROCESSED,
+    courseSignature: mine.courseSignature,
+  })
+    .select('items.course items.courseCode items.creditHours items.sections items.state')
+    .populate({ path: 'items.course', select: 'code name creditHours' })
+    .populate({
+      path: 'items.sections.lecture items.sections.tutorial items.sections.lab',
+      select: 'type groupNumber label meetings',
+    });
+
+  const byId = new Map(schedules.map((s) => [String(s._id), s]));
+
+  return candidates.flatMap((r) => {
+    const schedule = byId.get(String(r.requesterSchedule));
+    if (!schedule) return []; // schedule no longer processed / signature drifted
+    return [{
+      requestId: r._id,
+      expiresAt: r.expiresAt,
+      currentGroup: groupView(r.currentGroup),
+      desiredGroups: (r.desiredGroups || []).map(groupView).filter(Boolean),
+      schedule: weeklyScheduleView(schedule),
+    }];
+  });
+}
+
+/**
+ * One of MY requests as a JSON summary (Req 38 / 39). `viewerId` decides my role;
+ * the other student's identity is never part of the shape.
+ */
+function myRequestSummary(r, viewerId) {
+  const iAmSubmitter = String(r.requester) === String(viewerId);
+  const iAmCompleter = r.status === E.SWAP_STATUS.COMPLETED && !iAmSubmitter;
+  return {
+    requestId: r._id,
+    role: iAmSubmitter ? 'submitter' : 'completer',
+    status: r.status,
+    expiresAt: r.expiresAt,
+    createdAt: r.createdAt,
+    completedAt: r.completedAt ?? null,
+    currentGroup: groupView(r.currentGroup),
+    desiredGroups: (r.desiredGroups || []).map(groupView).filter(Boolean),
+    // Req 37 stores completedWithGroup as the completer's group BEFORE the swap:
+    // completer moves out of completedWithGroup into the requester's currentGroup.
+    previousGroup: iAmCompleter ? groupView(r.completedWithGroup) : null,
+    newGroup: iAmCompleter ? groupView(r.currentGroup) : null,
+  };
+}
+
+/**
+ * Req 38 — my own requests (as submitter) and the ones I completed (as completer),
+ * optionally filtered by ?status=. Never reveals the other student: requester is read
+ * only to decide my role and is not serialised.
+ */
+export async function listMyRequests(viewerId, status = null) {
+  await expireStaleRequests({ requester: viewerId });
+
+  const filter = { $or: [{ requester: viewerId }, { completedBy: viewerId }] };
+  if (status) filter.status = status;
+
+  const requests = await SwapRequest.find(filter)
+    .select('requester status currentGroup desiredGroups completedWithGroup expiresAt createdAt completedAt')
+    .populate({ path: 'currentGroup', select: GROUP_VIEW })
+    .populate({ path: 'desiredGroups', select: GROUP_VIEW })
+    .populate({ path: 'completedWithGroup', select: GROUP_VIEW })
+    .sort({ createdAt: -1 });
+
+  return requests.map((r) => myRequestSummary(r, viewerId));
+}
+
+/**
+ * Req 39 — withdraw (cancel) one of MY open requests before anyone completes it.
+ * Lazy expiry runs first, so a stale request is truthfully reported as expired.
+ * The atomic findOneAndUpdate is the only write: it matches open + not past expiry
+ * + mine, so concurrent withdraw/complete races resolve to exactly one winner.
+ * Throws 404 (never reveals other students' requests) or 409 (already decided).
+ */
+export async function withdrawMyRequest(viewerId, requestId) {
+  await expireStaleRequests({ _id: requestId });
+
+  const now = new Date();
+  const updated = await SwapRequest.findOneAndUpdate(
+    { _id: requestId, requester: viewerId, status: E.SWAP_STATUS.OPEN, expiresAt: { $gt: now } },
+    { $set: { status: E.SWAP_STATUS.WITHDRAWN, withdrawnAt: now } },
+    { returnDocument: 'after' },
+  )
+    .populate({ path: 'currentGroup', select: GROUP_VIEW })
+    .populate({ path: 'desiredGroups', select: GROUP_VIEW });
+  if (updated) return myRequestSummary(updated, viewerId);
+
+  const existing = await SwapRequest.findById(requestId);
+  // Not found OR not mine: identical 404 so probing cannot reveal that it exists.
+  if (!existing || String(existing.requester) !== String(viewerId)) {
+    throw httpError(404, 'Swap request not found.');
+  }
+  if (existing.status === E.SWAP_STATUS.COMPLETED) {
+    throw httpError(409, 'This swap request has already been completed.');
+  }
+  if (existing.status === E.SWAP_STATUS.WITHDRAWN) {
+    throw httpError(409, 'This swap request has already been withdrawn.');
+  }
+  if (existing.status === E.SWAP_STATUS.EXPIRED) {
+    throw httpError(409, 'This swap request has expired.');
+  }
+  // Still open but the atomic match failed (expiry raced between the two reads).
+  throw httpError(409, 'This swap request is no longer open.');
+}
+
+/**
+ * Req 37 — complete another normal student's open whole-schedule swap.
+ * Every validation and mutation is part of one transaction so only the first
+ * valid completion can exchange the schedules.
+ */
+export async function completeMyRequest(viewerId, requestId) {
+  const session = await mongoose.startSession();
+  let result;
+
+  try {
+    await session.withTransaction(async () => {
+      const now = new Date();
+      const request = await SwapRequest.findById(requestId, null, { session })
+        .populate({ path: 'currentGroup', select: GROUP_VIEW, options: { session } });
+
+      if (!request) throw httpError(404, 'Swap request not found.');
+      if (String(request.requester) === String(viewerId)) {
+        throw httpError(409, 'You cannot complete your own swap request.');
+      }
+      if (request.status !== E.SWAP_STATUS.OPEN) {
+        throw httpError(409, 'This swap request is no longer open.');
+      }
+      if (request.expiresAt <= now) {
+        throw httpError(409, 'This swap request has expired.');
+      }
+
+      const term = await AcademicTerm.findById(request.term, null, { session });
+      if (!term || !term.isBeforeSwapDeadline(now)) {
+        throw httpError(409, 'The swap deadline has passed.');
+      }
+
+      const completerSchedule = await Schedule.findOne(
+        {
+          student: viewerId,
+          term: request.term,
+          kind: E.SCHEDULE_KINDS.STANDARD,
+          state: E.SCHEDULE_STATES.PROCESSED,
+        },
+        null,
+        { session },
+      )
+        .populate({ path: 'items.course', select: 'name', options: { session } })
+        .populate({
+          path: 'items.sections.lecture items.sections.tutorial items.sections.lab',
+          select: 'type groupNumber label meetings',
+          options: { session },
+        });
+      if (!completerSchedule) {
+        throw httpError(409, 'Your processed standard schedule was not found.');
+      }
+      if (!(request.desiredGroups || []).some((group) => String(group) === String(completerSchedule.standardGroup))) {
+        throw httpError(409, 'Your standard group is not one of the requested groups.');
+      }
+
+      const requesterSchedule = await Schedule.findOne(
+        {
+          _id: request.requesterSchedule,
+          student: request.requester,
+          term: request.term,
+          kind: E.SCHEDULE_KINDS.STANDARD,
+          state: E.SCHEDULE_STATES.PROCESSED,
+        },
+        null,
+        { session },
+      )
+        .populate({ path: 'items.course', select: 'name', options: { session } })
+        .populate({
+          path: 'items.sections.lecture items.sections.tutorial items.sections.lab',
+          select: 'type groupNumber label meetings',
+          options: { session },
+        });
+      if (!requesterSchedule) {
+        throw httpError(409, "The requester's processed standard schedule was not found.");
+      }
+      if (
+        requesterSchedule.courseSignature !== completerSchedule.courseSignature
+        || requesterSchedule.courseSignature !== request.courseSignature
+      ) {
+        throw httpError(409, 'The schedules no longer have matching subjects.');
+      }
+      const completerItems = completerSchedule.toObject({ depopulate: true }).items;
+      const requesterItems = requesterSchedule.toObject({ depopulate: true }).items;
+
+      const ownOpenRequest = await SwapRequest.findOne(
+        {
+          requester: viewerId,
+          term: request.term,
+          status: E.SWAP_STATUS.OPEN,
+          expiresAt: { $gt: now },
+        },
+        null,
+        { session },
+      );
+      if (ownOpenRequest) {
+        throw httpError(409, 'You already have an open swap request; withdraw it first.');
+      }
+
+      const claimed = await SwapRequest.findOneAndUpdate(
+        { _id: requestId, status: E.SWAP_STATUS.OPEN, expiresAt: { $gt: now } },
+        {
+          $set: {
+            status: E.SWAP_STATUS.COMPLETED,
+            completedBy: viewerId,
+            completedAt: now,
+            completedBySchedule: completerSchedule._id,
+            completedWithGroup: completerSchedule.standardGroup,
+          },
+        },
+        { session, returnDocument: 'after' },
+      );
+      if (!claimed) throw httpError(409, 'This swap request is no longer open.');
+
+      const completerFilter = {
+        _id: completerSchedule._id,
+        revision: completerSchedule.revision,
+        state: E.SCHEDULE_STATES.PROCESSED,
+        courseSignature: completerSchedule.courseSignature,
+        standardGroup: completerSchedule.standardGroup,
+      };
+      const requesterFilter = {
+        _id: requesterSchedule._id,
+        revision: requesterSchedule.revision,
+        state: E.SCHEDULE_STATES.PROCESSED,
+        courseSignature: requesterSchedule.courseSignature,
+        standardGroup: request.currentGroup._id ?? request.currentGroup,
+      };
+
+      // One student leaves and one student joins each section, so seat counts do not change.
+      const completerUpdate = await Schedule.updateOne(
+        completerFilter,
+        { $set: { standardGroup: request.currentGroup._id ?? request.currentGroup, items: requesterItems } },
+        { session },
+      );
+      if (completerUpdate.modifiedCount !== 1) {
+        throw httpError(409, 'A schedule changed while completing the swap.');
+      }
+
+      const requesterUpdate = await Schedule.updateOne(
+        requesterFilter,
+        { $set: { standardGroup: completerSchedule.standardGroup, items: completerItems } },
+        { session },
+      );
+      if (requesterUpdate.modifiedCount !== 1) {
+        throw httpError(409, 'A schedule changed while completing the swap.');
+      }
+
+      result = {
+        requestId: claimed._id,
+        status: claimed.status,
+        completedAt: claimed.completedAt,
+        newGroup: groupView(request.currentGroup),
+        schedule: weeklyScheduleView(requesterSchedule),
+      };
+    });
+  } finally {
+    await session.endSession();
+  }
+
+  return result;
+}

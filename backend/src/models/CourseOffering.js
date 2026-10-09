@@ -9,11 +9,16 @@ import { ObjectId, baseOptions } from './_shared.js';
 
 const { Schema } = mongoose;
 
+// Req 22, 25: a doctor or TA from the Instructor collection, with name / email / kind copied for display.
 const instructorSchema = new Schema(
   {
-    user: { type: ObjectId, ref: 'User' }, // optional: instructors need not have accounts
+    instructorId: { type: ObjectId, ref: 'Instructor' },
+    kind: { type: String, enum: E.values(E.INSTRUCTOR_KINDS) },
     fullName: { type: String, required: true, trim: true },
     email: { type: String, trim: true, lowercase: true },
+    // Legacy: older offerings used staff (advisor) accounts as instructors. Kept so existing data and
+    // readers still load; such entries are flagged and must be replaced with a doctor or TA.
+    user: { type: ObjectId, ref: 'User' },
   },
   { _id: false },
 );

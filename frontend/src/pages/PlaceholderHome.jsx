@@ -1,38 +1,79 @@
-// Temporary home page for every role until the real dashboards are built.
-import { useState } from 'react';
-import { ArrowLeftRight, Bell, CalendarClock, LogOut, Loader2, UserRound } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { UserRound } from 'lucide-react';
 import useAuth from '../context/useAuth';
-import { ROLE_LABELS } from '../constants/roles';
-import { STUDENT_TYPES } from '../constants/student';
+import { ROLE_LABELS, ROLES } from '../constants/roles';
 
-function HomeCard({ to, icon: Icon, title, description }) {
-  return <Link to={to} className="group rounded-2xl border border-gray-200 bg-white p-6 shadow-sm transition-colors hover:border-indigo-200 hover:bg-indigo-50/40"><div className="flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-100 text-indigo-700 transition-colors group-hover:bg-indigo-200"><Icon className="h-5 w-5" /></div><h2 className="mt-4 text-lg font-semibold text-gray-900">{title}</h2><p className="mt-2 text-sm text-gray-500">{description}</p></Link>;
+function initialsFor(name = '') {
+  return name
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0])
+    .join('')
+    .toUpperCase();
+}
+
+function displayStatus(status) {
+  if (status === undefined || status === null || status === '') return '—';
+  return String(status)
+    .replace(/_/g, ' ')
+    .replace(/\b\w/g, (character) => character.toUpperCase());
 }
 
 export default function PlaceholderHome() {
-  const { user, logout } = useAuth();
-  const [loggingOut, setLoggingOut] = useState(false);
+  const { user } = useAuth();
+  const name = user?.fullName || 'Name unavailable';
+  const role = ROLE_LABELS[user?.role] || 'User';
+  const username = user?.username || user?.email?.split('@')[0] || 'Not available';
+  const isStudent = user?.role === ROLES.STUDENT;
 
-  const handleLogout = async () => {
-    setLoggingOut(true);
-    await logout(); // clearing the user makes ProtectedRoute send us to /login
-  };
+  const rows = [
+    { label: 'Name', value: name },
+    { label: 'Email', value: user?.email || 'Not available' },
+    ...(user?.studentId ? [{ label: 'ID', value: user.studentId }] : []),
+    { label: 'Account status', value: displayStatus(user?.accountStatus) },
+    ...(user?.role !== ROLES.COORDINATOR ? [{ label: 'Role', value: role }] : []),
+    { label: 'Username', value: username },
+    ...(isStudent
+      ? [
+        { label: 'Student type', value: displayStatus(user?.studentType) },
+        { label: 'Faculty', value: displayStatus(user?.faculty) },
+        { label: 'Major', value: displayStatus(user?.major) },
+        { label: 'Current semester', value: user?.currentSemester ?? '—' },
+      ]
+      : [
+        ...(user?.title ? [{ label: 'Title', value: user.title }] : []),
+        ...(user?.department ? [{ label: 'Department', value: user.department }] : []),
+      ]),
+  ];
 
   return (
-    <div className="min-h-screen bg-gray-50 p-6">
-      <div className="mx-auto max-w-4xl space-y-6">
-        <div className="flex flex-col gap-4 rounded-2xl border border-gray-200 bg-white p-6 shadow-sm sm:flex-row sm:items-center sm:justify-between">
-          <div><p className="text-sm font-medium text-gray-500">Signed in as</p><p className="text-2xl font-bold text-gray-900">{user.fullName}</p><p className="text-sm text-gray-500">{ROLE_LABELS[user.role]}</p></div>
-          <button type="button" onClick={handleLogout} disabled={loggingOut} title="Log out" aria-label="Log out" className="inline-flex items-center gap-2 rounded-xl border border-red-200 px-4 py-2 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50">{loggingOut ? <Loader2 className="h-5 w-5 animate-spin" /> : <LogOut className="h-5 w-5" />}Log out</button>
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+      <section
+        aria-labelledby="profile-panel-title"
+        className="overflow-hidden border border-gray-200 bg-white shadow-sm"
+      >
+        <div className="flex min-h-40 items-center gap-4 bg-indigo-900 px-6 py-7 text-white sm:px-8">
+          <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full border border-white/30 bg-white/10 text-lg font-semibold text-white">
+            {initialsFor(name) || <UserRound aria-hidden="true" className="h-7 w-7" />}
+          </div>
+          <div className="min-w-0">
+            <h1 id="profile-panel-title" className="mt-1 break-words text-xl font-semibold tracking-tight sm:text-2xl">
+              {name}
+            </h1>
+            <p className="mt-1 text-sm text-indigo-100">{role}</p>
+          </div>
         </div>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <HomeCard to="/profile" icon={UserRound} title="Profile" description="View your profile details and account state." />
-          <HomeCard to="/notifications" icon={Bell} title="Notifications" description="See alerts and mark them as read." />
-          {user.role === 'student' && user.studentType === STUDENT_TYPES.NORMAL ? <HomeCard to="/student/swaps" icon={ArrowLeftRight} title="Schedule swaps" description="Review eligible whole-schedule swaps and track your requests." /> : null}
-          {user.role === 'student' && user.studentType === STUDENT_TYPES.ADVISING ? <HomeCard to="/student/slot-changes/new" icon={CalendarClock} title="Request a slot change" description="Ask your advisor or coordinator to review one assigned slot." /> : null}
-        </div>
-      </div>
+
+        <dl className="divide-y divide-gray-200">
+          {rows.map(({ label, value }) => (
+            <div key={label} className="grid grid-cols-1 gap-1 px-5 py-4 sm:grid-cols-[minmax(8rem,0.8fr)_minmax(0,1.2fr)] sm:items-center sm:gap-4 sm:px-6">
+              <dt className="text-sm font-semibold text-gray-700">{label}</dt>
+              <dd className="break-all text-sm text-gray-600 sm:text-right">{value}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
     </div>
   );
 }

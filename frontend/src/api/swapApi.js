@@ -1,7 +1,32 @@
 import api from './axios';
 
-// Eligible responses must omit requester name, email, student ID, and user ID.
-export const listEligibleSwapRequests = () => api.get('/swap-requests/eligible').then((res) => res.data);
-export const listMySwapRequests = () => api.get('/swap-requests/mine').then((res) => res.data);
-export const completeSwapRequest = (id) => api.post(`/swap-requests/${id}/complete`).then((res) => res.data);
-export const withdrawSwapRequest = (id) => api.patch(`/swap-requests/${id}/withdraw`).then((res) => res.data);
+export const swapApi = {
+  async getScheduleData(config = {}) {
+    const response = await api.get('/swaps/swap-destinations', config);
+    return response.data;
+  },
+
+  // Req 36: eligible requests are anonymous (no requester name, email, student ID or user ID).
+  async listEligibleRequests() {
+    const response = await api.get('/swap-requests/eligible');
+    return response.data;
+  },
+
+  // Req 38: my own requests and the ones I completed.
+  async listMyRequests() {
+    const response = await api.get('/swap-requests/mine');
+    return response.data;
+  },
+
+  // Req 37
+  async completeRequest(id) {
+    const response = await api.post(`/swap-requests/${id}/complete`);
+    return response.data;
+  },
+
+  // Req 39
+  async withdrawRequest(id) {
+    const response = await api.patch(`/swap-requests/${id}/withdraw`);
+    return response.data;
+  },
+};

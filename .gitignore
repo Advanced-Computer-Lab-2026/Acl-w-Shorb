@@ -2,3 +2,12 @@ node_modules
 .env
 ACL Requirements*.md
 
+.postman/
+skills.md
+claude.md
+/docs/
+agents.md
+/.claude/
+.vscode
+MET and DMET Curriculum.md
+/.github/

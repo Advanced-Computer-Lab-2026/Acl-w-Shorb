@@ -34,9 +34,13 @@ const sectionSchema = new Schema(
       type: [meetingSchema],
       validate: { validator: (v) => Array.isArray(v) && v.length > 0, message: 'A section needs at least one meeting' },
     },
+    // One of the offering's instructors (Req 25): a doctor for lectures, a TA for tutorials and labs.
     instructor: {
-      user: { type: ObjectId, ref: 'User' },
+      instructorId: { type: ObjectId, ref: 'Instructor' },
+      kind: { type: String, enum: E.values(E.INSTRUCTOR_KINDS) },
       fullName: { type: String, trim: true },
+      email: { type: String, trim: true, lowercase: true },
+      user: { type: ObjectId, ref: 'User' }, // legacy: older slots named a staff account
     },
 
     capacity: { type: Number, required: true, min: 0 },
@@ -48,7 +52,7 @@ const sectionSchema = new Schema(
 sectionSchema.index({ offering: 1, type: 1, groupNumber: 1 }, { unique: true });
 sectionSchema.index({ term: 1, course: 1, type: 1 });
 sectionSchema.index({ term: 1, 'meetings.day': 1, 'meetings.room': 1 }); // room conflicts
-sectionSchema.index({ term: 1, 'instructor.user': 1 });                 // instructor conflicts
+sectionSchema.index({ term: 1, 'instructor.email': 1 });                // instructor conflicts
 
 // Req 22: "system-calculated remaining capacity" — never stored.
 sectionSchema.virtual('remainingCapacity').get(function remainingCapacity() {
