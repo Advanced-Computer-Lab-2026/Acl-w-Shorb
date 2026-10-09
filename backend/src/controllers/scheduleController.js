@@ -1,0 +1,47 @@
+import * as scheduleService from '../services/scheduleService.js';
+import httpError from '../utils/httpError.js';
+import * as E from '../constants/index.js';
+
+export async function getStudentSchedule(req, res, next) {
+  try {
+    const { studentId } = req.params;
+    const user = req.user;
+
+    if (studentId && studentId !== user._id.toString()) {
+      const allowedRoles = [E.ROLES.ADVISOR, E.ROLES.COORDINATOR, E.ROLES.ADMINISTRATOR];
+      if (!allowedRoles.includes(user.role)) {
+        throw httpError(403, 'You do not have permission to view this student\'s schedule.');
+      }
+    }
+
+    const targetStudentId = studentId || user._id;
+    const scheduleData = await scheduleService.fetchAndFormatSchedule(targetStudentId, user.role);
+
+    res.status(200).json(scheduleData);
+  } catch (error) {
+    if (error.expose) return next(error); // errors made with httpError() keep their status and message
+    console.error(`[getStudentSchedule] Error: ${error.message}`);
+    next(httpError(500, 'An unexpected error occurred while retrieving the student schedule.'));
+  }
+}
+
+export async function getStudentScheduleVersions(req, res, next) {
+  try {
+    const { studentId } = req.params;
+    const user = req.user;
+
+    if (studentId !== user._id.toString()) {
+      const allowedRoles = [E.ROLES.ADVISOR, E.ROLES.COORDINATOR, E.ROLES.ADMINISTRATOR];
+      if (!allowedRoles.includes(user.role)) {
+        throw httpError(403, 'You do not have permission to view schedule versions for this student.');
+      }
+    }
+
+    const schedules = await scheduleService.fetchScheduleVersions(studentId, user.role);
+    res.status(200).json({ schedules });
+  } catch (error) {
+    if (error.expose) return next(error); // errors made with httpError() keep their status and message
+    console.error(`[getStudentScheduleVersions] Error: ${error.message}`);
+    next(httpError(500, 'Failed to fetch student schedule versions.'));
+  }
+}

@@ -1,52 +1,79 @@
-// Temporary home page for every role until the real dashboards are built.
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { ArrowUpRight, BookOpenText, LogOut, Loader2 } from 'lucide-react';
+import { UserRound } from 'lucide-react';
 import useAuth from '../context/useAuth';
 import { ROLE_LABELS, ROLES } from '../constants/roles';
 
-export default function PlaceholderHome() {
-  const { user, logout } = useAuth();
-  const [loggingOut, setLoggingOut] = useState(false);
+function initialsFor(name = '') {
+  return name
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0])
+    .join('')
+    .toUpperCase();
+}
 
-  const handleLogout = async () => {
-    setLoggingOut(true);
-    await logout(); // clearing the user makes ProtectedRoute send us to /login
-  };
+function displayStatus(status) {
+  if (status === undefined || status === null || status === '') return '—';
+  return String(status)
+    .replace(/_/g, ' ')
+    .replace(/\b\w/g, (character) => character.toUpperCase());
+}
+
+export default function PlaceholderHome() {
+  const { user } = useAuth();
+  const name = user?.fullName || 'Name unavailable';
+  const role = ROLE_LABELS[user?.role] || 'User';
+  const username = user?.username || user?.email?.split('@')[0] || 'Not available';
+  const isStudent = user?.role === ROLES.STUDENT;
+
+  const rows = [
+    { label: 'Name', value: name },
+    { label: 'Email', value: user?.email || 'Not available' },
+    ...(user?.studentId ? [{ label: 'ID', value: user.studentId }] : []),
+    { label: 'Account status', value: displayStatus(user?.accountStatus) },
+    ...(user?.role !== ROLES.COORDINATOR ? [{ label: 'Role', value: role }] : []),
+    { label: 'Username', value: username },
+    ...(isStudent
+      ? [
+        { label: 'Student type', value: displayStatus(user?.studentType) },
+        { label: 'Faculty', value: displayStatus(user?.faculty) },
+        { label: 'Major', value: displayStatus(user?.major) },
+        { label: 'Current semester', value: user?.currentSemester ?? '—' },
+      ]
+      : [
+        ...(user?.title ? [{ label: 'Title', value: user.title }] : []),
+        ...(user?.department ? [{ label: 'Department', value: user.department }] : []),
+      ]),
+  ];
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50 p-6">
-      <div className="flex items-center gap-4 bg-white border border-gray-200 rounded-2xl shadow-sm px-6 py-4">
-        <p className="text-lg font-semibold text-gray-900">Logged in: {ROLE_LABELS[user.role]}</p>
-        {user.role === ROLES.STUDENT && (
-          <Link
-            to="/student/transaction-history"
-            className="inline-flex items-center gap-2 rounded-lg bg-indigo-50 px-3 py-2 text-sm font-semibold text-indigo-800 transition-colors hover:bg-indigo-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2"
-          >
-            Wallet history
-            <ArrowUpRight aria-hidden="true" className="h-4 w-4" />
-          </Link>
-        )}
-        {[ROLES.STUDENT, ROLES.ADVISOR, ROLES.COORDINATOR].includes(user.role) && (
-          <Link
-            to={`/${user.role === ROLES.STUDENT ? 'student' : user.role}/academic-history`}
-            className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2"
-          >
-            <BookOpenText aria-hidden="true" className="h-4 w-4" />
-            Academic History
-          </Link>
-        )}
-        <button
-          type="button"
-          onClick={handleLogout}
-          disabled={loggingOut}
-          title="Log out"
-          aria-label="Log out"
-          className="p-2 rounded-lg text-red-600 hover:bg-red-50 hover:text-red-700 transition-colors disabled:opacity-50"
-        >
-          {loggingOut ? <Loader2 className="w-5 h-5 animate-spin" /> : <LogOut className="w-5 h-5" />}
-        </button>
-      </div>
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+      <section
+        aria-labelledby="profile-panel-title"
+        className="overflow-hidden border border-gray-200 bg-white shadow-sm"
+      >
+        <div className="flex min-h-40 items-center gap-4 bg-indigo-900 px-6 py-7 text-white sm:px-8">
+          <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full border border-white/30 bg-white/10 text-lg font-semibold text-white">
+            {initialsFor(name) || <UserRound aria-hidden="true" className="h-7 w-7" />}
+          </div>
+          <div className="min-w-0">
+            <h1 id="profile-panel-title" className="mt-1 break-words text-xl font-semibold tracking-tight sm:text-2xl">
+              {name}
+            </h1>
+            <p className="mt-1 text-sm text-indigo-100">{role}</p>
+          </div>
+        </div>
+
+        <dl className="divide-y divide-gray-200">
+          {rows.map(({ label, value }) => (
+            <div key={label} className="grid grid-cols-1 gap-1 px-5 py-4 sm:grid-cols-[minmax(8rem,0.8fr)_minmax(0,1.2fr)] sm:items-center sm:gap-4 sm:px-6">
+              <dt className="text-sm font-semibold text-gray-700">{label}</dt>
+              <dd className="break-all text-sm text-gray-600 sm:text-right">{value}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
     </div>
   );
 }

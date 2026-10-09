@@ -45,6 +45,10 @@ const scheduleGroupSchema = new Schema(
       default: E.PUBLICATION_STATUS.DRAFT,
     },
     publishedAt: Date,
+    // Req 30: last time a student joined or left this group. Written inside every assignment
+    // transaction, so an assignment and a template edit running at the same moment conflict and
+    // MongoDB retries one of them: no student is left on an old version of the timetable.
+    studentsChangedAt: Date,
     createdBy: { type: ObjectId, ref: 'User' },
     updatedBy: { type: ObjectId, ref: 'User' },
   },

@@ -37,6 +37,7 @@ const sectionSchema = new Schema(
     instructor: {
       user: { type: ObjectId, ref: 'User' },
       fullName: { type: String, trim: true },
+      email: { type: String, trim: true, lowercase: true }, // one of the offering's instructors (Req 25)
     },
 
     capacity: { type: Number, required: true, min: 0 },

@@ -1,5 +1,11 @@
 import * as E from '../constants/index.js';
-import { Course, CourseAttempt, Student, TermStanding } from '../models/index.js';
+import {
+  Course,
+  CourseAttempt,
+  MandatoryCourseRemovalRequest,
+  Student,
+  TermStanding,
+} from '../models/index.js';
 import httpError from '../utils/httpError.js';
 
 const SEASON_ORDER = { winter: 0, spring: 1, summer: 2 };
@@ -77,8 +83,15 @@ function compareCourseTerms(a, b) {
 }
 
 /** Pure course-level classification shared with the service tests. */
-export function classifyCourseHistory({ student, attempts, curriculumCourses, attemptCourses = [] }) {
+export function classifyCourseHistory({
+  student,
+  attempts,
+  curriculumCourses,
+  attemptCourses = [],
+  approvedRemovalCourseIds = [],
+}) {
   const coursesById = new Map([...attemptCourses, ...curriculumCourses].map((course) => [String(course._id), course]));
+  const approvedRemovals = new Set(approvedRemovalCourseIds.map(String));
   const attemptsByCourse = new Map();
 
   attempts.forEach((attempt) => {
@@ -139,8 +152,9 @@ export function classifyCourseHistory({ student, attempts, curriculumCourses, at
         academicYear: attempt.academicYear,
         season: attempt.season,
       });
-    } else if (latestFailed && !successFollowsFailure) {
+    } else if (latestFailed && !successFollowsFailure && !approvedRemovals.has(id)) {
       // An unattended attempt is F-equivalent until a later pass or active repeat.
+      // Approved removals affect the current repeat list, not the historical transcript above.
       const attempt = latestFailed;
       categories.failed.push({
         ...describeCourse(source, attempt),
@@ -185,11 +199,15 @@ export async function getStudentAcademicHistory(authenticatedUserId) {
     .lean();
   if (!student) throw httpError(404, 'Student profile not found');
 
-  const [attempts, termStandings] = await Promise.all([
+  const [attempts, termStandings, approvedRemovalCourseIds] = await Promise.all([
     CourseAttempt.find({ student: student._id }).lean(),
     TermStanding.find({ student: student._id })
       .select('academicYear season termGpa creditHoursEarned')
       .lean(),
+    MandatoryCourseRemovalRequest.distinct('course', {
+      student: student._id,
+      'decision.status': E.DECISION_STATUS.APPROVED,
+    }),
   ]);
   const attemptCourseIds = [...new Set(attempts.map(courseId))];
   const applicableMajors = student.major === E.MAJORS.UNDECLARED
@@ -216,6 +234,7 @@ export async function getStudentAcademicHistory(authenticatedUserId) {
     attempts,
     attemptCourses,
     curriculumCourses,
+    approvedRemovalCourseIds,
   });
 
   return {
