@@ -1,4 +1,4 @@
-// All state and API calls for the forgot-password pop-up (Req 2).
+// All state and API calls for the forgot-password page (Req 2).
 // The components in components/auth/ only display what this hook returns,
 // so they can be restyled freely without touching the logic.
 import { useEffect, useState } from 'react';

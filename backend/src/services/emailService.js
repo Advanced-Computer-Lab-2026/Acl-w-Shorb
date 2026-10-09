@@ -33,3 +33,20 @@ export function sendPasswordResetCode(user, code, minutes) {
       <p style="color:#6b7280">If you did not ask to reset your password, you can ignore this email.</p>`,
   });
 }
+
+export function sendAdvisorMembershipEmail(advisor, action) {
+  const added = action === 'added';
+  const subject = added
+    ? 'You were added to the USMS advising system'
+    : 'You were removed from the USMS advising system';
+  const line = added
+    ? 'The coordinator has added you to the advising system. You can now be assigned advising students.'
+    : 'The coordinator has removed you from the advising system. Your previous actions remain in the schedule history.';
+
+  return sendEmail({
+    to: advisor.email,
+    subject,
+    text: `Hello ${advisor.fullName},\n\n${line}\n`,
+    html: `<p>Hello ${advisor.fullName},</p><p>${line}</p>`,
+  });
+}

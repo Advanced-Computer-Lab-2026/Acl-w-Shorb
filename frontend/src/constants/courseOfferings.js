@@ -1,0 +1,44 @@
+// Must match COMPONENT_TYPES, WEEK_DAYS, PLACEMENT_MAJORS and PUBLICATION_STATUS in backend/src/constants/index.js.
+
+export const SLOT_TYPES = Object.freeze(['lecture', 'tutorial', 'lab']);
+
+export const SLOT_TYPE_LABELS = Object.freeze({ lecture: 'Lecture', tutorial: 'Tutorial', lab: 'Lab' });
+export const SLOT_TYPE_PLURALS = Object.freeze({ lecture: 'Lectures', tutorial: 'Tutorials', lab: 'Labs' });
+
+// GUC teaching week is Saturday to Thursday; Friday is allowed by the backend.
+export const WEEK_DAYS = Object.freeze([
+  { value: 'SAT', label: 'Saturday', short: 'Sat' },
+  { value: 'SUN', label: 'Sunday', short: 'Sun' },
+  { value: 'MON', label: 'Monday', short: 'Mon' },
+  { value: 'TUE', label: 'Tuesday', short: 'Tue' },
+  { value: 'WED', label: 'Wednesday', short: 'Wed' },
+  { value: 'THU', label: 'Thursday', short: 'Thu' },
+  { value: 'FRI', label: 'Friday', short: 'Fri' },
+]);
+export const DAY_SHORT = Object.freeze(Object.fromEntries(WEEK_DAYS.map((d) => [d.value, d.short])));
+
+export const ELIGIBLE_MAJORS = Object.freeze([
+  { value: 'CS', label: 'CS' },
+  { value: 'DMET', label: 'DMET' },
+  { value: 'UNDECLARED', label: 'Undeclared' },
+  { value: 'ALL', label: 'All majors' },
+]);
+export const MAJOR_LABELS = Object.freeze(Object.fromEntries(ELIGIBLE_MAJORS.map((m) => [m.value, m.label])));
+
+export const SEMESTERS = Object.freeze(Array.from({ length: 12 }, (_, i) => i + 1));
+
+export const OFFERING_STATUS = Object.freeze({ DRAFT: 'draft', PUBLISHED: 'published' });
+
+/** Weekly meetings one group needs: 2 contact hours = 1 meeting, rounded up (same rule as the backend). */
+export const requiredMeetings = (course, type) => Math.ceil((course?.contactHours?.[type] || 0) / 2);
+
+/** Slot types the course has hours for. */
+export const courseSlotTypes = (course) => SLOT_TYPES.filter((t) => (course?.contactHours?.[t] || 0) > 0);
+
+/** "Lecture 1", or the slot's own label such as "T07". */
+export const slotName = (slot) => slot.label || `${SLOT_TYPE_LABELS[slot.type]} ${slot.groupNumber}`;
+
+export const groupLabel = (g) => (g.major === 'ALL' ? `All majors, sem ${g.semester}` : `${MAJOR_LABELS[g.major] || g.major} sem ${g.semester}`);
+
+/** "1 hour" / "2 hours". */
+export const hoursText = (n) => `${n} hour${n === 1 ? '' : 's'}`;

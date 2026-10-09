@@ -5,12 +5,23 @@ import connectDB from './config/db.js';
 
 const PORT = process.env.PORT || 5000;
 
-try {
-  if (!process.env.JWT_SECRET) throw new Error('JWT_SECRET is not set. Add it to backend/.env');
-  const connection = await connectDB();
-  console.log(`MongoDB connected: ${connection.name}`);
-  app.listen(PORT, () => console.log(`Server running on http://localhost:${PORT}`));
-} catch (err) {
-  console.error(`Could not start the server: ${err.message}`);
-  process.exit(1);
+async function startServer() {
+  try {
+    if (!process.env.JWT_SECRET) {
+      throw new Error('JWT_SECRET is not set. Add it to backend/.env');
+    }
+
+    const connection = await connectDB();
+    console.log(`✅ MongoDB connected: ${connection.name}`);
+
+    app.listen(PORT, () => {
+      console.log(`🚀 Server running in ${process.env.NODE_ENV || 'development'} mode on port ${PORT}`);
+      console.log(`🔗 API Base URL: http://localhost:${PORT}/api`);
+    });
+  } catch (err) {
+    console.error(`❌ Could not start the server: ${err.message}`);
+    process.exit(1);
+  }
 }
+
+startServer();
