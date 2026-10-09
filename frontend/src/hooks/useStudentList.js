@@ -1,69 +1,40 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { userApi } from '../api/userApi';
+import errorMessage from '../utils/errorMessage';
+
+const FILTER_KEYS = ['studentType', 'advisor', 'major', 'semester', 'standing', 'status', 'blockingStep', 'accountStatus'];
 
 export const useStudentList = () => {
-    const [students, setStudents] = useState([]);
-    const [loading, setLoading] = useState(false);
-    const [error, setError] = useState(null);
-    const [searchQuery, setSearchQuery] = useState('');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [result, setResult] = useState({ students: [], loading: true, error: null });
+  const [revision, setRevision] = useState(0);
+  const searchQuery = searchParams.get('search') || '';
+  const filters = Object.fromEntries(FILTER_KEYS.map((key) => [key, searchParams.get(key) || '']));
+  const query = searchParams.toString();
 
-    const [filters, setFilters] = useState({
-        studentType: '',
-        advisor: '',
-        major: '',
-        semester: '',
-        standing: '',
-        status: '',
-        blockingStep: '',
-        accountStatus: '',
-    });
-    // frontend/src/hooks/useStudentList.js
-    const loadStudents = useCallback(async (currentSearch, currentFilters) => {
-    setLoading(true);
-    setError(null);
-    try {
-        const params = { search: currentSearch, ...currentFilters };
+  useEffect(() => {
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      setResult((previous) => ({ ...previous, loading: true, error: null }));
+      try {
+        const response = await userApi.fetchStudents(Object.fromEntries(new URLSearchParams(query)), { signal: controller.signal });
+        if (!controller.signal.aborted) setResult({ students: response.data || [], loading: false, error: null });
+      } catch (error) {
+        if (!controller.signal.aborted) setResult({ students: [], loading: false, error: errorMessage(error, 'Failed to fetch students') });
+      }
+    }, 400);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [query, revision]);
 
-        // Clean up empty parameters (falsy values)
-        Object.keys(params).forEach(key => {
-        if (params[key] === '' || params[key] === null || params[key] === undefined) {
-            delete params[key];
-        }
-        });
+  const updateFilter = (key, value) => {
+    setSearchParams((previous) => {
+      const next = new URLSearchParams(previous);
+      if (value) next.set(key, value);
+      else next.delete(key);
+      return next;
+    }, { replace: true });
+  };
 
-        const response = await userApi.fetchStudents(params);
-
-        const studentList = response.data || [];
-        setStudents(studentList);
-    } catch (err) {
-        setError(err.response?.data?.message || 'Failed to fetch students');
-        setStudents([]);
-    } finally {
-        setLoading(false);
-    }
-    }, []);
-
-    // Debounce effect for search and filters
-    useEffect(() => {
-        const timer = setTimeout(() => {
-        loadStudents(searchQuery, filters);
-        }, 400);
-
-        return () => clearTimeout(timer);
-    }, [searchQuery, filters, loadStudents]);
-
-    const updateFilter = (key, value) => {
-        setFilters(prev => ({ ...prev, [key]: value }));
-    };
-
-    return {
-        students,
-        loading,
-        error,
-        searchQuery,
-        setSearchQuery,
-        filters,
-        updateFilter,
-        refresh: () => loadStudents(searchQuery, filters)
-    };
+  return { ...result, searchQuery, setSearchQuery: (value) => updateFilter('search', value), filters, updateFilter, refresh: () => setRevision((value) => value + 1) };
 };

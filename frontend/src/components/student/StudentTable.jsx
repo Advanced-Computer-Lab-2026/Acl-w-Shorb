@@ -1,8 +1,11 @@
-import React from 'react';
-import StatusBadge from './statusBadge';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import StatusBadge from './StatusBadge';
 import { User, AlertCircle } from 'lucide-react';
 
-const StudentTable = ({ students, loading, error, onRowClick }) => {
+const StudentTable = ({ students, loading, error }) => {
+  const navigate = useNavigate();
+  const { search } = useLocation();
+  const navigationState = { directorySearch: search };
 
   if (loading && students.length === 0) {
     return <div className="p-8 text-center text-gray-500">Loading student data...</div>;
@@ -24,6 +27,7 @@ const StudentTable = ({ students, loading, error, onRowClick }) => {
   return (
     <div className="overflow-x-auto bg-white rounded-lg shadow border border-gray-200 animate-fade-in">
       <table className="min-w-full divide-y divide-gray-200">
+        <caption className="sr-only">Students matching your search. Select a name to open the student's pages.</caption>
         <thead className="bg-indigo-900 text-white">
           <tr>
             <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider">Student</th>
@@ -38,7 +42,10 @@ const StudentTable = ({ students, loading, error, onRowClick }) => {
           {students.map((student) => (
             <tr 
               key={student.id} 
-              onClick={() => onRowClick(student.id)}
+              onClick={(event) => {
+                if (event.target.closest('a') || event.ctrlKey || event.metaKey || event.shiftKey || window.getSelection()?.toString()) return;
+                navigate(`/students/${student.id}`, { state: navigationState });
+              }}
               className="hover:bg-gray-50 cursor-pointer transition-colors"
             >
               <td className="px-6 py-4 whitespace-nowrap">
@@ -47,7 +54,7 @@ const StudentTable = ({ students, loading, error, onRowClick }) => {
                     <User className="h-5 w-5 text-indigo-600" />
                   </div>
                   <div className="ml-4">
-                    <div className="text-sm font-medium text-gray-900">{student.fullName}</div>
+                    <Link to={`/students/${student.id}`} state={navigationState} className="rounded text-sm font-semibold text-indigo-900 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-indigo-600">{student.fullName}</Link>
                     <div className="text-sm text-gray-500">{student.email}</div>
                   </div>
                 </div>

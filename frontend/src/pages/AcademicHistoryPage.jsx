@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -14,7 +14,7 @@ import {
   TriangleAlert,
   UserRound,
 } from 'lucide-react';
-import { getMyAcademicHistory } from '../api/academicHistoryApi';
+import { getMyAcademicHistory, getStudentAcademicHistory } from '../api/academicHistoryApi';
 import errorMessage from '../utils/errorMessage';
 import useAuth from '../context/useAuth';
 import { ROLES } from '../constants/roles';
@@ -82,15 +82,6 @@ const SUMMARY_FIELDS = [
   { key: 'currentSemester', label: 'Current semester', icon: CalendarDays },
 ];
 
-const EMPTY_HISTORY = {
-  student: {},
-  completed: [],
-  inProgress: [],
-  failed: [],
-  notTaken: [],
-  semesterSummaries: [],
-};
-
 function displayValue(value) {
   if (value === undefined || value === null || value === '') return '—';
   return value;
@@ -114,7 +105,7 @@ function StudentSummary({ student = {} }) {
           <p className="mt-1 text-sm font-semibold tabular-nums text-gray-800">{displayValue(student.id)}</p>
         </div>
       </div>
-      <dl className="grid grid-cols-6 divide-x divide-gray-100">
+      <dl className="grid grid-cols-2 divide-x divide-gray-100 sm:grid-cols-3 xl:grid-cols-5">
         {SUMMARY_FIELDS.map(({ key, label, icon: Icon }) => (
           <div key={key} className="min-w-0 px-6 py-4">
             <dt className="flex items-center gap-2 text-xs font-medium text-gray-500">
@@ -301,34 +292,44 @@ function CourseTable({ tabId, courses = [], semesterSummaries = [] }) {
   );
 }
 
-export default function AcademicHistoryPage() {
+export default function AcademicHistoryPage({ studentId, embedded = false }) {
   const { user } = useAuth();
   const navigate = useNavigate();
   const tabListId = useId();
   const tabRefs = useRef([]);
   const isStudent = user?.role === ROLES.STUDENT;
+  const canLoadHistory = isStudent || Boolean(studentId);
   const [activeTab, setActiveTab] = useState('completed');
-  const [history, setHistory] = useState(isStudent ? null : EMPTY_HISTORY);
-  const [loading, setLoading] = useState(isStudent);
+  const [history, setHistory] = useState(null);
+  const [loading, setLoading] = useState(canLoadHistory);
+  const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState('');
   const [exportError, setExportError] = useState('');
 
-  const fetchHistory = useCallback(async () => {
+  const fetchHistory = () => {
     setLoading(true);
     setError('');
-    try {
-      setHistory(await getMyAcademicHistory());
-    } catch (requestError) {
-      setHistory(null);
-      setError(errorMessage(requestError, 'Academic history could not be loaded. Please try again.'));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+    setAttempt((value) => value + 1);
+  };
 
   useEffect(() => {
-    if (isStudent) fetchHistory();
-  }, [fetchHistory, isStudent]);
+    if (!canLoadHistory) return undefined;
+    const controller = new AbortController();
+    const request = studentId
+      ? getStudentAcademicHistory(studentId, { signal: controller.signal })
+      : getMyAcademicHistory({ signal: controller.signal });
+    request.then((data) => {
+      if (!controller.signal.aborted) setHistory(data);
+    }).catch((requestError) => {
+      if (!controller.signal.aborted) {
+        setHistory(null);
+        setError(errorMessage(requestError, 'Academic history could not be loaded. Please try again.'));
+      }
+    }).finally(() => {
+      if (!controller.signal.aborted) setLoading(false);
+    });
+    return () => controller.abort();
+  }, [canLoadHistory, studentId, attempt]);
 
   const coursesByTab = {
     completed: history?.completed || [],
@@ -362,7 +363,7 @@ export default function AcademicHistoryPage() {
 
   const currentIndex = TABS.findIndex((tab) => tab.id === activeTab);
   const currentTab = TABS[currentIndex];
-  const isPageLoading = isStudent && loading;
+  const isPageLoading = canLoadHistory && loading;
   const canShowHistory = Boolean(history);
 
   const handleDownloadPdf = () => {
@@ -375,9 +376,9 @@ export default function AcademicHistoryPage() {
   };
 
   return (
-    <div className="min-h-screen min-w-[1100px] bg-gray-50 text-gray-900">
-      <header className="bg-indigo-900 text-white">
-        <div className="mx-auto flex max-w-[1440px] items-center justify-between px-12 py-7">
+    <div className="min-w-0 bg-gray-50 text-gray-900">
+      {!embedded && <header className="bg-indigo-900 text-white">
+        <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-4 px-4 py-7 sm:px-8">
           <div className="flex items-center gap-4">
             <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-white/10 bg-white/10">
               <GraduationCap aria-hidden="true" className="h-6 w-6 text-indigo-100" />
@@ -396,15 +397,16 @@ export default function AcademicHistoryPage() {
             Back
           </button>
         </div>
-      </header>
+      </header>}
 
-      <main className="mx-auto max-w-[1440px] space-y-7 px-12 py-8">
+      <div className={embedded ? 'space-y-7' : 'mx-auto max-w-[1440px] space-y-7 px-4 py-8 sm:px-8'}>
+        {embedded && <h2 className="text-xl font-semibold text-gray-900">Academic history</h2>}
         {isPageLoading ? (
           <div role="status" className="flex min-h-[320px] items-center justify-center rounded-2xl border border-gray-200 bg-white text-sm font-medium text-gray-500 shadow-sm">
             <Loader2 aria-hidden="true" className="mr-3 h-5 w-5 animate-spin text-indigo-600" />
             Loading academic history…
           </div>
-        ) : error && isStudent ? (
+        ) : error && canLoadHistory ? (
           <div role="alert" className="flex min-h-[260px] flex-col items-center justify-center rounded-2xl border border-red-200 bg-white px-8 text-center shadow-sm">
             <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-red-50 text-red-600">
               <TriangleAlert aria-hidden="true" className="h-5 w-5" />
@@ -422,12 +424,12 @@ export default function AcademicHistoryPage() {
             <StudentSummary student={history.student} />
 
             <section aria-labelledby="course-history-title" className="space-y-4">
-          <div className="flex items-end justify-between">
+          <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
               <p className="text-xs font-bold uppercase tracking-[0.12em] text-indigo-600">Course record</p>
               <h2 id="course-history-title" className="mt-1 text-xl font-semibold text-gray-900">Courses</h2>
             </div>
-            <div className="flex items-center gap-5">
+            <div className="flex flex-wrap items-center gap-5">
               <p className="text-sm text-gray-500">Select a category to view course details</p>
               <button
                 type="button"
@@ -442,7 +444,7 @@ export default function AcademicHistoryPage() {
           {exportError && <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">{exportError}</p>}
 
           <div className="rounded-2xl border border-gray-200 bg-white px-2 pt-2 shadow-sm">
-            <div id={tabListId} role="tablist" aria-label="Course categories" className="flex items-stretch gap-1">
+            <div id={tabListId} role="tablist" aria-label="Course categories" className="flex items-stretch gap-1 overflow-x-auto">
               {TABS.map(({ id, label, icon: Icon }, index) => {
                 const selected = activeTab === id;
                 return (
@@ -487,7 +489,7 @@ export default function AcademicHistoryPage() {
             </section>
           </>
         )}
-      </main>
+      </div>
     </div>
   );
 }

@@ -15,8 +15,8 @@ export const scheduleApi = {
    * Fetch all schedule versions/drafts on record for an advising student.
    * @param {string} studentId - The student's ID.
    */
-  async getStudentScheduleVersions(studentId) {
-    const response = await api.get(`/schedule/${studentId}/versions`);
+  async getStudentScheduleVersions(studentId, config = {}) {
+    const response = await api.get(`/schedule/${studentId}/versions`, config);
     return response.data;
   }
 };
