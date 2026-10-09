@@ -9,7 +9,7 @@ export const courseOfferingApi = {
     return data.terms;
   },
 
-  /** Active staff accounts that can be instructors: [{ _id, fullName, email, role, title, department }]. */
+  /** Active doctors and TAs that can teach slots: [{ _id, fullName, email, kind: 'doctor' | 'ta', department }]. */
   async listInstructors() {
     const { data } = await api.get(`${base}/instructors`);
     return data.instructors;
@@ -26,7 +26,7 @@ export const courseOfferingApi = {
     return data.offering;
   },
 
-  /** body: { term, course, instructors, eligibleGroups } -> { message, offering } */
+  /** body: { term, course, instructors: [{ instructorId }], eligibleGroups } -> { message, offering } */
   async create(body) {
     const { data } = await api.post(base, body);
     return data;
@@ -54,7 +54,7 @@ export const courseOfferingApi = {
     return data;
   },
 
-  /** body: { type, groupNumber?, label?, meetings: [{ day, startTime, endTime, room }], instructor?, capacity } */
+  /** body: { type, groupNumber?, label?, meetings: [{ day, startTime, endTime, room }], instructor: { instructorId }, capacity } */
   async addSlot(offeringId, body) {
     const { data } = await api.post(`${base}/${offeringId}/sections`, body);
     return data;

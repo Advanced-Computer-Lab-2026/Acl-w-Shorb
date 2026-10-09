@@ -10,7 +10,7 @@ export async function listTerms(req, res) {
   res.json(await offerings.listTerms());
 }
 
-// GET /api/course-offerings/instructors  → active staff accounts that can be instructors (Req 22, 25)
+// GET /api/course-offerings/instructors  → active doctors and TAs that can teach slots (Req 22, 25)
 export async function listInstructors(req, res) {
   res.json({ instructors: await offerings.listInstructorAccounts() });
 }
@@ -25,7 +25,7 @@ export async function getOffering(req, res) {
   res.json({ offering: await offerings.getOfferingDetails(req.params.id) });
 }
 
-// POST /api/course-offerings  { term, course | courseCode, instructors?, eligibleGroups?, sections? }  (Req 22)
+// POST /api/course-offerings  { term, course | courseCode, instructors?: [{ instructorId }], eligibleGroups?, sections? }  (Req 22)
 export async function createOffering(req, res) {
   const offering = await offerings.createOffering(bodyOf(req), req.user);
   res.status(201).json({ message: `${offering.courseCode} offering was created as an unpublished draft`, offering });
@@ -42,7 +42,7 @@ export async function deleteOffering(req, res) {
   res.json(await offerings.deleteOffering(req.params.id));
 }
 
-// POST /api/course-offerings/:id/sections  { type, groupNumber?, label?, meetings, instructor?, capacity }  (Req 22)
+// POST /api/course-offerings/:id/sections  { type, groupNumber?, label?, meetings, instructor: { instructorId }, capacity }  (Req 22)
 export async function addSection(req, res) {
   const section = await offerings.addSection(req.params.id, bodyOf(req), req.user);
   res.status(201).json({ message: 'Slot was added', section });

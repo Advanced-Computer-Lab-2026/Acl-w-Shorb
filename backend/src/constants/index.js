@@ -67,6 +67,14 @@ const DISCIPLINES = Object.freeze({
 
 const COMPONENT_TYPES = Object.freeze({ LECTURE: 'lecture', TUTORIAL: 'tutorial', LAB: 'lab' });
 
+// Req 22, 25: who can teach a slot. Doctors and TAs are not users and cannot log in;
+// they exist only to be assigned to slots. Doctors teach lectures, TAs tutorials and labs.
+const INSTRUCTOR_KINDS = Object.freeze({ DOCTOR: 'doctor', TA: 'ta' });
+const INSTRUCTOR_KIND_FOR_SLOT = Object.freeze({ lecture: 'doctor', tutorial: 'ta', lab: 'ta' });
+
+// English and German courses are taught in tutorials only (no lectures or labs).
+const TUTORIAL_ONLY_DISCIPLINES = Object.freeze(['english', 'german']);
+
 const PUBLICATION_STATUS = Object.freeze({ DRAFT: 'draft', PUBLISHED: 'published' });
 
 const SCHEDULE_KINDS = Object.freeze({ STANDARD: 'standard', ADVISING: 'advising' });
@@ -317,7 +325,7 @@ const values = (obj) => Object.values(obj);
 export {
   ROLES, USER_KINDS, ACCOUNT_STATUS, ENROLLMENT_STATUS, STUDENT_TYPES, MAJORS, PLACEMENT_MAJORS,
   FACULTIES, ACADEMIC_STANDING, ADVISING_REASONS, SEASONS, WEEK_DAYS, COURSE_TYPES, DISCIPLINES,
-  COMPONENT_TYPES, PUBLICATION_STATUS, SCHEDULE_KINDS, SCHEDULE_STATES, WORKFLOW_STATUS,
+  COMPONENT_TYPES, INSTRUCTOR_KINDS, INSTRUCTOR_KIND_FOR_SLOT, TUTORIAL_ONLY_DISCIPLINES, PUBLICATION_STATUS, SCHEDULE_KINDS, SCHEDULE_STATES, WORKFLOW_STATUS,
   WORKFLOW_STATUS_LABELS, BLOCKING_STEPS, PENDING_REQUEST_TYPES, SCHEDULE_ITEM_SOURCES,
   SCHEDULE_ITEM_STATES, VALIDATION_ISSUE_CODES, SWAP_STATUS, SLOT_CHANGE_STATUS, DECISION_STATUS,
   MANDATORY_REMOVAL_REASONS, SETTLEMENT_OPTIONS, SETTLEMENT_STATUS, PAYMENT_METHODS,

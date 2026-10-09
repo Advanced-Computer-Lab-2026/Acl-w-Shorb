@@ -54,12 +54,14 @@ export function personNameKey(name) {
 export const normalizeEmail = (email) => String(email ?? '').trim().toLowerCase();
 
 /**
- * Same instructor = same email (every offering instructor has one). Older records without an email
- * fall back to the user account, then to the name without titles. Returns null when there is no instructor.
+ * Same instructor = same email (every doctor / TA has a unique one). Records without an email fall back
+ * to the instructor record, then the legacy user account, then the name without titles.
+ * Returns null when there is no instructor.
  */
 export function instructorKey(instructor) {
   const email = normalizeEmail(instructor?.email);
   if (email) return `email:${email}`;
+  if (instructor?.instructorId) return `instructor:${String(instructor.instructorId)}`;
   if (instructor?.user) return `user:${String(instructor.user)}`;
   const name = personNameKey(instructor?.fullName);
   return name ? `name:${name}` : null;
@@ -67,10 +69,12 @@ export function instructorKey(instructor) {
 
 /**
  * The offering instructor a slot instructor refers to (Req 25: only the offering's instructors teach its slots).
- * Matches by email, else account, else name without titles (only when exactly one instructor has that name).
+ * Matches by instructor record, else email, else legacy account, else name without titles
+ * (only when exactly one instructor has that name).
  */
 export function matchInstructor(offeringInstructors, ref) {
   const list = offeringInstructors || [];
+  if (ref?.instructorId) return list.find((i) => i.instructorId && String(i.instructorId) === String(ref.instructorId)) || null;
   const email = normalizeEmail(ref?.email);
   if (email) return list.find((i) => normalizeEmail(i.email) === email) || null;
   if (ref?.user) return list.find((i) => i.user && String(i.user) === String(ref.user)) || null;
@@ -80,33 +84,63 @@ export function matchInstructor(offeringInstructors, ref) {
   return hits.length === 1 ? hits[0] : null;
 }
 
+const KIND_LABELS = { doctor: 'a doctor', ta: 'a TA' };
+const TYPE_PLURALS = { lecture: 'lectures', tutorial: 'tutorials', lab: 'labs' };
+
+/** Req 22, 25: the instructor kind a slot type needs: lectures -> doctor, tutorials and labs -> TA. */
+export function instructorKindFor(type) {
+  return E.INSTRUCTOR_KIND_FOR_SLOT[type];
+}
+
+/** Why `instructor` cannot teach a slot of `type` (wrong kind), or null. */
+export function instructorKindProblem(type, instructor) {
+  const needed = instructorKindFor(type);
+  if (!needed || instructor?.kind === needed) return null;
+  return `${instructor?.fullName || 'This instructor'} is not ${KIND_LABELS[needed]}; `
+    + `${TYPE_PLURALS[type] || type} must be taught by ${KIND_LABELS[needed]}`;
+}
+
 /**
  * Req 22, 25, 27: instructor rules an offering must meet before it is published. At least one instructor,
- * each a staff account (older records may be free text), and every slot taught by one of them (Req 25).
- * Returns the problems (empty = fine).
+ * each a doctor or TA (older records named staff accounts or free text), and every slot taught by one of
+ * them of the right kind: a doctor for lectures, a TA for tutorials and labs. Returns the problems (empty = fine).
  */
 export function instructorProblems(courseCode, offeringInstructors, sections) {
   const list = offeringInstructors || [];
   const problems = [];
   if (!list.length) problems.push(`${courseCode} has no instructors; add at least one`);
-  list.filter((i) => !i.user).forEach((i) => problems.push(`Instructor ${i.fullName} is not a staff account; replace them with one`));
+  list.filter((i) => !i.instructorId).forEach((i) => problems.push(`Instructor ${i.fullName} is not a doctor or TA; replace them with one`));
   (sections || []).forEach((s) => {
-    if (!instructorKey(s.instructor)) problems.push(`${sectionLabel(s, courseCode)} has no instructor`);
-    else if (!matchInstructor(list, s.instructor)) {
-      problems.push(`${sectionLabel(s, courseCode)} is taught by ${s.instructor.fullName || 'an instructor'}, who is not one of the offering's instructors`);
+    const label = sectionLabel(s, courseCode);
+    if (!instructorKey(s.instructor)) {
+      problems.push(`${label} has no instructor`);
+      return;
     }
+    const match = matchInstructor(list, s.instructor);
+    if (!match) {
+      problems.push(`${label} is taught by ${s.instructor.fullName || 'an instructor'}, who is not one of the offering's instructors`);
+      return;
+    }
+    // Legacy instructors are already reported above; only doctors / TAs have a kind to check.
+    const kindProblem = match.instructorId ? instructorKindProblem(s.type, match) : null;
+    if (kindProblem) problems.push(`${label}: ${kindProblem}`);
   });
   return problems;
 }
 
 /**
  * Who teaches a slot, for instructor clash checks (Req 22, 24, 25). The slot's own instructor wins.
- * Otherwise an offering with exactly ONE instructor is taken to be the lecturer of its lecture groups.
- * Tutorials and labs (usually TAs, often in parallel) are only checked when they name an instructor.
+ * Otherwise (older slots without one) an offering with exactly ONE doctor is taken to be the lecturer of
+ * its lecture groups. Tutorials and labs (TAs, often in parallel) are only checked when they name one.
  */
 export function effectiveInstructor(section, offeringInstructors) {
   if (instructorKey(section.instructor)) return section.instructor;
-  if (section.type === E.COMPONENT_TYPES.LECTURE && offeringInstructors?.length === 1) return offeringInstructors[0];
+  if (section.type !== E.COMPONENT_TYPES.LECTURE) return undefined;
+  const list = offeringInstructors || [];
+  const doctors = list.filter((i) => i.kind === E.INSTRUCTOR_KINDS.DOCTOR);
+  if (doctors.length === 1) return doctors[0];
+  // Legacy offerings (instructors without a kind) keep the old rule: a sole instructor lectures.
+  if (!doctors.length && list.length === 1 && !list[0].kind) return list[0];
   return undefined;
 }
 
@@ -115,11 +149,29 @@ export function requiredMeetingCount(course, type) {
   return Math.ceil((course?.contactHours?.[type] || 0) / 2);
 }
 
+/** English and German courses are taught in tutorials only (no lectures or labs). */
+export function isTutorialOnlyCourse(course) {
+  return E.TUTORIAL_ONLY_DISCIPLINES.includes(course?.discipline);
+}
+
+/** Catalogue problem for an English / German course that still lists lecture or lab hours, or null. */
+export function tutorialOnlyProblem(course) {
+  if (!isTutorialOnlyCourse(course)) return null;
+  const c = course.contactHours || {};
+  if (!(c.lecture || 0) && !(c.lab || 0)) return null;
+  return `${course.code} is an English / German course, which is taught in tutorials only; `
+    + 'move its lecture and lab hours to tutorial hours in the course catalogue';
+}
+
 /**
  * Req 22 + curriculum "2 hours = 1 session": a group must meet exactly as often as its course needs,
- * and a course cannot have groups of a type it has no hours for. Returns the problem, or null.
+ * and a course cannot have groups of a type it has no hours for. English and German courses only
+ * have tutorial groups. Returns the problem, or null.
  */
 export function meetingCountProblem(course, section) {
+  if (isTutorialOnlyCourse(course) && section.type !== E.COMPONENT_TYPES.TUTORIAL) {
+    return `${course.code} is an English / German course, which only has tutorial groups (no ${TYPE_PLURALS[section.type] || section.type})`;
+  }
   const required = requiredMeetingCount(course, section.type);
   const count = section.meetings?.length || 0;
   if (!required) return `${course.code} has no ${section.type} hours, so it cannot have ${section.type} groups`;

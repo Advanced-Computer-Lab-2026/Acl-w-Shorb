@@ -9,10 +9,10 @@ import ProblemAlert from '../ui/ProblemAlert';
 import { courseOfferingApi } from '../../api/courseOfferingApi';
 import { toProblem } from '../../utils/errorMessage';
 import {
-  SLOT_TYPES, SLOT_TYPE_LABELS, WEEK_DAYS, requiredMeetings, slotName, hoursText,
+  SLOT_TYPES, SLOT_TYPE_LABELS, WEEK_DAYS, requiredMeetings, slotName, hoursText, courseSlotTypes,
+  INSTRUCTOR_KIND_FOR_SLOT, INSTRUCTOR_KIND_LABELS, INSTRUCTOR_KIND_PLURALS,
 } from '../../constants/courseOfferings';
 import { inputClass, labelClass, iconButtonClass, linkButtonClass } from './fieldStyles';
-import { normalizeEmail, personNameKey } from './offeringForm';
 
 let nextKey = 0;
 const meetingRow = (m = {}) => ({
@@ -22,19 +22,24 @@ const resize = (rows, count) => (count > rows.length
   ? [...rows, ...Array.from({ length: count - rows.length }, () => meetingRow())]
   : rows.slice(0, Math.max(count, 1)));
 
-// Req 25: a slot is taught by one of the offering's instructors, picked by email (by name for older records).
+// Req 22, 25: a slot is taught by one of the offering's instructors of the right kind:
+// a doctor for a lecture, a TA for a tutorial or lab. Older slots may name someone else (LEGACY).
 const LEGACY = 'legacy';
-const instructorValue = (ins) => (ins.email ? `email:${normalizeEmail(ins.email)}` : `name:${ins.fullName}`);
-const instructorRef = (value) => (value.startsWith('email:') ? { email: value.slice(6) } : { fullName: value.slice(5) });
+const instructorValue = (ins) => String(ins.instructorId);
+const instructorRef = (value) => ({ instructorId: value });
+const eligibleInstructors = (offeringInstructors, type) => offeringInstructors
+  .filter((i) => i.instructorId && i.kind === INSTRUCTOR_KIND_FOR_SLOT[type]);
 function initialInstructor(slot, offeringInstructors) {
   const ref = slot?.instructor;
-  if (!ref?.fullName && !ref?.email) return '';
-  const email = normalizeEmail(ref.email);
-  const match = email
-    ? offeringInstructors.find((i) => normalizeEmail(i.email) === email)
-    : offeringInstructors.filter((i) => personNameKey(i.fullName) === personNameKey(ref.fullName));
-  if (Array.isArray(match)) return match.length === 1 ? instructorValue(match[0]) : LEGACY;
+  if (!ref?.fullName && !ref?.email && !ref?.instructorId) return '';
+  const match = ref.instructorId
+    && eligibleInstructors(offeringInstructors, slot.type).find((i) => String(i.instructorId) === String(ref.instructorId));
   return match ? instructorValue(match) : LEGACY;
+}
+/** A new slot starts with the only eligible instructor chosen, if there is exactly one. */
+function defaultInstructor(offeringInstructors, type) {
+  const eligible = eligibleInstructors(offeringInstructors, type);
+  return eligible.length === 1 ? instructorValue(eligible[0]) : '';
 }
 
 const sameMeetings = (rows, original) => rows.length === original.length && rows.every((r, i) => (
@@ -52,9 +57,8 @@ export default function SlotFormDialog({
   const [label, setLabel] = useState(slot?.label ?? '');
   const [capacity, setCapacity] = useState(slot ? String(slot.capacity) : '');
   const [originalInstructor] = useState(() => initialInstructor(slot, offering.instructors));
-  // A new slot of an offering with a single instructor starts with that instructor chosen.
   const [instructor, setInstructor] = useState(() => originalInstructor
-    || (!slot && offering.instructors.length === 1 ? instructorValue(offering.instructors[0]) : ''));
+    || (!slot ? defaultInstructor(offering.instructors, initialType) : ''));
   const [meetings, setMeetings] = useState(() => (slot
     ? slot.meetings.map(meetingRow)
     : resize([], requiredMeetings(course, initialType))));
@@ -65,10 +69,17 @@ export default function SlotFormDialog({
   const required = requiredMeetings(course, type);
   const nextGroup = 1 + Math.max(0, ...offering.sections.filter((s) => s.type === type).map((s) => s.groupNumber));
   const assigned = slot?.assignedCount ?? 0;
+  const allowedTypes = courseSlotTypes(course);
+  const neededKind = INSTRUCTOR_KIND_FOR_SLOT[type];
+  const neededLabel = neededKind === 'doctor' ? 'doctor' : INSTRUCTOR_KIND_LABELS[neededKind]; // "doctor" / "TA" mid-sentence
+  const eligible = eligibleInstructors(offering.instructors, type);
 
   const changeType = (t) => {
     setType(t);
     setMeetings((rows) => resize(rows, requiredMeetings(course, t)));
+    // Doctors teach lectures and TAs teach tutorials / labs, so the choice may no longer fit.
+    setInstructor((current) => (eligibleInstructors(offering.instructors, t).some((i) => instructorValue(i) === current)
+      ? current : defaultInstructor(offering.instructors, t)));
     setErrors({});
   };
   const updateMeeting = (key, patch) => setMeetings((rows) => rows.map((r) => (r.key === key ? { ...r, ...patch } : r)));
@@ -88,8 +99,11 @@ export default function SlotFormDialog({
       if (!m.room.trim()) problems.push('Enter a room.');
       if (problems.length) e.meetings[m.key] = problems.join(' ');
     });
-    if (!instructor) e.instructor = offering.instructors.length ? 'Choose who teaches this group.' : 'Add instructors with Edit offering first.';
-    else if (instructor === LEGACY) e.instructor = 'Choose one of the offering\'s instructors.';
+    if (!instructor) {
+      e.instructor = eligible.length
+        ? `Choose the ${neededLabel} who teaches this group.`
+        : `Add a ${neededLabel} to the offering with Edit offering first.`;
+    } else if (instructor === LEGACY) e.instructor = `Choose one of the offering's ${INSTRUCTOR_KIND_PLURALS[neededKind].toLowerCase()}.`;
     if (required && meetings.length !== required) {
       e.meetingCount = `${SLOT_TYPE_LABELS[type]} groups of ${course.code} meet exactly ${required} time${required === 1 ? '' : 's'} a week.`;
     }
@@ -170,18 +184,19 @@ export default function SlotFormDialog({
           <div className="mt-2 grid grid-cols-3 gap-2" role="radiogroup" aria-label="Slot type">
             {SLOT_TYPES.map((t) => {
               const hours = course.contactHours?.[t] || 0;
+              const allowed = allowedTypes.includes(t); // English / German courses: tutorials only
               const active = type === t;
               return (
                 <label
                   key={t}
                   className={`flex flex-col items-center rounded-xl border px-3 py-2.5 text-center transition-colors focus-within:ring-2 focus-within:ring-indigo-500 ${
-                    !hours ? 'cursor-not-allowed border-gray-100 bg-gray-50 text-gray-400'
+                    !allowed ? 'cursor-not-allowed border-gray-100 bg-gray-50 text-gray-400'
                       : active ? 'cursor-pointer border-indigo-600 bg-indigo-50 text-indigo-700' : 'cursor-pointer border-gray-200 text-gray-700 hover:bg-gray-50'
                   }`}
                 >
-                  <input type="radio" name="slot-type" value={t} checked={active} disabled={!hours} onChange={() => changeType(t)} className="sr-only" />
+                  <input type="radio" name="slot-type" value={t} checked={active} disabled={!allowed} onChange={() => changeType(t)} className="sr-only" />
                   <span className="text-sm font-semibold">{SLOT_TYPE_LABELS[t]}</span>
-                  <span className="text-xs">{hours ? `${hours} h / week` : 'No hours'}</span>
+                  <span className="text-xs">{!hours ? 'No hours' : allowed ? `${hours} h / week` : 'Tutorials only'}</span>
                 </label>
               );
             })}
@@ -230,7 +245,9 @@ export default function SlotFormDialog({
           </p>
         </div>
         <div className="space-y-2">
-          <label htmlFor="slot-instructor" className={labelClass}>Instructor</label>
+          <label htmlFor="slot-instructor" className={labelClass}>
+            Instructor <span className="font-normal text-gray-400">({neededLabel})</span>
+          </label>
           <select
             id="slot-instructor"
             value={instructor}
@@ -238,20 +255,20 @@ export default function SlotFormDialog({
             aria-invalid={Boolean(errors.instructor)}
             className={inputClass(errors.instructor)}
           >
-            <option value="" disabled>Choose an instructor</option>
-            {offering.instructors.map((ins) => (
+            <option value="" disabled>{`Choose a ${neededLabel}`}</option>
+            {eligible.map((ins) => (
               <option key={instructorValue(ins)} value={instructorValue(ins)}>
                 {ins.fullName}{ins.email ? ` (${ins.email})` : ''}
               </option>
             ))}
             {originalInstructor === LEGACY && (
-              <option value={LEGACY}>{slot.instructor.fullName} (not an instructor of this offering)</option>
+              <option value={LEGACY}>{slot.instructor.fullName} (not one of this offering&apos;s {INSTRUCTOR_KIND_PLURALS[neededKind].toLowerCase()})</option>
             )}
           </select>
           <p className={`text-sm ${errors.instructor ? 'text-red-600' : 'text-gray-500'}`}>
             {errors.instructor
-              || (!offering.instructors.length && 'Add instructors with Edit offering first; only they can teach its slots.')
-              || 'Only the offering\'s instructors can be chosen. Used to check for double-bookings.'}
+              || (!eligible.length && `Add a ${neededLabel} with Edit offering first; ${SLOT_TYPE_LABELS[type].toLowerCase()}s are taught by ${neededKind === 'doctor' ? 'doctors' : 'TAs'} only.`)
+              || `${SLOT_TYPE_LABELS[type]}s are taught by the offering's ${neededKind === 'doctor' ? 'doctors' : 'TAs'}. Used to check for double-bookings.`}
           </p>
         </div>
       </div>

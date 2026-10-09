@@ -32,8 +32,18 @@ export const OFFERING_STATUS = Object.freeze({ DRAFT: 'draft', PUBLISHED: 'publi
 /** Weekly meetings one group needs: 2 contact hours = 1 meeting, rounded up (same rule as the backend). */
 export const requiredMeetings = (course, type) => Math.ceil((course?.contactHours?.[type] || 0) / 2);
 
-/** Slot types the course has hours for. */
-export const courseSlotTypes = (course) => SLOT_TYPES.filter((t) => (course?.contactHours?.[t] || 0) > 0);
+/** English and German courses are taught in tutorials only (TUTORIAL_ONLY_DISCIPLINES in the backend). */
+export const isTutorialOnly = (course) => ['english', 'german'].includes(course?.discipline);
+
+/** Slot types the course has hours for (only tutorials for English / German courses). */
+export const courseSlotTypes = (course) => SLOT_TYPES.filter((t) => (course?.contactHours?.[t] || 0) > 0
+  && (!isTutorialOnly(course) || t === 'tutorial'));
+
+// Must match INSTRUCTOR_KINDS / INSTRUCTOR_KIND_FOR_SLOT in the backend.
+// Doctors teach lectures; TAs teach tutorials and labs.
+export const INSTRUCTOR_KIND_FOR_SLOT = Object.freeze({ lecture: 'doctor', tutorial: 'ta', lab: 'ta' });
+export const INSTRUCTOR_KIND_LABELS = Object.freeze({ doctor: 'Doctor', ta: 'TA' });
+export const INSTRUCTOR_KIND_PLURALS = Object.freeze({ doctor: 'Doctors', ta: 'Teaching assistants' });
 
 /** "Lecture 1", or the slot's own label such as "T07". */
 export const slotName = (slot) => slot.label || `${SLOT_TYPE_LABELS[slot.type]} ${slot.groupNumber}`;

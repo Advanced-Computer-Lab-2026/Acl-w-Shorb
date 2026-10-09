@@ -12,7 +12,7 @@
 import mongoose from 'mongoose';
 import * as E from '../constants/index.js';
 import {
-  AcademicTerm, Course, CourseOffering, Schedule, ScheduleGroup, Section, SlotChangeRequest, User,
+  AcademicTerm, Course, CourseOffering, Instructor, Schedule, ScheduleGroup, Section, SlotChangeRequest,
 } from '../models/index.js';
 import httpError from '../utils/httpError.js';
 import { minutesToHHmm } from '../models/_shared.js';
@@ -20,10 +20,10 @@ import {
   parseMeetings, parseCapacity, parseSectionType, parseGroupNumber, normalizeEligibleGroups,
   missingComponents, nextGroupNumbers, findResourceConflicts, findTimetableClashes,
   sectionLabel, sortSections, effectiveInstructor, meetingCountProblem, instructorKey, isTermEnded,
-  normalizeEmail, matchInstructor, instructorProblems,
+  normalizeEmail, matchInstructor, instructorProblems, instructorKindFor, instructorKindProblem, tutorialOnlyProblem,
 } from './courseOfferingRules.js';
 
-const COURSE_FIELDS = 'code name creditHours contactHours courseType offeringSeasons placements isArchived';
+const COURSE_FIELDS = 'code name creditHours contactHours courseType discipline offeringSeasons placements isArchived';
 const SECTION_REF_PATHS = E.values(E.COMPONENT_TYPES); // items.sections.<type> / entries.sections.<type>
 const LIVE_ITEM = { $ne: E.SCHEDULE_ITEM_STATES.REVOKED };
 const MAX_LISTED = 5; // how many students / templates an error message names before "and N more"
@@ -106,90 +106,99 @@ async function loadSection(offering, sectionId) {
   return section;
 }
 
-/** Catalogue rules every offering must satisfy (Req 22, 27): active course, offered in the term's season. */
+/**
+ * Catalogue rules every offering must satisfy (Req 22, 27): active course, offered in the term's season,
+ * and English / German courses listed with tutorial hours only.
+ */
 function catalogueProblems(course, term) {
   const problems = [];
   if (course.isArchived) problems.push(`${course.code} is archived in the course catalogue`);
   if (!(course.offeringSeasons || []).includes(term.season)) {
     problems.push(`${course.code} is not offered in ${term.season} (catalogue seasons: ${(course.offeringSeasons || []).join(', ') || 'none'})`);
   }
+  const tutorialOnly = tutorialOnlyProblem(course);
+  if (tutorialOnly) problems.push(tutorialOnly);
   return problems;
 }
 
-// Req 22, 25: instructors are existing, active staff accounts (the seeded advisors, coordinator and
-// administrator). There is no separate instructor list, and no free-text instructors.
-const INSTRUCTOR_FIELDS = 'fullName email role title department';
-const INSTRUCTOR_ACCOUNTS = {
-  kind: E.USER_KINDS.STAFF, role: { $ne: E.ROLES.STUDENT }, accountStatus: E.ACCOUNT_STATUS.ACTIVE,
-};
+// Req 22, 25: instructors are the active doctors and TAs of the Instructor collection. They are not
+// user accounts (they cannot log in); their only purpose is to be assigned to slots.
+const INSTRUCTOR_FIELDS = 'fullName email kind department';
+const KIND_NAMES = { doctor: 'doctor', ta: 'TA' };
 
-/** Req 22, 25: the staff accounts an Administrator can pick as instructors, by name. */
+/** Req 22, 25: the doctors and TAs an Administrator can pick as instructors, doctors first, by name. */
 export async function listInstructorAccounts() {
-  return User.find(INSTRUCTOR_ACCOUNTS).select(INSTRUCTOR_FIELDS).sort({ fullName: 1 }).lean();
+  return Instructor.find({ isActive: true }).select(INSTRUCTOR_FIELDS).sort({ kind: 1, fullName: 1 }).lean();
 }
 
+/** An Instructor document as stored on an offering or slot. */
+const instructorRef = (doc) => ({ instructorId: doc._id, kind: doc.kind, fullName: doc.fullName, email: doc.email });
+
 /**
- * Offering instructors (Req 22, 25): [{ user } | { email }] -> [{ user, fullName, email }] from the account.
- * Every entry must be an active staff account; the same account listed twice is kept once.
+ * Offering instructors (Req 22, 25): [{ instructorId } | { email }] -> [{ instructorId, kind, fullName, email }].
+ * Every entry must be an active doctor or TA; the same person listed twice is kept once.
  */
 async function resolveOfferingInstructors(raw) {
   if (!Array.isArray(raw)) throw httpError(400, 'Instructors must be a list');
   const refs = raw.map((item, i) => {
-    const what = item?.fullName || item?.email || item?.user || `Instructor ${i + 1}`;
-    if (item?.user) {
-      if (!mongoose.isValidObjectId(item.user)) throw httpError(400, `${what} is not a valid staff account`);
-      return { what, user: String(item.user) };
+    const what = item?.fullName || item?.email || item?.instructorId || `Instructor ${i + 1}`;
+    if (item?.instructorId) {
+      if (!mongoose.isValidObjectId(item.instructorId)) throw httpError(400, `${what} is not a valid doctor or TA`);
+      return { what, id: String(item.instructorId) };
     }
     const email = normalizeEmail(item?.email);
-    if (!email) throw httpError(400, `${what} is not a staff account; choose instructors from the existing staff accounts`);
+    if (!email) throw httpError(400, `${what} is not a doctor or TA; choose instructors from the list of doctors and TAs`);
     return { what, email };
   });
 
-  const accounts = refs.length ? await User.find({
-    kind: E.USER_KINDS.STAFF,
-    $or: [{ _id: { $in: refs.filter((r) => r.user).map((r) => r.user) } }, { email: { $in: refs.filter((r) => r.email).map((r) => r.email) } }],
-  }).select(`${INSTRUCTOR_FIELDS} accountStatus`).lean() : [];
+  const found = refs.length ? await Instructor.find({
+    $or: [{ _id: { $in: refs.filter((r) => r.id).map((r) => r.id) } }, { email: { $in: refs.filter((r) => r.email).map((r) => r.email) } }],
+  }).select(`${INSTRUCTOR_FIELDS} isActive`).lean() : [];
 
   const result = new Map();
   refs.forEach((ref) => {
-    const account = accounts.find((a) => (ref.user ? idOf(a._id) === ref.user : a.email === ref.email));
-    if (!account || account.role === E.ROLES.STUDENT) {
-      throw httpError(400, `${ref.what} is not an existing staff account; only staff accounts can be instructors`);
-    }
-    if (account.accountStatus !== E.ACCOUNT_STATUS.ACTIVE) throw httpError(400, `${account.fullName}'s account is deactivated`);
-    result.set(idOf(account._id), { user: account._id, fullName: account.fullName, email: account.email });
+    const doc = found.find((d) => (ref.id ? idOf(d._id) === ref.id : d.email === ref.email));
+    if (!doc) throw httpError(400, `${ref.what} is not an existing doctor or TA; only doctors and TAs can be instructors`);
+    if (!doc.isActive) throw httpError(400, `${doc.fullName} is no longer an active ${KIND_NAMES[doc.kind]}`);
+    result.set(idOf(doc._id), instructorRef(doc));
   });
   return [...result.values()];
 }
 
 /**
- * Slot instructor (Req 25): required, and must be one of the offering's instructors,
- * given as { email } (or { user } / { fullName } when that is unambiguous).
+ * Slot instructor (Req 25): required, must be one of the offering's instructors, and of the right kind:
+ * a doctor for a lecture, a TA for a tutorial or lab. Given as { instructorId } or { email }
+ * (or { fullName } when that is unambiguous).
  */
-function resolveSectionInstructor(raw, offeringInstructors) {
+function resolveSectionInstructor(raw, offeringInstructors, type) {
+  const needed = KIND_NAMES[instructorKindFor(type)];
   if (!instructorKey(raw)) {
-    throw httpError(400, offeringInstructors?.length
-      ? 'Instructor is required: choose one of the offering\'s instructors'
-      : 'Instructor is required: add instructors to the offering first');
+    throw httpError(400, offeringInstructors?.some((i) => i.kind === instructorKindFor(type))
+      ? `Instructor is required: choose one of the offering's ${needed}s`
+      : `Instructor is required: add a ${needed} to the offering first`);
   }
   const match = matchInstructor(offeringInstructors, raw);
   if (!match) {
     const who = raw.fullName || raw.email || 'This instructor';
     throw httpError(400, `${who} is not one of this offering's instructors; add them to the offering first`);
   }
-  return { fullName: match.fullName, email: normalizeEmail(match.email) || undefined, ...(match.user ? { user: match.user } : {}) };
+  if (!match.instructorId) throw httpError(400, `${match.fullName} is not a doctor or TA; choose one of the offering's ${needed}s`);
+  const kindProblem = instructorKindProblem(type, match);
+  if (kindProblem) throw httpError(400, kindProblem);
+  return instructorRef({ ...match, _id: match.instructorId, email: normalizeEmail(match.email) || undefined });
 }
 
 /** Validates one slot payload for creation. groupNumber may stay undefined (assigned later). */
 async function parseNewSection(raw, offeringInstructors, index) {
   const where = index === undefined ? '' : `Slot ${index + 1}: `;
   try {
+    const type = parseSectionType(raw?.type);
     return {
-      type: parseSectionType(raw?.type),
+      type,
       groupNumber: parseGroupNumber(raw?.groupNumber),
       label: raw?.label ? String(raw.label).trim() : undefined,
       meetings: parseMeetings(raw?.meetings),
-      instructor: resolveSectionInstructor(raw?.instructor, offeringInstructors),
+      instructor: resolveSectionInstructor(raw?.instructor, offeringInstructors, type),
       capacity: parseCapacity(raw?.capacity),
     };
   } catch (err) {
@@ -459,10 +468,10 @@ export async function getOfferingDetails(offeringId) {
   delete json.sections; // replaced below by the sorted, serialized list
 
   // Instructor clashes cannot be checked for a lecture group when nobody is known to teach it.
+  // (Only older slots lack an instructor; every new or edited slot must name one.)
   const warnings = own
-    .filter((slot, i) => sections[i].type === E.COMPONENT_TYPES.LECTURE && !instructorKey(slot.instructor) && offering.instructors.length > 1)
-    .map((slot) => `${slot.label} has no instructor of its own and the offering lists ${offering.instructors.length} instructors, `
-      + 'so instructor clashes are not checked for it');
+    .filter((slot, i) => sections[i].type === E.COMPONENT_TYPES.LECTURE && !instructorKey(slot.instructor))
+    .map((slot) => `${slot.label} has no instructor of its own, so instructor clashes are not checked for it`);
 
   return {
     ...json,
@@ -637,7 +646,7 @@ export async function updateSection(offeringId, sectionId, body, user) {
     assertMeetingCounts(offering.course, [{ ...section.toObject(), meetings: set.meetings }]);
   }
   if (body.instructor !== undefined) {
-    set.instructor = resolveSectionInstructor(body.instructor, offering.instructors);
+    set.instructor = resolveSectionInstructor(body.instructor, offering.instructors, section.type);
   }
   let capacity;
   if (body.capacity !== undefined) {
