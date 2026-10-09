@@ -18,6 +18,8 @@ import CourseDetails from './pages/CourseDetailPage'
 
 import AppLayout from './components/layout/AppLayout';
 import CourseCataloguePage from './pages/admin/CourseCataloguePage';
+import CourseDetailsPage from './pages/admin/CourseDetailsPage';
+import CourseFormPage from './pages/admin/CourseFormPage';
 import CourseOfferingsPage from './pages/admin/CourseOfferingsPage';
 import CourseOfferingDetailPage from './pages/admin/CourseOfferingDetailPage';
 
