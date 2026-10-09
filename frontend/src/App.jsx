@@ -25,6 +25,9 @@ import CourseFormPage from './pages/admin/CourseFormPage';
 import CourseOfferingsPage from './pages/admin/CourseOfferingsPage';
 import CourseOfferingDetailPage from './pages/admin/CourseOfferingDetailPage';
 import AcademicTermsPage from './pages/admin/AcademicTermsPage';
+import ScheduleTemplatesPage from './pages/coordinator/ScheduleTemplatesPage';
+import TemplateBuilderPage from './pages/coordinator/TemplateBuilderPage';
+import TemplateDetailPage from './pages/coordinator/TemplateDetailPage';
 
 import { ROLES } from './constants/roles';
 import { LOGIN_REQUIRED_MESSAGE } from './constants/messages';
@@ -57,6 +60,12 @@ function App() {
             <Route path="/coordinator/academic-history" element={<ProtectedRoute roles={[ROLES.COORDINATOR]}><Navigate to="/students?studentType=advising" replace /></ProtectedRoute>} />
             <Route path="/student/*" element={<ProtectedRoute roles={[ROLES.STUDENT]}><PlaceholderHome /></ProtectedRoute>} />
             <Route path="/advisor/*" element={<ProtectedRoute roles={[ROLES.ADVISOR]}><PlaceholderHome /></ProtectedRoute>} />
+            <Route path="/coordinator/templates" element={<ProtectedRoute roles={[ROLES.COORDINATOR]}><Outlet /></ProtectedRoute>}>
+              <Route index element={<ScheduleTemplatesPage />} />
+              <Route path="new" element={<TemplateBuilderPage />} />
+              <Route path=":id" element={<TemplateDetailPage />} />
+              <Route path=":id/edit" element={<TemplateBuilderPage />} />
+            </Route>
             <Route path="/coordinator/*" element={<ProtectedRoute roles={[ROLES.COORDINATOR]}><PlaceholderHome /></ProtectedRoute>} />
             <Route path="/courses/:termId/:courseId" element={<ProtectedRoute roles={[ROLES.STUDENT]}><CourseDetails /></ProtectedRoute>} />
             <Route path="/admin" element={<ProtectedRoute roles={[ROLES.ADMINISTRATOR]}><Outlet /></ProtectedRoute>}>

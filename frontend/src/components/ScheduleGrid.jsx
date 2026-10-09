@@ -37,7 +37,9 @@ export const MAJOR_PERIOD_CONFIGS = {
   },
 };
 
+// GUC teaches Saturday to Thursday.
 const DAYS_MAP = [
+  { code: 'SAT', label: 'Saturday' },
   { code: 'SUN', label: 'Sunday' },
   { code: 'MON', label: 'Monday' },
   { code: 'TUE', label: 'Tuesday' },

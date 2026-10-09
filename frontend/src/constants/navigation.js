@@ -6,6 +6,7 @@ import {
   CalendarDays,
   CalendarRange,
   LayoutDashboard,
+  LayoutTemplate,
   UsersRound,
   WalletCards,
 } from 'lucide-react';
@@ -34,6 +35,7 @@ export const NAV_LINKS = Object.freeze({
   [ROLES.COORDINATOR]: [
     { to: '/coordinator', label: 'Dashboard', icon: LayoutDashboard, end: true },
     { to: '/students', label: 'Student Management', icon: UsersRound, end: false },
+    { to: '/coordinator/templates', label: 'Schedule Templates', icon: LayoutTemplate, end: false },
   ],
 });
 
