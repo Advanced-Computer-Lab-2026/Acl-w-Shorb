@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 import { Student } from '../models/User.js'; // Adjust path
 import httpError from '../utils/httpError.js';
 import * as E from '../constants/index.js';
+import { getCurrentTerm } from './termService.js';
 
 // Helper to map DB items/entries to the flat 'events' array for the UI grid
 export const mapToGridEvents = (list = []) => {
@@ -42,14 +43,18 @@ export const mapToGridEvents = (list = []) => {
   return events;
 };
 
+// The student's workflow term, or the current term for a student who has no schedule yet.
+async function activeTermFor(student) {
+  return student.workflow?.term ?? (await getCurrentTerm())._id;
+}
+
 export async function fetchAndFormatSchedule(studentId, userRole, scheduleId) {
   if (!mongoose.isValidObjectId(studentId)) throw httpError(400, 'Invalid student ID.');
   if (scheduleId != null && !mongoose.isValidObjectId(scheduleId)) throw httpError(400, 'Invalid schedule ID.');
   const student = await Student.findById(studentId).lean();
   if (!student) throw httpError(404, 'Student not found.');
 
-  const activeTermId = student.workflow?.term;
-  if (!activeTermId) throw httpError(400, 'Student has no active term assigned.');
+  const activeTermId = await activeTermFor(student);
   
   const query = { 
     student: studentId, 
@@ -105,8 +110,7 @@ export async function fetchScheduleVersions(studentId, userRole) {
   const student = await Student.findById(studentId).lean();
   if (!student) throw httpError(404, 'Student not found.');
 
-  const activeTermId = student.workflow?.term;
-  if (!activeTermId) throw httpError(400, 'Student has no active term assigned.');
+  const activeTermId = await activeTermFor(student);
 
   const query = {
     student: studentId,
