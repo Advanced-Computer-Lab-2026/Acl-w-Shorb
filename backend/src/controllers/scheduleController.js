@@ -19,7 +19,7 @@ export async function getStudentSchedule(req, res, next) {
 
     res.status(200).json(scheduleData);
   } catch (error) {
-    if (error.isHttpError) return next(error);
+    if (error.expose) return next(error); // errors made with httpError() keep their status and message
     console.error(`[getStudentSchedule] Error: ${error.message}`);
     next(httpError(500, 'An unexpected error occurred while retrieving the student schedule.'));
   }
@@ -40,7 +40,7 @@ export async function getStudentScheduleVersions(req, res, next) {
     const schedules = await scheduleService.fetchScheduleVersions(studentId, user.role);
     res.status(200).json({ schedules });
   } catch (error) {
-    if (error.isHttpError) return next(error);
+    if (error.expose) return next(error); // errors made with httpError() keep their status and message
     console.error(`[getStudentScheduleVersions] Error: ${error.message}`);
     next(httpError(500, 'Failed to fetch student schedule versions.'));
   }
