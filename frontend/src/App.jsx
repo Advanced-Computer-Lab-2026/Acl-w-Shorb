@@ -24,6 +24,7 @@ import CourseDetailsPage from './pages/admin/CourseDetailsPage';
 import CourseFormPage from './pages/admin/CourseFormPage';
 import CourseOfferingsPage from './pages/admin/CourseOfferingsPage';
 import CourseOfferingDetailPage from './pages/admin/CourseOfferingDetailPage';
+import AcademicTermsPage from './pages/admin/AcademicTermsPage';
 
 import { ROLES } from './constants/roles';
 import { LOGIN_REQUIRED_MESSAGE } from './constants/messages';
@@ -66,6 +67,7 @@ function App() {
               <Route path="courses/:id/edit" element={<CourseFormPage />} />
               <Route path="offerings" element={<CourseOfferingsPage />} />
               <Route path="offerings/:id" element={<CourseOfferingDetailPage />} />
+              <Route path="terms" element={<AcademicTermsPage />} />
               <Route path="*" element={<Navigate to="courses" replace />} />
             </Route>
           </Route>

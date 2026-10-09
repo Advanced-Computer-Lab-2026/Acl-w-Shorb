@@ -2,6 +2,7 @@
 import {
   ArrowLeftRight,
   BookOpen,
+  CalendarClock,
   CalendarDays,
   CalendarRange,
   LayoutDashboard,
@@ -13,6 +14,7 @@ import { ROLES } from './roles';
 export const NAV_LINKS = Object.freeze({
   [ROLES.ADMINISTRATOR]: [
     { to: '/admin/courses', label: 'Course Catalogue', icon: BookOpen, end: true },
+    { to: '/admin/terms', label: 'Academic Terms', icon: CalendarClock, end: true },
     { to: '/admin/offerings', label: 'Course Offerings', icon: CalendarRange, end: true },
     { to: '/students', label: 'Student Management', icon: UsersRound, end: false },
   ],
