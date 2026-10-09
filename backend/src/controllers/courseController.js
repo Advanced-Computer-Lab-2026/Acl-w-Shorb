@@ -58,10 +58,13 @@ async function resolvePrerequisites(codes, ownCode) {
 }
 
 // Codes stay taken after a course is deleted (archived), so the message says which case it is.
+// A deleted course comes back with POST /api/courses/:id/restore, not by adding it again.
 async function assertCodeAvailable(code, exceptId) {
     const filter = exceptId ? { code, _id: { $ne: exceptId } } : { code };
     const existing = await Course.findOne(filter).select('isArchived');
-    if (existing?.isArchived) throw httpError(409, `Course ${code} was deleted, so its code cannot be reused`);
+    if (existing?.isArchived) {
+        throw httpError(409, `Course ${code} was deleted. Restore it from the catalogue instead of adding it again`);
+    }
     if (existing) throw httpError(409, `Course ${code} already exists`);
 }
 
@@ -140,11 +143,14 @@ export async function listCourses(req, res) {
     res.json({ count: courses.length, courses });
 }
 
+// Everything the course details page shows (also sent back after a restore).
+const findCourseDetails = (id) => Course.findById(id)
+    .populate('prerequisites', 'code name creditHours')
+    .populate('createdBy updatedBy archivedBy', 'fullName email');
+
 // GET /api/courses/:id  → full details of one course (Req 19)
 export async function getCourse(req, res) {
-    const course = await Course.findById(req.params.id)
-        .populate('prerequisites', 'code name creditHours')
-        .populate('createdBy updatedBy archivedBy', 'fullName email');
+    const course = await findCourseDetails(req.params.id);
     if (!course) throw httpError(404, 'Course not found');
     res.json({ course });
 }
@@ -253,4 +259,27 @@ export async function deleteCourse(req, res) {
     course.archivedBy = req.user._id;
     await course.save();
     res.json({ message: `${course.code} was deleted from the catalogue` });
+}
+
+// POST /api/courses/:id/restore  → undoes a delete: the course is back in the catalogue with the same
+// code, details and prerequisites. Blocked while one of its prerequisites is itself deleted, because an
+// active course must never require a deleted one; that prerequisite has to be restored first.
+export async function restoreCourse(req, res) {
+    const course = await Course.findById(req.params.id).populate('prerequisites', 'code isArchived');
+    if (!course) throw httpError(404, 'Course not found');
+    if (!course.isArchived) throw httpError(409, `${course.code} is not deleted`);
+
+    const deletedPrerequisites = course.prerequisites.filter((p) => p.isArchived).map((p) => p.code);
+    if (deletedPrerequisites.length) {
+        const codes = deletedPrerequisites.join(', ');
+        throw httpError(409, `${course.code} requires ${codes}, which ${deletedPrerequisites.length === 1 ? 'is' : 'are'} also deleted. Restore ${codes} first`);
+    }
+
+    course.isArchived = false;
+    course.archivedAt = undefined;
+    course.archivedBy = undefined;
+    course.updatedBy = req.user._id;
+    await course.save();
+
+    res.json({ message: `${course.code} was restored to the catalogue`, course: await findCourseDetails(course._id) });
 }

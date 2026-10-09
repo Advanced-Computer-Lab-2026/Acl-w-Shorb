@@ -1,4 +1,4 @@
-// Loads one course for the details page and handles deleting it (Reqs 19, 21).
+// Loads one course for the details page and handles deleting and restoring it (Reqs 19, 21).
 import { useCallback, useEffect, useState } from 'react';
 import * as catalogueApi from '../api/courseCatalogueApi';
 import errorMessage from '../utils/errorMessage';
@@ -8,6 +8,9 @@ export default function useCourseDetails(id, { onDeleted }) {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState('');
+  const [restoring, setRestoring] = useState(false);
+  const [restoreError, setRestoreError] = useState('');
+  const [restoredMessage, setRestoredMessage] = useState('');
 
   useEffect(() => {
     let ignore = false;
@@ -40,6 +43,21 @@ export default function useCourseDetails(id, { onDeleted }) {
     }
   };
 
+  // Undo a delete. The page stays open and shows the restored course.
+  const restore = async () => {
+    setRestoring(true);
+    setRestoreError('');
+    try {
+      const res = await catalogueApi.restoreCourse(id);
+      setResult({ id, course: res.course, error: '', notFound: false });
+      setRestoredMessage(res.message);
+    } catch (err) {
+      setRestoreError(errorMessage(err, 'Could not restore this course.')); // e.g. "...requires CSEN 202, which is also deleted"
+    } finally {
+      setRestoring(false);
+    }
+  };
+
   return {
     course: result.course,
     loading: result.id !== id,
@@ -51,5 +69,9 @@ export default function useCourseDetails(id, { onDeleted }) {
     deleting,
     deleteError,
     confirmDelete,
+    restore,
+    restoring,
+    restoreError,
+    restoredMessage,
   };
 }
