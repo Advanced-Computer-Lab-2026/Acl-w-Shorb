@@ -1,3 +1,17 @@
+<<<<<<< HEAD
+import axios from './axios';
+
+/**
+ * User Management API
+ */
+export const userApi = {
+  /**
+   * Get the profile of the authenticated user.
+   * GET /api/users/me
+   */
+  getMyProfile: async () => {
+    const response = await axios.get('/users/me');
+=======
 import api from './axios';
 
 export const userApi = {
@@ -9,10 +23,22 @@ export const userApi = {
     const response = await api.get('/users/search', {
       params: { q: query },
     });
+>>>>>>> worktree-final-merge-fix
     return response.data;
   },
 
   /**
+<<<<<<< HEAD
+   * Update a user's account status (active/inactive).
+   * PATCH /api/users/:id/status
+   * Req 13: Administrator only.
+   */
+  updateAccountStatus: async (userId, status) => {
+    const response = await axios.patch(`/users/${userId}/status`, { status });
+    return response.data;
+  },
+};
+=======
    * Fetch a list of students with optional filtering parameters.
    * @param {object} params - Filtering and pagination parameters.
    */
@@ -30,3 +56,4 @@ export const userApi = {
     return response.data;
   },
 };
+>>>>>>> worktree-final-merge-fix
