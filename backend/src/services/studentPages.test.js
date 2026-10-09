@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import app from '../app.js';
 import { setAuthCookie } from '../utils/tokens.js';
-import { User, Student, Course, CourseAttempt, TermStanding, MandatoryCourseRemovalRequest, Schedule } from '../models/index.js';
+import { User, Student, Course, CourseAttempt, TermStanding, MandatoryCourseRemovalRequest, Schedule, AcademicTerm, SchedulingPreference } from '../models/index.js';
 
 const studentId = '000000000000000000000001';
 const staffId = '000000000000000000000002';
@@ -132,4 +132,114 @@ test('student schedule-version requests still apply visibility and ownership che
   });
   assert.equal((await request(`/schedule/${studentId}?scheduleId=${scheduleId}`)).status, 404);
   assert.equal((await request(`/schedule/${staffId}?scheduleId=${scheduleId}`)).status, 403);
+});
+
+for (const role of ['advisor', 'coordinator']) {
+  test(`${role} reads latest preferences for the selected student and scheduling term in priority order`, async (t) => {
+    const request = await requestFor(t, role);
+    t.mock.method(Student, 'findById', (id) => {
+      assert.equal(id, studentId);
+      return query(student);
+    });
+    t.mock.method(AcademicTerm, 'findById', (id) => {
+      assert.equal(id, termId);
+      return query({ _id: termId, name: 'Winter 2026/2027' });
+    });
+    t.mock.method(AcademicTerm, 'findOne', () => assert.fail('Must use the workflow term, not another current term'));
+    let preference = {
+      items: [
+        { _id: 'second', kind: 'preferred_group', priority: 2, course: { code: 'CSEN 501', name: 'Computer Science' }, componentType: 'tutorial', groupNumber: 3, note: 'Transport' },
+        { _id: 'first', kind: 'day_off', priority: 1, day: 'MON' },
+      ],
+      note: 'Student general note',
+      updatedAt: '2026-10-10T08:30:00.000Z',
+    };
+    t.mock.method(SchedulingPreference, 'findOne', (filter) => {
+      assert.deepEqual(filter, { student: studentId, term: termId });
+      return query(preference);
+    });
+    const path = `/students/${studentId}/scheduling-preferences`;
+    const response = await request(path);
+    assert.equal(response.status, 200);
+    assert.equal(response.body.term.id, termId);
+    assert.deepEqual(response.body.items.map((item) => item.priority), [1, 2]);
+    assert.equal(response.body.items[1].course.code, 'CSEN 501');
+    assert.equal(response.body.items[1].note, 'Transport');
+    assert.equal(response.body.note, preference.note);
+    assert.equal(response.body.updatedAt, preference.updatedAt);
+    assert.equal(response.body.canEdit, undefined);
+
+    preference = { items: [{ kind: 'avoided_day', priority: 1, day: 'FRI' }], updatedAt: '2026-10-10T09:30:00.000Z' };
+    const refreshed = await request(path);
+    assert.deepEqual(refreshed.body.items, preference.items);
+    assert.equal(refreshed.body.updatedAt, preference.updatedAt);
+  });
+
+  test(`${role} cannot read scheduling preferences for a normal student`, async (t) => {
+    const request = await requestFor(t, role);
+    t.mock.method(Student, 'findById', () => query({ ...student, studentType: 'normal' }));
+    t.mock.method(SchedulingPreference, 'findOne', () => assert.fail('Must not read preferences without access'));
+    assert.equal((await request(`/students/${studentId}/scheduling-preferences`)).status, 403);
+  });
+}
+
+for (const role of ['administrator', 'student']) {
+  test(`${role} cannot access staff scheduling preferences directly`, async (t) => {
+    const request = await requestFor(t, role);
+    t.mock.method(Student, 'findById', () => assert.fail('Must reject role before accessing student data'));
+    const path = `/students/${studentId}/scheduling-preferences`;
+    assert.equal((await request(path)).status, 403);
+    assert.equal((await request(path, false)).status, 401);
+  });
+}
+
+test('preferences return useful errors for invalid, missing students and missing workflow terms', async (t) => {
+  const request = await requestFor(t, 'coordinator');
+  let selected = null;
+  t.mock.method(Student, 'findById', () => query(selected));
+  assert.equal((await request('/students/bad-id/scheduling-preferences')).status, 400);
+  assert.equal((await request(`/students/${studentId}/scheduling-preferences`)).status, 404);
+  selected = student;
+  t.mock.method(AcademicTerm, 'findById', () => query(null));
+  assert.equal((await request(`/students/${studentId}/scheduling-preferences`)).status, 404);
+});
+
+test('a student without preferences or a schedule gets an empty response for the current term', async (t) => {
+  const request = await requestFor(t, 'advisor');
+  t.mock.method(Student, 'findById', () => query({ ...student, workflow: {} }));
+  t.mock.method(AcademicTerm, 'findOne', (filter) => {
+    assert.deepEqual(filter, { isCurrent: true });
+    return query({ _id: termId, name: 'Winter 2026/2027' });
+  });
+  t.mock.method(SchedulingPreference, 'findOne', (filter) => {
+    assert.deepEqual(filter, { student: studentId, term: termId });
+    return query(null);
+  });
+  t.mock.method(Schedule, 'findOne', () => assert.fail('A schedule is not required to view preferences'));
+  const response = await request(`/students/${studentId}/scheduling-preferences`);
+  assert.equal(response.status, 200);
+  assert.deepEqual(response.body, { term: { id: termId, name: 'Winter 2026/2027' }, items: [], note: '', updatedAt: null });
+});
+
+test('an emptied submission retains its note and last update time', async (t) => {
+  const request = await requestFor(t, 'coordinator');
+  t.mock.method(Student, 'findById', () => query(student));
+  t.mock.method(AcademicTerm, 'findById', () => query({ _id: termId }));
+  const submission = { items: [], note: 'No particular preferences', updatedAt: '2026-10-10T09:30:00.000Z' };
+  t.mock.method(SchedulingPreference, 'findOne', () => query(submission));
+  const response = await request(`/students/${studentId}/scheduling-preferences`);
+  assert.equal(response.status, 200);
+  assert.deepEqual(response.body.items, []);
+  assert.equal(response.body.note, submission.note);
+  assert.equal(response.body.updatedAt, submission.updatedAt);
+});
+
+test('no active term returns an empty preferences view without fetching another term submission', async (t) => {
+  const request = await requestFor(t, 'advisor');
+  t.mock.method(Student, 'findById', () => query({ ...student, workflow: {} }));
+  t.mock.method(AcademicTerm, 'findOne', () => query(null));
+  t.mock.method(SchedulingPreference, 'findOne', () => assert.fail('Never fetch preferences without a term'));
+  const response = await request(`/students/${studentId}/scheduling-preferences`);
+  assert.equal(response.status, 200);
+  assert.deepEqual(response.body, { term: null, items: [], note: '', updatedAt: null });
 });

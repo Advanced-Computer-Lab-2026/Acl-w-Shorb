@@ -4,6 +4,7 @@ import { assignAdvisor, getMyAdvisor } from '../controllers/studentController.js
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { ROLES } from '../constants/index.js';
 import { getAcademicHistoryForStudent } from '../controllers/academicHistoryController.js';
+import { getSchedulingPreferencesForStudent } from '../controllers/schedulingPreferenceController.js';
 
 const router = Router();
 
@@ -28,6 +29,7 @@ router.get('/', requireAuth, requireRole(ROLES.ADVISOR, ROLES.COORDINATOR, ROLES
  */
 router.get('/:id', requireAuth, requireRole(ROLES.ADVISOR, ROLES.COORDINATOR, ROLES.ADMINISTRATOR), getStudentById);
 router.get('/:id/academic-history', requireAuth, requireRole(ROLES.ADVISOR, ROLES.COORDINATOR), getAcademicHistoryForStudent);
+router.get('/:id/scheduling-preferences', requireAuth, requireRole(ROLES.ADVISOR, ROLES.COORDINATOR), getSchedulingPreferencesForStudent);
 
 /**
  * @route   PUT /api/students/:id/advisor   { advisorEmail }
