@@ -12,7 +12,8 @@ import bcrypt from 'bcryptjs';
 import mongoose from 'mongoose';
 import connectDB from '../config/db.js';
 import models, {
-  AcademicTerm, Course, CourseAttempt, Notification, Program, Setting, Staff, Student, TermStanding,
+  AcademicTerm, Course, CourseAttempt, CourseOffering, Notification, Program, Section, Setting, Staff, Student,
+  TermStanding,
   DEFAULT_SETTINGS, syncAllIndexes,
 } from '../models/index.js';
 import * as E from '../constants/index.js';
@@ -38,6 +39,10 @@ async function buildDocuments() {
   const settings = DEFAULT_SETTINGS.map((s) => new Setting(s));
   const programs = data.programs.map((p) => new Program(p));
   const term = new AcademicTerm(data.currentTerm);
+
+  // ---- ADDED BY YAHIA (Req 16, 17): extra test terms, see the end of data.js.
+  const testTerms = (data.testTerms || []).map((t) => new AcademicTerm(t));
+  // ---- end ADDED BY YAHIA
 
   // Courses: create first so every course has an _id, then resolve prerequisite codes.
   const courses = data.courses.map(({ prerequisiteCodes, ...c }) => new Course(c));
@@ -108,7 +113,9 @@ async function buildDocuments() {
 
   // Normal students: no advisor. A transcript is generated only when targetGpa is given.
   // Workflow stays empty until a Coordinator assigns a schedule group (Req 30).
-  const normalStudents = await Promise.all(data.normalStudents.map(async (spec) => {
+  // ADDED BY YAHIA: testNormalStudents (end of data.js) are seeded the same way.
+  const normalSpecs = [...data.normalStudents, ...(data.testNormalStudents || [])];
+  const normalStudents = await Promise.all(normalSpecs.map(async (spec) => {
     const { password, targetGpa, uniformGrades, ...s } = spec;
     const student = new Student({
       ...s,
@@ -143,15 +150,43 @@ async function buildDocuments() {
     });
   });
 
+  // ---- ADDED BY YAHIA (Req 28-30): published offerings + sections for the current term,
+  // built from the plain data at the end of data.js (codes resolved to ids here).
+  const timetable = data.buildTestTimetable ? data.buildTestTimetable() : { offerings: [], sections: [] };
+  const offeringByCode = new Map();
+  const testOfferings = timetable.offerings.map(({ courseCode, ...o }) => {
+    const offering = new CourseOffering({
+      ...o,
+      term: term._id,
+      course: idByCode.get(courseCode.toUpperCase()),
+      courseCode,
+      status: E.PUBLICATION_STATUS.PUBLISHED,
+      publishedAt: now,
+      publishedBy: administrator._id,
+      createdBy: administrator._id,
+    });
+    offeringByCode.set(courseCode, offering);
+    return offering;
+  });
+  const testSections = timetable.sections.map(({ courseCode, ...s }) => new Section({
+    ...s,
+    offering: offeringByCode.get(courseCode)._id,
+    term: term._id,
+    course: idByCode.get(courseCode.toUpperCase()),
+  }));
+  // ---- end ADDED BY YAHIA
+
   return {
     Setting: settings,
     Program: programs,
-    AcademicTerm: [term],
+    AcademicTerm: [term, ...testTerms], // ADDED BY YAHIA: ...testTerms
     Course: courses,
     User: users,
     CourseAttempt: attempts,
     TermStanding: standings,
     Notification: notifications,
+    CourseOffering: testOfferings, // ADDED BY YAHIA
+    Section: testSections, // ADDED BY YAHIA
   };
 }
 

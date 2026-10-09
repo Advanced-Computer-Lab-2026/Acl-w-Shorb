@@ -1,5 +1,5 @@
 import React from 'react';
-import StatusBadge from './statusBadge';
+import StatusBadge from './StatusBadge';
 import { User, AlertCircle } from 'lucide-react';
 
 const StudentTable = ({ students, loading, error, onRowClick }) => {
