@@ -1,3 +1,4 @@
+import jwt from 'jsonwebtoken';
 import mongoose from 'mongoose';
 import * as E from '../constants/index.js';
 import { User , Student } from '../models/User.js';
@@ -5,10 +6,51 @@ import httpError from '../utils/httpError.js';
 import { WorkflowService } from '../services/workflowService.js';
 
 /**
+ * User Authentication logic for logging in and obtaining a JWT.
+ */
+export const login = async (req, res) => {
+  try {
+    const { email, password } = req.body;
+
+    if (!email || !password) throw httpError(400, 'Email and password are required');
+
+    const user = await User.findOne({ email }).select('+password');
+
+    if (!user || !(await user.comparePassword(password))) {
+      throw httpError(401, 'Invalid email or password');
+    }
+
+    if (user.accountStatus !== E.ACCOUNT_STATUS.ACTIVE) {
+      throw httpError(403, `Account is ${user.accountStatus}. Please contact an administrator.`);
+    }
+
+    const token = jwt.sign(
+      { id: user._id, role: user.role },
+      process.env.JWT_SECRET,
+      { expiresIn: '24h' }
+    );
+
+    res.status(200).json({
+      success: true,
+      token,
+      user: {
+        id: user._id,
+        fullName: user.fullName,
+        email: user.email,
+        role: user.role,
+      },
+    });
+  } catch (error) {
+    throw error;
+  }
+};
+
+/**
  * StudentController handles the management of students for Coordinators and Admins.
  * Implements requirements 6, 7, 8, and 9 from Book1.csv.
  */
 export const getStudents = async (req, res) => {
+
   try {
     const {
       search,

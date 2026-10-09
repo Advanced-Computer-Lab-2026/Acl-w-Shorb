@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import * as E from '../constants/index.js';
-import { getMyProfile, updateAccountStatus , searchStudents } from '../controllers/userController.js';
+import { login, getMyProfile, updateAccountStatus , searchStudents } from '../controllers/userController.js';
 import { getMyWallet } from '../controllers/walletController.js';
 import { getMyAcademicHistory } from '../controllers/academicHistoryController.js';
 import {
@@ -13,6 +13,9 @@ import {
 import { requireAuth, requireRole } from '../middleware/auth.js';
 
 const router = Router();
+
+// Public routes
+router.post('/login', login);
 
 router.get('/me', requireAuth, getMyProfile);
 router.get('/me/wallet', requireAuth, requireRole(E.ROLES.STUDENT), getMyWallet);
