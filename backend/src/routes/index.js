@@ -3,9 +3,19 @@ import mongoose from 'mongoose';
 import authRoutes from './authRoutes.js';
 import notificationRoutes from './notificationRoutes.js';
 import userRoutes from './userRoutes.js';
+import scheduleRoutes from './scheduleRoutes.js';
 import advisorRoutes from './advisorRoutes.js';
+<<<<<<< HEAD
 import studentRoutes from './studentRoutes.js';
 
+=======
+import offeringRoutes from './offeringRoutes.js';
+import academicRecordRoutes from './academicRecordRoutes.js';
+import swapRoutes from './swapRoutes.js';
+import studentRoutes from './studentRoutes.js';
+import courseOfferingRoutes from './courseOfferingRoutes.js';
+import courseRoutes from './courseRoutes.js';
+>>>>>>> origin/main
 const router = Router();
 
 const DB_STATES = ['disconnected', 'connected', 'connecting', 'disconnecting'];
@@ -18,7 +28,17 @@ router.get('/health', (req, res) => {
 router.use('/auth', authRoutes);
 router.use('/notifications', notificationRoutes);
 router.use('/users', userRoutes);
+router.use('/schedule', scheduleRoutes);
+router.use('/offerings', offeringRoutes);
+router.use('/academicRecord', academicRecordRoutes);
 router.use('/advisors', advisorRoutes);
+<<<<<<< HEAD
 router.use('/students', studentRoutes);
 
+=======
+router.use('/swaps', swapRoutes);
+router.use('/students', studentRoutes);
+router.use('/course-offerings', courseOfferingRoutes);
+router.use('/courses', courseRoutes);
+>>>>>>> origin/main
 export default router;
