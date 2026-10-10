@@ -106,10 +106,10 @@ test('updates preserve the ID, author and fields omitted from the CSV', async ()
   assert.equal(document.name, 'Example Course');
 });
 
-test('new courses use schema defaults for fields outside the CSV', async () => {
+test('new courses use schema defaults for fields outside the CSV and derive discipline from the code', async () => {
   const [{ document, isNew }] = await prepare([{}]);
   assert.equal(isNew, true);
-  assert.equal(document.discipline, 'other');
+  assert.equal(document.discipline, 'cs');
   assert.equal(document.isBachelorProject, false);
 });
 

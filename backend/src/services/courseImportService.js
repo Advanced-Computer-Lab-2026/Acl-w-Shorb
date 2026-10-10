@@ -86,8 +86,8 @@ export function parseCourseCsv(csv) {
       contactHours, creditHours, placements,
       offeringSeasons: list(cells.offering_seasons).map((season) => season.toLowerCase()),
     };
-    // Fields outside this CSV contract (discipline, description, bachelor-project
-    // flag) retain their stored values on updates and schema defaults on creates.
+    // Fields outside this CSV contract (description, bachelor-project flag) retain their
+    // stored values on updates and schema defaults on creates. Discipline comes from the code.
     return { row, fields, prerequisiteCodes: [...new Set(prerequisiteCodes)] };
   });
   if (errors.length) throw invalidImport(errors);
