@@ -40,7 +40,7 @@ export const NAV_LINKS = Object.freeze({
     { to: '/student/schedule', label: 'My Schedule', icon: CalendarDays, end: true },
     { to: '/student/scheduling-preferences', label: 'Scheduling Preferences', icon: CalendarRange, end: true, studentType: STUDENT_TYPES.ADVISING },
     { to: '/student/slot-changes/new', label: 'Request Slot Change', icon: CalendarClock, end: true, studentType: STUDENT_TYPES.ADVISING },
-    { to: '/student/schedule/swap', label: 'Schedule Swap', icon: ArrowLeftRight, end: true },
+    { to: '/student/schedule/swap', label: 'Schedule Swap', icon: ArrowLeftRight, end: true, studentType: STUDENT_TYPES.NORMAL },
     { to: '/student/swaps', label: 'Swap Requests', icon: Repeat, end: true, studentType: STUDENT_TYPES.NORMAL },
     { to: '/student/academic-history', label: 'Academic History', icon: BookOpen, end: true },
     { to: '/student/transaction-history', label: 'Transaction History', icon: WalletCards, end: true, studentType: STUDENT_TYPES.ADVISING },
@@ -49,7 +49,6 @@ export const NAV_LINKS = Object.freeze({
   [ROLES.ADVISOR]: [
     { to: '/advisor', label: 'Dashboard', icon: LayoutDashboard, end: true },
     { to: '/students', label: 'Advising Students', icon: UsersRound, end: false },
-    { to: '/advisor/academic-history', label: 'Academic History', icon: BookOpen, end: true },
     ...COMMON_LINKS,
   ],
   [ROLES.COORDINATOR]: [

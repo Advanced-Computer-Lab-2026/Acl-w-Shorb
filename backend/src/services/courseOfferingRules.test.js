@@ -316,3 +316,14 @@ test('English and German courses are tutorial-only', () => {
   assert.match(meetingCountProblem(oldGerman, { type: 'lecture', groupNumber: 1, meetings: twoMeetings }), /only has tutorial groups/);
   assert.deepEqual(missingComponents(english, []), ['tutorial']);
 });
+
+test('meetings must fit inside the teaching day, 08:15-17:15', () => {
+  const meeting = (startTime, endTime) => [{ day: 'SAT', startTime, endTime, room: 'C7.101' }];
+  assert.equal(parseMeetings(meeting('08:15', '09:45'))[0].startMinute, 495);
+  assert.equal(parseMeetings(meeting('15:45', '17:15'))[0].endMinute, 1035);
+  assert.throws(() => parseMeetings(meeting('17:30', '19:00')), /start at 08:15 or later and end by 17:15/);
+  assert.throws(() => parseMeetings(meeting('17:15', '18:00')), /end by 17:15/);
+  assert.throws(() => parseMeetings(meeting('07:00', '08:30')), /start at 08:15 or later/);
+  assert.throws(() => parseMeetings(meeting('16:00', '17:30')), /end by 17:15/);
+});
+
