@@ -28,6 +28,15 @@ test('normalizeDay accepts codes and full names in any case', () => {
   assert.equal(normalizeDay('xyz'), null);
 });
 
+test('normalizeDay and parseMeetings reject Friday', () => {
+  assert.equal(normalizeDay('FRI'), null);
+  assert.equal(normalizeDay('Friday'), null);
+  assert.throws(
+    () => parseMeetings([{ day: 'Fri', startTime: '10:00', endTime: '11:30', room: 'C3.104' }]),
+    { status: 400 },
+  );
+});
+
 test('parseMeetings normalizes valid input', () => {
   const [m] = parseMeetings([{ day: 'sun', startTime: '10:00', endTime: '11:30', room: '  C3.104 ' }]);
   assert.deepEqual(m, { day: 'SUN', startMinute: 600, endMinute: 690, room: 'C3.104' });

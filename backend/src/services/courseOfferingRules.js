@@ -30,10 +30,10 @@ export function parseTime(value) {
   return h * 60 + min;
 }
 
-/** "sat", "Saturday", "SAT" -> "SAT". Returns null when not a week day. */
+/** "sat", "Saturday", "SAT" -> "SAT". Returns null when not a teaching day (Friday included). */
 export function normalizeDay(value) {
   const day = String(value ?? '').trim().slice(0, 3).toUpperCase();
-  return E.WEEK_DAYS.includes(day) ? day : null;
+  return E.TEACHING_DAYS.includes(day) ? day : null;
 }
 
 /** Room key used for clash checks: "c7.201 " and "C7.201" are the same room. */
@@ -207,7 +207,7 @@ export function parseMeetings(raw) {
     const startMinute = parseTime(m?.startTime ?? m?.startMinute);
     const endMinute = parseTime(m?.endTime ?? m?.endMinute);
     const room = String(m?.room ?? '').trim().replace(/\s+/g, ' ');
-    if (!day) problems.push(`Meeting ${n}: day must be one of ${E.WEEK_DAYS.join(', ')}`);
+    if (!day) problems.push(`Meeting ${n}: day must be one of ${E.TEACHING_DAYS.join(', ')}`);
     if (Number.isNaN(startMinute) || startMinute < 0 || startMinute > 1439) problems.push(`Meeting ${n}: start time must look like 08:15`);
     if (Number.isNaN(endMinute) || endMinute < 1 || endMinute > 1440) problems.push(`Meeting ${n}: end time must look like 09:45`);
     else if (!Number.isNaN(startMinute) && endMinute <= startMinute) problems.push(`Meeting ${n}: end time must be after the start time`);

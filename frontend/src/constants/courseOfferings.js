@@ -1,11 +1,11 @@
-// Must match COMPONENT_TYPES, WEEK_DAYS, PLACEMENT_MAJORS and PUBLICATION_STATUS in backend/src/constants/index.js.
+// Must match COMPONENT_TYPES, TEACHING_DAYS, PLACEMENT_MAJORS and PUBLICATION_STATUS in backend/src/constants/index.js.
 
 export const SLOT_TYPES = Object.freeze(['lecture', 'tutorial', 'lab']);
 
 export const SLOT_TYPE_LABELS = Object.freeze({ lecture: 'Lecture', tutorial: 'Tutorial', lab: 'Lab' });
 export const SLOT_TYPE_PLURALS = Object.freeze({ lecture: 'Lectures', tutorial: 'Tutorials', lab: 'Labs' });
 
-// GUC teaching week is Saturday to Thursday; Friday is allowed by the backend.
+// Slot days: Saturday to Thursday. The backend rejects Friday slots.
 export const WEEK_DAYS = Object.freeze([
   { value: 'SAT', label: 'Saturday', short: 'Sat' },
   { value: 'SUN', label: 'Sunday', short: 'Sun' },
@@ -13,9 +13,8 @@ export const WEEK_DAYS = Object.freeze([
   { value: 'TUE', label: 'Tuesday', short: 'Tue' },
   { value: 'WED', label: 'Wednesday', short: 'Wed' },
   { value: 'THU', label: 'Thursday', short: 'Thu' },
-  { value: 'FRI', label: 'Friday', short: 'Fri' },
 ]);
-export const DAY_SHORT = Object.freeze(Object.fromEntries(WEEK_DAYS.map((d) => [d.value, d.short])));
+export const DAY_SHORT = Object.freeze({ ...Object.fromEntries(WEEK_DAYS.map((d) => [d.value, d.short])), FRI: 'Fri' });
 
 export const ELIGIBLE_MAJORS = Object.freeze([
   { value: 'CS', label: 'CS' },
