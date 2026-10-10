@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 import * as E from '../constants/index.js';
 import { AcademicTerm, Schedule, SlotChangeRequest } from '../models/index.js';
 import httpError from '../utils/httpError.js';
+import { WorkflowService } from './workflowService.js';
 
 function currentSlotView(section) {
   return {
@@ -116,6 +117,8 @@ export async function createSlotChangeRequest(
     }
     throw error;
   }
+
+  await WorkflowService.markSlotChangePending(studentId, term._id, request.createdAt);
 
   // TODO: notify the assigned advisor (Req 119).
   return {

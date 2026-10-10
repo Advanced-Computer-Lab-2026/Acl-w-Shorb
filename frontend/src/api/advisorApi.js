@@ -32,7 +32,7 @@ export const advisorApi = {
   },
 
   /**
-   * Get all advisors currently in the advising system.
+   * Every advisor account; inAdvising marks members of the advising system (Req 11, 12, 14).
    * GET /api/advisors
    */
   getAdvisors: async () => {

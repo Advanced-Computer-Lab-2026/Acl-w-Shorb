@@ -243,3 +243,103 @@ test('no active term returns an empty preferences view without fetching another 
   assert.equal(response.status, 200);
   assert.deepEqual(response.body, { term: null, items: [], note: '', updatedAt: null });
 });
+
+test('Req 50: advisor list shows every advising student with advisor, computed status, blocking step and last update', async (t) => {
+  const request = await requestFor(t, 'advisor');
+  const otherAdvisor = { _id: '000000000000000000000099', fullName: 'Dr. Other', email: 'other@guc.edu.eg' };
+  const updatedAt = '2026-10-09T12:30:00.000Z';
+  t.mock.method(Student, 'find', (filter) => {
+    assert.deepEqual(filter, { studentType: 'advising' }); // never narrowed to the caller's own students
+    return query([
+      { ...student, assignedAdvisor: otherAdvisor, advisingReasons: ['probation'], workflow: { status: 'change_request_pending', blockingStep: 'slot_change_decision', pendingRequestTypes: ['slot_change'], updatedAt } },
+      { ...student, _id: '000000000000000000000005', studentId: '61-1234', assignedAdvisor: null, workflow: {} },
+    ]);
+  });
+  const { status, body } = await request('/students');
+  assert.equal(status, 200);
+  assert.equal(body.count, 2);
+  const [first, second] = body.data;
+  assert.equal(first.assignedAdvisor.fullName, 'Dr. Other');
+  assert.equal(first.workflowStatus, 'change_request_pending');
+  assert.equal(first.blockingStep, 'slot_change_decision');
+  assert.deepEqual(first.pendingRequestTypes, ['slot_change']);
+  assert.deepEqual(first.advisingReasons, ['probation']);
+  assert.equal(first.lastUpdate, updatedAt);
+  assert.match(first.studentId, /^\d{2}-\d{4,5}$/);
+  // No workflow yet: shown as Not Started, waiting on the advisor's draft, never blank.
+  assert.equal(second.assignedAdvisor, null);
+  assert.equal(second.workflowStatus, 'not_started');
+  assert.equal(second.blockingStep, 'advisor_build_draft');
+  assert.equal(second.lastUpdate, null);
+});
+
+test('Req 51, 52: search and filters reach the query combined; a bad filter value is a 400 with a message', async (t) => {
+  const request = await requestFor(t, 'advisor');
+  let filter;
+  t.mock.method(Student, 'find', (value) => { filter = value; return query([]); });
+  const advisorId = '000000000000000000000099';
+  const ok = await request(`/students?search=64-12345&advisor=${advisorId}&major=CS&advisingReason=probation&status=ready_for_student_review&pendingRequestType=slot_change`);
+  assert.equal(ok.status, 200);
+  assert.equal(filter.$or.length, 3);
+  assert.equal(filter.assignedAdvisor, advisorId);
+  assert.equal(filter.major, 'CS');
+  assert.equal(filter.advisingReasons, 'probation');
+  assert.equal(filter['workflow.status'], 'ready_for_student_review');
+  assert.equal(filter['workflow.pendingRequestTypes'], 'slot_change');
+  const bad = await request('/students?status=finished');
+  assert.equal(bad.status, 400);
+  assert.match(bad.body.message, /Workflow status must be one of/);
+});
+
+test('Req 53: the opened advising student includes advising reasons, advisor and computed workflow', async (t) => {
+  const request = await requestFor(t, 'advisor');
+  t.mock.method(Student, 'findById', () => query({
+    ...student, advisingReasons: ['transfer'], assignedAdvisor: { _id: '000000000000000000000099', fullName: 'Dr. Other' }, workflow: {},
+  }));
+  const { status, body } = await request(`/students/${studentId}`);
+  assert.equal(status, 200);
+  assert.deepEqual(body.data.advisingReasons, ['transfer']);
+  assert.equal(body.data.assignedAdvisor.fullName, 'Dr. Other');
+  assert.equal(body.data.calculatedStatus, 'not_started');
+  assert.equal(body.data.calculatedBlockingStep, 'advisor_build_draft');
+});
+
+for (const role of ['advisor', 'coordinator', 'administrator']) {
+  test(`Req 52: ${role} gets advisor filter options — advising members, plus removed advisors who still have students`, async (t) => {
+    const request = await requestFor(t, role);
+    const member = { _id: '000000000000000000000011', fullName: 'Dr. Member', advising: { isMember: true } };
+    const removed = { _id: '000000000000000000000012', fullName: 'Dr. Removed', advising: { isMember: false } };
+    t.mock.method(Student, 'distinct', async (field, filter) => {
+      assert.equal(field, 'assignedAdvisor');
+      assert.deepEqual(filter, { studentType: 'advising', assignedAdvisor: { $ne: null } });
+      return [removed._id];
+    });
+    t.mock.method(User, 'find', (filter) => {
+      assert.equal(filter.role, 'advisor');
+      // Never-members with no students (e.g. a new account, test fixtures) are excluded by the query itself.
+      assert.deepEqual(filter.$or, [{ 'advising.isMember': true }, { _id: { $in: [removed._id] } }]);
+      return query([member, removed]);
+    });
+    const { status, body } = await request('/students/advisor-options');
+    assert.equal(status, 200);
+    assert.deepEqual(body.advisors, [
+      { id: member._id, fullName: 'Dr. Member', inAdvising: true, hasAssignedStudents: false },
+      { id: removed._id, fullName: 'Dr. Removed', inAdvising: false, hasAssignedStudents: true },
+    ]);
+  });
+}
+
+test('advisor filter options are not available to students or anonymous callers', async (t) => {
+  const request = await requestFor(t, 'student');
+  t.mock.method(Student, 'distinct', () => assert.fail('must reject before querying'));
+  assert.equal((await request('/students/advisor-options')).status, 403);
+  assert.equal((await request('/students/advisor-options', false)).status, 401);
+});
+
+test('Req 6: a normal student without a group shows no status in the directory', async (t) => {
+  const request = await requestFor(t, 'coordinator');
+  t.mock.method(Student, 'find', () => query([{ ...student, studentType: 'normal', workflow: {} }]));
+  const { body } = await request('/students');
+  assert.equal(body.data[0].workflowStatus, null);
+  assert.equal(body.data[0].blockingStep, null);
+});

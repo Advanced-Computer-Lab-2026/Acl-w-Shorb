@@ -30,6 +30,8 @@ import CourseFormPage from './pages/admin/CourseFormPage';
 import CourseOfferingsPage from './pages/admin/CourseOfferingsPage';
 import CourseOfferingDetailPage from './pages/admin/CourseOfferingDetailPage';
 import AcademicTermsPage from './pages/admin/AcademicTermsPage';
+import UserAccountsPage from './pages/admin/UserAccountsPage';
+import AdvisorManagementPage from './pages/AdvisorManagementPage';
 import ScheduleTemplatesPage from './pages/coordinator/ScheduleTemplatesPage';
 import TemplateBuilderPage from './pages/coordinator/TemplateBuilderPage';
 import TemplateDetailPage from './pages/coordinator/TemplateDetailPage';
@@ -77,6 +79,7 @@ function App() {
               <Route path=":id" element={<TemplateDetailPage />} />
               <Route path=":id/edit" element={<TemplateBuilderPage />} />
             </Route>
+            <Route path="/coordinator/advisors" element={<ProtectedRoute roles={[ROLES.COORDINATOR]}><AdvisorManagementPage /></ProtectedRoute>} />
             <Route path="/coordinator/*" element={<ProtectedRoute roles={[ROLES.COORDINATOR]}><PlaceholderHome /></ProtectedRoute>} />
             <Route path="/courses/:termId/:courseId" element={<ProtectedRoute roles={[ROLES.STUDENT]}><CourseDetails /></ProtectedRoute>} />
             <Route path="/admin" element={<ProtectedRoute roles={[ROLES.ADMINISTRATOR]}><Outlet /></ProtectedRoute>}>
@@ -88,6 +91,7 @@ function App() {
               <Route path="offerings" element={<CourseOfferingsPage />} />
               <Route path="offerings/:id" element={<CourseOfferingDetailPage />} />
               <Route path="terms" element={<AcademicTermsPage />} />
+              <Route path="users" element={<UserAccountsPage />} />
               <Route path="*" element={<Navigate to="courses" replace />} />
             </Route>
           </Route>

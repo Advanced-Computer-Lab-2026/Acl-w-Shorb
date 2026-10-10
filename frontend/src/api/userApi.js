@@ -25,6 +25,15 @@ export const userApi = {
   },
 
   /**
+   * Every account the Administrator can activate or deactivate.
+   * GET /api/users?search=&role=&accountStatus= — Req 10, Administrator only.
+   */
+  async listUsers(params, config = {}) {
+    const response = await api.get('/users', { ...config, params });
+    return response.data;
+  },
+
+  /**
    * Update a user's account status (active/inactive).
    * PATCH /api/users/:id/status — Req 10, Administrator only.
    */
@@ -39,6 +48,15 @@ export const userApi = {
    */
   async fetchStudents(params, config = {}) {
     const response = await api.get('/students', { ...config, params });
+    return response.data;
+  },
+
+  /**
+   * Advisor filter choices for the student directory (Req 8, 52).
+   * GET /api/students/advisor-options
+   */
+  async fetchAdvisorFilterOptions(config = {}) {
+    const response = await api.get('/students/advisor-options', config);
     return response.data;
   },
 

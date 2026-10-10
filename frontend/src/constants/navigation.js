@@ -10,7 +10,9 @@ import {
   LayoutDashboard,
   LayoutTemplate,
   Repeat,
+  UserCog,
   UserRound,
+  UserCheck,
   UsersRound,
   WalletCards,
 } from 'lucide-react';
@@ -29,6 +31,7 @@ export const NAV_LINKS = Object.freeze({
     { to: '/admin/terms', label: 'Academic Terms', icon: CalendarClock, end: true },
     { to: '/admin/offerings', label: 'Course Offerings', icon: CalendarRange, end: true },
     { to: '/students', label: 'Student Management', icon: UsersRound, end: false },
+    { to: '/admin/users', label: 'User Accounts', icon: UserCog, end: true },
     ...COMMON_LINKS,
   ],
   [ROLES.STUDENT]: [
@@ -51,6 +54,7 @@ export const NAV_LINKS = Object.freeze({
   [ROLES.COORDINATOR]: [
     { to: '/coordinator', label: 'Dashboard', icon: LayoutDashboard, end: true },
     { to: '/students', label: 'Student Management', icon: UsersRound, end: false },
+    { to: '/coordinator/advisors', label: 'Advisor Management', icon: UserCheck, end: true },
     { to: '/coordinator/templates', label: 'Schedule Templates', icon: LayoutTemplate, end: false },
     ...COMMON_LINKS,
   ],

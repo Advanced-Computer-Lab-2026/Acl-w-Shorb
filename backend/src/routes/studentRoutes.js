@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { getStudents, getStudentById } from '../controllers/userController.js';
-import { assignAdvisor, getMyAdvisor } from '../controllers/studentController.js';
+import { assignAdvisor, getAdvisorFilterOptions, getMyAdvisor } from '../controllers/studentController.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { ROLES } from '../constants/index.js';
 import { getAcademicHistoryForStudent } from '../controllers/academicHistoryController.js';
@@ -14,6 +14,13 @@ const router = Router();
  * @access  Protected (Student)
  */
 router.get('/me/advisor', requireAuth, requireRole(ROLES.STUDENT), getMyAdvisor);
+
+/**
+ * @route   GET /api/students/advisor-options
+ * @desc    Advisor filter choices for the student directory (Req 8, 52). Declared before /:id.
+ * @access  Advisor, Coordinator, Administrator
+ */
+router.get('/advisor-options', requireAuth, requireRole(ROLES.ADVISOR, ROLES.COORDINATOR, ROLES.ADMINISTRATOR), getAdvisorFilterOptions);
 
 /**
  * @route   GET /api/students
