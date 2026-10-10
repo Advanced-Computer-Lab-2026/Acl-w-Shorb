@@ -5,7 +5,8 @@ import {
   AcademicTerm, CourseOffering, Schedule, ScheduleGroup,
 } from '../models/index.js';
 import httpError from '../utils/httpError.js';
-import { getCurrentTerm, saveTerm } from '../services/termService.js';
+import { getCurrentTerm, saveTerm, syncCurrentTerm } from '../services/termService.js';
+import { neighbourGapProblems } from '../utils/termRules.js';
 
 // Every date a term needs (Req 16 rules), with the label used in error messages.
 const DATE_FIELDS = {
@@ -71,6 +72,22 @@ async function isTermInUse(termId) {
   return found.some(Boolean);
 }
 
+const hasEnded = (term, now) => now > term.termEnd;
+
+/** The current term is chosen by the calendar (syncCurrentTerm), never set by hand. */
+function refuseManualCurrent(body) {
+  if (body.isCurrent !== undefined) {
+    throw httpError(400, 'The current term changes automatically when the next term starts, so it cannot be set by hand');
+  }
+}
+
+/** The gap to the previous and next terms (1 week Winter -> Spring, 2 weeks otherwise; no overlaps). */
+async function assertNeighbourGaps(term) {
+  const others = await AcademicTerm.find({ _id: { $ne: term._id } }).select('name season termStart termEnd').lean();
+  const problems = neighbourGapProblems(term, others);
+  if (problems.length) throw httpError(400, problems.map((p) => p.message).join('; '), problems);
+}
+
 async function findTerm(id) {
   if (!mongoose.isValidObjectId(id)) throw httpError(400, 'Invalid term id');
   const term = await AcademicTerm.findById(id);
@@ -96,26 +113,37 @@ export async function getTerm(req, res) {
 
 // POST /api/terms  (Administrator) — Req 16
 // Body: academicYear, season, termStart, termEnd, teachingStart, teachingEnd,
-//       advisingDeadline, swapDeadline, optional installment { label, dueDate } and isCurrent
+//       advisingDeadline, swapDeadline, optional installment { label, dueDate }.
+// It becomes the current term by itself once it starts.
 export async function createTerm(req, res) {
+  refuseManualCurrent(req.body);
   const data = readTermFields(req.body, { creating: true });
   await assertYearAndSeasonFree(data.academicYear, data.season);
 
   const term = new AcademicTerm({ ...data, createdBy: req.user._id, updatedBy: req.user._id });
-  await saveTerm(term, { makeCurrent: req.body.isCurrent === true });
-  res.status(201).json(term);
+  // A term that has already ended would be read-only from the start (an ended term cannot change),
+  // so only current or upcoming terms are created here; past terms come from the seed / data import.
+  if (hasEnded(term, new Date())) {
+    throw httpError(400, 'This term would already have ended. Only current or upcoming terms can be created', [
+      { field: 'termEnd', message: 'The term end is in the past' },
+    ]);
+  }
+  await term.validate(); // date problems first, so the message points at the field
+  await assertNeighbourGaps(term);
+  await saveTerm(term);
+  await syncCurrentTerm(); // e.g. the very first term, or one that has already started
+  res.status(201).json(await findTerm(term._id));
 }
 
 // PATCH /api/terms/:id  (Administrator) — Req 17. Send only the fields that change.
 export async function updateTerm(req, res) {
   const term = await findTerm(req.params.id);
+  const now = new Date();
+  // Like ended offerings, an ended term is history: read-only.
+  if (hasEnded(term, now)) throw httpError(409, `${term.name} has ended, so it can no longer be changed`);
+  refuseManualCurrent(req.body);
   const data = readTermFields(req.body, { creating: false });
-  const makeCurrent = req.body.isCurrent === true && !term.isCurrent;
-
-  if (req.body.isCurrent === false && term.isCurrent) {
-    throw httpError(400, 'There must always be a current term. Mark another term as current instead.');
-  }
-  if (!Object.keys(data).length && !makeCurrent) throw httpError(400, 'Nothing to update');
+  if (!Object.keys(data).length) throw httpError(400, 'Nothing to update');
 
   const academicYear = data.academicYear ?? term.academicYear;
   const season = data.season ?? term.season;
@@ -126,8 +154,21 @@ export async function updateTerm(req, res) {
     await assertYearAndSeasonFree(academicYear, season, term._id);
   }
 
+  const hadStarted = term.termStart <= now;
   term.set(data);
   term.updatedBy = req.user._id;
-  await saveTerm(term, { makeCurrent });
-  res.json(term);
+  // A started term stays started: moving its start into the future would hand "current" back to the
+  // previous term and move every student back with it.
+  if (hadStarted && term.termStart > now) {
+    throw httpError(409, `${term.name} has already started, so its start date cannot move into the future`);
+  }
+  // Ending the current term early would lock everyone out of their work in it.
+  if (term.isCurrent && hasEnded(term, now)) {
+    throw httpError(409, 'The current term cannot end in the past');
+  }
+  await term.validate();
+  await assertNeighbourGaps(term);
+  await saveTerm(term);
+  await syncCurrentTerm();
+  res.json(await findTerm(term._id));
 }

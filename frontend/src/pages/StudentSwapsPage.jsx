@@ -18,7 +18,7 @@ function StatusBadge({ status }) {
 
 function GroupChips({ groups }) {
   if (!groups?.length) return <span className="text-sm text-gray-500">None listed</span>;
-  return <div className="flex flex-wrap gap-2">{groups.map((group) => <span key={entityId(group) || groupLabel(group)} className="rounded-lg bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700">{groupLabel(group)}</span>)}</div>;
+  return <div className="flex flex-wrap gap-2">{groups.map((group) => <span key={`${entityId(group) || groupLabel(group)}-${group?.tutorialNumber ?? ''}`} className="rounded-lg bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700">{groupLabel(group)}</span>)}</div>;
 }
 
 function EligibleSwapCard({ request, onComplete, busy }) {

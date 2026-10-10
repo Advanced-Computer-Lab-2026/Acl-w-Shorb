@@ -47,6 +47,16 @@ export const INSTRUCTOR_KIND_PLURALS = Object.freeze({ doctor: 'Doctors', ta: 'T
 /** "Lecture 1", or the slot's own label such as "T07". */
 export const slotName = (slot) => slot.label || `${SLOT_TYPE_LABELS[slot.type]} ${slot.groupNumber}`;
 
+/** Reqs 28-30: "CS 5 · Group 1" for a slot tagged with its study group, '' when untagged. */
+export const studyGroupName = (slot) => (slot?.major ? `${slot.major} ${slot.semester} · Group ${slot.studyGroup}` : '');
+
+/** "CS 5" -> { major, semester } and back, for the slot form's major + semester picker. */
+export const cohortKey = (c) => (c?.major ? `${c.major} ${c.semester}` : '');
+export const parseCohortKey = (key) => {
+  const [major, semester] = String(key || '').split(' ');
+  return major ? { major, semester: Number(semester) } : null;
+};
+
 export const groupLabel = (g) => (g.major === 'ALL' ? `All majors, sem ${g.semester}` : `${MAJOR_LABELS[g.major] || g.major} sem ${g.semester}`);
 
 /** "1 hour" / "2 hours". */

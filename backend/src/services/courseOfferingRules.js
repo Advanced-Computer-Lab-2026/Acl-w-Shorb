@@ -182,15 +182,20 @@ export function meetingCountProblem(course, section) {
   return null;
 }
 
-/** "CSEN 301 Lecture 1", or "CSEN 301 T07" when the slot has a display label. */
+/**
+ * "CSEN 301 Lecture 1", or "CSEN 301 T07" when the slot has a display label. A slot tagged with a
+ * study group names its cohort, since CS 5 and DMET 5 can both have a Tutorial 1: "Tutorial 1 (CS 5)".
+ */
 export function sectionLabel(section, courseCode) {
-  const name = section.label || `${TYPE_LABELS[section.type] || section.type} ${section.groupNumber}`;
+  const cohort = section.label ? '' : slotCohortName(section);
+  const name = section.label || `${TYPE_LABELS[section.type] || section.type} ${section.groupNumber}${cohort ? ` (${cohort})` : ''}`;
   return courseCode ? `${courseCode} ${name}` : name;
 }
 
-/** Sorts slots lecture -> tutorial -> lab, then by group number (a copy; input untouched). */
+/** Sorts slots lecture -> tutorial -> lab, then by cohort and group number (a copy; input untouched). */
 export function sortSections(sections) {
   return [...sections].sort((a, b) => (TYPE_ORDER.indexOf(a.type) - TYPE_ORDER.indexOf(b.type))
+    || slotCohortName(a).localeCompare(slotCohortName(b))
     || (a.groupNumber - b.groupNumber));
 }
 
@@ -286,6 +291,81 @@ export function nextGroupNumbers(sections) {
   TYPE_ORDER.forEach((t) => { next[t] = 1; });
   (sections || []).forEach((s) => { next[s.type] = Math.max(next[s.type] || 1, (s.groupNumber || 0) + 1); });
   return next;
+}
+
+/* ------------------------------------------------------------------ */
+/* Study-group tags (Reqs 28-30)                                       */
+/* ------------------------------------------------------------------ */
+// A slot can be tagged with { major, semester, studyGroup }: the cohort and study group it is for.
+// A study group (e.g. CS 5 Group 1) has its own lectures and several tutorials. Tutorial numbers
+// run on across the cohort's groups (Group 1 = Tut 1-4, Group 2 = Tut 5-8), and Lab N belongs to
+// the same group as Tut N. Schedule templates are built only from tagged slots.
+
+const TAG_MAJORS = [E.MAJORS.CS, E.MAJORS.DMET];
+export const STUDY_GROUP_FIELDS = ['major', 'semester', 'studyGroup'];
+
+/** "CS 5" for a tagged slot, '' for an untagged one. */
+export const slotCohortName = (s) => (s?.major ? `${s.major} ${s.semester}` : '');
+
+/** "CS 5 Group 1" for a tagged slot, '' for an untagged one. */
+export const slotStudyGroupName = (s) => (s?.major ? `${s.major} ${s.semester} Group ${s.studyGroup}` : '');
+
+/** Slots with the same key share one number sequence: per type, per cohort (untagged slots share one). */
+export const slotNumberKey = (s) => `${s.type}|${s.major || ''}|${s.semester || ''}`;
+
+/** True when the offering's eligible groups include this major + semester ('ALL' covers CS and DMET). */
+export const isEligibleCohort = (eligibleGroups, major, semester) => (eligibleGroups || [])
+  .some((g) => g.semester === semester && (g.major === major || g.major === 'ALL'));
+
+/** The cohorts an offering's slots may be tagged with, e.g. [{ major: 'CS', semester: 5 }], 'ALL' expanded. */
+export function taggableCohorts(eligibleGroups) {
+  const seen = new Map();
+  (eligibleGroups || []).forEach((g) => {
+    const majors = g.major === 'ALL' ? TAG_MAJORS : [g.major].filter((m) => TAG_MAJORS.includes(m));
+    majors.forEach((major) => seen.set(`${major} ${g.semester}`, { major, semester: g.semester }));
+  });
+  return [...seen.values()].sort((a, b) => a.major.localeCompare(b.major) || a.semester - b.semester);
+}
+
+const isBlank = (v) => v === undefined || v === null || v === '';
+
+/**
+ * Reads a slot's study-group tag from { major, semester, studyGroup }: all three, or none (untagged).
+ * Returns { major, semester, studyGroup } or null. The cohort must be one of the offering's eligible groups.
+ */
+export function parseStudyGroupTag(raw, eligibleGroups) {
+  const given = STUDY_GROUP_FIELDS.filter((k) => !isBlank(raw?.[k]));
+  if (!given.length) return null;
+  if (given.length < STUDY_GROUP_FIELDS.length) {
+    throw httpError(400, 'Choose the major, semester and study group together, or leave all three empty');
+  }
+  const major = String(raw.major).trim().toUpperCase();
+  if (!TAG_MAJORS.includes(major)) throw httpError(400, `Major must be one of ${TAG_MAJORS.join(', ')}`);
+  const semester = Number(raw.semester);
+  if (!Number.isInteger(semester) || semester < 1 || semester > 12) throw httpError(400, 'Semester must be a whole number from 1 to 12');
+  const studyGroup = Number(raw.studyGroup);
+  if (!Number.isInteger(studyGroup) || studyGroup < 1) throw httpError(400, 'Study group must be a whole number of at least 1');
+  if (!isEligibleCohort(eligibleGroups, major, semester)) {
+    throw httpError(400, `${major} ${semester} is not one of this offering's eligible groups; add it to the offering first`);
+  }
+  return { major, semester, studyGroup };
+}
+
+/**
+ * Tutorial / lab N must belong to one study group across the whole cohort (every course's Tut 3 of
+ * CS 5 is in the same group), and Lab N goes with Tut N. `others`: tagged tutorial / lab slots of the
+ * same term and cohort, each with `courseCode`. Returns a message, or null when consistent.
+ */
+export function tutorialGroupProblem(slot, others) {
+  if (!slot.major || slot.type === E.COMPONENT_TYPES.LECTURE) return null;
+  const clash = (others || []).find((o) => o.type !== E.COMPONENT_TYPES.LECTURE
+    && String(o._id) !== String(slot._id)
+    && o.major === slot.major && o.semester === slot.semester
+    && o.groupNumber === slot.groupNumber && o.studyGroup !== slot.studyGroup);
+  if (!clash) return null;
+  const what = slot.type === E.COMPONENT_TYPES.LAB ? 'Lab' : 'Tutorial';
+  return `${slot.major} ${slot.semester} ${what} ${slot.groupNumber} must be in Group ${clash.studyGroup}: `
+    + `${clash.courseCode || 'another course'} ${TYPE_LABELS[clash.type]} ${clash.groupNumber} is in Group ${clash.studyGroup}`;
 }
 
 /**

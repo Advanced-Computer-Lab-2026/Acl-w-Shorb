@@ -28,11 +28,12 @@ import { buildHistory } from './history.js';
 import { passwordProblems } from '../utils/password.js';
 import personSnapshot from '../utils/personSnapshot.js';
 import { findClashes } from '../utils/timetable.js';
+import { neighbourGapProblems } from '../utils/termRules.js';
 import {
   effectiveInstructor, findResourceConflicts, instructorProblems, meetingCountProblem, missingComponents,
   sectionLabel, tutorialOnlyProblem,
 } from '../services/courseOfferingRules.js';
-import { cohortName, templateLabel } from '../services/scheduleGroupService.js';
+import { cohortName, placementName, templateLabel } from '../services/scheduleGroupService.js';
 
 const DRY_RUN = process.argv.includes('--dry-run');
 const PASSWORD = process.env.SEED_PASSWORD || 'Password123!';
@@ -74,6 +75,12 @@ async function buildDocuments() {
   const term = new AcademicTerm(data.currentTerm);
   // Extra terms (Req 16, 17): one past, one upcoming. Neither is current.
   const testTerms = (data.testTerms || []).map((t) => new AcademicTerm(t));
+  // Terms are validated one by one by the model; the gap between neighbours needs them all (Req 16).
+  const termInfo = [term, ...testTerms].map((t) => ({
+    name: `${t.season[0].toUpperCase()}${t.season.slice(1)} ${t.academicYear}`, season: t.season, termStart: t.termStart, termEnd: t.termEnd,
+  }));
+  assertNone(termInfo.flatMap((t, i) => neighbourGapProblems(t, termInfo.filter((_, j) => j !== i))
+    .map((p) => `${t.name}: ${p.message}`)), 'academic terms');
 
   // Courses: create first so every course has an _id, then resolve prerequisite codes.
   const courses = data.courses.map(({ prerequisiteCodes, ...c }) => new Course(c));
@@ -410,7 +417,7 @@ async function buildDocuments() {
       offeringByCode.set(courseCode, offering);
       return offering;
     });
-    const sectionByKey = new Map(); // `${code}|${type}|${groupNumber}` -> Section
+    const sectionByKey = new Map(); // `${code}|${type}|${major}|${semester}|${groupNumber}` -> Section
     const sections = timetable.sections.map(({ courseCode, instructorEmail, ...s }) => {
       const section = new Section({
         ...s,
@@ -419,7 +426,7 @@ async function buildDocuments() {
         course: courseOf(courseCode)._id,
         instructor: instructorRef(instructorEmail),
       });
-      sectionByKey.set(`${courseCode}|${s.type}|${s.groupNumber}`, section);
+      sectionByKey.set(`${courseCode}|${s.type}|${s.major || ''}|${s.semester || ''}|${s.groupNumber}`, section);
       return section;
     });
 
@@ -439,7 +446,9 @@ async function buildDocuments() {
       }));
     });
     findResourceConflicts(slots, []).forEach((c) => offeringProblems.push(`${termDoc.name || termDoc.academicYear}: ${c.message}`));
-    const sectionOf = (code, type, groupNumber) => (groupNumber == null ? null : sectionByKey.get(`${code}|${type}|${groupNumber}`));
+    // A cohort's slot by number: lecture N = Group N's lecture, tutorial / lab N = Tut N (Reqs 28-30).
+    const sectionOf = (code, type, groupNumber, { major, semester }) => (groupNumber == null
+      ? null : sectionByKey.get(`${code}|${type}|${major}|${semester}|${groupNumber}`) || null);
     return {
       offerings, sections, offeringByCode, sectionOf, studyGroups: timetable.studyGroups,
     };
@@ -457,6 +466,7 @@ async function buildDocuments() {
   /* Published schedule templates (Req 28, 29)                         */
   /* ---------------------------------------------------------------- */
   const templateProblems = [];
+  const sectionById = new Map(current.sections.map((s) => [String(s._id), s]));
   // Same course list as scheduleGroupService.getTemplateCourses: published, eligible, not elective.
   const templateCodes = (major, semester) => current.offerings
     .filter((o) => o.status === E.PUBLICATION_STATUS.PUBLISHED)
@@ -465,36 +475,54 @@ async function buildDocuments() {
     .filter((c) => !c.isArchived && c.courseType !== E.COURSE_TYPES.ELECTIVE)
     .map((c) => c.code)
     .sort();
-  const owner = new Map(); // tutorial / lab section id -> template name (each belongs to one template)
+  // scheduleGroupService.buildEntries: one entry per course per tutorial, with the group's lecture
+  // and that course's Tut N / Lab N, only for the components the course has.
+  const owner = new Map(); // section id -> template name (every tagged slot belongs to one group)
   const scheduleGroups = current.studyGroups.filter((g) => g.isTemplate).map(({
-    major, semester, groupNumber, sections: picks,
+    major, semester, groupNumber, tutorialNumbers,
   }) => {
     const name = cohortName(major, semester, groupNumber);
-    const codes = Object.keys(picks).sort();
-    const expected = templateCodes(major, semester);
-    if (codes.join('|') !== expected.join('|')) templateProblems.push(`${name} must contain exactly ${expected.join(', ')}`);
-    const entries = codes.map((code) => {
+    const cohort = { major, semester };
+    const codes = templateCodes(major, semester);
+    // scheduleGroupService.catalogueGaps: a published template covers every catalogue course of its
+    // major + semester offered this season (non-elective, not archived).
+    courses.filter((c) => !c.isArchived && c.courseType !== E.COURSE_TYPES.ELECTIVE && c.offeringSeasons.includes(term.season)
+      && c.placements.some((p) => p.semester === semester && [major, 'ALL'].includes(p.major)))
+      .filter((c) => !codes.includes(c.code))
+      .forEach((c) => templateProblems.push(`${name}: ${c.code} is a ${major} ${semester} course in the catalogue but is not offered to ${major} ${semester} this term`));
+    const entries = tutorialNumbers.flatMap((n) => codes.map((code) => {
       const course = courseOf(code);
-      const chosen = Object.fromEntries(COMPONENTS.map((t) => [t, sectionOf(code, t, picks[code][t])]));
-      course.requiredComponents.forEach((t) => { if (!chosen[t]) templateProblems.push(`${name}: ${code} has no ${t}`); });
-      ['tutorial', 'lab'].forEach((t) => {
-        if (!chosen[t]) return;
-        const id = String(chosen[t]._id);
-        if (owner.has(id)) templateProblems.push(`${name}: ${code} ${t} already belongs to ${owner.get(id)}`);
+      const required = course.requiredComponents;
+      const chosen = {
+        lecture: required.includes('lecture') ? sectionOf(code, 'lecture', groupNumber, cohort) : null,
+        tutorial: required.includes('tutorial') ? sectionOf(code, 'tutorial', n, cohort) : null,
+        lab: required.includes('lab') ? sectionOf(code, 'lab', n, cohort) : null,
+      };
+      required.forEach((t) => { if (!chosen[t]) templateProblems.push(`${name} tutorial ${n}: ${code} has no ${t}`); });
+      COMPONENTS.forEach((t) => {
+        const s = chosen[t];
+        if (!s) return;
+        if (s.studyGroup !== groupNumber) templateProblems.push(`${name}: ${sectionLabel(s, code)} is tagged for group ${s.studyGroup}`);
+        const id = String(s._id);
+        if (owner.has(id) && owner.get(id) !== name) templateProblems.push(`${name}: ${sectionLabel(s, code)} already belongs to ${owner.get(id)}`);
         owner.set(id, name);
       });
       return {
         course: course._id,
         courseCode: course.code,
         offering: offeringByCode.get(code)._id,
+        tutorialNumber: n,
         sections: Object.fromEntries(COMPONENTS.map((t) => [t, chosen[t]?._id || null])),
       };
-    });
-    const blocks = entries.flatMap((e) => COMPONENTS.filter((t) => e.sections[t]).map((t) => {
-      const s = sectionOf(e.courseCode, t, picks[e.courseCode][t]);
-      return { label: sectionLabel(s, e.courseCode), meetings: s.meetings };
     }));
-    findClashes(blocks).forEach(({ first, second }) => templateProblems.push(`${name}: ${first.label} clashes with ${second.label}`));
+    // Each tutorial is one student's week: no clashes inside it.
+    tutorialNumbers.forEach((n) => {
+      const blocks = entries.filter((e) => e.tutorialNumber === n).flatMap((e) => COMPONENTS.filter((t) => e.sections[t]).map((t) => {
+        const sec = sectionById.get(String(e.sections[t]));
+        return { label: sectionLabel(sec, e.courseCode), meetings: sec.meetings };
+      }));
+      findClashes(blocks).forEach(({ first, second }) => templateProblems.push(`${name} tutorial ${n}: ${first.label} clashes with ${second.label}`));
+    });
     return new ScheduleGroup({
       term: term._id,
       major,
@@ -503,6 +531,7 @@ async function buildDocuments() {
       label: templateLabel(major, semester, groupNumber),
       entries,
       courseSignature: buildCourseSignature(entries.map((e) => e.courseCode)),
+      tutorialNumbers,
       status: E.PUBLICATION_STATUS.PUBLISHED,
       publishedAt: now,
       studentsChangedAt: now,
@@ -510,10 +539,10 @@ async function buildDocuments() {
     });
   });
   assertNone(templateProblems, 'schedule templates');
-  const groupOf = (major, semester, groupNumber) => scheduleGroups
-    .find((g) => g.major === major && g.semester === semester && g.groupNumber === groupNumber);
   const groupById = new Map(scheduleGroups.map((g) => [String(g._id), g]));
-  const sectionById = new Map(current.sections.map((s) => [String(s._id), s]));
+  // The template that has tutorial N of a cohort (tutorial numbers run on across a cohort's groups).
+  const groupWithTutorial = (major, semester, n) => scheduleGroups
+    .find((g) => g.major === major && g.semester === semester && g.tutorialNumbers.includes(n));
 
   /* ---------------------------------------------------------------- */
   /* Normal students' processed schedules (Req 30-34, 49)              */
@@ -528,7 +557,7 @@ async function buildDocuments() {
   const ASSIGNED_HOURS_AGO = 100;
   const standardScheduleOf = new Map(); // studentId -> Schedule
   // scheduleGroupService.toScheduleItems
-  const templateItems = (group) => group.entries.map((e) => ({
+  const templateItems = (group, n) => group.entries.filter((e) => e.tutorialNumber === n).map((e) => ({
     course: e.course,
     courseCode: e.courseCode,
     creditHours: courseOf(e.courseCode).creditHours,
@@ -538,15 +567,15 @@ async function buildDocuments() {
     addedBy: coordinator._id,
   }));
 
-  Object.entries(data.groupAssignments || {}).forEach(([studentId, groupNumber]) => {
+  Object.entries(data.groupAssignments || {}).forEach(([studentId, tutorialNumber]) => {
     const student = studentOf(studentId);
-    const group = groupOf(student.major, student.currentSemester, groupNumber);
+    const group = groupWithTutorial(student.major, student.currentSemester, tutorialNumber);
     // Same checks as scheduleAssignmentService.checkStudents (Req 30).
     if (student.studentType !== E.STUDENT_TYPES.NORMAL) scheduleProblems.push(`${studentId}: only normal students join schedule groups`);
     if (student.accountStatus !== E.ACCOUNT_STATUS.ACTIVE) scheduleProblems.push(`${studentId}: account is deactivated`);
     if (student.enrollmentStatus !== E.ENROLLMENT_STATUS.ACTIVE) scheduleProblems.push(`${studentId}: is not currently enrolled`);
     if (!group) {
-      scheduleProblems.push(`${studentId}: there is no ${cohortName(student.major, student.currentSemester, groupNumber)}`);
+      scheduleProblems.push(`${studentId}: no ${cohortName(student.major, student.currentSemester)} template has tutorial ${tutorialNumber}`);
       return;
     }
     const at = hoursAgo(ASSIGNED_HOURS_AGO);
@@ -556,7 +585,8 @@ async function buildDocuments() {
       term: term._id,
       kind: E.SCHEDULE_KINDS.STANDARD,
       standardGroup: group._id,
-      items: templateItems(group),
+      standardTutorial: tutorialNumber,
+      items: templateItems(group, tutorialNumber),
       state: E.SCHEDULE_STATES.PROCESSED,
       createdBy: coordinatorSnapshot,
       processedAt: at,
@@ -573,7 +603,10 @@ async function buildDocuments() {
       scheduleRevision: schedule.revision,
       action: E.SCHEDULE_ACTIVITY_ACTIONS.GROUP_ASSIGNED,
       actor: coordinatorSnapshot,
-      details: { fromGroup: null, toGroup: { id: String(group._id), name: cohortName(group.major, group.semester, group.groupNumber) } },
+      details: {
+        fromGroup: null,
+        toGroup: { id: String(group._id), name: placementName(group.major, group.semester, group.groupNumber, tutorialNumber), tutorialNumber },
+      },
       at,
     }));
     student.workflow = workflowFor(E.WORKFLOW_STATUS.SCHEDULE_ASSIGNED, null, at);
@@ -588,11 +621,12 @@ async function buildDocuments() {
     const fail = (message) => swapProblems.push(`swap by ${spec.requester}: ${message}`);
     const schedule = standardScheduleOf.get(spec.requester);
     if (!schedule) { fail('the requester needs a processed standard schedule (Req 35)'); return null; }
-    const cohortGroup = (n) => groupOf(requester.major, requester.currentSemester, n);
-    const fromGroup = cohortGroup(spec.fromGroup);
-    const desired = spec.desiredGroups.map(cohortGroup);
-    if (String(schedule.standardGroup) !== String(fromGroup?._id)) fail(`the requester is not in group ${spec.fromGroup}`);
-    if (desired.some((g) => !g) || spec.desiredGroups.includes(spec.fromGroup)) fail('desired groups must be other groups of the same cohort (Req 34)');
+    // Swaps are between tutorials of the requester's cohort, in any group (Req 34).
+    const cohortGroup = (n) => groupWithTutorial(requester.major, requester.currentSemester, n);
+    const fromGroup = cohortGroup(spec.fromTutorial);
+    const desired = spec.desiredTutorials.map(cohortGroup);
+    if (schedule.standardTutorial !== spec.fromTutorial) fail(`the requester is not in tutorial ${spec.fromTutorial}`);
+    if (desired.some((g) => !g) || spec.desiredTutorials.includes(spec.fromTutorial)) fail('desired tutorials must be other tutorials of the same cohort (Req 34)');
     const signature = buildCourseSignature(schedule.items.map((i) => i.courseCode));
     if (desired.some((g) => g && g.courseSignature !== signature)) fail('desired groups must have exactly the same courses (Req 34)');
     if (term.swapDeadline < hoursAgo(spec.hoursAgo)) fail('requests are blocked after the swap deadline (Req 16)');
@@ -603,7 +637,9 @@ async function buildDocuments() {
       requesterStudentId: requester.studentId,
       requesterSchedule: schedule._id,
       currentGroup: fromGroup?._id,
+      currentTutorial: spec.fromTutorial,
       desiredGroups: desired.filter(Boolean).map((g) => g._id),
+      desiredTutorials: spec.desiredTutorials,
       courseSignature: signature,
       status: spec.status,
       expiresAt: term.swapDeadline,
@@ -611,22 +647,24 @@ async function buildDocuments() {
     });
     if (spec.status === E.SWAP_STATUS.WITHDRAWN) request.withdrawnAt = hoursAgo(spec.withdrawnHoursAgo);
     if (spec.status === E.SWAP_STATUS.COMPLETED) {
-      // Req 37: the completer's group must be one of the desired groups; then both students
-      // exchange their group and every slot (seat counts do not change).
+      // Req 37: the completer's tutorial must be one of the desired tutorials; then both students
+      // exchange their group, tutorial and every slot (seat counts do not change).
       const completer = studentOf(spec.completedBy);
       const other = standardScheduleOf.get(spec.completedBy);
-      if (!other || !desired.some((g) => g && String(g._id) === String(other.standardGroup))) {
-        fail(`${spec.completedBy} must be in one of the desired groups`);
+      if (!other || !spec.desiredTutorials.includes(other.standardTutorial)
+        || completer.major !== requester.major || completer.currentSemester !== requester.currentSemester) {
+        fail(`${spec.completedBy} must be in one of the desired tutorials of the same cohort`);
       } else {
         Object.assign(request, {
           completedBy: completer._id,
           completedAt: hoursAgo(spec.completedHoursAgo),
           completedBySchedule: other._id,
           completedWithGroup: other.standardGroup,
+          completedWithTutorial: other.standardTutorial,
         });
-        const [groupA, itemsA] = [schedule.standardGroup, schedule.items.map((i) => i.toObject())];
-        schedule.set({ standardGroup: other.standardGroup, items: other.items.map((i) => i.toObject()) });
-        other.set({ standardGroup: groupA, items: itemsA });
+        const [groupA, tutorialA, itemsA] = [schedule.standardGroup, schedule.standardTutorial, schedule.items.map((i) => i.toObject())];
+        schedule.set({ standardGroup: other.standardGroup, standardTutorial: other.standardTutorial, items: other.items.map((i) => i.toObject()) });
+        other.set({ standardGroup: groupA, standardTutorial: tutorialA, items: itemsA });
       }
     }
     return request;
@@ -673,9 +711,13 @@ async function buildDocuments() {
     const times = ADVISING_TIMES[state];
     if (!times) return fail(`schedule state must be one of ${Object.keys(ADVISING_TIMES).join(', ')}`);
     if (state === 'reopened' && !reopenReason) return fail('a reopened schedule needs a reason (Req 82)');
-    const picksFor = (code) => {
-      const g = sectionsFrom[code] || studyGroup;
-      return current.studyGroups.find((s) => s.major === g.major && s.semester === g.semester && s.groupNumber === g.groupNumber)?.sections?.[code];
+    // The group's lecture and the tutorial's Tut N / Lab N of that course (only the components it has).
+    const picksFor = (course) => {
+      const g = sectionsFrom[course.code] || studyGroup;
+      const cohort = { major: g.major, semester: g.semester };
+      const number = { lecture: g.group, tutorial: g.tutorial, lab: g.tutorial };
+      const picks = Object.fromEntries(course.requiredComponents.map((t) => [t, sectionOf(course.code, t, number[t], cohort)]));
+      return course.requiredComponents.every((t) => picks[t]) ? picks : null;
     };
 
     const history = attemptsByStudent.get(String(student._id)) || [];
@@ -684,7 +726,7 @@ async function buildDocuments() {
     const mandatory = mandatoryCodes(student);
     const items = codes.map((code) => {
       const course = courseOf(code);
-      const picks = picksFor(course.code);
+      const picks = picksFor(course);
       if (!isPublished(course.code) || !picks) {
         fail(`${code} has no published offering in the chosen study group (Req 27)`);
         return null;
@@ -699,7 +741,7 @@ async function buildDocuments() {
         courseCode: course.code,
         creditHours: course.creditHours,
         offering: offeringByCode.get(course.code)._id,
-        sections: Object.fromEntries(COMPONENTS.map((t) => [t, sectionOf(course.code, t, picks[t])?._id || null])),
+        sections: Object.fromEntries(COMPONENTS.map((t) => [t, picks[t]?._id || null])),
         source: isMandatory ? E.SCHEDULE_ITEM_SOURCES.MANDATORY : E.SCHEDULE_ITEM_SOURCES.ELIGIBLE,
         isMandatory,
         isRepeated: taken.has(course.code.toUpperCase()),
@@ -816,11 +858,12 @@ async function buildDocuments() {
   });
   current.sections.filter((s) => s.assignedCount > s.capacity)
     .forEach((s) => scheduleProblems.push(`${courses.find((c) => String(c._id) === String(s.course)).code} ${s.label} has ${s.assignedCount} students for ${s.capacity} seats`));
-  // A standard schedule is always a copy of its group's template (Req 30, 37).
+  // A standard schedule is always a copy of its tutorial's timetable (Req 30, 37).
   standardScheduleOf.forEach((schedule) => {
     const group = groupById.get(String(schedule.standardGroup));
     const key = (list) => list.map((x) => `${x.courseCode}:${COMPONENTS.map((t) => x.sections[t] || '').join(',')}`).sort().join('|');
-    if (key(schedule.items) !== key(group.entries)) scheduleProblems.push(`${schedule.studentId}: schedule does not match its group's template`);
+    const tutorialEntries = group.entries.filter((e) => e.tutorialNumber === schedule.standardTutorial);
+    if (key(schedule.items) !== key(tutorialEntries)) scheduleProblems.push(`${schedule.studentId}: schedule does not match tutorial ${schedule.standardTutorial} of its group's template`);
   });
   assertNone(scheduleProblems, 'schedules');
 
@@ -861,7 +904,8 @@ async function buildDocuments() {
         // Same course list the preferences page offers: published offerings for the student's major.
         if (!isPublished(courseOf(code).code) || !offering.eligibleGroups.some((g) => majors.includes(g.major))) {
           preferenceProblems.push(`${studentId}: ${code} is not offered to ${student.major} students this term`);
-        } else if (!sectionOf(courseOf(code).code, item.componentType, item.groupNumber)) {
+        } else if (!current.sections.some((sec) => String(sec.offering) === String(offering._id) && sec.type === item.componentType
+          && sec.groupNumber === item.groupNumber && (!sec.major || sec.major === student.major))) {
           preferenceProblems.push(`${studentId}: ${code} has no ${item.componentType} group ${item.groupNumber}`);
         }
         return { ...item, course: courseOf(code)._id };

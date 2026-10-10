@@ -51,7 +51,7 @@ export default function ScheduleComparisonModal({
             <div className="bg-white p-4 rounded-lg shadow-sm border border-indigo-200 ring-1 ring-indigo-50">
               <h3 className="text-lg font-semibold text-indigo-900 mb-4 flex items-center">
                 <span className="w-2 h-2 rounded-full bg-indigo-600 mr-2"></span>
-                Target Group {targetGroup.groupNumber}
+                Target {targetGroup.label || `Group ${targetGroup.groupNumber}`}
               </h3>
 
               {/* The backend attached the mapped array to targetGroup.events! */}
@@ -75,7 +75,7 @@ export default function ScheduleComparisonModal({
             onClick={() => {/* Trigger Swap API */}}
             className="px-5 py-2.5 text-sm font-medium text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 transition-colors shadow-sm"
           >
-            Request Swap to Group {targetGroup.groupNumber}
+            Request Swap to {targetGroup.label || `Group ${targetGroup.groupNumber}`}
           </button>
         </div>
 

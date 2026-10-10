@@ -7,6 +7,7 @@ import mongoose from 'mongoose';
 import * as E from '../constants/index.js';
 import { AcademicTerm, SwapRequest } from '../models/index.js';
 import httpError from '../utils/httpError.js';
+import { WorkflowService } from './workflowService.js';
 
 const DEADLINE_LABELS = {
   [E.TERM_DEADLINES.ADVISING]: 'advising deadline',
@@ -33,9 +34,10 @@ export async function resolveTerm(termId) {
   return term;
 }
 
-/** Throws 400 once the term is over, e.g. to stop preparing schedules for a past term. */
+/** Throws 409 once the term is over, e.g. to stop preparing schedules for a past term. */
 export function assertTermNotEnded(term, now = new Date()) {
-  if (now > term.termEnd) throw httpError(400, `${term.name} has already ended`);
+  // Same status as the offerings' ended-term rule (courseOfferingService.assertTermOpen).
+  if (now > term.termEnd) throw httpError(409, `${term.name} has already ended`);
 }
 
 export function isBeforeDeadline(term, deadline, now = new Date()) {
@@ -50,23 +52,14 @@ export function assertBeforeDeadline(term, deadline, now = new Date()) {
 }
 
 /**
- * Saves a new or edited term inside one transaction:
- *   - makeCurrent: unmarks the previous current term first (only one term can be current)
- *   - a changed swap deadline is copied to the term's open swap requests (SwapRequest.expiresAt)
+ * Saves a new or edited term inside one transaction. A changed swap deadline is copied to the term's
+ * open swap requests (SwapRequest.expiresAt). Which term is current is decided by syncCurrentTerm().
  */
-export async function saveTerm(term, { makeCurrent = false } = {}) {
+export async function saveTerm(term) {
   const swapDeadlineChanged = !term.isNew && term.isModified('swapDeadline');
   const session = await mongoose.startSession();
   try {
     await session.withTransaction(async () => {
-      if (makeCurrent) {
-        await AcademicTerm.updateMany(
-          { _id: { $ne: term._id }, isCurrent: true },
-          { $set: { isCurrent: false } },
-          { session },
-        );
-        term.isCurrent = true;
-      }
       await term.save({ session });
       if (swapDeadlineChanged) {
         await SwapRequest.updateMany(
@@ -80,4 +73,33 @@ export async function saveTerm(term, { makeCurrent = false } = {}) {
     await session.endSession();
   }
   return term;
+}
+
+/** The term that should be current at `now`: the one that started most recently, else the next one to start. */
+export async function termThatShouldBeCurrent(now = new Date()) {
+  return (await AcademicTerm.findOne({ termStart: { $lte: now } }).sort({ termStart: -1 }))
+    || AcademicTerm.findOne().sort({ termStart: 1 });
+}
+
+/**
+ * Req 16/17: the current term changes by itself when the next term starts (terms never overlap, so
+ * "started most recently" is always one term). When it changes, the flag moves and every student's
+ * workflow moves to the new term, in one transaction. Runs when the server starts, every few minutes,
+ * and after a term is created or edited. Returns the current term.
+ */
+export async function syncCurrentTerm(now = new Date()) {
+  const target = await termThatShouldBeCurrent(now);
+  if (!target || target.isCurrent) return target;
+  const session = await mongoose.startSession();
+  try {
+    await session.withTransaction(async () => {
+      await AcademicTerm.updateMany({ _id: { $ne: target._id }, isCurrent: true }, { $set: { isCurrent: false } }, { session });
+      await AcademicTerm.updateOne({ _id: target._id }, { $set: { isCurrent: true } }, { session });
+      await WorkflowService.moveToTerm(target._id, session);
+    });
+  } finally {
+    await session.endSession();
+  }
+  console.log(`Current academic term is now ${target.name}`);
+  return AcademicTerm.findById(target._id);
 }

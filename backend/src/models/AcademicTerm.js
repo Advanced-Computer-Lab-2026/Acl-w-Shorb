@@ -2,6 +2,7 @@
 import mongoose from 'mongoose';
 import * as E from '../constants/index.js';
 import { ObjectId, baseOptions } from './_shared.js';
+import { termDateProblems } from '../utils/termRules.js';
 
 const { Schema } = mongoose;
 
@@ -44,18 +45,8 @@ academicTermSchema.index(
 );
 
 academicTermSchema.pre('validate', function checkDates() {
-  const after = (a, b) => this[a] && this[b] && this[a] > this[b];
-  if (after('termStart', 'termEnd')) this.invalidate('termEnd', 'Term end must be after term start');
-  if (after('teachingStart', 'teachingEnd')) this.invalidate('teachingEnd', 'Teaching end must be after teaching start');
-  if (after('termStart', 'teachingStart')) this.invalidate('teachingStart', 'Teaching must start within the term');
-  if (after('teachingEnd', 'termEnd')) this.invalidate('teachingEnd', 'Teaching must end within the term');
-  // Req 16: both deadlines fall inside the term they belong to.
-  if (after('termStart', 'advisingDeadline') || after('advisingDeadline', 'termEnd')) {
-    this.invalidate('advisingDeadline', 'The advising deadline must fall within the term');
-  }
-  if (after('termStart', 'swapDeadline') || after('swapDeadline', 'termEnd')) {
-    this.invalidate('swapDeadline', 'The swap deadline must fall within the term');
-  }
+  // Season windows, date order, deadline windows and installment (utils/termRules.js).
+  termDateProblems(this).forEach(({ field, message }) => this.invalidate(field, message));
   // "2026/2027": the second year must directly follow the first.
   if (ACADEMIC_YEAR.test(this.academicYear || '')) {
     const [first, second] = this.academicYear.split('/').map(Number);

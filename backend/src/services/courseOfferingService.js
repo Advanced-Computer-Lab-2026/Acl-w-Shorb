@@ -21,6 +21,7 @@ import {
   missingComponents, nextGroupNumbers, findResourceConflicts, findTimetableClashes,
   sectionLabel, sortSections, effectiveInstructor, meetingCountProblem, instructorKey, isTermEnded,
   normalizeEmail, matchInstructor, instructorProblems, instructorKindFor, instructorKindProblem, tutorialOnlyProblem,
+  parseStudyGroupTag, slotNumberKey, tutorialGroupProblem, isEligibleCohort, taggableCohorts, STUDY_GROUP_FIELDS,
 } from './courseOfferingRules.js';
 
 const COURSE_FIELDS = 'code name creditHours contactHours courseType discipline offeringSeasons placements isArchived';
@@ -191,8 +192,11 @@ export function resolveSectionInstructor(raw, offeringInstructors, type) {
   });
 }
 
-/** Validates one slot payload for creation. groupNumber may stay undefined (assigned later). */
-async function parseNewSection(raw, offeringInstructors, index) {
+/**
+ * Validates one slot payload for creation. groupNumber may stay undefined (assigned later).
+ * The optional study-group tag { major, semester, studyGroup } must name one of the offering's eligible groups.
+ */
+async function parseNewSection(raw, offeringInstructors, index, eligibleGroups = []) {
   const where = index === undefined ? '' : `Slot ${index + 1}: `;
   try {
     const type = parseSectionType(raw?.type);
@@ -203,6 +207,7 @@ async function parseNewSection(raw, offeringInstructors, index) {
       meetings: parseMeetings(raw?.meetings),
       instructor: resolveSectionInstructor(raw?.instructor, offeringInstructors, type),
       capacity: parseCapacity(raw?.capacity),
+      ...(parseStudyGroupTag(raw, eligibleGroups) || {}),
     };
   } catch (err) {
     if (where && err.status === 400) err.message = `${where}${err.message}`;
@@ -210,21 +215,48 @@ async function parseNewSection(raw, offeringInstructors, index) {
   }
 }
 
-/** Gives new slots without a group number the next free one, and rejects duplicates (Req 22). */
+/**
+ * Gives new slots without a group number the next free one, and rejects duplicates (Req 22).
+ * Numbers count per type, and per cohort for slots tagged with a study group (slotNumberKey).
+ */
 function assignGroupNumbers(newSections, existingSections, courseCode) {
-  const taken = new Set(existingSections.map((s) => `${s.type}:${s.groupNumber}`));
+  const taken = new Set(existingSections.map((s) => `${slotNumberKey(s)}:${s.groupNumber}`));
   newSections.forEach((s) => {
     if (s.groupNumber === undefined) return;
-    const key = `${s.type}:${s.groupNumber}`;
+    const key = `${slotNumberKey(s)}:${s.groupNumber}`;
     if (taken.has(key)) throw httpError(409, `${courseCode} already has ${sectionLabel(s)}`);
     taken.add(key);
   });
-  const next = nextGroupNumbers([...existingSections, ...newSections.filter((s) => s.groupNumber !== undefined)]);
+  const numbered = [...existingSections, ...newSections.filter((s) => s.groupNumber !== undefined)];
   newSections.forEach((s) => {
     if (s.groupNumber !== undefined) return;
+    const next = nextGroupNumbers(numbered.filter((o) => slotNumberKey(o) === slotNumberKey(s)));
     s.groupNumber = next[s.type];
-    next[s.type] += 1;
+    numbered.push(s);
   });
+}
+
+/**
+ * Reqs 28-30: Tut N / Lab N of a cohort must be in one study group in every course of the term.
+ * `slots` are the new or changed slots (with _id when changed). Throws 409 listing every problem.
+ */
+async function assertTutorialGroups(termId, slots) {
+  const tagged = slots.filter((s) => s.major && s.type !== E.COMPONENT_TYPES.LECTURE);
+  if (!tagged.length) return;
+  const others = await Section.find({
+    term: termId,
+    type: { $ne: E.COMPONENT_TYPES.LECTURE },
+    $or: tagged.map((s) => ({ major: s.major, semester: s.semester, groupNumber: s.groupNumber })),
+  }).select('type groupNumber major semester studyGroup').populate('course', 'code').lean();
+  const withCodes = others.map((o) => ({ ...o, courseCode: o.course?.code }));
+  const problems = [];
+  tagged.forEach((s, i) => {
+    // New slots are compared with each other too (their _id may be missing).
+    const batch = tagged.filter((_, j) => j !== i).map((o) => ({ ...o, _id: o._id || `new-${i}` }));
+    const problem = tutorialGroupProblem(s, [...withCodes, ...batch]);
+    if (problem && !problems.includes(problem)) problems.push(problem);
+  });
+  if (problems.length) throw httpError(409, problems.join('; '), problems);
 }
 
 /* ------------------------------------------------------------------ */
@@ -273,14 +305,21 @@ async function assertNoTimetableClashes(section, meetings) {
     Schedule.find({ term: section.term, items: { $elemMatch: { [path]: section._id, state: LIVE_ITEM } } })
       .select('studentId items').lean(),
     ScheduleGroup.find({ term: section.term, [`entries.${path}`]: section._id })
-      .select('major semester groupNumber label entries').lean(),
+      .select('major semester groupNumber label entries.sections entries.tutorialNumber').lean(),
   ]);
   if (!schedules.length && !templates.length) return;
 
   const otherIds = (slotSets) => slotSets.flatMap((sets) => SECTION_REF_PATHS.map((t) => sets?.[t]))
     .filter((id) => id && idOf(id) !== idOf(section._id));
   const scheduleSlots = schedules.map((s) => otherIds(s.items.filter((i) => i.state !== E.SCHEDULE_ITEM_STATES.REVOKED).map((i) => i.sections)));
-  const templateSlots = templates.map((t) => otherIds(t.entries.map((e) => e.sections)));
+  // A template has one timetable per tutorial (entry.tutorialNumber, Reqs 28-30): check each tutorial
+  // that uses this slot on its own, since Tut 1 and Tut 2 of a group may meet at the same time.
+  const timetables = templates.flatMap((t) => {
+    const uses = (e) => SECTION_REF_PATHS.some((p) => idOf(e.sections?.[p]) === idOf(section._id));
+    const tutorials = [...new Set(t.entries.filter(uses).map((e) => e.tutorialNumber ?? null))];
+    return tutorials.map((n) => ({ template: t, tutorialNumber: n, entries: t.entries.filter((e) => (e.tutorialNumber ?? null) === n) }));
+  });
+  const templateSlots = timetables.map((tt) => otherIds(tt.entries.map((e) => e.sections)));
 
   const allIds = [...new Set([...scheduleSlots, ...templateSlots].flat().map(idOf))];
   const loaded = await Section.find({ _id: { $in: allIds } }).populate('course', 'code').lean();
@@ -294,10 +333,10 @@ async function assertNoTimetableClashes(section, meetings) {
       conflicts.push({ type: 'student_schedule', studentId: s.studentId, message: `Student ${s.studentId} would clash with ${clashes.join(', ')}` });
     }
   });
-  templates.forEach((t, i) => {
+  timetables.forEach(({ template: t, tutorialNumber }, i) => {
     const clashes = findTimetableClashes(meetings, slotsFor(templateSlots[i]));
     if (clashes.length) {
-      const name = t.label || `${t.major} semester ${t.semester} group ${t.groupNumber}`;
+      const name = `${t.label || `${t.major} semester ${t.semester} group ${t.groupNumber}`}${tutorialNumber ? ` Tutorial ${tutorialNumber}` : ''}`;
       conflicts.push({ type: 'template', scheduleGroup: t._id, message: `Schedule template ${name} would clash with ${clashes.join(', ')}` });
     }
   });
@@ -485,6 +524,7 @@ export async function getOfferingDetails(offeringId) {
     instructorProblems: instructorProblems(offering.courseCode, offering.instructors, sections),
     conflicts,
     warnings,
+    taggableCohorts: taggableCohorts(offering.eligibleGroups), // Reqs 28-30: study-group tags on slots
     termEnded: isTermEnded(offering.term), // ended terms are read-only (see assertTermOpen)
   };
 }
@@ -516,10 +556,11 @@ export async function createOffering(body, user) {
   if (body.sections !== undefined && !Array.isArray(body.sections)) throw httpError(400, 'Slots must be a list');
   const newSections = [];
   // eslint-disable-next-line no-restricted-syntax
-  for (const [i, raw] of (body.sections || []).entries()) newSections.push(await parseNewSection(raw, instructors, i)); // eslint-disable-line no-await-in-loop
+  for (const [i, raw] of (body.sections || []).entries()) newSections.push(await parseNewSection(raw, instructors, i, eligibleGroups)); // eslint-disable-line no-await-in-loop
   assignGroupNumbers(newSections, [], course.code);
   assertMeetingCounts(course, newSections);
   await assertNoResourceConflicts(term._id, newSections.map((s) => toSlot(s, course.code, instructors)));
+  await assertTutorialGroups(term._id, newSections);
 
   let offeringId;
   await mongoose.connection.transaction(async (session) => {
@@ -561,11 +602,12 @@ function rethrowGroupTaken(courseCode, section) {
 /** Req 22: adds one lecture / tutorial / lab slot to an existing offering. */
 export async function addSection(offeringId, body, user) {
   const offering = await loadEditableOffering(offeringId);
-  const section = await parseNewSection(body, offering.instructors);
-  const existing = await Section.find({ offering: offering._id }).select('type groupNumber').lean();
+  const section = await parseNewSection(body, offering.instructors, undefined, offering.eligibleGroups);
+  const existing = await Section.find({ offering: offering._id }).select('type groupNumber major semester').lean();
   assignGroupNumbers([section], existing, offering.courseCode);
   assertMeetingCounts(offering.course, [section]);
   await assertNoResourceConflicts(offering.term, [toSlot(section, offering.courseCode, offering.instructors)]);
+  await assertTutorialGroups(offering.term, [section]);
 
   // No automatic retry with the next number: a double-click sends the same room and time twice, and the
   // unique (offering, type, groupNumber) index is what stops the second copy from double-booking the room.
@@ -578,6 +620,30 @@ export async function addSection(offeringId, body, user) {
 /* ------------------------------------------------------------------ */
 /* Req 25: update                                                      */
 /* ------------------------------------------------------------------ */
+
+/**
+ * Reqs 28-30: an eligible major + semester cannot be removed while slots of this offering are tagged
+ * with it or a schedule template of that cohort uses the offering (the template would lose a course).
+ */
+async function assertCohortsStillCovered(offering, eligibleGroups) {
+  const [tagged, templates] = await Promise.all([
+    Section.find({ offering: offering._id, major: { $exists: true, $ne: null } }).select('type groupNumber major semester studyGroup label').lean(),
+    ScheduleGroup.find({ 'entries.offering': offering._id }).select('major semester groupNumber label').lean(),
+  ]);
+  const lost = (x) => !isEligibleCohort(eligibleGroups, x.major, x.semester);
+  const problems = [];
+  const lostSlots = tagged.filter(lost);
+  if (lostSlots.length) {
+    problems.push(`slots are still tagged for ${[...new Set(lostSlots.map((x) => `${x.major} ${x.semester}`))].join(', ')} `
+      + `(${namesList(sortSections(lostSlots).map((x) => sectionLabel(x)))}); untag or delete them first`);
+  }
+  const lostTemplates = templates.filter(lost);
+  if (lostTemplates.length) {
+    problems.push(`used by schedule template${lostTemplates.length === 1 ? '' : 's'} `
+      + `${namesList(lostTemplates.map((t) => t.label || `${t.major} semester ${t.semester} group ${t.groupNumber}`))}`);
+  }
+  if (problems.length) throw httpError(409, `These eligible groups cannot be removed: ${problems.join('; ')}`, problems);
+}
 
 /**
  * Updates an offering's instructors and/or eligible groups. Term and course identify the offering
@@ -598,6 +664,7 @@ export async function updateOffering(offeringId, body, user) {
   }
   if (body.eligibleGroups !== undefined) set.eligibleGroups = normalizeEligibleGroups(body.eligibleGroups);
   if (Object.keys(set).length === 1) throw httpError(400, 'Nothing to update: send instructors and/or eligibleGroups');
+  if (set.eligibleGroups) await assertCohortsStillCovered(offering, set.eligibleGroups);
 
   if (set.instructors) {
     const sections = await Section.find({ offering: offering._id }).lean();
@@ -631,14 +698,36 @@ export async function updateSection(offeringId, sectionId, body, user) {
 
   const set = {};
   const unset = {};
+  // Study-group tag (Reqs 28-30): send major, semester and studyGroup together; all empty = untag.
+  const tagSent = STUDY_GROUP_FIELDS.some((k) => body[k] !== undefined);
+  const oldTag = { major: section.major, semester: section.semester, studyGroup: section.studyGroup };
+  const tag = tagSent ? parseStudyGroupTag(body, offering.eligibleGroups) : (section.major ? oldTag : null);
+  const tagChanged = tagSent && STUDY_GROUP_FIELDS.some((k) => (tag?.[k] ?? null) !== (oldTag[k] ?? null));
+  if (tagChanged) {
+    if (tag) STUDY_GROUP_FIELDS.forEach((k) => { set[k] = tag[k]; });
+    else STUDY_GROUP_FIELDS.forEach((k) => { unset[k] = 1; });
+  }
+  let groupNumber = section.groupNumber;
   if (body.groupNumber !== undefined) {
-    const groupNumber = parseGroupNumber(body.groupNumber);
+    groupNumber = parseGroupNumber(body.groupNumber);
     if (groupNumber === undefined) throw httpError(400, 'Group number is required');
-    if (groupNumber !== section.groupNumber) {
-      const clash = await Section.exists({ offering: offering._id, type: section.type, groupNumber, _id: { $ne: section._id } });
-      if (clash) throw httpError(409, `${offering.courseCode} already has ${sectionLabel({ type: section.type, groupNumber })}`);
-      set.groupNumber = groupNumber;
+    if (groupNumber !== section.groupNumber) set.groupNumber = groupNumber;
+  }
+  if (set.groupNumber !== undefined || tagChanged) {
+    const next = { type: section.type, groupNumber, major: tag?.major, semester: tag?.semester };
+    const clash = await Section.exists({
+      offering: offering._id, type: section.type, groupNumber, major: tag?.major ?? null, semester: tag?.semester ?? null, _id: { $ne: section._id },
+    });
+    if (clash) throw httpError(409, `${offering.courseCode} already has ${sectionLabel(next)}`);
+    // A tagged slot that a template, schedule or pending request uses keeps its number and study
+    // group: they decide which tutorial students are in (Reqs 28-30). Untagged slots work as before.
+    if (section.major || tag) {
+      const reasons = usageReasons(await findUsage({ sectionIds: [section._id] }));
+      if (reasons.length) {
+        throw httpError(409, `${sectionLabel(section, offering.courseCode)} cannot change its number or study group: ${reasons.join('; ')}`, reasons);
+      }
     }
+    await assertTutorialGroups(offering.term, [{ _id: section._id, ...next, studyGroup: tag?.studyGroup }]);
   }
   if (body.label !== undefined) {
     const label = String(body.label ?? '').trim();

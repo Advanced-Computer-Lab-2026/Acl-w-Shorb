@@ -1,8 +1,9 @@
 // Reqs 16, 17: form values <-> API body for an academic term, and the same date rules the backend checks
-// (models/AcademicTerm.js), so mistakes show next to the field before anything is sent.
+// (termRules.js, a copy of backend/src/utils/termRules.js), so mistakes show next to the field before saving.
 import {
   ACADEMIC_YEAR_PATTERN, TERM_DAY_FIELDS, TERM_DEADLINE_FIELDS, toDayInput, toDeadlineInput,
 } from '../../constants/terms.js';
+import { termDateProblems } from './termRules.js';
 
 const ALL_DATE_FIELDS = [...TERM_DAY_FIELDS, ...TERM_DEADLINE_FIELDS];
 
@@ -19,7 +20,6 @@ export function toFormValues(term) {
     swapDeadline: toDeadlineInput(term?.swapDeadline),
     installmentLabel: term?.installment?.label ?? '',
     installmentDueDate: toDayInput(term?.installment?.dueDate),
-    isCurrent: false,
   };
 }
 
@@ -44,22 +44,19 @@ export function validateTerm(values) {
     if (!d[name] || Number.isNaN(d[name].getTime())) errors[name] = `Enter the ${label.toLowerCase()}`;
   });
 
-  // Same checks and messages as the AcademicTerm model; equal dates are allowed.
-  const after = (a, b) => d[a] && d[b] && d[a] > d[b];
-  const setOnce = (field, message) => { if (!errors[field]) errors[field] = message; };
-  if (after('termStart', 'termEnd')) setOnce('termEnd', 'Term end must be after term start');
-  if (after('teachingStart', 'teachingEnd')) setOnce('teachingEnd', 'Teaching end must be after teaching start');
-  if (after('termStart', 'teachingStart')) setOnce('teachingStart', 'Teaching must start within the term');
-  if (after('teachingEnd', 'termEnd')) setOnce('teachingEnd', 'Teaching must end within the term');
-  if (after('termStart', 'advisingDeadline') || after('advisingDeadline', 'termEnd')) {
-    setOnce('advisingDeadline', 'The advising deadline must fall within the term');
-  }
-  if (after('termStart', 'swapDeadline') || after('swapDeadline', 'termEnd')) {
-    setOnce('swapDeadline', 'The swap deadline must fall within the term');
-  }
-  if (values.installmentDueDate && !values.installmentLabel.trim()) {
-    errors.installmentLabel = 'Name the installment, e.g. Spring 2027 installment';
-  }
+  // Season windows, date order, deadline windows and installment: same rules and messages as the backend.
+  const FIELD = { 'installment.label': 'installmentLabel', 'installment.dueDate': 'installmentDueDate' };
+  termDateProblems({
+    academicYear: errors.academicYear ? null : year,
+    season: values.season,
+    ...d,
+    installment: values.installmentDueDate
+      ? { label: values.installmentLabel.trim(), dueDate: asDate(values.installmentDueDate) }
+      : undefined,
+  }).forEach(({ field, message }) => {
+    const name = FIELD[field] || field;
+    if (!errors[name]) errors[name] = message;
+  });
   return errors;
 }
 
@@ -81,11 +78,10 @@ export function toTermBody(values, initial = null) {
   if (installmentChanged && (values.installmentLabel.trim() || values.installmentDueDate)) {
     full.installment = { label: values.installmentLabel.trim(), dueDate: values.installmentDueDate || undefined };
   }
-  if (values.isCurrent) full.isCurrent = true;
   if (!initial) return full;
 
-  const before = toTermBody({ ...initial, isCurrent: false });
+  const before = toTermBody(initial);
   return Object.fromEntries(Object.entries(full).filter(([key, value]) => (
-    key === 'installment' || key === 'isCurrent' || value !== before[key]
+    key === 'installment' || value !== before[key]
   )));
 }

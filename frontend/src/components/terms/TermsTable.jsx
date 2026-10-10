@@ -1,6 +1,6 @@
 // Reqs 16, 17: every academic term with its dates and deadlines. Each deadline shows whether it is
 // still open, because the actions it controls are blocked right after it.
-import { Pencil, Star, Lock, LockOpen } from 'lucide-react';
+import { Pencil, Lock, LockOpen } from 'lucide-react';
 import Badge from '../ui/Badge';
 import TermStatusBadge from './TermStatusBadge';
 import { iconButtonClass } from '../offerings/fieldStyles';
@@ -25,7 +25,7 @@ function Range({ from, to }) {
   );
 }
 
-export default function TermsTable({ terms, onEdit, onMakeCurrent }) {
+export default function TermsTable({ terms, onEdit }) {
   return (
     <div className="relative overflow-x-auto">
       <table className="w-full min-w-[60rem] divide-y divide-gray-200 text-sm">
@@ -52,18 +52,12 @@ export default function TermsTable({ terms, onEdit, onMakeCurrent }) {
               <td className="px-4 py-4"><Deadline value={t.swapDeadline} open={t.swapOpen} /></td>
               <td className="px-4 py-4">
                 <div className="flex items-center justify-end gap-1">
-                  {!t.isCurrent && termStatus(t) !== 'ended' && (
-                    <button
-                      type="button"
-                      onClick={() => onMakeCurrent(t)}
-                      className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-1.5 text-sm font-semibold text-indigo-600 transition-colors hover:bg-indigo-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-                    >
-                      <Star className="h-4 w-4" /> Set as current
+                  {/* Ended terms are read-only (like ended course offerings). */}
+                  {termStatus(t) !== 'ended' && (
+                    <button type="button" onClick={() => onEdit(t)} aria-label={`Edit ${t.name}`} title="Edit" className={iconButtonClass()}>
+                      <Pencil className="h-4 w-4" />
                     </button>
                   )}
-                  <button type="button" onClick={() => onEdit(t)} aria-label={`Edit ${t.name}`} title="Edit" className={iconButtonClass()}>
-                    <Pencil className="h-4 w-4" />
-                  </button>
                 </div>
               </td>
             </tr>

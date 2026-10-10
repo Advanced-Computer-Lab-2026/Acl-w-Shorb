@@ -13,6 +13,7 @@ export default function StudentSchedulePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [filter, setFilter] = useState('');
+  const [placement, setPlacement] = useState(null); // normal students: { groupNumber, tutorialNumber } (Req 30)
 
   const scheduleRef = useRef(null);
   useEffect(() => {
@@ -22,6 +23,7 @@ export default function StudentSchedulePage() {
         setError('');
         const data = await scheduleApi.getMySchedule();
         setEvents(data.events);
+        if (data.groupNumber != null) setPlacement({ groupNumber: data.groupNumber, tutorialNumber: data.tutorialNumber });
       } catch (err) {
         setError(errorMessage(err, "Unable to Fetch schedule"));
       } finally {
@@ -70,6 +72,11 @@ export default function StudentSchedulePage() {
               <p className="text-xs font-bold uppercase tracking-[0.12em] text-indigo-600">Academic record</p>
               <h2 className="mt-1 text-xl font-semibold text-gray-900">Weekly View</h2>
               <p className="text-gray-500 text-sm mt-1">View your courses, timings, and instructor details.</p>
+              {placement && (
+                <p className="mt-2 text-sm font-semibold text-gray-900">
+                  Study group {placement.groupNumber}{placement.tutorialNumber != null ? ` · Tutorial ${placement.tutorialNumber} in every course` : ''}
+                </p>
+              )}
             </div>
             <PrintButton targetRef={scheduleRef} documentTitle="My_Weekly_Schedule" />
           </div>

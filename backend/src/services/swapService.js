@@ -22,30 +22,46 @@ export async function getSwapScheduleData(studentId) {
     throw httpError(400, 'You do not have a valid course signature to swap with.');
   }
 
-  // 2. Query eligible swap groups with the EXACT course signature
+  // 2. Eligible destinations (Req 34): every other TUTORIAL of a published template of the same term,
+  // major and semester (a CS student never swaps with a DMET student) whose course set is EXACTLY the
+  // student's. A tutorial is a complete weekly schedule: its group's lectures + that tutorial number.
   const query = {
     term: currentScheduleData.term,
     status: E.PUBLICATION_STATUS.PUBLISHED,
     courseSignature: currentScheduleData.courseSignature,
-    _id: { $ne: currentScheduleData.groupId } // Exclude current group
+    major: currentScheduleData.groupMajor,
+    semester: currentScheduleData.groupSemester,
   };
 
   const eligibleGroups = await ScheduleGroup.find(query)
-    .populate({ path: 'entries.course', select: 'code name' })
+    .populate({ path: 'entries.course', select: 'code name creditHours' })
     .populate('entries.sections.lecture')
     .populate('entries.sections.tutorial')
     .populate('entries.sections.lab')
     .sort({ groupNumber: 1 });
 
+  const myGroup = String(currentScheduleData.groupId);
+  const myTutorial = currentScheduleData.tutorialNumber ?? null;
+  const destinations = eligibleGroups.flatMap((group) => {
+    // Templates made before tutorials existed have one timetable (tutorial null).
+    const tutorials = group.tutorialNumbers?.length ? group.tutorialNumbers : [null];
+    return tutorials
+      .filter((n) => !(String(group._id) === myGroup && (myTutorial === null || n === myTutorial)))
+      .map((n) => ({
+        _id: group._id,
+        groupNumber: group.groupNumber,
+        tutorialNumber: n,
+        label: n ? `Group ${group.groupNumber} · Tutorial ${n}` : group.label,
+        // Re-use the mapper from the schedule service!
+        events: scheduleService.mapToGridEvents(group.entries.filter((e) => (e.tutorialNumber ?? null) === n)),
+      }));
+  });
+
   // 3. Return pre-formatted data for the React ScheduleGrid
   return {
+    currentGroupNumber: currentScheduleData.groupNumber,
+    currentTutorialNumber: myTutorial,
     currentScheduleEvents: currentScheduleData.events,
-    destinations: eligibleGroups.map(group => ({
-      _id: group._id,
-      groupNumber: group.groupNumber,
-      label: group.label,
-      // Re-use the mapper from the schedule service!
-      events: scheduleService.mapToGridEvents(group.entries) 
-    }))
+    destinations,
   };
 }
