@@ -47,7 +47,7 @@ function App() {
             <Route path="/coordinator/*" element={<ProtectedRoute roles={[ROLES.COORDINATOR]}><PlaceholderHome /></ProtectedRoute>} />
             <Route path="/courses/:termId/:courseId" element={<ProtectedRoute roles={[ROLES.STUDENT]}><CourseDetails /></ProtectedRoute>} />
             <Route path="/admin" element={<ProtectedRoute roles={[ROLES.ADMINISTRATOR]}><Outlet /></ProtectedRoute>}>
-              <Route index element={<Navigate to="courses" replace />} />
+              <Route index element={<PlaceholderHome />} />
               <Route path="courses" element={<CourseCataloguePage />} />
               <Route path="offerings" element={<CourseOfferingsPage />} />
               <Route path="offerings/:id" element={<CourseOfferingDetailPage />} />

@@ -26,14 +26,20 @@ export default function PlaceholderHome() {
   const role = ROLE_LABELS[user?.role] || 'User';
   const username = user?.username || user?.email?.split('@')[0] || 'Not available';
   const isStudent = user?.role === ROLES.STUDENT;
+  const isCoordinator = user?.role === ROLES.COORDINATOR;
+  const isAdministrator = user?.role === ROLES.ADMINISTRATOR;
 
   const rows = [
     { label: 'Name', value: name },
     { label: 'Email', value: user?.email || 'Not available' },
     ...(user?.studentId ? [{ label: 'ID', value: user.studentId }] : []),
     { label: 'Account status', value: displayStatus(user?.accountStatus) },
-    ...(user?.role !== ROLES.COORDINATOR ? [{ label: 'Role', value: role }] : []),
-    { label: 'Username', value: username },
+    ...(isCoordinator || isAdministrator
+      ? [{ label: 'Role', value: role }]
+      : [
+        { label: 'Role', value: role },
+        { label: 'Username', value: username },
+      ]),
     ...(isStudent
       ? [
         { label: 'Student type', value: displayStatus(user?.studentType) },
@@ -41,10 +47,12 @@ export default function PlaceholderHome() {
         { label: 'Major', value: displayStatus(user?.major) },
         { label: 'Current semester', value: user?.currentSemester ?? '—' },
       ]
-      : [
+      : isAdministrator
+        ? [{ label: 'Faculty', value: displayStatus(user?.department) }]
+        : [
         ...(user?.title ? [{ label: 'Title', value: user.title }] : []),
         ...(user?.department ? [{ label: 'Department', value: user.department }] : []),
-      ]),
+        ]),
   ];
 
   return (
