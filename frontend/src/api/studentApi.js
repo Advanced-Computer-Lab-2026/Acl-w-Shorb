@@ -1,18 +1,24 @@
 import axios from './axios';
 
 /**
- * Student Management API additions for Advisor Assignment
+ * Advisor assignment (Coordinator) and the advising student's own advisor.
  */
 export const studentApi = {
-  // ... existing methods (if any)
-
   /**
-   * Assign or reassign an advisor to a student.
-   * PUT /api/students/:id/advisor
-   * Req 17: Coordinator only.
+   * Assign or reassign an advisor to an advising student.
+   * PUT /api/students/:id/advisor — Req 14, Coordinator only.
    */
   assignAdvisor: async (studentId, advisorEmail) => {
     const response = await axios.put(`/students/${studentId}/advisor`, { advisorEmail });
+    return response.data;
+  },
+
+  /**
+   * The logged-in advising student's assigned advisor ({ advisor: { fullName, email } | null }).
+   * GET /api/students/me/advisor — Req 15.
+   */
+  getMyAdvisor: async () => {
+    const response = await axios.get('/students/me/advisor');
     return response.data;
   },
 };

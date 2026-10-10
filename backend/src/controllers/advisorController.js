@@ -1,6 +1,6 @@
 // Reqs 11-13: Coordinator adds / removes an advisor by GUC email, and the advisor is emailed.
 import * as E from '../constants/index.js';
-import { User } from '../models/User.js';
+import { User, Staff } from '../models/User.js';
 import httpError from '../utils/httpError.js';
 import { sendAdvisorMembershipEmail } from '../services/emailService.js';
 
@@ -22,8 +22,21 @@ async function findAdvisor(email, { allowInactive = false } = {}) {
     return advisor;
 }
 
+// Flips advising membership and logs the event in one conditional update, so two clicks (or two
+// coordinators) can't both add/remove the same advisor. Returns null if it was already in that state.
+function setMembership(advisor, isMember, by) {
+    return Staff.findOneAndUpdate(
+        { _id: advisor._id, role: E.ROLES.ADVISOR, 'advising.isMember': isMember ? { $ne: true } : true },
+        {
+            $set: { 'advising.isMember': isMember },
+            $push: { 'advising.history': { action: isMember ? 'added' : 'removed', by, at: new Date() } },
+        },
+        { new: true },
+    );
+}
+
 // Req 13: emails the advisor about the change that was just saved.
-// A failed email must never undo the add/remove, so errors are only logged.
+// A failed email must never undo the add/remove, so errors are only logged. Returns whether it was sent.
 async function notifyAdvisor(advisor, action) {
     const history = advisor.advising.history;
     const entry = history[history.length - 1];
@@ -31,8 +44,10 @@ async function notifyAdvisor(advisor, action) {
         await sendAdvisorMembershipEmail(advisor, action);
         entry.emailNotifiedAt = new Date();
         await advisor.save();
+        return true;
     } catch (err) {
         console.error(`Could not email ${advisor.email}:`, err.message);
+        return false;
     }
 }
 
@@ -55,13 +70,16 @@ export async function listAdvisors(req, res) {
   });
 }
 
-// GET /api/advisors/lookup?email=...  → shows the advisor's full name for a valid email
+// GET /api/advisors/lookup?email=...  → shows the advisor's full name for a valid email (Req 11).
+// Deactivated advisors are found too, so they can still be removed by email (Req 12); adding them
+// is refused by addAdvisor.
 export async function lookupAdvisor(req, res) {
-    const advisor = await findAdvisor(readAdvisorEmail(req.query.email));
+    const advisor = await findAdvisor(readAdvisorEmail(req.query.email), { allowInactive: true });
     res.json({
         fullName: advisor.fullName,
         email: advisor.email,
         alreadyMember: Boolean(advisor.advising?.isMember),
+        accountStatus: advisor.accountStatus,
     });
 }
 
@@ -70,13 +88,12 @@ export async function addAdvisor(req, res) {
     const advisor = await findAdvisor(readAdvisorEmail(req.body.email));
     if (advisor.advising?.isMember) throw httpError(409, 'This advisor is already in the advising system');
 
-    advisor.advising.isMember = true;
-    advisor.advising.history.push({ action: 'added', by: req.user._id });
-    await advisor.save();
+    const updated = await setMembership(advisor, true, req.user._id);
+    if (!updated) throw httpError(409, 'This advisor is already in the advising system');
 
-    await notifyAdvisor(advisor, 'added');
+    const emailSent = await notifyAdvisor(updated, 'added');
 
-    res.status(201).json({ message: `${advisor.fullName} was added as an advisor`, advisor });
+    res.status(201).json({ message: `${updated.fullName} was added as an advisor`, advisor: updated, emailSent });
 }
 
 // DELETE /api/advisors/:email  → removes the advisor from the advising system (Req 12)
@@ -85,11 +102,10 @@ export async function removeAdvisor(req, res) {
     const advisor = await findAdvisor(readAdvisorEmail(req.params.email), { allowInactive: true });
     if (!advisor.advising?.isMember) throw httpError(409, 'This advisor is not in the advising system');
 
-    advisor.advising.isMember = false;
-    advisor.advising.history.push({ action: 'removed', by: req.user._id });
-    await advisor.save();
+    const updated = await setMembership(advisor, false, req.user._id);
+    if (!updated) throw httpError(409, 'This advisor is not in the advising system');
 
-    await notifyAdvisor(advisor, 'removed');
+    const emailSent = await notifyAdvisor(updated, 'removed');
 
-    res.json({ message: `${advisor.fullName} was removed from the advising system`, advisor });
+    res.json({ message: `${updated.fullName} was removed from the advising system`, advisor: updated, emailSent });
 }

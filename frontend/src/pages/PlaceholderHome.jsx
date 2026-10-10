@@ -1,6 +1,8 @@
 import { UserRound } from 'lucide-react';
 import useAuth from '../context/useAuth';
 import { ROLE_LABELS, ROLES } from '../constants/roles';
+import { STUDENT_TYPES } from '../constants/student';
+import AdvisorCard from '../components/AdvisorCard';
 
 function initialsFor(name = '') {
   return name
@@ -74,6 +76,7 @@ export default function PlaceholderHome() {
           ))}
         </dl>
       </section>
+      {isStudent && user?.studentType === STUDENT_TYPES.ADVISING && <AdvisorCard />}
     </div>
   );
 }

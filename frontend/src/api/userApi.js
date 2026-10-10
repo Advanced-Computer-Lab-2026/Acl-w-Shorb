@@ -25,6 +25,15 @@ export const userApi = {
   },
 
   /**
+   * Every account the Administrator can activate or deactivate.
+   * GET /api/users?search=&role=&accountStatus= — Req 10, Administrator only.
+   */
+  async listUsers(params, config = {}) {
+    const response = await api.get('/users', { ...config, params });
+    return response.data;
+  },
+
+  /**
    * Update a user's account status (active/inactive).
    * PATCH /api/users/:id/status — Req 10, Administrator only.
    */

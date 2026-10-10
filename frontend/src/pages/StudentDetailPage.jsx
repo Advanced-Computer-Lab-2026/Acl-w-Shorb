@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, Outlet, useLocation, useOutletContext, useParams } from 'react-router-dom';
-import { ArrowUpRight, BookOpen, CalendarDays, ListOrdered, Loader2, UserRound } from 'lucide-react';
+import { ArrowUpRight, BookOpen, CalendarDays, CheckCircle2, ListOrdered, Loader2, UserCheck, UserRound } from 'lucide-react';
 import { userApi } from '../api/userApi';
 import useAuth from '../context/useAuth';
 import { ROLES } from '../constants/roles';
@@ -11,6 +11,10 @@ import {
   ADVISING_REASON_LABELS, BLOCKING_STEP_LABELS, PENDING_REQUEST_LABELS, WORKFLOW_STATUS_LABELS, labelFor,
 } from '../constants/student';
 import StudentSchedulingPreferences from '../components/student/StudentSchedulingPreferences';
+import AccountStatusToggle from '../components/AccountStatusToggle';
+import AssignAdvisorModal from '../components/AssignAdvisorModal';
+import Alert from '../components/ui/Alert';
+import Badge from '../components/ui/Badge';
 
 function label(value) {
   return value == null || value === '' ? 'Not available' : String(value).replace(/_/g, ' ');
@@ -26,6 +30,8 @@ function StudentDetails({ studentId }) {
   const location = useLocation();
   const [result, setResult] = useState({ loading: true, student: null, error: '' });
   const [attempt, setAttempt] = useState(0);
+  const [success, setSuccess] = useState('');
+  const [assigning, setAssigning] = useState(false);
   const basePath = `/students/${studentId}`;
   const directorySearch = location.state?.directorySearch || '';
   const navigationState = { directorySearch };
@@ -43,7 +49,20 @@ function StudentDetails({ studentId }) {
     return () => controller.abort();
   }, [studentId, attempt]);
 
+  // Re-reads the student after an action without swapping the page for the loading state.
+  const refresh = async (message) => {
+    try {
+      const response = await userApi.fetchStudentById(studentId);
+      setResult({ loading: false, student: response.data, error: '' });
+    } catch {
+      // Keep showing the current data; the action itself already succeeded.
+    }
+    setSuccess(message);
+  };
+
   const { student, loading, error } = result;
+  const canChangeAccount = user?.role === ROLES.ADMINISTRATOR;
+  const canAssignAdvisor = user?.role === ROLES.COORDINATOR && student?.studentType === 'advising';
   const canViewAcademicHistory = student?.studentType === 'advising'
     && [ROLES.ADVISOR, ROLES.COORDINATOR].includes(user?.role);
   const canViewSchedulingPreferences = student?.studentType === 'advising'
@@ -81,6 +100,48 @@ function StudentDetails({ studentId }) {
             </div>
             {student.studentType === 'advising' && <AdvisingSummary student={student} currentUserId={user?._id} />}
           </header>
+          <Alert variant="success" icon={CheckCircle2}>{success}</Alert>
+          {isOverview && (canChangeAccount || canAssignAdvisor) && (
+            <section aria-labelledby="student-actions-title" className="rounded-xl border border-gray-200 bg-white p-5 sm:p-6">
+              <h2 id="student-actions-title" className="text-lg font-semibold text-gray-900">{canChangeAccount ? 'Account access' : 'Assigned advisor'}</h2>
+              {canChangeAccount && (
+                // Req 10
+                <div className="mt-3 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex flex-wrap items-center gap-2 text-sm text-gray-600">
+                    <span>Account status:</span>
+                    <Badge color={student.accountStatus === 'active' ? 'green' : 'red'}>{student.accountStatus === 'active' ? 'Active' : 'Deactivated'}</Badge>
+                  </div>
+                  <AccountStatusToggle
+                    account={{ id: student._id, fullName: student.fullName, email: student.email, accountStatus: student.accountStatus }}
+                    onChanged={(status, message) => refresh(message)}
+                  />
+                </div>
+              )}
+              {canAssignAdvisor && (
+                // Req 14
+                <div className="mt-3 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                  <p className="break-words text-sm text-gray-600">
+                    {student.assignedAdvisor ? <>Current advisor: <span className="font-semibold text-gray-900">{student.assignedAdvisor.fullName}</span> ({student.assignedAdvisor.email})</> : 'No advisor is assigned yet.'}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => { setSuccess(''); setAssigning(true); }}
+                    className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2"
+                  >
+                    <UserCheck aria-hidden="true" className="h-4 w-4" />{student.assignedAdvisor ? 'Reassign advisor' : 'Assign advisor'}
+                  </button>
+                </div>
+              )}
+            </section>
+          )}
+          {canAssignAdvisor && assigning && (
+            <AssignAdvisorModal
+              open
+              student={student}
+              onClose={() => setAssigning(false)}
+              onAssigned={(message) => { setAssigning(false); refresh(`${message}.`); }}
+            />
+          )}
           <Outlet context={{ student, basePath, navigationState, canViewAcademicHistory, canViewSchedulingPreferences }} />
         </>
       ) : <p role="status">Student not found.</p>}
