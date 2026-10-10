@@ -787,30 +787,48 @@ async function publishOne(offering, user, preloaded) {
   return updated ? [] : [`${offering.courseCode} is already published`];
 }
 
-/** Unpublishing must not invalidate a draft, review-ready or processed schedule, or a published template. */
+/**
+ * Req 27 (TA clarification): unpublishing is blocked only by an *active* or processed schedule, i.e. a
+ * published group template, or a completed student schedule (Ready for Student Review or Processed).
+ * An Advisor's editable draft (including a reopened one) never blocks; R79 validation flags the
+ * unpublished offering there instead.
+ * Returns { problems, draftSchedules }: problems empty = unpublished; draftSchedules = drafts still using it.
+ */
 async function unpublishOne(offering, user) {
-  if (offering.status !== E.PUBLICATION_STATUS.PUBLISHED) return [`${offering.courseCode} is not published`];
+  const notPublished = { problems: [`${offering.courseCode} is not published`], draftSchedules: 0 };
+  if (offering.status !== E.PUBLICATION_STATUS.PUBLISHED) return notPublished;
   const sectionIds = await Section.find({ offering: offering._id }).distinct('_id');
   const usage = await findUsage({ sectionIds, offeringId: offering._id, publishedTemplatesOnly: true });
-  const reasons = usageReasons(usage, { countAssigned: false });
-  if (usage.assignedStudents && !usage.schedules.length) {
+  const completed = usage.schedules.filter((s) => s.state !== E.SCHEDULE_STATES.DRAFT);
+  const draftSchedules = usage.schedules.length - completed.length;
+  const reasons = usageReasons({ ...usage, schedules: completed }, { countAssigned: false });
+  if (usage.assignedStudents && !completed.length) {
     reasons.push(`${usage.assignedStudents} student seat${usage.assignedStudents === 1 ? ' is' : 's are'} still assigned`);
   }
-  if (reasons.length) return reasons;
+  if (reasons.length) return { problems: reasons, draftSchedules };
   const updated = await CourseOffering.findOneAndUpdate(
     { _id: offering._id, status: E.PUBLICATION_STATUS.PUBLISHED },
     { $set: { status: E.PUBLICATION_STATUS.DRAFT, updatedBy: user._id }, $unset: { publishedAt: 1, publishedBy: 1 } },
   );
-  return updated ? [] : [`${offering.courseCode} is not published`];
+  return updated ? { problems: [], draftSchedules } : notPublished;
 }
 
+/** Tells the Administrator which Advisor drafts still list an offering they just unpublished. */
+export function draftScheduleNote(draftSchedules) {
+  if (!draftSchedules) return null;
+  return `${draftSchedules} Advisor draft schedule${draftSchedules === 1 ? ' still uses' : 's still use'} it and must replace it before being sent to the student`;
+}
+
+/** Returns { offering, note }: note is set when Advisor drafts still use an unpublished offering. */
 export async function setPublished(offeringId, publish, user) {
   const offering = await loadEditableOffering(offeringId);
-  const problems = publish ? await publishOne(offering, user) : await unpublishOne(offering, user);
+  const { problems, draftSchedules = 0 } = publish
+    ? { problems: await publishOne(offering, user) }
+    : await unpublishOne(offering, user);
   if (problems.length) {
     throw httpError(409, `${offering.courseCode} cannot be ${publish ? 'published' : 'unpublished'}: ${problems.join('; ')}`, problems);
   }
-  return getOfferingDetails(offering._id);
+  return { offering: await getOfferingDetails(offering._id), note: draftScheduleNote(draftSchedules) };
 }
 
 /**
@@ -850,13 +868,17 @@ export async function setPublishedForTerm({ term: termId, offeringIds }, publish
   for (let i = 0; i < offerings.length; i += BULK_BATCH) {
     const batch = offerings.slice(i, i + BULK_BATCH);
     // eslint-disable-next-line no-await-in-loop
-    outcomes.push(...await Promise.all(batch.map((o) => (publish ? publishOne(o, user, preloadedFor(o)) : unpublishOne(o, user)))));
+    outcomes.push(...await Promise.all(batch.map(async (o) => (publish
+      ? { problems: await publishOne(o, user, preloadedFor(o)) }
+      : unpublishOne(o, user)))));
   }
   const succeeded = [];
   const failed = [];
   offerings.forEach((offering, i) => {
     const row = { _id: offering._id, courseCode: offering.courseCode };
-    if (outcomes[i].length) failed.push({ ...row, reasons: outcomes[i] }); else succeeded.push(row);
+    const { problems, draftSchedules } = outcomes[i];
+    if (problems.length) failed.push({ ...row, reasons: problems });
+    else succeeded.push(draftSchedules ? { ...row, note: draftScheduleNote(draftSchedules) } : row);
   });
   const verb = publish ? 'published' : 'unpublished';
   return {

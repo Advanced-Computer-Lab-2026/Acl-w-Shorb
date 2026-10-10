@@ -10,7 +10,7 @@ import StudentSchedulePage from './pages/StudentSchedulePage';
 import StudentScheduleLookup from './pages/StudentScheduleLookup';
 import SwapDestinationsPage from './pages/SwapDestinationsPage';
 import StudentManagementPage from './pages/StudentManagementPage';
-import StudentDetailPage, { StudentOverviewPage, StudentProfilePage, StudentAcademicHistoryPage } from './pages/StudentDetailPage';
+import StudentDetailPage, { StudentOverviewPage, StudentProfilePage, StudentAcademicHistoryPage, StudentSchedulingPreferencesPage } from './pages/StudentDetailPage';
 import StudentRecordSchedulePage from './pages/StudentRecordSchedulePage';
 import TransactionHistoryPage from './pages/TransactionHistoryPage';
 import AcademicHistoryPage from './pages/AcademicHistoryPage';
@@ -58,6 +58,7 @@ function App() {
                 <Route path="profile" element={<StudentProfilePage />} />
                 <Route path="schedule" element={<StudentRecordSchedulePage />} />
                 <Route path="academic-history" element={<StudentAcademicHistoryPage />} />
+                <Route path="scheduling-preferences" element={<StudentSchedulingPreferencesPage />} />
               </Route>
             </Route>
             <Route path="/student/schedule/swap" element={<ProtectedRoute roles={[ROLES.STUDENT]}><SwapDestinationsPage /></ProtectedRoute>} />

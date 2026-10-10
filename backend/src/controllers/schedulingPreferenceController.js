@@ -5,11 +5,42 @@ import {
   CourseOffering,
   SchedulingPreference,
   Section,
+  Student,
 } from '../models/index.js';
 import { PREFERENCE_KINDS } from '../models/SchedulingPreference.js';
 import httpError from '../utils/httpError.js';
 
 const MAX_PREFERENCES = 50;
+
+// GET /api/students/:id/scheduling-preferences (Req 58).
+// Match the schedule's active term; never substitute a submission from another term.
+export async function getSchedulingPreferencesForStudent(req, res) {
+  if (![E.ROLES.ADVISOR, E.ROLES.COORDINATOR].includes(req.user.role)) {
+    throw httpError(403, 'Only advisors and coordinators can view student scheduling preferences.');
+  }
+  if (!mongoose.isValidObjectId(req.params.id)) throw httpError(400, 'Invalid student ID');
+  const student = await Student.findById(req.params.id).select('studentType workflow.term').lean();
+  if (!student) throw httpError(404, 'Student not found');
+  if (student.studentType !== E.STUDENT_TYPES.ADVISING) {
+    throw httpError(403, 'Scheduling preferences are only available for advising students.');
+  }
+
+  const term = student.workflow?.term
+    ? await AcademicTerm.findById(student.workflow.term).select('name advisingDeadline').lean()
+    : await AcademicTerm.findOne({ isCurrent: true }).select('name advisingDeadline').lean();
+  if (!term && student.workflow?.term) throw httpError(404, 'The student scheduling term was not found.');
+  const preference = term ? await SchedulingPreference.findOne({ student: student._id, term: term._id })
+    .populate('items.course', 'code name')
+    .lean() : null;
+
+  res.set('Cache-Control', 'private, no-store');
+  res.json({
+    term: term ? { id: String(term._id), name: term.name, advisingDeadline: term.advisingDeadline } : null,
+    items: [...(preference?.items || [])].sort((left, right) => left.priority - right.priority),
+    note: preference?.note || '',
+    updatedAt: preference?.updatedAt || null,
+  });
+}
 
 function assertAdvisingStudent(user) {
   if (user.role !== E.ROLES.STUDENT || user.studentType !== E.STUDENT_TYPES.ADVISING) {

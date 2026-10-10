@@ -18,16 +18,7 @@ import Alert from '../components/ui/Alert';
 import Button from '../components/ui/Button';
 import FullPageLoader from '../components/FullPageLoader';
 import errorMessage from '../utils/errorMessage';
-
-const DAYS = [
-  ['SAT', 'Saturday'],
-  ['SUN', 'Sunday'],
-  ['MON', 'Monday'],
-  ['TUE', 'Tuesday'],
-  ['WED', 'Wednesday'],
-  ['THU', 'Thursday'],
-  ['FRI', 'Friday'],
-];
+import { DAYS, COMPONENT_TYPES, minuteToTime, preferenceDescription } from '../utils/schedulingPreferences';
 
 const PREFERENCE_TYPES = [
   { value: 'preferred_day', label: 'Prefer a day' },
@@ -38,20 +29,7 @@ const PREFERENCE_TYPES = [
   { value: 'day_off', label: 'Request a day off' },
 ];
 
-const COMPONENT_TYPES = [
-  ['lecture', 'Lecture'],
-  ['tutorial', 'Tutorial'],
-  ['lab', 'Lab'],
-];
-
 const inputClass = 'mt-1 block w-full rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-sm text-gray-900 shadow-sm outline-none transition focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 disabled:bg-gray-50 disabled:text-gray-500';
-
-function minuteToTime(value) {
-  if (value == null) return '';
-  const hours = Math.floor(Number(value) / 60);
-  const minutes = Number(value) % 60;
-  return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
-}
 
 function timeToMinute(value) {
   if (!value) return undefined;
@@ -113,28 +91,6 @@ function formatDeadline(deadline) {
     dateStyle: 'long',
     timeStyle: 'short',
   }).format(date);
-}
-
-function dayName(day) {
-  return DAYS.find(([value]) => value === day)?.[1] || day;
-}
-
-function componentName(componentType) {
-  return COMPONENT_TYPES.find(([value]) => value === componentType)?.[1] || componentType;
-}
-
-function preferenceDescription(item, courseOptions) {
-  if (item.kind === 'preferred_day') return `Prefers ${dayName(item.day)}`;
-  if (item.kind === 'avoided_day') return `Avoids ${dayName(item.day)}`;
-  if (item.kind === 'day_off') return `Requests ${dayName(item.day)} off`;
-  if (item.kind === 'preferred_time_range') return `Prefers ${item.startTime}–${item.endTime}`;
-  if (item.kind === 'avoided_time_range') return `Avoids ${item.startTime}–${item.endTime}`;
-  if (item.kind === 'preferred_group') {
-    const course = courseOptions.find((option) => option.id === item.course);
-    const code = item.courseCode || course?.code || 'Course';
-    return `Prefers ${code} · ${componentName(item.componentType)} · Group ${item.groupNumber}`;
-  }
-  return PREFERENCE_TYPES.find((type) => type.value === item.kind)?.label || 'Scheduling preference';
 }
 
 function PreferenceComposer({

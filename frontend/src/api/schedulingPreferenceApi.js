@@ -3,6 +3,11 @@ import api from './axios';
 const BASE_PATH = '/users/me/scheduling-preferences';
 
 export const schedulingPreferenceApi = {
+  async getStudentPreferences(studentId, { signal } = {}) {
+    const response = await api.get(`/students/${studentId}/scheduling-preferences`, { signal });
+    return response.data;
+  },
+
   async getMyPreferences() {
     const response = await api.get(BASE_PATH);
     return response.data;

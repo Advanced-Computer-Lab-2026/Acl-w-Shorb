@@ -4,9 +4,10 @@ import { CalendarDays, Loader2 } from 'lucide-react';
 import { scheduleApi } from '../api/scheduleApi';
 import ScheduleGrid from '../components/ScheduleGrid';
 import errorMessage from '../utils/errorMessage';
+import StudentSchedulingPreferences from '../components/student/StudentSchedulingPreferences';
 
 export default function StudentRecordSchedulePage() {
-  const { student } = useOutletContext();
+  const { student, canViewSchedulingPreferences } = useOutletContext();
   const [scheduleId, setScheduleId] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState({ loading: true, schedules: [], schedule: null, error: '' });
@@ -31,6 +32,7 @@ export default function StudentRecordSchedulePage() {
 
   const { loading, schedules, schedule, error } = result;
   return (
+    <div className={`grid items-start gap-6 ${canViewSchedulingPreferences ? '2xl:grid-cols-[minmax(0,1fr)_22rem]' : ''}`}>
     <section aria-labelledby="student-schedule-title" className="min-w-0 space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
@@ -69,5 +71,7 @@ export default function StudentRecordSchedulePage() {
         </div>
       )}
     </section>
+    {canViewSchedulingPreferences && <StudentSchedulingPreferences key={student._id} studentId={student._id} />}
+    </div>
   );
 }

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, Outlet, useLocation, useOutletContext, useParams } from 'react-router-dom';
-import { ArrowUpRight, BookOpen, CalendarDays, Loader2, UserRound } from 'lucide-react';
+import { ArrowUpRight, BookOpen, CalendarDays, ListOrdered, Loader2, UserRound } from 'lucide-react';
 import { userApi } from '../api/userApi';
 import useAuth from '../context/useAuth';
 import { ROLES } from '../constants/roles';
@@ -10,6 +10,7 @@ import AcademicHistoryPage from './AcademicHistoryPage';
 import {
   ADVISING_REASON_LABELS, BLOCKING_STEP_LABELS, WORKFLOW_STATUS_LABELS, labelFor,
 } from '../constants/student';
+import StudentSchedulingPreferences from '../components/student/StudentSchedulingPreferences';
 
 function label(value) {
   return value == null || value === '' ? 'Not available' : String(value).replace(/_/g, ' ');
@@ -45,6 +46,8 @@ function StudentDetails({ studentId }) {
   const { student, loading, error } = result;
   const canViewAcademicHistory = student?.studentType === 'advising'
     && [ROLES.ADVISOR, ROLES.COORDINATOR].includes(user?.role);
+  const canViewSchedulingPreferences = student?.studentType === 'advising'
+    && [ROLES.ADVISOR, ROLES.COORDINATOR].includes(user?.role);
 
   return (
     <div className="min-w-0 space-y-6">
@@ -77,7 +80,7 @@ function StudentDetails({ studentId }) {
               </div>
             </div>
           </header>
-          <Outlet context={{ student, basePath, navigationState, canViewAcademicHistory }} />
+          <Outlet context={{ student, basePath, navigationState, canViewAcademicHistory, canViewSchedulingPreferences }} />
         </>
       ) : <p role="status">Student not found.</p>}
     </div>
@@ -85,11 +88,12 @@ function StudentDetails({ studentId }) {
 }
 
 export function StudentOverviewPage() {
-  const { basePath, navigationState, canViewAcademicHistory } = useOutletContext();
+  const { basePath, navigationState, canViewAcademicHistory, canViewSchedulingPreferences } = useOutletContext();
   const pages = [
     { path: 'profile', title: 'View profile', description: 'Academic information, advisor and workflow status', icon: UserRound },
     { path: 'schedule', title: 'View schedule', description: 'Weekly timetable and available schedule versions', icon: CalendarDays },
     ...(canViewAcademicHistory ? [{ path: 'academic-history', title: 'View academic history', description: 'Course results, current courses and remaining courses', icon: BookOpen }] : []),
+    ...(canViewSchedulingPreferences ? [{ path: 'scheduling-preferences', title: 'View scheduling preferences', description: 'Latest submission, priority order and student notes', icon: ListOrdered }] : []),
   ];
   return (
     <section aria-labelledby="student-pages-title" className="rounded-xl border border-gray-200 bg-white p-5 sm:p-8">
@@ -155,4 +159,17 @@ export function StudentAcademicHistoryPage() {
   const { student, canViewAcademicHistory } = useOutletContext();
   if (!canViewAcademicHistory) return <p role="alert" className="rounded-lg border border-gray-200 bg-white p-6 text-gray-700">You do not have access to academic history for this student.</p>;
   return <AcademicHistoryPage key={student._id} studentId={student._id} embedded />;
+}
+
+export function StudentSchedulingPreferencesPage() {
+  const { student, basePath, navigationState, canViewSchedulingPreferences } = useOutletContext();
+  if (!canViewSchedulingPreferences) return <p role="alert" className="rounded-lg border border-gray-200 bg-white p-6 text-gray-700">You do not have access to scheduling preferences for this student.</p>;
+  return (
+    <div className="space-y-4">
+      <Link to={`${basePath}/schedule`} state={navigationState} className="inline-flex items-center gap-2 rounded text-sm font-semibold text-indigo-700 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600">
+        <CalendarDays aria-hidden="true" className="h-4 w-4" />View alongside schedule
+      </Link>
+      <StudentSchedulingPreferences key={student._id} studentId={student._id} />
+    </div>
+  );
 }
