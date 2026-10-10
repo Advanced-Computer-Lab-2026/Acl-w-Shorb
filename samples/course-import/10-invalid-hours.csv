@@ -1,0 +1,4 @@
+code,name,lecture_hours,tut_hours,lab_hours,type,faculty,placements,offering_seasons,prerequisites
+CSVTEST 981,CSV Test Negative Hours,2,-1,0,core,MET,1:ALL,winter,
+CSVTEST 982,CSV Test Fractional Hours,2,1.5,0,core,MET,1:ALL,winter,
+CSVTEST 983,CSV Test Zero Total Hours,0,0,0,core,MET,1:ALL,winter,

@@ -1,0 +1,5 @@
+code,name,lecture_hours,tut_hours,lab_hours,type,faculty,placements,offering_seasons,prerequisites
+CSVTEST 1201,CSV Test Valid Season Must Not Be Saved,2,2,0,core,MET,1:ALL,winter,
+CSVTEST 1202,CSV Test Autumn Is Not Supported,2,2,0,core,MET,1:ALL,autumn,
+CSVTEST 1203,CSV Test Autumn Among Valid Seasons,2,2,0,core,MET,1:ALL,winter;autumn;spring,
+CSVTEST 1204,CSV Test Fall Is Not Supported,2,2,0,core,MET,1:ALL,fall,

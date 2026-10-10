@@ -1,0 +1,4 @@
+code,name,lecture_hours,tut_hours,lab_hours,type,faculty,placements,offering_seasons,prerequisites
+CSVTEST 911,CSV Test Valid Row Must Not Be Saved,2,2,0,core,MET,1:ALL,winter,
+CSVTEST 912,CSV Test Invalid Type And Semester,2,2,0,unknown,MET,13:CS,winter,
+CSVTEST 913,CSV Test Invalid Season,2,2,0,core,MET,3:DMET,autumn,

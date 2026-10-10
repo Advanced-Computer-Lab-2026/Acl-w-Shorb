@@ -236,6 +236,59 @@ test('administrator upload accepts the agreed CSV and returns row errors for inv
 
 const sampleCsv = (name) => readFile(new URL(`../../../samples/course-import/${name}`, import.meta.url), 'utf8');
 
+// Each case changes only one field so another validation error cannot hide a
+// missing check. The valid first row must also remain unsaved on rejection.
+for (const [label, column, value] of [
+  ['nonexistent faculty', 'faculty', 'DOES_NOT_EXIST'],
+  ['a major used as a faculty', 'faculty', 'CS'],
+  ['multiple faculties in one cell', 'faculty', 'MET;DOES_NOT_EXIST'],
+  ['blank faculty', 'faculty', ''],
+  ['autumn season', 'offering_seasons', 'autumn'],
+  ['autumn mixed with valid seasons', 'offering_seasons', 'winter;autumn;spring'],
+  ['fall season alias', 'offering_seasons', 'fall'],
+  ['blank seasons', 'offering_seasons', ''],
+  ['an empty season list entry', 'offering_seasons', 'winter;;spring'],
+  ['a comma instead of the season separator', 'offering_seasons', 'winter,spring'],
+  ['unknown course type', 'type', 'mandatory'],
+  ['blank course type', 'type', ''],
+  ['unknown placement major', 'placements', '5:UNKNOWN'],
+  ['semester below the minimum', 'placements', '0:CS'],
+  ['semester above the maximum', 'placements', '13:DMET'],
+  ['fractional semester', 'placements', '1.5:CS'],
+  ['malformed course code', 'code', '123INVALID'],
+  ['blank course name', 'name', ''],
+  ['course name longer than 200 characters', 'name', 'x'.repeat(201)],
+]) {
+  test(`the import endpoint rejects ${label} with the CSV row and column`, async (t) => {
+    const request = await requestFor(t, 'administrator');
+    const writes = mockStorage(t);
+    const response = await request(csv([{}, { code: 'CSEN 102', [column]: value }]));
+    assert.equal(response.status, 400, JSON.stringify(response.body));
+    assert.match(response.body.message, /No courses were imported/);
+    assert(response.body.details.some((issue) => issue.row === 3
+      && issue.column === column && issue.message.length > 0), JSON.stringify(response.body));
+    assert.equal(writes.length, 0, 'Neither the valid nor the invalid row should be saved');
+  });
+}
+
+for (const [type, season] of [['core', 'winter'], ['elective', 'spring'], ['huma', 'summer']]) {
+  test(`the import endpoint accepts MET, ${type}, and ${season} after trimming and normalizing case`, async (t) => {
+    const request = await requestFor(t, 'administrator');
+    const writes = mockStorage(t);
+    const response = await request(csv([{
+      faculty: ' met ', type: ` ${type.toUpperCase()} `,
+      offering_seasons: ` ${season.toUpperCase()} `,
+    }]));
+    assert.equal(response.status, 200, JSON.stringify(response.body));
+    assert.equal(response.body.created, 1);
+    assert.equal(response.body.updated, 0);
+    assert.equal(writes.length, 1);
+    assert.equal(writes[0].faculty, 'MET');
+    assert.equal(writes[0].courseType, type);
+    assert.deepEqual([...writes[0].offeringSeasons], [season]);
+  });
+}
+
 test('downloadable CSV samples create, reimport and update courses through the endpoint', async (t) => {
   const request = await requestFor(t, 'administrator');
   const existing = [];
@@ -285,4 +338,68 @@ test('downloadable invalid CSV reports schema errors and never saves its valid f
     assert(response.body.details.some((issue) => issue.row === row && issue.column === column), JSON.stringify(response.body.details));
   }
   assert.equal(writes.length, 0);
+});
+
+for (const [file, issues] of [
+  ['04-duplicate-codes.csv', [[3, 'code', /Duplicate course code CSVTEST 921/]]],
+  ['05-missing-prerequisite.csv', [[2, 'prerequisites', /CSVTEST 999.*was not found/]]],
+  ['06-prerequisite-cycle.csv', [[2, 'prerequisites', /cycle/], [3, 'prerequisites', /cycle/]]],
+  ['07-missing-header.csv', [[1, 'tut_hours', /Required column is missing/]]],
+  ['08-malformed-quotes.csv', [[2, 'file', /Malformed CSV/]]],
+  ['10-invalid-hours.csv', [
+    [2, 'tut_hours', /whole number/],
+    [3, 'tut_hours', /whole number/],
+    [4, 'lecture_hours/tut_hours/lab_hours', /at least one/],
+  ]],
+  ['11-invalid-faculties.csv', [[3, 'faculty', /DOES_NOT_EXIST/], [4, 'faculty', /CS/]]],
+  ['12-invalid-offering-seasons.csv', [
+    [3, 'offering_seasons', /autumn/],
+    [4, 'offering_seasons', /autumn/],
+    [5, 'offering_seasons', /fall/],
+  ]],
+  ['13-invalid-course-types.csv', [[3, 'type', /mandatory/], [4, 'type', /optional/]]],
+  ['14-invalid-semesters.csv', [[3, 'placements', /minimum/], [4, 'placements', /maximum/]]],
+]) {
+  test(`${file} returns actionable row errors without saving any courses`, async (t) => {
+    const request = await requestFor(t, 'administrator');
+    const writes = mockStorage(t);
+    const response = await request(await sampleCsv(file));
+    assert.equal(response.status, 400);
+    assert.match(response.body.message, /No courses were imported/);
+    for (const [row, column, message] of issues) {
+      assert(response.body.details.some((issue) => issue.row === row
+        && issue.column === column && message.test(issue.message)), JSON.stringify(response.body));
+    }
+    assert.equal(writes.length, 0);
+  });
+}
+
+test('quoted Unicode sample preserves names and resolves prerequisites with reordered headers', async (t) => {
+  const request = await requestFor(t, 'administrator');
+  const writes = mockStorage(t);
+  const response = await request(await sampleCsv('09-valid-quoted-unicode.csv'));
+  assert.equal(response.status, 200);
+  assert.equal(response.body.created, 2);
+  assert.equal(response.body.updated, 0);
+  assert.equal(writes.length, 2);
+  assert.equal(writes[0].code, 'CSVTEST 971');
+  assert.equal(writes[0].name, 'CSV Test "Quoted", مقدمة البرمجة');
+  assert.equal(writes[0].faculty, 'MET');
+  assert.equal(writes[0].courseType, 'core');
+  assert.deepEqual([...writes[0].offeringSeasons], ['winter', 'spring']);
+  assert.deepEqual(writes[0].placements.toObject(), [{ major: 'ALL', semester: 1 }]);
+  assert.equal(writes[1].name.replaceAll('\r\n', '\n'), 'CSV Test Multiline\nCourse');
+  assert.deepEqual(writes[1].prerequisites.map(String), [String(writes[0]._id)]);
+});
+
+test('a concurrent duplicate write returns a retryable conflict through the endpoint', async (t) => {
+  const request = await requestFor(t, 'administrator');
+  mockStorage(t);
+  t.mock.method(Course.prototype, 'save', async () => {
+    throw Object.assign(new Error('Duplicate key'), { code: 11000 });
+  });
+  const response = await request(await sampleCsv('01-valid-courses.csv'));
+  assert.equal(response.status, 409);
+  assert.match(response.body.message, /catalogue changed during import/);
+  assert.match(response.body.message, /No courses were imported/);
 });

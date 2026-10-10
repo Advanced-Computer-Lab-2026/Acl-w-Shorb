@@ -1,0 +1,7 @@
+code,name,lecture_hours,tut_hours,lab_hours,type,faculty,placements,offering_seasons,prerequisites
+CSVTEST 901,CSV Test Programming Foundations,2,2,2,core,MET,1:ALL,winter,
+CSVTEST 902,"CSV Test Data Structures, Algorithms and Practice",2,2,0,core,MET,3:CS;3:DMET,winter;spring,CSVTEST 901
+CSVTEST 903,CSV Test Digital Media,2,0,2,core,MET,5:DMET,spring,CSVTEST 901
+CSVTEST 904,CSV Test Tutorial Workshop,0,2,0,core,MET,2:ALL,spring;summer,
+CSVTEST 905,CSV Test Advanced Computing,2,2,2,core,MET,7:CS;7:DMET,winter,CSVTEST 902;CSVTEST 906
+CSVTEST 906,CSV Test Discrete Mathematics,2,2,0,core,MET,2:ALL,spring,

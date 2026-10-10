@@ -1,0 +1,4 @@
+code,name,lecture_hours,tut_hours,lab_hours,type,faculty,placements,offering_seasons,prerequisites
+CSVTEST 1101,CSV Test Valid Faculty Must Not Be Saved,2,2,0,core,MET,1:ALL,winter,
+CSVTEST 1102,CSV Test Nonexistent Faculty,2,2,0,core,DOES_NOT_EXIST,1:ALL,winter,
+CSVTEST 1103,CSV Test Major Is Not A Faculty,2,2,0,core,CS,1:ALL,winter,

@@ -1,0 +1,4 @@
+code,name,lecture_hours,tut_hours,lab_hours,type,faculty,placements,offering_seasons,prerequisites
+CSVTEST 1301,CSV Test Valid Type Must Not Be Saved,2,2,0,core,MET,1:ALL,winter,
+CSVTEST 1302,CSV Test Mandatory Is Not A Course Type,2,2,0,mandatory,MET,1:ALL,winter,
+CSVTEST 1303,CSV Test Optional Is Not A Course Type,2,2,0,optional,MET,1:ALL,winter,

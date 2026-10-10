@@ -1,0 +1,4 @@
+code,name,lecture_hours,tut_hours,lab_hours,type,faculty,placements,offering_seasons,prerequisites
+CSVTEST 1401,CSV Test Valid Semester Must Not Be Saved,2,2,0,core,MET,1:ALL,winter,
+CSVTEST 1402,CSV Test Semester Below Minimum,2,2,0,core,MET,0:CS,winter,
+CSVTEST 1403,CSV Test Semester Above Maximum,2,2,0,core,MET,13:DMET,winter,
