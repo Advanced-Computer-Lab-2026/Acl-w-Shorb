@@ -1,0 +1,3 @@
+code,name,lecture_hours,tut_hours,lab_hours,type,faculty,placements,offering_seasons,prerequisites
+CSVTEST 921,CSV Test Duplicate Original,2,2,0,core,MET,1:ALL,winter,
+csvtest921,CSV Test Duplicate Normalized,2,2,0,core,MET,1:ALL,winter,

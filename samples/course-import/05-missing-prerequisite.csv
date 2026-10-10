@@ -1,0 +1,2 @@
+code,name,lecture_hours,tut_hours,lab_hours,type,faculty,placements,offering_seasons,prerequisites
+CSVTEST 931,CSV Test Missing Prerequisite,2,2,0,core,MET,3:CS,winter,CSVTEST 999

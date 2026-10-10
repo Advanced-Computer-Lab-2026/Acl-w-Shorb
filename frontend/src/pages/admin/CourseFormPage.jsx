@@ -12,7 +12,7 @@ import { SelectField, TextField } from '../../components/ui/FormFields';
 import PlacementsEditor from '../../components/courses/PlacementsEditor';
 import PrerequisitePicker from '../../components/courses/PrerequisitePicker';
 import {
-  COURSE_TYPE_LABELS, DISCIPLINE_LABELS, FACULTY_LABELS, SEASON_LABELS, toOptions,
+  COURSE_TYPE_LABELS, FACULTY_LABELS, SEASON_LABELS, toOptions,
 } from '../../constants/courses';
 
 function Section({ title, children }) {
@@ -108,9 +108,8 @@ function CourseForm({ id }) {
           <TextField label="Course code" icon={Hash} value={form.code} onChange={(v) => flow.setField('code', v)} error={errors.code} placeholder="CSEN 301" />
           <TextField label="Course name" icon={BookOpen} value={form.name} onChange={(v) => flow.setField('name', v)} error={errors.name} placeholder="Data Structures and Algorithms" />
         </div>
-        <div className="grid gap-5 sm:grid-cols-3">
+        <div className="grid gap-5 sm:grid-cols-2">
           <SelectField label="Course type" value={form.courseType} onChange={(v) => flow.setField('courseType', v)} options={toOptions(COURSE_TYPE_LABELS)} />
-          <SelectField label="Discipline" value={form.discipline} onChange={(v) => flow.setField('discipline', v)} options={toOptions(DISCIPLINE_LABELS)} />
           <SelectField label="Faculty" value={form.faculty} onChange={(v) => flow.setField('faculty', v)} options={toOptions(FACULTY_LABELS)} />
         </div>
       </Section>

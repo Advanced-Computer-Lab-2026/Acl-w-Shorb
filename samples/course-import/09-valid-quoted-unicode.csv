@@ -1,0 +1,4 @@
+prerequisites,offering_seasons,placements,faculty,type,lab_hours,tut_hours,lecture_hours,name,code
+,WINTER;SPRING,1:all,met,CORE,0,2,2,"CSV Test ""Quoted"", مقدمة البرمجة",csvtest971
+csvtest971,spring,3:cs;3:dmet,MET,core,2,2,2,"CSV Test Multiline
+Course",CSVTEST 972

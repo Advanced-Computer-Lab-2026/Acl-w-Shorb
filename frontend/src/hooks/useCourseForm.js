@@ -10,7 +10,7 @@ import { SEASON_LABELS, normalizeCourseCode } from '../constants/courses';
 const SEASON_ORDER = Object.keys(SEASON_LABELS); // winter, spring, summer
 
 const EMPTY_FORM = {
-  code: '', name: '', courseType: 'core', discipline: 'other', faculty: 'MET',
+  code: '', name: '', courseType: 'core', faculty: 'MET',
   lecture: '0', tutorial: '0', lab: '0',
   placements: [{ major: '', semester: '' }],
   offeringSeasons: [], prerequisites: [], isBachelorProject: false, description: '',
@@ -22,7 +22,6 @@ function toForm(course) {
     code: course.code,
     name: course.name,
     courseType: course.courseType,
-    discipline: course.discipline,
     faculty: course.faculty,
     lecture: String(course.contactHours.lecture),
     tutorial: String(course.contactHours.tutorial),
@@ -42,7 +41,6 @@ function toBody(form) {
     name: form.name.trim(),
     contactHours: { lecture: Number(form.lecture), tutorial: Number(form.tutorial), lab: Number(form.lab) },
     courseType: form.courseType,
-    discipline: form.discipline,
     faculty: form.faculty,
     placements: form.placements.map((p) => ({ major: p.major, semester: Number(p.semester) })),
     offeringSeasons: [...form.offeringSeasons].sort((a, b) => SEASON_ORDER.indexOf(a) - SEASON_ORDER.indexOf(b)),
