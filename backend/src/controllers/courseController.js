@@ -7,35 +7,7 @@ import Course from '../models/Course.js';
 import CourseOffering from '../models/CourseOffering.js';
 import { normalizeCourseCode } from '../models/_shared.js';
 import httpError from '../utils/httpError.js';
-
-function readHours(contactHours = {}) {
-    const hours = {
-        lecture: Number(contactHours.lecture ?? 0),
-        tutorial: Number(contactHours.tutorial ?? 0),
-        lab: Number(contactHours.lab ?? 0),
-    };
-    if (Object.values(hours).some((h) => !Number.isInteger(h) || h < 0)) {
-        throw httpError(400, 'Lecture, tutorial and lab hours must be whole numbers of 0 or more');
-    }
-    return hours;
-}
-
-// "faculty/major + recommended semester": at least one { major, semester }, each major once.
-// ALL = both majors, so it cannot be combined with CS or DMET. Semester range is checked by the model.
-const COURSE_MAJORS = [E.MAJORS.CS, E.MAJORS.DMET, 'ALL'];
-
-function readPlacements(placements) {
-    if (!Array.isArray(placements) || !placements.length) {
-        throw httpError(400, 'At least one major with its recommended semester is required');
-    }
-    const majors = placements.map((p) => p?.major);
-    const invalid = majors.find((m) => !COURSE_MAJORS.includes(m));
-    if (invalid !== undefined) throw httpError(400, `Major must be one of: ${COURSE_MAJORS.join(', ')}`);
-    const repeated = majors.find((m, i) => majors.indexOf(m) !== i);
-    if (repeated) throw httpError(400, `${repeated} is listed more than once`);
-    if (majors.includes('ALL') && majors.length > 1) throw httpError(400, 'ALL already covers CS and DMET');
-    return placements;
-}
+import { readHours, readPlacements } from '../services/courseValidation.js';
 
 // Turns prerequisite codes (e.g. ["CSEN 202", "csen301"]) into Course ids.
 // Every code must belong to an existing, non-archived course.
