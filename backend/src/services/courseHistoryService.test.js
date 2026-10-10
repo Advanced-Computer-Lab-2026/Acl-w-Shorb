@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { classifyCourseHistory } from './courseHistoryService.js';
+import { classifyCourseHistory, offeredInLabel } from './courseHistoryService.js';
 
 const student = { major: 'CS', currentSemester: 5 };
 
@@ -278,4 +278,15 @@ test('Not yet taken courses sort by course code', () => {
   });
 
   assert.deepEqual(result.categories.notTaken.map((item) => item.code), ['CSEN 11', 'CSEN 20', 'CSEN 3']);
+});
+
+test('remaining courses show their offering seasons (Req 54)', () => {
+  const { categories } = classifyCourseHistory({
+    student,
+    attempts: [],
+    curriculumCourses: [{ ...course('7', 6), offeringSeasons: ['spring', 'winter'] }, { ...course('8', 6), offeringSeasons: [] }],
+  });
+  assert.deepEqual(categories.notTaken.map((row) => row.offeredIn), ['Winter, Spring', '—']);
+  assert.equal(offeredInLabel(['summer']), 'Summer');
+  assert.equal(offeredInLabel(undefined), '—');
 });

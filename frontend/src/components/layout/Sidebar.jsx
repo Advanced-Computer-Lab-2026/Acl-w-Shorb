@@ -8,7 +8,7 @@ import { courseApi } from '../../api/courseApi';
 import { useState, useEffect } from 'react';
 import { ROLES } from '../../constants/roles';
 
-function RegisteredCoursesSection({ userId, collapsed }) {
+function RegisteredCoursesSection({ userId, collapsed, onNavigate }) {
   const [isOpen, setIsOpen] = useState(false);
   const [data, setData] = useState({ courses: [], totalCreditHours: 0 });
   const [loading, setLoading] = useState(false);
@@ -64,6 +64,7 @@ function RegisteredCoursesSection({ userId, collapsed }) {
                   <NavLink
                     key={course._id}
                     to={`/courses/${course.term}/${course.course}`}
+                    onClick={onNavigate} // closes the mobile menu, like the other links
                     className={({ isActive }) => `flex items-center gap-3 rounded-lg px-3 py-2 text-xs transition-colors ${
                       isActive ? 'bg-white/10 text-white' : 'text-indigo-300 hover:bg-white/5 hover:text-white'
                     }`}
@@ -128,7 +129,7 @@ function SidebarContent({ onNavigate, onClose, collapsed = false }) {
         ))}
 
         {user?.role === ROLES.STUDENT && (
-          <RegisteredCoursesSection userId={user._id} collapsed={collapsed} />
+          <RegisteredCoursesSection userId={user._id} collapsed={collapsed} onNavigate={onNavigate} />
         )}
       </nav>
     </div>

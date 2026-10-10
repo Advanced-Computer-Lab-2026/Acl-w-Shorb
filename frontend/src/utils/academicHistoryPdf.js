@@ -38,9 +38,10 @@ const TAB_DETAILS = {
     title: 'Not yet taken',
     columns: [
       { key: 'code', label: 'COURSE CODE', width: 82 },
-      { key: 'name', label: 'COURSE NAME', width: 155 },
+      { key: 'name', label: 'COURSE NAME', width: 145 },
       { key: 'creditHours', label: 'CREDITS', width: 52, align: 'center' },
-      { key: 'prerequisites', label: 'PREREQUISITES', width: 234 },
+      { key: 'offeredIn', label: 'OFFERED IN', width: 92 },
+      { key: 'prerequisites', label: 'PREREQUISITES', width: 152 },
     ],
   },
 };

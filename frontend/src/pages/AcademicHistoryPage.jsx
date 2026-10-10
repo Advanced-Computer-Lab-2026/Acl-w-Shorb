@@ -71,6 +71,7 @@ const COURSE_COLUMNS = {
     { key: 'code', label: 'Course code' },
     { key: 'name', label: 'Course name' },
     { key: 'creditHours', label: 'Credits' },
+    { key: 'offeredIn', label: 'Offered in' },
     { key: 'prerequisites', label: 'Prerequisites' },
   ],
 };

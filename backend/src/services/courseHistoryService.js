@@ -85,6 +85,16 @@ function compareCourseTerms(a, b) {
 }
 
 /** Pure course-level classification shared with the service tests. */
+/** ['spring', 'winter'] -> 'Winter, Spring'; no seasons -> '—'. */
+export function offeredInLabel(seasons = []) {
+  const label = [...new Set(seasons || [])]
+    .filter((season) => season in SEASON_ORDER)
+    .sort((a, b) => SEASON_ORDER[a] - SEASON_ORDER[b])
+    .map((season) => season.charAt(0).toUpperCase() + season.slice(1))
+    .join(', ');
+  return label || '—';
+}
+
 export function classifyCourseHistory({
   student,
   attempts,
@@ -182,6 +192,8 @@ export function classifyCourseHistory({
       creditHours: course.creditHours ?? '—',
       recommendedSemester,
       prerequisites: (course.prerequisites || []).map((prerequisite) => prerequisite.code).filter(Boolean),
+      // Req 54: every remaining course shows its offering season, e.g. "Winter, Spring".
+      offeredIn: offeredInLabel(course.offeringSeasons),
       planningStatus,
     });
   });
@@ -218,7 +230,7 @@ export async function getStudentAcademicHistory(authenticatedUserId) {
     courseType: { $ne: E.COURSE_TYPES.ELECTIVE },
     'placements.major': { $in: applicableMajors },
   })
-    .select('code name creditHours placements prerequisites')
+    .select('code name creditHours placements prerequisites offeringSeasons')
     .populate('prerequisites', 'code')
     .lean();
 
