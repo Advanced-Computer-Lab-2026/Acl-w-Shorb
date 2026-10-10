@@ -31,7 +31,9 @@ export const WorkflowService = {
   },
 
   _calculateNormalStatus(student) {
-    const currentStatus = student.workflow?.status || E.WORKFLOW_STATUS.SCHEDULE_ASSIGNED;
+    // Req 6: Schedule Assigned only once a standard group was actually assigned (that action stores it).
+    // A normal student who was never placed in a group has no status yet ("No schedule yet" in the UI).
+    const currentStatus = student.workflow?.status || null;
     const currentBlocking = student.workflow?.blockingStep || null;
 
     return {
@@ -54,6 +56,27 @@ export const WorkflowService = {
       status: workflow.status,
       blockingStep: workflow.blockingStep,
     };
+  },
+
+  /**
+   * Req 6, 40, 50, 52: a submitted slot-change request moves the advising student to Change Request Pending,
+   * waiting on the slot-change decision (the same derivation the seed uses). One atomic update, so the
+   * advising-student list shows the new status, blocking step and last update, and the
+   * "Pending request: Slot change" filter finds the student.
+   */
+  async markSlotChangePending(studentId, termId, at = new Date()) {
+    await Student.updateOne(
+      { _id: studentId, studentType: E.STUDENT_TYPES.ADVISING },
+      {
+        $set: {
+          'workflow.term': termId,
+          'workflow.status': E.WORKFLOW_STATUS.CHANGE_REQUEST_PENDING,
+          'workflow.blockingStep': E.BLOCKING_STEPS.SLOT_CHANGE_DECISION,
+          'workflow.updatedAt': at,
+        },
+        $addToSet: { 'workflow.pendingRequestTypes': E.PENDING_REQUEST_TYPES.SLOT_CHANGE },
+      },
+    );
   },
 
   /**

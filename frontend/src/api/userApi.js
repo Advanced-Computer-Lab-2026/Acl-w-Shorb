@@ -43,6 +43,15 @@ export const userApi = {
   },
 
   /**
+   * Advisor filter choices for the student directory (Req 8, 52).
+   * GET /api/students/advisor-options
+   */
+  async fetchAdvisorFilterOptions(config = {}) {
+    const response = await api.get('/students/advisor-options', config);
+    return response.data;
+  },
+
+  /**
    * Fetch detailed information for a specific student.
    * @param {string} id - The student ID.
    */

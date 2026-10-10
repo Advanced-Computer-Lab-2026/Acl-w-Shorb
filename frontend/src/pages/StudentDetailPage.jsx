@@ -8,7 +8,7 @@ import BackLink from '../components/ui/BackLink';
 import errorMessage from '../utils/errorMessage';
 import AcademicHistoryPage from './AcademicHistoryPage';
 import {
-  ADVISING_REASON_LABELS, BLOCKING_STEP_LABELS, WORKFLOW_STATUS_LABELS, labelFor,
+  ADVISING_REASON_LABELS, BLOCKING_STEP_LABELS, PENDING_REQUEST_LABELS, WORKFLOW_STATUS_LABELS, labelFor,
 } from '../constants/student';
 import StudentSchedulingPreferences from '../components/student/StudentSchedulingPreferences';
 
@@ -79,11 +79,37 @@ function StudentDetails({ studentId }) {
                 <p className="mt-1 capitalize">{label(student.studentType)} student</p>
               </div>
             </div>
+            {student.studentType === 'advising' && <AdvisingSummary student={student} currentUserId={user?._id} />}
           </header>
           <Outlet context={{ student, basePath, navigationState, canViewAcademicHistory, canViewSchedulingPreferences }} />
         </>
       ) : <p role="status">Student not found.</p>}
     </div>
+  );
+}
+
+// Req 53: the advising details an Advisor opens a student for, visible on every student page.
+function AdvisingSummary({ student, currentUserId }) {
+  const advisor = student.assignedAdvisor;
+  const isMe = advisor && currentUserId && String(advisor._id) === String(currentUserId);
+  const reasons = (student.advisingReasons || []).map((r) => labelFor(ADVISING_REASON_LABELS, r));
+  const pending = (student.workflow?.pendingRequestTypes || []).map((p) => labelFor(PENDING_REQUEST_LABELS, p));
+  const items = [
+    ['Advisor', advisor ? `${advisor.fullName}${isMe ? ' (you)' : ''}` : 'Unassigned'],
+    ['Workflow status', student.calculatedStatus ? labelFor(WORKFLOW_STATUS_LABELS, student.calculatedStatus) : 'No schedule yet'],
+    ['Blocking step', student.calculatedBlockingStep ? labelFor(BLOCKING_STEP_LABELS, student.calculatedBlockingStep) : 'None'],
+    ['Advising reasons', reasons.join(', ') || 'None recorded'],
+    ['Pending requests', pending.join(', ') || 'None'],
+  ];
+  return (
+    <dl aria-label="Advising summary" className="grid gap-px border-t border-white/15 bg-white/10 sm:grid-cols-2 lg:grid-cols-5">
+      {items.map(([name, value]) => (
+        <div key={name} className="bg-indigo-900 px-6 py-4 sm:px-8 lg:px-6">
+          <dt className="text-xs font-semibold uppercase tracking-wider text-indigo-300">{name}</dt>
+          <dd className="mt-1 break-words text-sm font-medium text-white">{value}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
