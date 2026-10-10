@@ -1,5 +1,6 @@
 // Req 11: Coordinator adds an advisor by GUC email (the full name is shown once the email is valid).
-// Req 12: removes an advisor by GUC email; their past schedule activity is kept.
+// Req 12: removes an advisor by GUC email; their past schedule activity is kept and their advising
+// students become unassigned so they can be given a new advisor (Req 14).
 // Req 13: the backend emails the advisor after each add / remove.
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -147,6 +148,7 @@ export default function AdvisorManagementPage() {
               <p className="break-all text-sm text-gray-600">{found.email}</p>
               <div className="mt-2 flex flex-wrap gap-2">
                 <Badge color={found.alreadyMember ? 'indigo' : 'gray'}>{found.alreadyMember ? 'In advising system' : 'Not in advising system'}</Badge>
+                {found.assignedStudentCount > 0 && <Badge color="amber">{found.assignedStudentCount === 1 ? '1 assigned student' : `${found.assignedStudentCount} assigned students`}</Badge>}
                 {foundInactive && <Badge color="red">Account deactivated</Badge>}
               </div>
             </div>
@@ -178,11 +180,12 @@ export default function AdvisorManagementPage() {
           <div className="p-6"><EmptyState icon={UsersRound} title="No advisors in the advising system" description="Add an advisor using their GUC email above." /></div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[40rem] text-left text-sm">
+            <table className="w-full min-w-[48rem] text-left text-sm">
               <thead className="bg-gray-50 text-xs uppercase tracking-wider text-gray-500">
                 <tr>
                   <th scope="col" className="px-6 py-3 font-semibold">Full name</th>
                   <th scope="col" className="px-6 py-3 font-semibold">GUC email</th>
+                  <th scope="col" className="px-6 py-3 text-right font-semibold">Assigned students</th>
                   <th scope="col" className="px-6 py-3 font-semibold">Account</th>
                   <th scope="col" className="px-6 py-3 text-right font-semibold">Action</th>
                 </tr>
@@ -192,6 +195,7 @@ export default function AdvisorManagementPage() {
                   <tr key={advisor.id}>
                     <td className="break-words px-6 py-4 font-medium text-gray-900">{advisor.fullName}</td>
                     <td className="break-all px-6 py-4 text-gray-600">{advisor.email}</td>
+                    <td className="px-6 py-4 text-right tabular-nums text-gray-700">{advisor.assignedStudentCount ?? 0}</td>
                     <td className="px-6 py-4"><Badge color={advisor.accountStatus === 'active' ? 'green' : 'red'}>{advisor.accountStatus === 'active' ? 'Active' : 'Deactivated'}</Badge></td>
                     <td className="px-6 py-4 text-right">
                       <button
@@ -224,7 +228,16 @@ export default function AdvisorManagementPage() {
       >
         {pending?.action === 'add'
           ? <>{pending?.advisor.email} will join the advising system and can be assigned advising students. They will be notified by email.</>
-          : <>{pending?.advisor.email} will leave the advising system. Their previous actions stay in the schedule history, and they will be notified by email.</>}
+          : (
+            <>
+              {pending?.advisor.email} will leave the advising system. Their previous actions stay in the schedule history, and they will be notified by email.
+              {pending?.advisor.assignedStudentCount > 0 && (
+                <span className="mt-2 block font-semibold text-amber-800">
+                  {pending.advisor.assignedStudentCount === 1 ? '1 advising student' : `${pending.advisor.assignedStudentCount} advising students`} assigned to them will become unassigned and need a new advisor.
+                </span>
+              )}
+            </>
+          )}
       </ConfirmDialog>
     </div>
   );

@@ -3,6 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
+import mongoose from 'mongoose';
 import app from '../app.js';
 import { setAuthCookie } from '../utils/tokens.js';
 import { User, Student, Staff } from '../models/index.js';
@@ -103,6 +104,13 @@ test('R10: a deactivated user’s existing session is rejected', async (t) => {
 
 /* ---------------- Req 11-13 ---------------- */
 
+// Runs the transaction callback in memory and records that the session was ended.
+function mockTransaction(t) {
+  const session = { ended: false, async withTransaction(fn) { return fn(); }, async endSession() { this.ended = true; } };
+  t.mock.method(mongoose, 'startSession', async () => session);
+  return session;
+}
+
 function advisorDoc(overrides = {}) {
   return {
     _id: advisorId,
@@ -119,9 +127,10 @@ function advisorDoc(overrides = {}) {
 test('R11: lookup shows the advisor’s full name for a valid GUC email and rejects other domains', async (t) => {
   const request = await requestFor(t, 'coordinator');
   t.mock.method(User, 'findOne', async () => advisorDoc({ accountStatus: 'inactive' }));
+  t.mock.method(Student, 'countDocuments', async () => 3);
   const ok = await request('GET', '/advisors/lookup?email=MONA@guc.edu.eg');
   assert.equal(ok.status, 200);
-  assert.deepEqual(ok.body, { fullName: 'Dr. Mona', email: 'mona@guc.edu.eg', alreadyMember: false, accountStatus: 'inactive' });
+  assert.deepEqual(ok.body, { fullName: 'Dr. Mona', email: 'mona@guc.edu.eg', alreadyMember: false, accountStatus: 'inactive', assignedStudentCount: 3 });
   assert.equal((await request('GET', '/advisors/lookup?email=mona@student.guc.edu.eg')).status, 400);
   assert.equal((await request('GET', '/advisors/lookup?email=')).status, 400);
 });
@@ -169,21 +178,69 @@ test('R11: adding is refused for members, deactivated accounts and a lost race',
   assert.equal((await request('POST', '/advisors', { email: 'mona@guc.edu.eg' })).status, 409);
 });
 
-test('R12 + R13: removing only flips membership (history kept) and emails the advisor, even if deactivated', async (t) => {
+test('R12 + R13: removing flips membership, unassigns their students (history kept) and emails them', async (t) => {
   const request = await requestFor(t, 'coordinator');
   t.mock.method(User, 'findOne', async () => advisorDoc({ accountStatus: 'inactive', advising: { isMember: true, history: [] } }));
+  const session = mockTransaction(t);
   let update;
-  t.mock.method(Staff, 'findOneAndUpdate', async (filter, change) => {
-    update = { filter, change };
+  t.mock.method(Staff, 'findOneAndUpdate', async (filter, change, options) => {
+    update = { filter, change, options };
     return advisorDoc({ advising: { isMember: false, history: [{ action: 'added' }, { action: 'removed' }] } });
   });
+  let unassign;
+  t.mock.method(Student, 'updateMany', async (filter, change, options) => { unassign = { filter, change, options }; return { modifiedCount: 2 }; });
+
   const res = await request('DELETE', `/advisors/${encodeURIComponent('mona@guc.edu.eg')}`);
   assert.equal(res.status, 200);
   assert.equal(res.body.emailSent, true);
+  assert.equal(res.body.unassignedStudents, 2);
+  assert.match(res.body.message, /2 students are now unassigned/);
   assert.equal(update.filter['advising.isMember'], true);
   assert.equal(update.change.$set['advising.isMember'], false);
   assert.equal(update.change.$push['advising.history'].action, 'removed');
-  assert.equal(update.change.$unset, undefined);
+  assert.equal(update.options.session, session);
+  // Students: only the advisor link is cleared and the open history entry closed; nothing is removed.
+  assert.equal(String(unassign.filter.assignedAdvisor), advisorId);
+  assert.equal(unassign.change.$set.assignedAdvisor, null);
+  assert.ok(unassign.change.$set['advisorHistory.$[open].unassignedAt'] instanceof Date);
+  assert.equal(String(unassign.change.$set['advisorHistory.$[open].unassignedBy']), meId);
+  assert.deepEqual(Object.keys(unassign.change), ['$set']);
+  assert.equal(String(unassign.options.arrayFilters[0]['open.advisor']), advisorId);
+  assert.equal(unassign.options.arrayFilters[0]['open.unassignedAt'], null);
+  assert.equal(unassign.options.session, session);
+  assert.ok(session.ended);
+});
+
+test('R12: if the removal loses a race nothing is unassigned', async (t) => {
+  const request = await requestFor(t, 'coordinator');
+  t.mock.method(User, 'findOne', async () => advisorDoc({ advising: { isMember: true, history: [] } }));
+  const session = mockTransaction(t);
+  t.mock.method(Staff, 'findOneAndUpdate', async () => null);
+  const updateMany = t.mock.method(Student, 'updateMany', async () => ({ modifiedCount: 0 }));
+  assert.equal((await request('DELETE', '/advisors/mona@guc.edu.eg')).status, 409);
+  assert.equal(updateMany.mock.callCount(), 0);
+  assert.ok(session.ended);
+});
+
+test('R12: removing an advisor with no students says nothing about unassigning', async (t) => {
+  const request = await requestFor(t, 'coordinator');
+  t.mock.method(User, 'findOne', async () => advisorDoc({ advising: { isMember: true, history: [] } }));
+  mockTransaction(t);
+  t.mock.method(Staff, 'findOneAndUpdate', async () => advisorDoc({ advising: { isMember: false, history: [{ action: 'removed' }] } }));
+  t.mock.method(Student, 'updateMany', async () => ({ modifiedCount: 0 }));
+  const res = await request('DELETE', '/advisors/mona@guc.edu.eg');
+  assert.equal(res.status, 200);
+  assert.equal(res.body.unassignedStudents, 0);
+  assert.equal(res.body.message, 'Dr. Mona was removed from the advising system');
+});
+
+test('R12: the advisor list reports how many students each advisor has', async (t) => {
+  const request = await requestFor(t, 'coordinator');
+  t.mock.method(User, 'find', () => query([advisorDoc({ advising: { isMember: true } })]));
+  t.mock.method(Student, 'aggregate', async () => [{ _id: advisorId, count: 4 }]);
+  const res = await request('GET', '/advisors');
+  assert.equal(res.status, 200);
+  assert.equal(res.body.advisors[0].assignedStudentCount, 4);
 });
 
 test('R12: removing a non-member is refused', async (t) => {
