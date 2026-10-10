@@ -41,7 +41,7 @@ async function assertCodeAvailable(code, exceptId) {
 }
 
 // POST /api/courses  → adds a course to the catalogue
-// Body: { code, name, contactHours: { lecture, tutorial, lab }, courseType, discipline, faculty,
+// Body: { code, name, contactHours: { lecture, tutorial, lab }, courseType, faculty,
 //         placements: [{ major, semester }], offeringSeasons, prerequisites: [codes], isBachelorProject, description }
 export async function createCourse(req, res) {
     const body = req.body ?? {}; // Express 5 leaves req.body undefined when no JSON is sent
@@ -61,7 +61,6 @@ export async function createCourse(req, res) {
         contactHours,
         creditHours,
         courseType: body.courseType,
-        discipline: body.discipline,
         faculty: body.faculty,
         placements: readPlacements(body.placements),
         offeringSeasons: body.offeringSeasons,
@@ -150,9 +149,10 @@ async function assertNoPrerequisiteLoop(courseId, prerequisiteIds) {
     }
 }
 
-const UPDATABLE_FIELDS = ['code', 'name', 'contactHours', 'courseType', 'discipline', 'faculty', 'placements',
+// discipline is not here: the model derives it from the code.
+const UPDATABLE_FIELDS = ['code', 'name', 'contactHours', 'courseType', 'faculty', 'placements',
     'offeringSeasons', 'prerequisites', 'isBachelorProject', 'description'];
-const SIMPLE_FIELDS = ['name', 'courseType', 'discipline', 'faculty', 'offeringSeasons', 'isBachelorProject', 'description'];
+const SIMPLE_FIELDS = ['name', 'courseType', 'faculty', 'offeringSeasons', 'isBachelorProject', 'description'];
 
 // PATCH /api/courses/:id  → updates a course (Req 20). Only the fields sent are changed;
 // same body shape as POST. Sending contactHours recalculates creditHours.

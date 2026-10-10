@@ -28,7 +28,9 @@ export function buildStudentFilter(query, user) {
   const filter = studentDirectoryFilter(user, studentType);
 
   if (search && String(search).trim()) {
-    const pattern = { $regex: escapeRegex(String(search).trim()), $options: 'i' };
+    // Req 51: any run of spaces in a full name matches any run of spaces ("Ahmed  Khaled" finds "Ahmed Khaled").
+    const text = String(search).trim().split(/\s+/).map(escapeRegex).join('\\s+');
+    const pattern = { $regex: text, $options: 'i' };
     filter.$or = [{ studentId: pattern }, { fullName: pattern }, { email: pattern }];
   }
   if (advisor) {
@@ -43,8 +45,22 @@ export function buildStudentFilter(query, user) {
     filter.currentSemester = n;
   }
   if (standing) filter.academicStanding = oneOf(standing, E.values(E.ACADEMIC_STANDING), 'Academic standing');
-  if (status) filter['workflow.status'] = oneOf(status, E.values(E.WORKFLOW_STATUS), 'Workflow status');
-  if (blockingStep) filter['workflow.blockingStep'] = oneOf(blockingStep, E.values(E.BLOCKING_STEPS), 'Blocking step');
+  // An advising student with no stored workflow is shown as Not Started / Advisor builds draft
+  // (WorkflowService.calculateStatus), so filtering by those values must find them too.
+  // ($and, because search already uses $or.)
+  const notStartedYet = { studentType: E.STUDENT_TYPES.ADVISING, 'workflow.status': null };
+  const either = [];
+  if (status) {
+    oneOf(status, E.values(E.WORKFLOW_STATUS), 'Workflow status');
+    if (status === E.WORKFLOW_STATUS.NOT_STARTED) either.push({ $or: [{ 'workflow.status': status }, notStartedYet] });
+    else filter['workflow.status'] = status;
+  }
+  if (blockingStep) {
+    oneOf(blockingStep, E.values(E.BLOCKING_STEPS), 'Blocking step');
+    if (blockingStep === E.BLOCKING_STEPS.BUILD_DRAFT) either.push({ $or: [{ 'workflow.blockingStep': blockingStep }, notStartedYet] });
+    else filter['workflow.blockingStep'] = blockingStep;
+  }
+  if (either.length) filter.$and = either;
   if (accountStatus) filter.accountStatus = oneOf(accountStatus, E.values(E.ACCOUNT_STATUS), 'Account status');
   // Req 52: advising reason and pending-request type.
   if (advisingReason) filter.advisingReasons = oneOf(advisingReason, E.values(E.ADVISING_REASONS), 'Advising reason');

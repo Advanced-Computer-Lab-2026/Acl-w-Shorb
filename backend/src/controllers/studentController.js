@@ -24,6 +24,30 @@ export async function getMyAdvisor(req, res) {
     });
 }
 
+// GET /api/students/advisor-options — choices for the directory's Advisor filter (Req 8, 52).
+// Advisors in the advising system (Req 11), plus anyone removed from it (Req 12) who still has advising
+// students assigned, so those students stay filterable. Accounts that never joined advising and have
+// no students are left out.
+export async function getAdvisorFilterOptions(req, res) {
+  const assigned = await Student.distinct('assignedAdvisor', {
+    studentType: E.STUDENT_TYPES.ADVISING, assignedAdvisor: { $ne: null },
+  });
+  const advisors = await User.find({
+    role: E.ROLES.ADVISOR,
+    $or: [{ 'advising.isMember': true }, { _id: { $in: assigned } }],
+  }).select('fullName advising.isMember').sort({ fullName: 1 }).lean();
+
+  const withStudents = new Set(assigned.map(String));
+  res.json({
+    advisors: advisors.map((a) => ({
+      id: a._id,
+      fullName: a.fullName,
+      inAdvising: Boolean(a.advising?.isMember),
+      hasAssignedStudents: withStudents.has(String(a._id)),
+    })),
+  });
+}
+
 // PUT /api/students/:id/advisor  { advisorEmail }
 // Only touches assignedAdvisor + advisorHistory. Schedule, requests and plans are never modified.
 export async function assignAdvisor(req, res) {

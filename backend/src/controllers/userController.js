@@ -4,7 +4,7 @@ import { User, Student } from '../models/User.js';
 import httpError from '../utils/httpError.js';
 import { WorkflowService } from '../services/workflowService.js';
 import { assertStudentDirectoryAccess } from '../services/studentAccess.js';
-import { buildStudentFilter } from '../services/studentDirectory.js';
+import { buildStudentFilter, escapeRegex } from '../services/studentDirectory.js';
 
 /**
  * Student directory for Coordinators and Admins, with advising-only access for Advisors.
@@ -124,6 +124,45 @@ export async function getMyProfile(req, res) {
     advising: user.advising
       ? { isMember: user.advising.isMember }
       : null,
+  });
+}
+
+// GET /api/users?search=&role=&accountStatus= — Req 10: every account the Administrator can activate
+// or deactivate (students and staff). Search matches full name, GUC email or student ID.
+export async function listUsers(req, res) {
+  const { search, role, accountStatus } = req.query;
+  const filter = {};
+  if (role) {
+    if (!Object.values(E.ROLES).includes(role)) throw httpError(400, 'Invalid role');
+    filter.role = role;
+  }
+  if (accountStatus) {
+    if (!Object.values(E.ACCOUNT_STATUS).includes(accountStatus)) throw httpError(400, 'Invalid account status');
+    filter.accountStatus = accountStatus;
+  }
+  const text = String(search ?? '').trim();
+  if (text) {
+    const pattern = new RegExp(escapeRegex(text), 'i');
+    filter.$or = [{ fullName: pattern }, { email: pattern }, { studentId: pattern }];
+  }
+
+  const users = await User.find(filter)
+    .select('fullName email role studentId studentType accountStatus accountStatusChangedAt')
+    .sort({ role: 1, fullName: 1 })
+    .lean();
+
+  res.json({
+    users: users.map((u) => ({
+      id: u._id,
+      fullName: u.fullName,
+      email: u.email,
+      role: u.role,
+      studentId: u.studentId ?? null,
+      studentType: u.studentType ?? null,
+      accountStatus: u.accountStatus,
+      accountStatusChangedAt: u.accountStatusChangedAt ?? null,
+      isSelf: String(u._id) === String(req.user._id),
+    })),
   });
 }
 

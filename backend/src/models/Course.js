@@ -95,6 +95,12 @@ courseSchema.virtual('isTutorialOnly').get(function isTutorialOnly() {
   return E.TUTORIAL_ONLY_DISCIPLINES.includes(this.discipline);
 });
 
+// Discipline follows the code prefix (CSEN -> cs, DE -> german, ...). Set on create and whenever
+// the code changes; runs before the tutorial-only check below, which depends on it.
+courseSchema.pre('validate', function deriveDiscipline() {
+  if (this.isNew || this.isModified('code')) this.discipline = E.disciplineForCode(this.code);
+});
+
 // English / German courses have tutorial hours only. Checked when the hours or discipline change,
 // so an older catalogue entry can still be edited until its hours are fixed.
 courseSchema.pre('validate', function tutorialOnlyHours() {

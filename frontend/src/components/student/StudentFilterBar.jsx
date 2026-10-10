@@ -1,7 +1,7 @@
 // Req 8 / Req 52: student directory filters. They combine, live in the URL, and "Reset all filters" (on the
 // page) clears them. Advisors only see advising students, so they get the advising filters only.
 import { useEffect, useState } from 'react';
-import { advisorApi } from '../../api/advisorApi';
+import { userApi } from '../../api/userApi';
 import { inputClass, labelClass } from '../offerings/fieldStyles';
 import {
   ADVISING_REASON_LABELS, BLOCKING_STEP_LABELS, NORMAL_WORKFLOW_STATUSES, PENDING_REQUEST_LABELS,
@@ -23,20 +23,23 @@ function Filter({ id, label, value, options, onChange, allLabel = 'All' }) {
   );
 }
 
-/** Advisor dropdown: "My assigned students" (an advisor's own id), every advisor, and Unassigned. */
+/**
+ * Advisor dropdown: "My assigned students" (an advisor's own id), the advisors in the advising system
+ * (plus removed ones who still have students, labelled), and Unassigned. The server picks who qualifies.
+ */
 function useAdvisorOptions(currentUserId) {
   const [advisors, setAdvisors] = useState([]);
   useEffect(() => {
-    let cancelled = false;
-    advisorApi.getAdvisors()
-      .then((data) => { if (!cancelled) setAdvisors(data.advisors || []); })
-      .catch(() => { if (!cancelled) setAdvisors([]); }); // the other filters still work
-    return () => { cancelled = true; };
+    const controller = new AbortController();
+    userApi.fetchAdvisorFilterOptions({ signal: controller.signal })
+      .then((data) => setAdvisors(data.advisors || []))
+      .catch(() => { if (!controller.signal.aborted) setAdvisors([]); }); // the other filters still work
+    return () => controller.abort();
   }, []);
   const others = advisors.filter((a) => String(a.id) !== String(currentUserId));
   return [
     ...(currentUserId && advisors.some((a) => String(a.id) === String(currentUserId)) ? [{ value: String(currentUserId), label: 'My assigned students' }] : []),
-    ...others.map((a) => ({ value: String(a.id), label: a.fullName })),
+    ...others.map((a) => ({ value: String(a.id), label: a.inAdvising ? a.fullName : `${a.fullName} (removed from advising)` })),
     { value: 'unassigned', label: 'Unassigned' },
   ];
 }

@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import * as E from '../constants/index.js';
-import { getMyProfile, updateAccountStatus , searchStudents } from '../controllers/userController.js';
+import { getMyProfile, listUsers, updateAccountStatus, searchStudents } from '../controllers/userController.js';
 import { getMyWallet } from '../controllers/walletController.js';
 import { getMyAcademicHistory } from '../controllers/academicHistoryController.js';
 import {
@@ -22,6 +22,8 @@ router.post('/me/scheduling-preferences', requireAuth, requireRole(E.ROLES.STUDE
 router.patch('/me/scheduling-preferences/:preferenceId', requireAuth, requireRole(E.ROLES.STUDENT), updateMySchedulingPreference);
 router.delete('/me/scheduling-preferences/:preferenceId', requireAuth, requireRole(E.ROLES.STUDENT), deleteMySchedulingPreference);
 router.put('/me/scheduling-preferences', requireAuth, requireRole(E.ROLES.STUDENT), saveMySchedulingPreferences);
+// Req 10: Administrator lists accounts and activates / deactivates them.
+router.get('/', requireAuth, requireRole(E.ROLES.ADMINISTRATOR), listUsers);
 router.patch('/:id/status', requireAuth, requireRole(E.ROLES.ADMINISTRATOR), updateAccountStatus);
 
 // Student search autocomplete endpoint for Staff/Advisors
