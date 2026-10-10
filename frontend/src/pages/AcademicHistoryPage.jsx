@@ -403,11 +403,11 @@ export default function AcademicHistoryPage({ studentId, embedded = false }) {
           </div>
           <button
             type="button"
-            onClick={() => navigate(-1)}
+            onClick={() => navigate('/student')}
             className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/5 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-indigo-900"
           >
             <ArrowLeft aria-hidden="true" className="h-4 w-4" />
-            Back
+            Back to dashboard
           </button>
         </div>
       </header>}

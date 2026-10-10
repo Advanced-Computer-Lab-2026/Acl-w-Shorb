@@ -16,6 +16,9 @@ import {
 } from '../../constants/courseOfferings';
 import { inputClass, labelClass, iconButtonClass, linkButtonClass } from './fieldStyles';
 
+// Must match TEACHING_HOURS in the backend: the timetable grid only draws 08:15-17:15.
+const TEACHING_DAY = Object.freeze({ start: '08:15', end: '17:15' });
+
 let nextKey = 0;
 const meetingRow = (m = {}) => ({
   key: `m${nextKey++}`, day: m.day || '', startTime: m.startTime || '', endTime: m.endTime || '', room: m.room || '',
@@ -105,6 +108,9 @@ export default function SlotFormDialog({
       if (!m.day) problems.push('Choose a day.');
       if (!m.startTime || !m.endTime) problems.push('Set the start and end time.');
       else if (m.endTime <= m.startTime) problems.push('End time must be after the start time.');
+      else if (m.startTime < TEACHING_DAY.start || m.endTime > TEACHING_DAY.end) {
+        problems.push(`Classes must start at ${TEACHING_DAY.start} or later and end by ${TEACHING_DAY.end}.`);
+      }
       if (!m.room.trim()) problems.push('Enter a room.');
       if (problems.length) e.meetings[m.key] = problems.join(' ');
     });
@@ -360,8 +366,8 @@ export default function SlotFormDialog({
                 <option value="">Day</option>
                 {WEEK_DAYS.map((d) => <option key={d.value} value={d.value}>{d.label}</option>)}
               </select>
-              <input type="time" value={m.startTime} onChange={(e) => updateMeeting(m.key, { startTime: e.target.value })} aria-label={`Meeting ${i + 1} start time`} className={inputClass(errors.meetings?.[m.key] && !m.startTime)} />
-              <input type="time" value={m.endTime} onChange={(e) => updateMeeting(m.key, { endTime: e.target.value })} aria-label={`Meeting ${i + 1} end time`} className={inputClass(errors.meetings?.[m.key] && !m.endTime)} />
+              <input type="time" min={TEACHING_DAY.start} max={TEACHING_DAY.end} value={m.startTime} onChange={(e) => updateMeeting(m.key, { startTime: e.target.value })} aria-label={`Meeting ${i + 1} start time`} className={inputClass(errors.meetings?.[m.key] && !m.startTime)} />
+              <input type="time" min={TEACHING_DAY.start} max={TEACHING_DAY.end} value={m.endTime} onChange={(e) => updateMeeting(m.key, { endTime: e.target.value })} aria-label={`Meeting ${i + 1} end time`} className={inputClass(errors.meetings?.[m.key] && !m.endTime)} />
               <input value={m.room} onChange={(e) => updateMeeting(m.key, { room: e.target.value })} placeholder="Room, e.g. C7.201" aria-label={`Meeting ${i + 1} room`} className={inputClass(errors.meetings?.[m.key] && !m.room.trim())} />
             </div>
             {errors.meetings?.[m.key] && <p className="mt-2 text-sm text-red-600">{errors.meetings[m.key]}</p>}

@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { AlertCircle, ArrowLeft, UserRound } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import useAuth from '../context/useAuth';
+import { homeFor } from '../constants/roles';
 import StudentSearchBar from '../components/SearchBar';
 import StudentHeaderBanner from '../components/StudentHeaderBanner';
 import ScheduleGrid from '../components/ScheduleGrid';
@@ -9,6 +11,7 @@ import { scheduleApi } from '../api/scheduleApi';
 
 export default function StudentScheduleLookup() {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [selectedStudent, setSelectedStudent] = useState(null);
   const [availableSchedules, setAvailableSchedules] = useState([]);
   const [selectedSchedule, setSelectedSchedule] = useState(null);
@@ -87,11 +90,11 @@ export default function StudentScheduleLookup() {
           </div>
           <button
             type="button"
-            onClick={() => navigate(-1)}
+            onClick={() => navigate(homeFor(user))}
             className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/5 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-indigo-900"
           >
             <ArrowLeft aria-hidden="true" className="h-4 w-4" />
-            Back
+            Back to home
           </button>
         </div>
       </header>

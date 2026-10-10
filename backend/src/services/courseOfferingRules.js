@@ -199,9 +199,13 @@ export function sortSections(sections) {
     || (a.groupNumber - b.groupNumber));
 }
 
+const hhmm = (minutes) => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+const TEACHING_DAY_TEXT = { start: hhmm(E.TEACHING_HOURS.START), end: hhmm(E.TEACHING_HOURS.END) };
+
 /**
  * Validates and normalizes a slot's weekly meetings. Throws 400 with every problem listed.
  * Accepts { day, startTime: "08:15", endTime: "09:45", room } or startMinute / endMinute numbers.
+ * Meetings must fall inside the teaching day, 08:15-17:15 (E.TEACHING_HOURS).
  */
 export function parseMeetings(raw) {
   if (!Array.isArray(raw) || raw.length === 0) throw httpError(400, 'A slot needs at least one meeting (day, start time, end time and room)');
@@ -216,6 +220,10 @@ export function parseMeetings(raw) {
     if (Number.isNaN(startMinute) || startMinute < 0 || startMinute > 1439) problems.push(`Meeting ${n}: start time must look like 08:15`);
     if (Number.isNaN(endMinute) || endMinute < 1 || endMinute > 1440) problems.push(`Meeting ${n}: end time must look like 09:45`);
     else if (!Number.isNaN(startMinute) && endMinute <= startMinute) problems.push(`Meeting ${n}: end time must be after the start time`);
+    else if (!Number.isNaN(startMinute) && (startMinute < E.TEACHING_HOURS.START || endMinute > E.TEACHING_HOURS.END)) {
+      // Outside the teaching day the class would not appear on any timetable (e.g. a 17:30 start).
+      problems.push(`Meeting ${n}: classes must start at ${TEACHING_DAY_TEXT.start} or later and end by ${TEACHING_DAY_TEXT.end}`);
+    }
     if (!room) problems.push(`Meeting ${n}: room is required`);
     return { day, startMinute, endMinute, room };
   });

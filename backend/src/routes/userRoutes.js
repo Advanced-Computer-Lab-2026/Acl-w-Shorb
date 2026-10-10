@@ -27,6 +27,7 @@ router.get('/', requireAuth, requireRole(E.ROLES.ADMINISTRATOR), listUsers);
 router.patch('/:id/status', requireAuth, requireRole(E.ROLES.ADMINISTRATOR), updateAccountStatus);
 
 // Student search autocomplete endpoint for Staff/Advisors
-router.get('/search', requireAuth, searchStudents);
+// Staff-only student search (Schedule Lookup page). Students must never list other students (rule 6).
+router.get('/search', requireAuth, requireRole(E.ROLES.ADVISOR, E.ROLES.COORDINATOR, E.ROLES.ADMINISTRATOR), searchStudents);
 
 export default router;

@@ -44,6 +44,9 @@ const SEASONS = Object.freeze({ WINTER: 'winter', SPRING: 'spring', SUMMER: 'sum
 const WEEK_DAYS = Object.freeze(['SAT', 'SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI']);
 // Days a course-offering slot may meet on: no Friday slots.
 const TEACHING_DAYS = Object.freeze(WEEK_DAYS.filter((d) => d !== 'FRI'));
+// The teaching day (minutes since midnight): 1st period starts 08:15, 5th period ends 17:15.
+// Every class must fit inside it; it is also what the weekly timetable grid draws.
+const TEACHING_HOURS = Object.freeze({ START: 495, END: 1035 });
 
 // Req 18
 const COURSE_TYPES = Object.freeze({ CORE: 'core', ELECTIVE: 'elective', HUMA: 'huma' });
@@ -346,7 +349,7 @@ const values = (obj) => Object.values(obj);
 
 export {
   ROLES, USER_KINDS, ACCOUNT_STATUS, ENROLLMENT_STATUS, STUDENT_TYPES, MAJORS, PLACEMENT_MAJORS,
-  FACULTIES, ACADEMIC_STANDING, ADVISING_REASONS, SEASONS, WEEK_DAYS, TEACHING_DAYS, COURSE_TYPES, DISCIPLINES,
+  FACULTIES, ACADEMIC_STANDING, ADVISING_REASONS, SEASONS, WEEK_DAYS, TEACHING_DAYS, TEACHING_HOURS, COURSE_TYPES, DISCIPLINES,
   COMPONENT_TYPES, INSTRUCTOR_KINDS, INSTRUCTOR_KIND_FOR_SLOT, TUTORIAL_ONLY_DISCIPLINES, PUBLICATION_STATUS, SCHEDULE_KINDS, SCHEDULE_STATES, WORKFLOW_STATUS,
   WORKFLOW_STATUS_LABELS, BLOCKING_STEPS, PENDING_REQUEST_TYPES, SCHEDULE_ITEM_SOURCES,
   SCHEDULE_ITEM_STATES, VALIDATION_ISSUE_CODES, SWAP_STATUS, SLOT_CHANGE_STATUS, DECISION_STATUS,
