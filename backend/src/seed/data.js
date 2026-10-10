@@ -711,6 +711,12 @@ export const testNormalStudents = [
   { studentId: '61-1104', fullName: 'Hazem Galal', email: 'hazem.galal@student.guc.edu.eg', major: 'CS', currentSemester: 7, targetGpa: 2.4 },
   { studentId: '60-1105', fullName: 'Jana Wagdy', email: 'jana.wagdy@student.guc.edu.eg', major: 'CS', currentSemester: 9, targetGpa: 1.8 },
   { studentId: '60-1106', fullName: 'Ziad Hamdy', email: 'ziad.hamdy@student.guc.edu.eg', major: 'CS', currentSemester: 9, targetGpa: 2.2 },
+  // More students for the tutorial model (Reqs 30, 34-37): two tutorials of one group, two groups, one unassigned.
+  { studentId: '62-1103', fullName: 'Omar Fekry', email: 'omar.fekry@student.guc.edu.eg', major: 'CS', currentSemester: 5, targetGpa: 2.0 },
+  { studentId: '62-1104', fullName: 'Mariam Adel', email: 'mariam.adel@student.guc.edu.eg', major: 'CS', currentSemester: 5, targetGpa: 1.6 },
+  { studentId: '62-2103', fullName: 'Hana Sobhy', email: 'hana.sobhy@student.guc.edu.eg', major: 'DMET', currentSemester: 5, targetGpa: 2.1 },
+  { studentId: '61-1105', fullName: 'Nadine Hassan', email: 'nadine.hassan@student.guc.edu.eg', major: 'CS', currentSemester: 7, targetGpa: 1.9 },
+  { studentId: '60-1107', fullName: 'Ali Badawy', email: 'ali.badawy@student.guc.edu.eg', major: 'CS', currentSemester: 9, targetGpa: 2.5 },
 ];
 
 // ---- Standard schedule group assignments (Req 30) ---------------------------
@@ -719,7 +725,7 @@ export const testNormalStudents = [
 // Each gets a processed standard schedule copied from that tutorial's timetable, like the
 // Coordinator's "assign" (completed swaps below then move students).
 // Left unassigned on purpose, so Req 30 "assign" can be tested: Salma Hegazy (CS 5),
-// Hazem Galal (CS 7). Mostafa Ayman is deactivated, so he cannot be assigned.
+// Hazem Galal (CS 7), Hana Sobhy (DMET 5). Mostafa Ayman is deactivated, so he cannot be assigned.
 export const groupAssignments = {
   '62-1101': 1, // Karim Mostafa, CS 5 Group 1 Tut 1
   '62-2101': 1, // Nour Elshamy, DMET 5 Group 1 Tut 1
@@ -728,6 +734,10 @@ export const groupAssignments = {
   '61-1103': 3, // Malak Ezzat, CS 7 Group 2 Tut 3
   '60-1105': 1, // Jana Wagdy, CS 9 Group 1 Tut 1
   '60-1106': 3, // Ziad Hamdy, CS 9 Group 2 Tut 3
+  '62-1103': 2, // Omar Fekry, CS 5 Group 1 Tut 2 (same group as Karim, other tutorial)
+  '62-1104': 4, // Mariam Adel, CS 5 Group 2 Tut 4
+  '61-1105': 2, // Nadine Hassan, CS 7 Group 1 Tut 2 (same group as Yahia Hosny)
+  '60-1107': 2, // Ali Badawy, CS 9 Group 1 Tut 2 (can also complete Ziad's open request)
 };
 
 // ---- Whole-schedule swap requests (Req 34-39) -------------------------------
