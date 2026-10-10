@@ -14,6 +14,10 @@ export const getCourse = (id) => api.get(`/courses/${id}`).then((res) => res.dat
 
 export const createCourse = (course) => api.post('/courses', course).then((res) => res.data);
 
+export const importCourses = (csv) => api.post('/courses/import', csv, {
+  headers: { 'Content-Type': 'text/csv; charset=utf-8' },
+}).then((res) => res.data);
+
 // Send only the fields that changed.
 export const updateCourse = (id, changes) => api.patch(`/courses/${id}`, changes).then((res) => res.data);
 

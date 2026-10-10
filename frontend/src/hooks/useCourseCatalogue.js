@@ -64,6 +64,7 @@ export default function useCourseCatalogue() {
     setSearchText,
     clearFilters,
     restore,
+    refresh: () => setReloadKey((k) => k + 1),
     hasFilters: FILTER_KEYS.some((k) => filters[k]),
     courses: result.courses,
     error: result.error,
