@@ -70,12 +70,13 @@ const LoginPage = () => {
           <form onSubmit={handleSubmit} className="space-y-6">
             {/* Email Field */}
             <div className="space-y-2">
-              <label className="text-sm font-semibold text-gray-700 block">University Email</label>
+              <label htmlFor="login-email" className="text-sm font-semibold text-gray-700 block">University Email</label>
               <div className="relative group">
                 <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-gray-400 group-focus-within:text-indigo-600 transition-colors">
                   <Mail className="w-5 h-5" />
                 </div>
                 <input
+                  id="login-email"
                   type="email"
                   name="email"
                   value={formData.email}
@@ -89,12 +90,13 @@ const LoginPage = () => {
 
             {/* Password Field */}
             <div className="space-y-2">
-              <label className="text-sm font-semibold text-gray-700 block">Password</label>
+              <label htmlFor="login-password" className="text-sm font-semibold text-gray-700 block">Password</label>
               <div className="relative group">
                 <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-gray-400 group-focus-within:text-indigo-600 transition-colors">
                   <Lock className="w-5 h-5" />
                 </div>
                 <input
+                  id="login-password"
                   type={showPassword ? "text" : "password"}
                   name="password"
                   value={formData.password}
@@ -106,6 +108,7 @@ const LoginPage = () => {
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
                   className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-600 transition-colors"
                 >
                   {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
@@ -144,7 +147,7 @@ const LoginPage = () => {
           {/* Footer */}
           <p className="text-center text-sm text-gray-500">
             Don't have an account?{' '}
-            <a href="#" className="text-indigo-600 font-semibold hover:underline">
+            <a href="mailto:coordinator@guc.edu.eg" className="text-indigo-600 font-semibold hover:underline">
               Contact Administration
             </a>
           </p>

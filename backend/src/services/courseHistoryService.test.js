@@ -30,12 +30,100 @@ function attempt(id, result, academicYear, extra = {}) {
   };
 }
 
+function courseDetails(row) {
+  return { code: row.code, name: row.name, creditHours: row.creditHours };
+}
+
+for (const result of ['passed', 'failed', 'unattended', 'in_progress']) {
+  test(`catalogue edits cannot change a ${result} attempt`, () => {
+    const catalogueCourse = course('1');
+    const input = {
+      student,
+      attempts: [attempt('1', result, '2024/2025')],
+      curriculumCourses: [catalogueCourse],
+    };
+    const before = classifyCourseHistory(input);
+    Object.assign(catalogueCourse, { code: 'CSEN 999', name: 'Renamed course', creditHours: 8 });
+    const after = classifyCourseHistory(input);
+
+    assert.deepEqual(after, before);
+    const category = result === 'in_progress' ? 'inProgress' : 'completed';
+    assert.deepEqual(courseDetails(after.categories[category][0]), {
+      code: 'CSEN 1', name: 'Course 1', creditHours: 4,
+    });
+    assert.equal(after.categories.notTaken.length, 0);
+  });
+}
+
+test('repeats preserve each attempt snapshot even when the course was renamed between attempts', () => {
+  const { categories } = classifyCourseHistory({
+    student,
+    curriculumCourses: [{ ...course('1'), code: 'CSEN 999', name: 'Latest name', creditHours: 8 }],
+    attempts: [
+      attempt('1', 'unattended', '2022/2023'),
+      attempt('1', 'failed', '2023/2024', {
+        courseCode: 'CSEN 101', courseName: 'Second name', creditHours: 5,
+      }),
+      attempt('1', 'in_progress', '2024/2025', {
+        courseCode: 'CSEN 201', courseName: 'Third name', creditHours: 6,
+      }),
+    ],
+  });
+
+  assert.deepEqual(categories.completed.map(courseDetails), [
+    { code: 'CSEN 1', name: 'Course 1', creditHours: 4 },
+    { code: 'CSEN 101', name: 'Second name', creditHours: 5 },
+  ]);
+  assert.deepEqual(categories.inProgress.map(courseDetails), [
+    { code: 'CSEN 201', name: 'Third name', creditHours: 6 },
+  ]);
+  assert.equal(categories.failed.length, 0);
+  assert.equal(categories.notTaken.length, 0);
+});
+
+test('future unattempted courses reflect catalogue edits', () => {
+  const catalogueCourse = course('7', 7);
+  const input = { student, attempts: [], curriculumCourses: [catalogueCourse] };
+  const before = classifyCourseHistory(input);
+  Object.assign(catalogueCourse, { code: 'CSEN 777', name: 'Updated course', creditHours: 6 });
+  const after = classifyCourseHistory(input);
+
+  assert.deepEqual(courseDetails(before.categories.notTaken[0]), {
+    code: 'CSEN 7', name: 'Course 7', creditHours: 4,
+  });
+  assert.deepEqual(courseDetails(after.categories.notTaken[0]), {
+    code: 'CSEN 777', name: 'Updated course', creditHours: 6,
+  });
+  assert.equal(after.categories.notTaken[0].planningStatus, 'upcoming');
+});
+
+test('attempt snapshots survive removal of the course from the catalogue', () => {
+  const { categories } = classifyCourseHistory({
+    student,
+    attempts: [attempt('1', 'passed', '2024/2025')],
+    curriculumCourses: [],
+  });
+  assert.deepEqual(courseDetails(categories.completed[0]), {
+    code: 'CSEN 1', name: 'Course 1', creditHours: 4,
+  });
+});
+
+test('zero recorded credits and an absent historical name are not replaced by catalogue values', () => {
+  const { categories } = classifyCourseHistory({
+    student,
+    attempts: [attempt('1', 'passed', '2024/2025', { creditHours: 0, courseName: undefined })],
+    curriculumCourses: [course('1')],
+  });
+  assert.deepEqual(courseDetails(categories.completed[0]), {
+    code: 'CSEN 1', name: '—', creditHours: 0,
+  });
+});
+
 test('a failed attempt followed by a pass preserves both attempts in Completed', () => {
   const result = classifyCourseHistory({
     student,
     curriculumCourses: [],
     attempts: [attempt('1', 'failed', '2023/2024'), attempt('1', 'passed', '2024/2025')],
-    attemptCourses: [course('1')],
   });
 
   assert.deepEqual(result.categories.completed.map((item) => item.grade), ['F', 'B']);
@@ -49,7 +137,6 @@ test('a failed course with an active repeat appears under In progress, not Faile
     student,
     curriculumCourses: [],
     attempts: [attempt('2', 'failed', '2023/2024'), attempt('2', 'in_progress', '2024/2025')],
-    attemptCourses: [course('2')],
   });
 
   assert.deepEqual(result.categories.inProgress.map((item) => item.code), ['CSEN 2']);
@@ -62,7 +149,6 @@ test('a failure after an earlier pass is shown under Failed / To repeat', () => 
     student,
     curriculumCourses: [],
     attempts: [attempt('3', 'passed', '2023/2024'), attempt('3', 'failed', '2024/2025')],
-    attemptCourses: [course('3')],
   });
 
   assert.deepEqual(result.categories.failed.map((item) => item.code), ['CSEN 3']);
@@ -78,7 +164,6 @@ test('every failed repeat appears in Completed with its own term and F grade', (
       attempt('31', 'failed', '2023/2024', { _id: 'attempt-2023', grade: {} }),
       attempt('31', 'failed', '2024/2025', { _id: 'attempt-2024', season: 'spring' }),
     ],
-    attemptCourses: [course('31')],
   });
 
   assert.deepEqual(result.categories.completed.map(({ grade, term }) => [grade, term]), [
@@ -99,7 +184,6 @@ test('makeup and exit exam attempts have distinct transcript terms in attempt or
       attempt('32', 'failed', '2023/2024', { attemptType: 'second_makeup' }),
       attempt('32', 'failed', '2023/2024', { attemptType: 'regular' }),
     ],
-    attemptCourses: [course('32')],
   });
 
   assert.deepEqual(result.categories.completed.map((item) => item.term), [
@@ -120,7 +204,6 @@ test('never-attempted curriculum courses are grouped by recommended semester', (
   const result = classifyCourseHistory({
     student,
     attempts: [attempt('4', 'passed', '2024/2025')],
-    attemptCourses: [course('4', 4)],
     curriculumCourses: [course('1', 1), course('5', 5), course('7', 7)],
   });
 
@@ -136,7 +219,6 @@ test('unattended attempts use U in history and remain eligible to repeat', () =>
     student,
     curriculumCourses: [course('9', 6)],
     attempts: [attempt('9', 'unattended', '2024/2025')],
-    attemptCourses: [course('9')],
   });
 
   assert.deepEqual(result.categories.failed.map(({ code, grade }) => [code, grade]), [['CSEN 9', 'U']]);
@@ -152,7 +234,6 @@ test('an unattended attempt followed by a pass stays in history as U but no long
       attempt('12', 'unattended', '2023/2024'),
       attempt('12', 'passed', '2024/2025'),
     ],
-    attemptCourses: [course('12')],
   });
 
   assert.deepEqual(result.categories.completed.map(({ grade, term }) => [grade, term]), [
@@ -170,7 +251,6 @@ test('completed attempts with missing or undetermined grades default to F', () =
       attempt('13', 'passed', '2023/2024', { grade: {} }),
       attempt('14', 'passed', '2024/2025', { grade: { letter: 'TBD' } }),
     ],
-    attemptCourses: [course('13'), course('14')],
   });
 
   assert.deepEqual(result.categories.completed.map((item) => item.grade), ['F', 'F']);
@@ -185,7 +265,6 @@ test('attempted-course categories sort by academic year, then Winter before Spri
       attempt('21', 'passed', '2023/2024', { season: 'spring' }),
       attempt('22', 'passed', '2024/2025', { season: 'winter' }),
     ],
-    attemptCourses: [course('20'), course('21'), course('22')],
   });
 
   assert.deepEqual(result.categories.completed.map((item) => item.code), ['CSEN 21', 'CSEN 22', 'CSEN 20']);

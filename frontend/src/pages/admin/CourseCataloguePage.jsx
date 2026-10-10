@@ -1,8 +1,9 @@
 // Req 19: Administrator views the course catalogue. Logic lives in useCourseCatalogue().
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { BookOpen, Plus } from 'lucide-react';
+import { BookOpen, Loader2, Plus, RotateCcw } from 'lucide-react';
 import useCourseCatalogue from '../../hooks/useCourseCatalogue';
+import errorMessage from '../../utils/errorMessage';
 import Alert from '../../components/ui/Alert';
 import Button from '../../components/ui/Button';
 import EmptyState from '../../components/ui/EmptyState';
@@ -25,12 +26,31 @@ export default function CourseCataloguePage() {
 
   // Success message sent by another page (e.g. after deleting a course). Shown once: it is removed
   // from the browser history so a refresh doesn't show it again (same idea as LoginPage).
-  const [notice] = useState(location.state?.notice || '');
+  const [notice, setNotice] = useState(location.state?.notice || '');
   useEffect(() => {
     if (location.state?.notice) {
       navigate({ pathname: location.pathname, search: location.search }, { replace: true, state: null });
     }
   }, [location.state, location.pathname, location.search, navigate]);
+
+  // Right after a delete, the message offers "Undo", which restores that course.
+  const [undoId, setUndoId] = useState(location.state?.deletedCourseId || null);
+  const [undoing, setUndoing] = useState(false);
+  const [undoError, setUndoError] = useState('');
+
+  const undoDelete = async () => {
+    setUndoing(true);
+    setUndoError('');
+    try {
+      const res = await catalogue.restore(undoId);
+      setNotice(res.message); // "CSEN 301 was restored to the catalogue"
+      setUndoId(null);
+    } catch (err) {
+      setUndoError(errorMessage(err, 'Could not restore the course.'));
+    } finally {
+      setUndoing(false);
+    }
+  };
 
   const newCourse = () => navigate('/admin/courses/new', { state: { catalogueSearch } });
 
@@ -73,7 +93,25 @@ export default function CourseCataloguePage() {
         </div>
         <Button icon={Plus} onClick={newCourse}>New course</Button>
       </div>
-      <Alert variant="success">{notice}</Alert>
+      <Alert variant="success">
+        {notice && (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span>{notice}</span>
+            {undoId && (
+              <button
+                type="button"
+                onClick={undoDelete}
+                disabled={undoing}
+                className="inline-flex items-center gap-1 font-semibold text-green-800 underline hover:text-green-900 disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-green-600 rounded"
+              >
+                {undoing ? <Loader2 className="w-4 h-4 animate-spin" /> : <RotateCcw className="w-4 h-4" />}
+                {undoing ? 'Restoring...' : 'Undo'}
+              </button>
+            )}
+          </div>
+        )}
+      </Alert>
+      <Alert>{undoError}</Alert>
       <CourseFilterBar catalogue={catalogue} />
       {content}
     </div>

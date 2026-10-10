@@ -2,17 +2,22 @@ import { BrowserRouter as Router, Routes, Route, Navigate, Outlet } from 'react-
 import LoginPage from './pages/LoginPage';
 import ForgotPasswordPage from './pages/ForgotPasswordPage';
 import PlaceholderHome from './pages/PlaceholderHome';
+import ProfilePage from './pages/ProfilePage';
+import NotificationsPage from './pages/NotificationsPage';
+import StudentSwapsPage from './pages/StudentSwapsPage';
+import SlotChangeRequestPage from './pages/SlotChangeRequestPage';
 import StudentSchedulePage from './pages/StudentSchedulePage';
 import StudentScheduleLookup from './pages/StudentScheduleLookup';
 import SwapDestinationsPage from './pages/SwapDestinationsPage';
 import StudentManagementPage from './pages/StudentManagementPage';
-import StudentDetailPage, { StudentOverviewPage, StudentProfilePage, StudentAcademicHistoryPage } from './pages/StudentDetailPage';
+import StudentDetailPage, { StudentOverviewPage, StudentProfilePage, StudentAcademicHistoryPage, StudentSchedulingPreferencesPage } from './pages/StudentDetailPage';
 import StudentRecordSchedulePage from './pages/StudentRecordSchedulePage';
 import TransactionHistoryPage from './pages/TransactionHistoryPage';
 import AcademicHistoryPage from './pages/AcademicHistoryPage';
 import SchedulingPreferencesPage from './pages/SchedulingPreferencesPage';
 import AuthProvider from './context/AuthProvider';
 import ProtectedRoute from './components/ProtectedRoute';
+import StudentTypeRoute from './components/StudentTypeRoute';
 import GuestRoute from './components/GuestRoute';
 import RedirectHome from './components/RedirectHome';
 
@@ -30,6 +35,7 @@ import TemplateBuilderPage from './pages/coordinator/TemplateBuilderPage';
 import TemplateDetailPage from './pages/coordinator/TemplateDetailPage';
 
 import { ROLES } from './constants/roles';
+import { STUDENT_TYPES } from './constants/student';
 import { LOGIN_REQUIRED_MESSAGE } from './constants/messages';
 
 function App() {
@@ -41,6 +47,10 @@ function App() {
           <Route path="/forgot-password" element={<GuestRoute><ForgotPasswordPage /></GuestRoute>} />
 
           <Route element={<ProtectedRoute><AppLayout /></ProtectedRoute>}>
+            <Route path="/profile" element={<ProfilePage />} />
+            <Route path="/notifications" element={<NotificationsPage />} />
+            <Route path="/student/swaps" element={<ProtectedRoute roles={[ROLES.STUDENT]}><StudentTypeRoute type={STUDENT_TYPES.NORMAL}><StudentSwapsPage /></StudentTypeRoute></ProtectedRoute>} />
+            <Route path="/student/slot-changes/new" element={<ProtectedRoute roles={[ROLES.STUDENT]}><StudentTypeRoute type={STUDENT_TYPES.ADVISING}><SlotChangeRequestPage /></StudentTypeRoute></ProtectedRoute>} />
             <Route path="/students" element={<ProtectedRoute roles={[ROLES.ADVISOR, ROLES.COORDINATOR, ROLES.ADMINISTRATOR]}><Outlet /></ProtectedRoute>}>
               <Route index element={<StudentManagementPage />} />
               <Route path=":studentId" element={<StudentDetailPage />}>
@@ -48,6 +58,7 @@ function App() {
                 <Route path="profile" element={<StudentProfilePage />} />
                 <Route path="schedule" element={<StudentRecordSchedulePage />} />
                 <Route path="academic-history" element={<StudentAcademicHistoryPage />} />
+                <Route path="scheduling-preferences" element={<StudentSchedulingPreferencesPage />} />
               </Route>
             </Route>
             <Route path="/student/schedule/swap" element={<ProtectedRoute roles={[ROLES.STUDENT]}><SwapDestinationsPage /></ProtectedRoute>} />

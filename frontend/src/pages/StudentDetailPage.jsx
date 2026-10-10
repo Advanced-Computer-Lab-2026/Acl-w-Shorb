@@ -1,12 +1,16 @@
 import { useEffect, useState } from 'react';
 import { Link, Outlet, useLocation, useOutletContext, useParams } from 'react-router-dom';
-import { ArrowUpRight, BookOpen, CalendarDays, Loader2, UserRound } from 'lucide-react';
+import { ArrowUpRight, BookOpen, CalendarDays, ListOrdered, Loader2, UserRound } from 'lucide-react';
 import { userApi } from '../api/userApi';
 import useAuth from '../context/useAuth';
 import { ROLES } from '../constants/roles';
 import BackLink from '../components/ui/BackLink';
 import errorMessage from '../utils/errorMessage';
 import AcademicHistoryPage from './AcademicHistoryPage';
+import {
+  ADVISING_REASON_LABELS, BLOCKING_STEP_LABELS, WORKFLOW_STATUS_LABELS, labelFor,
+} from '../constants/student';
+import StudentSchedulingPreferences from '../components/student/StudentSchedulingPreferences';
 
 function label(value) {
   return value == null || value === '' ? 'Not available' : String(value).replace(/_/g, ' ');
@@ -42,6 +46,8 @@ function StudentDetails({ studentId }) {
   const { student, loading, error } = result;
   const canViewAcademicHistory = student?.studentType === 'advising'
     && [ROLES.ADVISOR, ROLES.COORDINATOR].includes(user?.role);
+  const canViewSchedulingPreferences = student?.studentType === 'advising'
+    && [ROLES.ADVISOR, ROLES.COORDINATOR].includes(user?.role);
 
   return (
     <div className="min-w-0 space-y-6">
@@ -74,7 +80,7 @@ function StudentDetails({ studentId }) {
               </div>
             </div>
           </header>
-          <Outlet context={{ student, basePath, navigationState, canViewAcademicHistory }} />
+          <Outlet context={{ student, basePath, navigationState, canViewAcademicHistory, canViewSchedulingPreferences }} />
         </>
       ) : <p role="status">Student not found.</p>}
     </div>
@@ -82,11 +88,12 @@ function StudentDetails({ studentId }) {
 }
 
 export function StudentOverviewPage() {
-  const { basePath, navigationState, canViewAcademicHistory } = useOutletContext();
+  const { basePath, navigationState, canViewAcademicHistory, canViewSchedulingPreferences } = useOutletContext();
   const pages = [
     { path: 'profile', title: 'View profile', description: 'Academic information, advisor and workflow status', icon: UserRound },
     { path: 'schedule', title: 'View schedule', description: 'Weekly timetable and available schedule versions', icon: CalendarDays },
     ...(canViewAcademicHistory ? [{ path: 'academic-history', title: 'View academic history', description: 'Course results, current courses and remaining courses', icon: BookOpen }] : []),
+    ...(canViewSchedulingPreferences ? [{ path: 'scheduling-preferences', title: 'View scheduling preferences', description: 'Latest submission, priority order and student notes', icon: ListOrdered }] : []),
   ];
   return (
     <section aria-labelledby="student-pages-title" className="rounded-xl border border-gray-200 bg-white p-5 sm:p-8">
@@ -113,10 +120,15 @@ export function StudentProfilePage() {
       ['Faculty', student.faculty], ['Major', student.major], ['Current semester', student.currentSemester],
       ['Academic standing', student.academicStanding], ['GPA', student.gpa], ['Completed credit hours', student.completedCreditHours],
       ['Assigned advisor', student.assignedAdvisor?.fullName || 'Unassigned'], ['Advisor email', student.assignedAdvisor?.email],
+      // Req 53: why the student is in advising.
+      ...(student.studentType === 'advising'
+        ? [['Advising reasons', (student.advisingReasons || []).map((r) => labelFor(ADVISING_REASON_LABELS, r)).join(', ') || 'None recorded']]
+        : []),
     ] },
     { title: 'Workflow and account', values: [
       ['Student type', student.studentType], ['Account status', student.accountStatus], ['Enrollment status', student.enrollmentStatus],
-      ['Workflow status', student.calculatedStatus], ['Blocking step', student.calculatedBlockingStep || 'None'],
+      ['Workflow status', student.calculatedStatus ? labelFor(WORKFLOW_STATUS_LABELS, student.calculatedStatus) : 'No schedule yet'],
+      ['Blocking step', student.calculatedBlockingStep ? labelFor(BLOCKING_STEP_LABELS, student.calculatedBlockingStep) : 'None'],
       ['Last updated', student.workflow?.updatedAt ? new Date(student.workflow.updatedAt).toLocaleString() : 'No updates yet'],
     ] },
   ];
@@ -131,7 +143,8 @@ export function StudentProfilePage() {
               {values.map(([name, value]) => (
                 <div key={name} className="grid gap-1 py-4 sm:grid-cols-2 sm:gap-4">
                   <dt className="text-sm text-gray-500">{name}</dt>
-                  <dd className="break-words text-sm font-medium text-gray-900 first-letter:uppercase">{label(value)}</dd>
+                  {/* Capitalise words like "probation", but never an email address. */}
+                  <dd className={`break-words text-sm font-medium text-gray-900 ${/email/i.test(name) ? '' : 'first-letter:uppercase'}`}>{label(value)}</dd>
                 </div>
               ))}
             </dl>
@@ -146,4 +159,17 @@ export function StudentAcademicHistoryPage() {
   const { student, canViewAcademicHistory } = useOutletContext();
   if (!canViewAcademicHistory) return <p role="alert" className="rounded-lg border border-gray-200 bg-white p-6 text-gray-700">You do not have access to academic history for this student.</p>;
   return <AcademicHistoryPage key={student._id} studentId={student._id} embedded />;
+}
+
+export function StudentSchedulingPreferencesPage() {
+  const { student, basePath, navigationState, canViewSchedulingPreferences } = useOutletContext();
+  if (!canViewSchedulingPreferences) return <p role="alert" className="rounded-lg border border-gray-200 bg-white p-6 text-gray-700">You do not have access to scheduling preferences for this student.</p>;
+  return (
+    <div className="space-y-4">
+      <Link to={`${basePath}/schedule`} state={navigationState} className="inline-flex items-center gap-2 rounded text-sm font-semibold text-indigo-700 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600">
+        <CalendarDays aria-hidden="true" className="h-4 w-4" />View alongside schedule
+      </Link>
+      <StudentSchedulingPreferences key={student._id} studentId={student._id} />
+    </div>
+  );
 }

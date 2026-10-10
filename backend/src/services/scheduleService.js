@@ -5,6 +5,11 @@ import httpError from '../utils/httpError.js';
 import * as E from '../constants/index.js';
 import { getCurrentTerm } from './termService.js';
 
+// One assigned section with its meetings, so a page can name the exact slot (Req 40).
+const sectionView = (section) => (section ? {
+  id: section._id, label: section.label, groupNumber: section.groupNumber, meetings: section.meetings,
+} : null);
+
 // Helper to map DB items/entries to the flat 'events' array for the UI grid
 export const mapToGridEvents = (list = []) => {
   const events = [];
@@ -89,7 +94,20 @@ export async function fetchAndFormatSchedule(studentId, userRole, scheduleId) {
     studentId, 
     term: activeTermId,
     state: schedule.state,
-    events: mapToGridEvents(schedule.items)
+    events: mapToGridEvents(schedule.items),
+    // Per-course items with their ids, used by the slot-change request form (Req 40).
+    items: schedule.items.map((item) => ({
+      id: item._id,
+      courseCode: item.courseCode,
+      courseName: item.course?.name,
+      creditHours: item.creditHours,
+      state: item.state,
+      sections: {
+        lecture: sectionView(item.sections?.lecture),
+        tutorial: sectionView(item.sections?.tutorial),
+        lab: sectionView(item.sections?.lab),
+      },
+    })),
   };
 
   // If it's a standard schedule, pass the group metadata back to the frontend
@@ -131,4 +149,73 @@ export async function fetchScheduleVersions(studentId, userRole) {
     .select('_id state kind createdAt updatedAt processedAt readyForReviewAt')
     .sort({ processedAt: -1, createdAt: -1 })
     .lean();
+}
+
+export async function fetchStudentCourseSchedule(studentId, courseId) {
+  if (!mongoose.isValidObjectId(studentId)) throw httpError(400, 'Invalid student ID.');
+  if (!mongoose.isValidObjectId(courseId)) throw httpError(400, 'Invalid course ID.');
+
+  const student = await Student.findById(studentId).lean();
+  if (!student) throw httpError(404, 'Student not found.');
+
+  const activeTermId = await activeTermFor(student);
+
+  // FIX: Removed .lean() and used .exec() to preserve Mongoose virtuals (startTime / endTime)
+  const schedule = await Schedule.findOne({ 
+    student: studentId, 
+    term: activeTermId,
+    state: {
+      $in: [
+        E.SCHEDULE_STATES?.PROCESSED || 'processed',
+        E.SCHEDULE_STATES?.READY_FOR_REVIEW || 'ready_for_review'
+      ]
+    }
+  })
+    .populate({ path: 'items.course', select: 'code name creditHours' })
+    .populate('items.sections.lecture')
+    .populate('items.sections.tutorial')
+    .populate('items.sections.lab')
+    .populate('items.sections.lecture.instructor', 'fullName user')
+    .populate('items.sections.tutorial.instructor', 'fullName user')
+    .populate('items.sections.lab.instructor', 'fullName user')
+    .exec(); // <-- Changed from .lean()
+
+  if (!schedule) throw httpError(404, 'No active schedule found for this student.');
+
+  // Find the specific course in the student's schedule
+  const courseItem = schedule.items.find(
+    item => item.course && item.course._id.toString() === courseId.toString()
+  );
+
+  if (!courseItem) throw httpError(404, 'Course not found in your assigned schedule.');
+
+  // Helper to format a section for the frontend
+  const formatSection = (section, type) => {
+    if (!section || !section.meetings || section.meetings.length === 0) return null;
+    
+    return {
+      id: section._id,
+      type: type,
+      groupLabel: section.label || `Group ${section.groupNumber}`,
+      instructor: section.instructor ? section.instructor.fullName : 'TBA',
+      meetings: section.meetings.map(m => ({
+        day: m.day,
+        startTime: m.startTime, // These will now properly resolve!
+        endTime: m.endTime,
+        room: m.room
+      }))
+    };
+  };
+
+  return {
+    courseId: courseItem.course._id,
+    courseCode: courseItem.course.code,
+    courseName: courseItem.course.name,
+    creditHours: courseItem.course.creditHours,
+    sections: {
+      lecture: formatSection(courseItem.sections?.lecture, 'Lecture'),
+      tutorial: formatSection(courseItem.sections?.tutorial, 'Tutorial'),
+      lab: formatSection(courseItem.sections?.lab, 'Lab')
+    }
+  };
 }

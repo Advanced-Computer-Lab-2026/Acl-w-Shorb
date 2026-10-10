@@ -13,6 +13,7 @@ export default function useCourseCatalogue() {
   const urlSearch = searchParams.get('search') || '';
   const [searchText, setSearchText] = useState(urlSearch); // what is typed, before the delay
   const [result, setResult] = useState({ query: null, courses: [], error: '' });
+  const [reloadKey, setReloadKey] = useState(0); // bumped to load the same filters again (e.g. after Undo)
 
   const setFilter = useCallback((key, value) => {
     setSearchParams((prev) => {
@@ -39,7 +40,15 @@ export default function useCourseCatalogue() {
         if (!ignore) setResult({ query, courses: [], error: errorMessage(err, 'Could not load the course catalogue.') });
       });
     return () => { ignore = true; };
-  }, [query]);
+  }, [query, reloadKey]);
+
+  // Undo a delete from the catalogue, then load the list again so the course reappears.
+  // Returns { message, course }; throws the API error for the page to show.
+  const restore = async (id) => {
+    const res = await catalogueApi.restoreCourse(id);
+    setReloadKey((k) => k + 1);
+    return res;
+  };
 
   const clearFilters = () => {
     setSearchText('');
@@ -54,6 +63,7 @@ export default function useCourseCatalogue() {
     searchText,
     setSearchText,
     clearFilters,
+    restore,
     hasFilters: FILTER_KEYS.some((k) => filters[k]),
     courses: result.courses,
     error: result.error,

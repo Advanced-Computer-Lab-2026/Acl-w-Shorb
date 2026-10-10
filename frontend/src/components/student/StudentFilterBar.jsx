@@ -1,99 +1,70 @@
-import { useState } from 'react';
-import { Filter, ChevronDown, ChevronUp } from 'lucide-react';
+// Req 8 / Req 52: student directory filters. They combine, live in the URL, and "Reset all filters" (on the
+// page) clears them. Advisors only see advising students, so they get the advising filters only.
+import { useEffect, useState } from 'react';
+import { advisorApi } from '../../api/advisorApi';
+import { inputClass, labelClass } from '../offerings/fieldStyles';
+import {
+  ADVISING_REASON_LABELS, BLOCKING_STEP_LABELS, NORMAL_WORKFLOW_STATUSES, PENDING_REQUEST_LABELS,
+  WORKFLOW_STATUS_LABELS, optionsFrom,
+} from '../../constants/student';
 
-const StudentFilterBar = ({ filters, updateFilter, advisingOnly = false }) => {
-  const [isExpanded, setIsExpanded] = useState(false);
+const MAJORS = [{ value: 'CS', label: 'CS' }, { value: 'DMET', label: 'DMET' }, { value: 'UNDECLARED', label: 'Undeclared' }];
+const SEMESTERS = Array.from({ length: 10 }, (_, i) => ({ value: String(i + 1), label: `Semester ${i + 1}` }));
 
-  // Key names updated to match the state keys in useStudentList.js
-  const filterConfigs = [
-    { key: 'studentType', label: 'Student Type', options: [
-      { label: 'Normal', value: 'normal' },
-      { label: 'Advising', value: 'advising' }
-    ]},
-    { key: 'major', label: 'Major', options: [
-      { label: 'CS', value: 'CS' },
-      { label: 'DMET', value: 'DMET' },
-      { label: 'Undeclared', value: 'UNDECLARED' }
-    ]},
-    { key: 'semester', label: 'Semester', options: [
-      { label: '1', value: '1' }, { label: '2', value: '2' }, { label: '3', value: '3' }, 
-      { label: '4', value: '4' }, { label: '5', value: '5' }, { label: '6', value: '6' }, 
-      { label: '7', value: '7' }, { label: '8', value: '8' }, { label: '9', value: '9' }, { label: '10', value: '10' }
-    ]},
-    { key: 'standing', label: 'Standing', options: [
-      { label: 'Good', value: 'good' },
-      { label: 'Probation', value: 'probation' }
-    ]},
-    { key: 'status', label: 'Workflow Status', options: [
-      { label: 'Not Started', value: 'not_started' },
-      { label: 'Draft', value: 'draft' },
-      { label: 'Ready for Review', value: 'ready_for_student_review' },
-      { label: 'Schedule Assigned', value: 'schedule_assigned' },
-      { label: 'Processed', value: 'processed' }
-    ]},
-    { key: 'blockingStep', label: 'Blocking Step', options: [
-      { label: 'Advisor Build Draft', value: 'advisor_build_draft' },
-      { label: 'Student Review', value: 'student_review' },
-      { label: 'Payment Completion', value: 'payment_completion' },
-      { label: 'Processing', value: 'processing' }
-    ]},
-    { key: 'accountStatus', label: 'Account Status', options: [
-      { label: 'Active', value: 'active' },
-      { label: 'Inactive', value: 'inactive' }
-    ]}
+function Filter({ id, label, value, options, onChange, allLabel = 'All' }) {
+  return (
+    <div className="min-w-0">
+      <label htmlFor={`student-filter-${id}`} className={`${labelClass} mb-1 text-xs`}>{label}</label>
+      <select id={`student-filter-${id}`} value={value || ''} onChange={(e) => onChange(id, e.target.value)} className={inputClass()}>
+        <option value="">{allLabel}</option>
+        {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+      </select>
+    </div>
+  );
+}
+
+/** Advisor dropdown: "My assigned students" (an advisor's own id), every advisor, and Unassigned. */
+function useAdvisorOptions(currentUserId) {
+  const [advisors, setAdvisors] = useState([]);
+  useEffect(() => {
+    let cancelled = false;
+    advisorApi.getAdvisors()
+      .then((data) => { if (!cancelled) setAdvisors(data.advisors || []); })
+      .catch(() => { if (!cancelled) setAdvisors([]); }); // the other filters still work
+    return () => { cancelled = true; };
+  }, []);
+  const others = advisors.filter((a) => String(a.id) !== String(currentUserId));
+  return [
+    ...(currentUserId && advisors.some((a) => String(a.id) === String(currentUserId)) ? [{ value: String(currentUserId), label: 'My assigned students' }] : []),
+    ...others.map((a) => ({ value: String(a.id), label: a.fullName })),
+    { value: 'unassigned', label: 'Unassigned' },
   ];
+}
+
+export default function StudentFilterBar({
+  filters, updateFilter, advisingOnly = false, currentUserId,
+}) {
+  const advisorOptions = useAdvisorOptions(currentUserId);
+  const statusKeys = Object.keys(WORKFLOW_STATUS_LABELS).filter((k) => !advisingOnly || !NORMAL_WORKFLOW_STATUSES.includes(k));
 
   return (
-    <div className="bg-gray-50 border border-gray-200 rounded-lg p-4 mb-6">
-      <button
-        type="button"
-        aria-expanded={isExpanded}
-        aria-controls="student-filters"
-        className="flex w-full items-center justify-between rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-indigo-600"
-        onClick={() => setIsExpanded(!isExpanded)}
-      >
-        <span className="flex items-center text-gray-900 font-medium">
-          <Filter className="w-5 h-5 mr-2 text-indigo-600" />
-          Advanced Filters
-        </span>
-        {isExpanded ? <ChevronUp className="w-5 h-5 text-gray-500" /> : <ChevronDown className="w-5 h-5 text-gray-500" />}
-      </button>
-      
-      {isExpanded && (
-        <div id="student-filters" className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-4 mt-4 animate-step-in">
-          {filterConfigs.filter((config) => !advisingOnly || config.key !== 'studentType').map((config) => (
-            <div key={config.key} className="flex min-w-0 flex-col">
-              <label htmlFor={`student-filter-${config.key}`} className="text-xs font-medium text-gray-700 mb-1">{config.label}</label>
-              <select
-                id={`student-filter-${config.key}`}
-                className="w-full bg-white border border-gray-300 rounded-md py-2 px-3 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent"
-                /* FALLBACK: Guarantee a string value to prevent undefined */
-                value={filters[config.key] || ''}
-                onChange={(e) => updateFilter(config.key, e.target.value)}
-              >
-                <option value="">All</option>
-                {config.options.map(opt => (
-                  <option key={opt.value} value={opt.value}>{opt.label}</option>
-                ))}
-              </select>
-            </div>
-          ))}
-          <div className="flex flex-col">
-            <label htmlFor="student-filter-advisor" className="text-xs font-medium text-gray-700 mb-1">Assigned Advisor</label>
-            <input
-              id="student-filter-advisor"
-              type="text"
-              placeholder="Advisor Name..."
-              className="w-full bg-white border border-gray-300 rounded-md py-2 px-3 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent"
-              /* FALLBACK: Check both possible key names and fallback to empty string */
-              value={filters.advisor || ''}
-              onChange={(e) => updateFilter('advisor', e.target.value)}
-            />
-          </div>
-        </div>
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" role="group" aria-label="Student filters">
+      {!advisingOnly && (
+        <Filter id="studentType" label="Student type" value={filters.studentType} onChange={updateFilter} options={[{ value: 'normal', label: 'Normal' }, { value: 'advising', label: 'Advising' }]} />
+      )}
+      <Filter id="advisor" label="Advisor" value={filters.advisor} onChange={updateFilter} options={advisorOptions} allLabel="All advisors" />
+      <Filter id="major" label="Major" value={filters.major} onChange={updateFilter} options={MAJORS} allLabel="All majors" />
+      <Filter id="advisingReason" label="Advising reason" value={filters.advisingReason} onChange={updateFilter} options={optionsFrom(ADVISING_REASON_LABELS)} />
+      <Filter id="status" label="Schedule status" value={filters.status} onChange={updateFilter} options={optionsFrom(WORKFLOW_STATUS_LABELS, statusKeys)} />
+      <Filter id="pendingRequestType" label="Pending request" value={filters.pendingRequestType} onChange={updateFilter} options={optionsFrom(PENDING_REQUEST_LABELS)} />
+      <Filter id="blockingStep" label="Blocking step" value={filters.blockingStep} onChange={updateFilter} options={optionsFrom(BLOCKING_STEP_LABELS)} />
+      {!advisingOnly && (
+        <>
+          <Filter id="semester" label="Semester" value={filters.semester} onChange={updateFilter} options={SEMESTERS} />
+          <Filter id="standing" label="Academic standing" value={filters.standing} onChange={updateFilter} options={[{ value: 'good', label: 'Good' }, { value: 'probation', label: 'Probation' }]} />
+          <Filter id="accountStatus" label="Account status" value={filters.accountStatus} onChange={updateFilter} options={[{ value: 'active', label: 'Active' }, { value: 'inactive', label: 'Inactive' }]} />
+        </>
       )}
     </div>
   );
-};
-
-export default StudentFilterBar;
+}

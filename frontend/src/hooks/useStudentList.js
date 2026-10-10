@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { userApi } from '../api/userApi';
 import errorMessage from '../utils/errorMessage';
 
-const FILTER_KEYS = ['studentType', 'advisor', 'major', 'semester', 'standing', 'status', 'blockingStep', 'accountStatus'];
+const FILTER_KEYS = ['studentType', 'advisor', 'major', 'semester', 'standing', 'status', 'blockingStep', 'accountStatus', 'advisingReason', 'pendingRequestType'];
 
 export const useStudentList = () => {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -36,5 +36,18 @@ export const useStudentList = () => {
     }, { replace: true });
   };
 
-  return { ...result, searchQuery, setSearchQuery: (value) => updateFilter('search', value), filters, updateFilter, refresh: () => setRevision((value) => value + 1) };
+  // Req 52: filters can be combined and cleared; "Reset all filters" also clears the search.
+  const hasFilters = Boolean(searchQuery) || FILTER_KEYS.some((key) => filters[key]);
+  const resetFilters = () => setSearchParams(new URLSearchParams(), { replace: true });
+
+  return {
+    ...result,
+    searchQuery,
+    setSearchQuery: (value) => updateFilter('search', value),
+    filters,
+    updateFilter,
+    hasFilters,
+    resetFilters,
+    refresh: () => setRevision((value) => value + 1),
+  };
 };

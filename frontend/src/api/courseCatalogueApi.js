@@ -18,3 +18,6 @@ export const createCourse = (course) => api.post('/courses', course).then((res) 
 export const updateCourse = (id, changes) => api.patch(`/courses/${id}`, changes).then((res) => res.data);
 
 export const deleteCourse = (id) => api.delete(`/courses/${id}`).then((res) => res.data);
+
+// Undoes a delete. Returns { message, course } with the restored course's full details.
+export const restoreCourse = (id) => api.post(`/courses/${id}/restore`).then((res) => res.data);

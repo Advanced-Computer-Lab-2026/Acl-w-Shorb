@@ -28,11 +28,20 @@ const termOptionLabel = (t) => `${t.name}${t.isCurrent ? ' (current)' : ''}${t.i
 
 function BulkFeedback({ result, onDismiss }) {
   const failed = result.failed || [];
+  // Unpublished offerings that Advisor drafts still use (Req 27: drafts do not block unpublishing).
+  const notes = (result.unpublished || []).filter((o) => o.note);
   return (
     <Alert variant={failed.length ? 'warning' : 'success'} icon={failed.length ? AlertTriangle : CheckCircle2}>
       <div className="flex items-start justify-between gap-4">
         <div>
           <p className="font-semibold">{result.message}</p>
+          {notes.length > 0 && (
+            <ul className="mt-1 space-y-1">
+              {notes.map((o) => (
+                <li key={o._id}><span className="font-semibold">{o.courseCode}:</span> {o.note}</li>
+              ))}
+            </ul>
+          )}
           {failed.length > 0 && (
             <ul className="mt-1 space-y-1">
               {failed.map((f) => (
@@ -99,7 +108,7 @@ export default function CourseOfferingsPage() {
     <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
       <div className="min-w-0 max-w-2xl">
         <h1 className="text-3xl font-bold text-gray-900">Course Offerings</h1>
-        <p className="mt-2 text-gray-500">Courses delivered in a term, with their lecture, tutorial and lab slots. Only published offerings can be scheduled.</p>
+        <p className="mt-2 text-gray-500">Courses delivered in a term, with their lecture, tutorial and lab slots. Only published offerings can be scheduled. An offering cannot be unpublished while a published group schedule or a student schedule sent for review or processed uses it; Advisor drafts do not block it.</p>
       </div>
       {terms.length > 0 && (
         <div className="flex shrink-0 flex-col gap-3 sm:flex-row sm:items-end">
