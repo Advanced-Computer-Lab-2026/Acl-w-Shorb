@@ -19,6 +19,7 @@ import errorMessage from '../utils/errorMessage';
 import useAuth from '../context/useAuth';
 import { ROLES } from '../constants/roles';
 import { downloadAcademicHistoryPdf } from '../utils/academicHistoryPdf';
+import { ENTIRE_TRANSCRIPT, attendedYears, transcriptFor } from '../utils/transcriptYears';
 
 const TABS = [
   { id: 'completed', label: 'Completed', icon: CheckCircle2 },
@@ -305,6 +306,8 @@ export default function AcademicHistoryPage({ studentId, embedded = false }) {
   const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState('');
   const [exportError, setExportError] = useState('');
+  // Req 55: the transcript (Completed tab) opens on the latest attended academic year.
+  const [selectedYear, setSelectedYear] = useState(null);
 
   const fetchHistory = () => {
     setLoading(true);
@@ -331,8 +334,11 @@ export default function AcademicHistoryPage({ studentId, embedded = false }) {
     return () => controller.abort();
   }, [canLoadHistory, studentId, attempt]);
 
+  const years = attendedYears(history?.completed);
+  const shownYear = selectedYear ?? years[0] ?? ENTIRE_TRANSCRIPT;
+  const showingEntire = shownYear === ENTIRE_TRANSCRIPT;
   const coursesByTab = {
-    completed: history?.completed || [],
+    completed: transcriptFor(history?.completed, shownYear),
     'in-progress': history?.inProgress || [],
     failed: history?.failed || [],
     'not-taken': history?.notTaken || [],
@@ -368,7 +374,13 @@ export default function AcademicHistoryPage({ studentId, embedded = false }) {
 
   const handleDownloadPdf = () => {
     try {
-      downloadAcademicHistoryPdf({ history, tabId: activeTab });
+      // Req 56: the PDF is the transcript as displayed (the chosen year, or the entire transcript).
+      const yearOnly = activeTab === 'completed' && !showingEntire;
+      downloadAcademicHistoryPdf({
+        history: { ...history, completed: coursesByTab.completed },
+        tabId: activeTab,
+        scope: yearOnly ? `Academic year ${shownYear}` : undefined,
+      });
       setExportError('');
     } catch (exportRequestError) {
       setExportError(errorMessage(exportRequestError, 'The PDF could not be created. Please try again.'));
@@ -478,8 +490,38 @@ export default function AcademicHistoryPage({ studentId, embedded = false }) {
             role="tabpanel"
             aria-labelledby={`${tabListId}-${currentTab.id}-tab`}
             tabIndex={0}
-            className="rounded-2xl focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            className="space-y-4 rounded-2xl focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
           >
+            {currentTab.id === 'completed' && years.length > 0 && (
+              <div className="flex flex-wrap items-end gap-3 rounded-2xl border border-gray-200 bg-white px-5 py-4 shadow-sm">
+                <div className="space-y-1.5">
+                  <label htmlFor={`${tabListId}-year`} className="block text-xs font-semibold uppercase tracking-[0.08em] text-gray-500">Academic year</label>
+                  <select
+                    id={`${tabListId}-year`}
+                    value={shownYear}
+                    onChange={(event) => setSelectedYear(event.target.value)}
+                    className="min-w-[12rem] rounded-xl border border-gray-300 bg-white px-3 py-2.5 text-sm font-medium text-gray-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                  >
+                    {showingEntire && <option value={ENTIRE_TRANSCRIPT}>Entire transcript</option>}
+                    {years.map((year) => <option key={year} value={year}>{year}</option>)}
+                  </select>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedYear(ENTIRE_TRANSCRIPT)}
+                  disabled={showingEntire}
+                  className="inline-flex items-center gap-2 rounded-xl border border-gray-300 bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 shadow-sm transition-colors hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <BookOpen aria-hidden="true" className="h-4 w-4" />
+                  Show entire transcript
+                </button>
+                <p className="text-sm text-gray-500">
+                  {showingEntire
+                    ? `Every academic year (${years.length}).`
+                    : `Winter, Spring and Summer of ${shownYear}, with any first and second makeups.`}
+                </p>
+              </div>
+            )}
             <CourseTable
               tabId={currentTab.id}
               courses={coursesByTab[currentTab.id]}

@@ -173,9 +173,11 @@ function serializePdf(pages) {
   return new Blob([pdf], { type: 'application/pdf' });
 }
 
-export function downloadAcademicHistoryPdf({ history, tabId }) {
+// scope (optional): what part of the tab is shown, e.g. "Academic year 2024/2025" (Req 55, 56).
+export function downloadAcademicHistoryPdf({ history, tabId, scope }) {
   const tab = TAB_DETAILS[tabId];
   if (!tab || !history?.student) throw new Error('Academic history is not ready to export.');
+  const heading = scope ? `${tab.title} · ${scope}` : tab.title;
 
   const records = {
     completed: history.completed || [],
@@ -230,7 +232,7 @@ export function downloadAcademicHistoryPdf({ history, tabId }) {
       rect(0, 0, PAGE_WIDTH, 62, '#312E81');
       rect(0, 60, PAGE_WIDTH, 2, '#818CF8');
       text('ACADEMIC HISTORY', PAGE_MARGIN, 14, { size: 17, fill: '#FFFFFF', bold: true });
-      text(tab.title.toUpperCase(), PAGE_MARGIN, 39, { size: 8, fill: '#C7D2FE', bold: true });
+      text(heading.toUpperCase(), PAGE_MARGIN, 39, { size: 8, fill: '#C7D2FE', bold: true });
       text(new Date().toLocaleDateString('en-GB'), PAGE_WIDTH - PAGE_MARGIN, 23, { size: 8, fill: '#E0E7FF', align: 'right' });
 
       const student = history.student;
@@ -258,7 +260,7 @@ export function downloadAcademicHistoryPdf({ history, tabId }) {
 
       y = 177;
       rect(PAGE_MARGIN, y, CONTENT_WIDTH, 28, '#EEF2FF');
-      text(tab.title, PAGE_MARGIN + 10, y + 6, { size: 12, fill: '#312E81', bold: true });
+      text(heading, PAGE_MARGIN + 10, y + 6, { size: 12, fill: '#312E81', bold: true });
       text(`${records.length} ${records.length === 1 ? 'record' : 'records'}`, PAGE_WIDTH - PAGE_MARGIN - 10, y + 9, { size: 7.5, fill: '#4B5563', align: 'right' });
       y += 38;
     } else {
