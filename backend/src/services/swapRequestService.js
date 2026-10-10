@@ -3,15 +3,16 @@
 // loadProcessedStandardSchedule() and myRequestSummary() below, and must follow the
 // transaction recipe documented in models/SwapRequest.js.
 //
-// TODO (when 37 and notifications land): send NOTIFICATION_TYPES.SWAP_COMPLETED / SWAP_EXPIRED
-//   where those actions happen and recompute Student.workflow — workflowService does not exist
-//   on main yet. No notifications or workflow updates yet.
+// Req 6: completing, withdrawing and expiring a request re-derive the students' workflow status
+//   (WorkflowService.recomputeForTerm). TODO (when notifications land): send
+//   NOTIFICATION_TYPES.SWAP_COMPLETED / SWAP_EXPIRED where those actions happen.
 import mongoose from 'mongoose';
 import * as E from '../constants/index.js';
 import {
   AcademicTerm, Schedule, ScheduleGroup, SwapRequest,
 } from '../models/index.js';
 import httpError from '../utils/httpError.js';
+import { WorkflowService } from './workflowService.js';
 
 // Display fields only: a ScheduleGroup carries no student identity.
 const GROUP_VIEW = 'groupNumber label major semester';
@@ -24,13 +25,20 @@ const GROUP_VIEW = 'groupNumber label major semester';
  */
 export async function expireStaleRequests(filter = {}) {
   const now = new Date();
+  const staleFilter = { ...filter, status: E.SWAP_STATUS.OPEN, expiresAt: { $lte: now } };
+  const stale = await SwapRequest.find(staleFilter).select('requester term').lean();
+  if (!stale.length) return 0;
   const result = await SwapRequest.updateMany(
-    { ...filter, status: E.SWAP_STATUS.OPEN, expiresAt: { $lte: now } },
+    { ...staleFilter, _id: { $in: stale.map((r) => r._id) } },
     {
       $set: { status: E.SWAP_STATUS.EXPIRED, expiredAt: now },
       $push: { history: { from: E.SWAP_STATUS.OPEN, to: E.SWAP_STATUS.EXPIRED, at: now } },
     },
   );
+  // Req 6: the requesters' status becomes Swap Expired (one term at a time).
+  const byTerm = new Map();
+  stale.forEach((r) => byTerm.set(String(r.term), [...(byTerm.get(String(r.term)) || []), r.requester]));
+  await Promise.all([...byTerm].map(([termId, ids]) => WorkflowService.recomputeForTerm(ids, termId)));
   return result.modifiedCount;
 }
 
@@ -254,7 +262,10 @@ export async function withdrawMyRequest(viewerId, requestId) {
   )
     .populate({ path: 'currentGroup', select: GROUP_VIEW })
     .populate({ path: 'desiredGroups', select: GROUP_VIEW });
-  if (updated) return myRequestSummary(updated, viewerId);
+  if (updated) {
+    await WorkflowService.recomputeForTerm([viewerId], updated.term); // Req 6: Swap Withdrawn
+    return myRequestSummary(updated, viewerId);
+  }
 
   const existing = await SwapRequest.findById(requestId);
   // Not found OR not mine: identical 404 so probing cannot reveal that it exists.
@@ -431,6 +442,9 @@ export async function completeMyRequest(viewerId, requestId) {
       if (requesterUpdate.modifiedCount !== 1) {
         throw httpError(409, 'A schedule changed while completing the swap.');
       }
+
+      // Req 6: both students' status becomes Swap Completed, in the same transaction.
+      await WorkflowService.recomputeForTerm([viewerId, request.requester], request.term, session);
 
       result = {
         requestId: claimed._id,

@@ -67,7 +67,7 @@ function App() {
             <Route path="/student/scheduling-preferences" element={<ProtectedRoute roles={[ROLES.STUDENT]}><SchedulingPreferencesPage /></ProtectedRoute>} />
             <Route path="/student/schedule" element={<ProtectedRoute roles={[ROLES.STUDENT]}><StudentSchedulePage /></ProtectedRoute>} />
             <Route path="/schedule/lookup" element={<ProtectedRoute roles={[ROLES.ADVISOR, ROLES.COORDINATOR, ROLES.ADMINISTRATOR]}><StudentScheduleLookup /></ProtectedRoute>} />
-            <Route path="/student/transaction-history" element={<ProtectedRoute roles={[ROLES.STUDENT]}><TransactionHistoryPage /></ProtectedRoute>} />
+            <Route path="/student/transaction-history" element={<ProtectedRoute roles={[ROLES.STUDENT]}><StudentTypeRoute type={STUDENT_TYPES.ADVISING}><TransactionHistoryPage /></StudentTypeRoute></ProtectedRoute>} />
             <Route path="/student/academic-history" element={<ProtectedRoute roles={[ROLES.STUDENT]}><AcademicHistoryPage /></ProtectedRoute>} />
             <Route path="/advisor/academic-history" element={<ProtectedRoute roles={[ROLES.ADVISOR]}><Navigate to="/students" replace /></ProtectedRoute>} />
             <Route path="/coordinator/academic-history" element={<ProtectedRoute roles={[ROLES.COORDINATOR]}><Navigate to="/students?studentType=advising" replace /></ProtectedRoute>} />

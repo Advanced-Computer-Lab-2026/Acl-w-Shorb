@@ -1,10 +1,12 @@
 import * as E from '../constants/index.js';
 import { Student } from '../models/User.js';
-import { Schedule, SlotChangeRequest, SwapRequest } from '../models/index.js';
+import {
+  AcademicTerm, Schedule, SlotChangeRequest, SwapRequest,
+} from '../models/index.js';
 
 /**
  * A student's workflow for one term, derived from what exists in that term (Req 6, same rules as the seed):
- *   normal:   open swap request > latest completed / withdrawn swap > schedule assigned > no schedule yet
+ *   normal:   open swap request > latest completed / withdrawn / expired swap > schedule assigned > no schedule yet
  *   advising: pending slot change > schedule state (draft, reopened draft, ready for review, processed) > not started
  *   schedule = the student's latest schedule in the term (or null); swaps = the term's swap requests they
  *   submitted or completed; pendingSlotChange = true when they have a pending slot-change request.
@@ -19,11 +21,13 @@ export function deriveWorkflow(student, termId, { schedule = null, swaps = [], p
     if (swaps.some((s) => s.status === E.SWAP_STATUS.OPEN && String(s.requester) === mine)) {
       return workflow(E.WORKFLOW_STATUS.SWAP_REQUEST_OPEN, E.BLOCKING_STEPS.SWAP_PARTNER, [E.PENDING_REQUEST_TYPES.SWAP]);
     }
-    const actionAt = (s) => new Date(s.completedAt || s.withdrawnAt || s.createdAt || 0);
-    const latest = swaps.filter((s) => [E.SWAP_STATUS.COMPLETED, E.SWAP_STATUS.WITHDRAWN].includes(s.status))
+    const actionAt = (s) => new Date(s.completedAt || s.withdrawnAt || s.expiredAt || s.createdAt || 0);
+    const latest = swaps.filter((s) => [E.SWAP_STATUS.COMPLETED, E.SWAP_STATUS.WITHDRAWN, E.SWAP_STATUS.EXPIRED].includes(s.status))
       .sort((a, b) => actionAt(b) - actionAt(a))[0];
     if (latest?.status === E.SWAP_STATUS.COMPLETED) return workflow(E.WORKFLOW_STATUS.SWAP_COMPLETED);
     if (latest?.status === E.SWAP_STATUS.WITHDRAWN) return workflow(E.WORKFLOW_STATUS.SWAP_WITHDRAWN);
+    // Only the requester's own request expires; a completer is never affected by it.
+    if (latest?.status === E.SWAP_STATUS.EXPIRED && String(latest.requester) === mine) return workflow(E.WORKFLOW_STATUS.SWAP_EXPIRED);
     return schedule ? workflow(E.WORKFLOW_STATUS.SCHEDULE_ASSIGNED) : workflow(null);
   }
 
@@ -127,12 +131,34 @@ export const WorkflowService = {
   async moveToTerm(termId, session = null) {
     const students = await Student.find({ 'workflow.term': { $ne: termId } }).select('studentType').session(session).lean();
     if (!students.length) return 0;
+    await this._writeDerived(students, termId, session);
+    return students.length;
+  },
+
+  /**
+   * Req 6, 122: re-derives these students' workflow for the term after an action changed it (e.g. a swap
+   * was completed, withdrawn or expired). Student.workflow describes the CURRENT term only, so nothing is
+   * written for another term. Runs inside the caller's transaction when a session is given.
+   * Returns how many students were updated.
+   */
+  async recomputeForTerm(studentIds, termId, session = null) {
+    const ids = [...new Set((studentIds || []).filter(Boolean).map(String))];
+    if (!ids.length) return 0;
+    const term = await AcademicTerm.findById(termId).select('isCurrent').session(session).lean();
+    if (!term?.isCurrent) return 0;
+    const students = await Student.find({ _id: { $in: ids } }).select('studentType').session(session).lean();
+    await this._writeDerived(students, termId, session);
+    return students.length;
+  },
+
+  /** Derives and saves the workflow of each student for the term from its schedules, swaps and slot changes. */
+  async _writeDerived(students, termId, session) {
     const ids = students.map((s) => s._id);
     const [schedules, swaps, slotChanges] = await Promise.all([
       Schedule.find({ term: termId, student: { $in: ids } }).select('student state lastReopenedAt updatedAt')
         .sort({ updatedAt: -1 }).session(session).lean(),
       SwapRequest.find({ term: termId, $or: [{ requester: { $in: ids } }, { completedBy: { $in: ids } }] })
-        .select('requester completedBy status createdAt completedAt withdrawnAt').session(session).lean(),
+        .select('requester completedBy status createdAt completedAt withdrawnAt expiredAt').session(session).lean(),
       SlotChangeRequest.find({ term: termId, student: { $in: ids }, status: E.SLOT_CHANGE_STATUS.PENDING })
         .select('student').session(session).lean(),
     ]);
@@ -150,7 +176,6 @@ export const WorkflowService = {
       }, now);
       return { updateOne: { filter: { _id: student._id }, update: { $set: { workflow } } } };
     }), { session });
-    return students.length;
   },
 
   /**

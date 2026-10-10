@@ -42,7 +42,7 @@ export const NAV_LINKS = Object.freeze({
     { to: '/student/schedule/swap', label: 'Schedule Swap', icon: ArrowLeftRight, end: true },
     { to: '/student/swaps', label: 'Swap Requests', icon: Repeat, end: true, studentType: STUDENT_TYPES.NORMAL },
     { to: '/student/academic-history', label: 'Academic History', icon: BookOpen, end: true },
-    { to: '/student/transaction-history', label: 'Transaction History', icon: WalletCards, end: true },
+    { to: '/student/transaction-history', label: 'Transaction History', icon: WalletCards, end: true, studentType: STUDENT_TYPES.ADVISING },
     ...COMMON_LINKS,
   ],
   [ROLES.ADVISOR]: [

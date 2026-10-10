@@ -15,11 +15,13 @@ function relatedLabel(transaction) {
 }
 
 // GET /api/users/me/wallet. Wallet ownership always comes from the auth cookie.
+// Req 89: the wallet belongs to advising students (extra-hours payments and refunds).
 export async function getMyWallet(req, res) {
   const student = await Student.findById(req.user._id)
-    .select('walletBalance')
+    .select('walletBalance studentType')
     .lean();
   if (!student) throw httpError(404, 'Student profile not found');
+  if (student.studentType !== E.STUDENT_TYPES.ADVISING) throw httpError(403, 'Only advising students have a wallet');
 
   const transactions = await WalletTransaction.find({
     student: student._id,
