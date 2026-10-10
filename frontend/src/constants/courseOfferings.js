@@ -47,6 +47,9 @@ export const INSTRUCTOR_KIND_PLURALS = Object.freeze({ doctor: 'Doctors', ta: 'T
 /** "Lecture 1", or the slot's own label such as "T07". */
 export const slotName = (slot) => slot.label || `${SLOT_TYPE_LABELS[slot.type]} ${slot.groupNumber}`;
 
+/** True when a custom label hides the slot's number (e.g. "T07" for Tutorial 7 shows it, "Morning group" does not). */
+export const labelHidesNumber = (slot) => Boolean(slot.label) && Number(slot.label.match(/(\d+)\s*$/)?.[1]) !== slot.groupNumber;
+
 /** Reqs 28-30: "CS 5 · Group 1" for a slot tagged with its study group, '' when untagged. */
 export const studyGroupName = (slot) => (slot?.major ? `${slot.major} ${slot.semester} · Group ${slot.studyGroup}` : '');
 

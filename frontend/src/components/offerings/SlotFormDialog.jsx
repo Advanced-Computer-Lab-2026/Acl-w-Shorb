@@ -101,7 +101,7 @@ export default function SlotFormDialog({
     if (capacity === '' || !Number.isInteger(cap) || cap < 1) e.capacity = 'Enter a whole number of at least 1';
     else if (cap < assigned) e.capacity = `Cannot be lower than the ${assigned} students already assigned`;
     if (groupNumber !== '' && (!Number.isInteger(Number(groupNumber)) || Number(groupNumber) < 1)) e.groupNumber = 'Enter a whole number of at least 1';
-    if (editing && groupNumber === '') e.groupNumber = 'Group number is required';
+    if (editing && groupNumber === '') e.groupNumber = `${SLOT_TYPE_LABELS[type]} number is required`;
     if (cohort && (!/^\d+$/.test(studyGroup.trim()) || Number(studyGroup) < 1)) e.studyGroup = 'Enter the study group number (1 or more)';
     meetings.forEach((m) => {
       const problems = [];
@@ -228,7 +228,7 @@ export default function SlotFormDialog({
 
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-2">
-          <label htmlFor="slot-group" className={labelClass}>Group number</label>
+          <label htmlFor="slot-group" className={labelClass}>{SLOT_TYPE_LABELS[type]} number</label>
           <input
             id="slot-group"
             type="number"
