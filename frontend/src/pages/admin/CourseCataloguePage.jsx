@@ -1,7 +1,8 @@
 // Req 19: Administrator views the course catalogue. Logic lives in useCourseCatalogue().
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { BookOpen, Loader2, Plus, RotateCcw } from 'lucide-react';
+import { BookOpen, Loader2, Plus, RotateCcw, Upload } from 'lucide-react';
+import { importCourses } from '../../api/courseCatalogueApi';
 import useCourseCatalogue from '../../hooks/useCourseCatalogue';
 import errorMessage from '../../utils/errorMessage';
 import Alert from '../../components/ui/Alert';
@@ -23,6 +24,10 @@ export default function CourseCataloguePage() {
   const { courses, loading, error, hasFilters, clearFilters, catalogueSearch } = catalogue;
   const navigate = useNavigate();
   const location = useLocation();
+  const fileInput = useRef(null);
+  const [importing, setImporting] = useState(false);
+  const [importError, setImportError] = useState('');
+  const [rowErrors, setRowErrors] = useState([]);
 
   // Success message sent by another page (e.g. after deleting a course). Shown once: it is removed
   // from the browser history so a refresh doesn't show it again (same idea as LoginPage).
@@ -53,6 +58,35 @@ export default function CourseCataloguePage() {
   };
 
   const newCourse = () => navigate('/admin/courses/new', { state: { catalogueSearch } });
+
+  const uploadCsv = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = ''; // Allow retrying the same corrected file.
+    if (!file || importing) return;
+    setImportError('');
+    setRowErrors([]);
+    setNotice('');
+    if (!/\.csv$/i.test(file.name)) {
+      setImportError('Choose a CSV file.');
+      return;
+    }
+    if (file.size > 1024 * 1024) {
+      setImportError('CSV files must be 1 MB or smaller.');
+      return;
+    }
+    setImporting(true);
+    try {
+      const result = await importCourses(await file.text());
+      setNotice(result.message);
+      setUndoId(null);
+      catalogue.refresh();
+    } catch (err) {
+      setImportError(errorMessage(err, 'The import could not be completed.'));
+      setRowErrors(Array.isArray(err.response?.data?.details) ? err.response.data.details : []);
+    } finally {
+      setImporting(false);
+    }
+  };
 
   let content;
   if (error) {
@@ -91,7 +125,11 @@ export default function CourseCataloguePage() {
           <h1 className="text-3xl font-bold text-gray-900">Course Catalogue</h1>
           <p className="text-gray-500 mt-2">Manage the courses offered in the MET and DMET curricula.</p>
         </div>
-        <Button icon={Plus} onClick={newCourse}>New course</Button>
+        <div className="flex flex-wrap gap-3">
+          <input ref={fileInput} type="file" accept=".csv,text/csv" className="hidden" aria-label="Upload course CSV" onChange={uploadCsv} disabled={importing} />
+          <Button variant="secondary" icon={Upload} loading={importing} loadingText="Importing…" onClick={() => fileInput.current?.click()}>Upload CSV</Button>
+          <Button icon={Plus} onClick={newCourse}>New course</Button>
+        </div>
       </div>
       <Alert variant="success">
         {notice && (
@@ -112,6 +150,18 @@ export default function CourseCataloguePage() {
         )}
       </Alert>
       <Alert>{undoError}</Alert>
+      <Alert>{importError}</Alert>
+      {rowErrors.length > 0 && (
+        <div className="max-h-80 overflow-auto rounded-xl border border-red-200 bg-white">
+          <table className="w-full text-left text-sm">
+            <caption className="px-4 py-3 text-left font-semibold text-red-800">CSV errors — correct the file and upload it again</caption>
+            <thead className="bg-red-50 text-red-900"><tr><th scope="col" className="px-4 py-2">Row</th><th scope="col" className="px-4 py-2">Column</th><th scope="col" className="px-4 py-2">Error</th></tr></thead>
+            <tbody className="divide-y divide-gray-100">
+              {rowErrors.map((issue, index) => <tr key={index}><td className="px-4 py-3 align-top">{issue.row}</td><td className="px-4 py-3 align-top">{issue.column}</td><td className="px-4 py-3">{issue.message}</td></tr>)}
+            </tbody>
+          </table>
+        </div>
+      )}
       <CourseFilterBar catalogue={catalogue} />
       {content}
     </div>
