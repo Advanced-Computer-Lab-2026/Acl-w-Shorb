@@ -7,7 +7,7 @@ import Button from '../ui/Button';
 import Badge from '../ui/Badge';
 import CapacityBar from './CapacityBar';
 import {
-  SLOT_TYPE_LABELS, SLOT_TYPE_PLURALS, DAY_SHORT, requiredMeetings, slotName, hoursText, studyGroupName,
+  SLOT_TYPE_LABELS, SLOT_TYPE_PLURALS, DAY_SHORT, requiredMeetings, slotName, hoursText, studyGroupName, labelHidesNumber,
 } from '../../constants/courseOfferings';
 import { iconButtonClass } from './fieldStyles';
 
@@ -71,7 +71,7 @@ export default function SlotGroupCard({
             </colgroup>
             <thead className="whitespace-nowrap bg-gray-50 text-left text-xs font-semibold uppercase tracking-wide text-gray-500">
               <tr>
-                <th scope="col" className="px-5 py-3">Group</th>
+                <th scope="col" className="px-5 py-3">Slot</th>
                 <th scope="col" className="px-5 py-3">Day, time and room</th>
                 <th scope="col" className="px-5 py-3">Instructor</th>
                 <th scope="col" className="px-5 py-3 text-right">Max capacity</th>
@@ -84,7 +84,7 @@ export default function SlotGroupCard({
                 <tr key={slot._id} className="align-top transition-colors hover:bg-gray-50/70">
                   <td className="px-5 py-4 [overflow-wrap:anywhere]">
                     <p className="font-semibold text-gray-900">{slotName(slot)}</p>
-                    {slot.label && <p className="text-xs text-gray-500">Number {slot.groupNumber}</p>}
+                    {labelHidesNumber(slot) && <p className="text-xs text-gray-500">Number {slot.groupNumber}</p>}
                     {/* Reqs 28-30: which study group's template can use this slot. */}
                     <p className="mt-1">
                       {studyGroupName(slot)

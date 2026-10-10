@@ -92,7 +92,7 @@ function App() {
               <Route path="offerings/:id" element={<CourseOfferingDetailPage />} />
               <Route path="terms" element={<AcademicTermsPage />} />
               <Route path="users" element={<UserAccountsPage />} />
-              <Route path="*" element={<Navigate to="courses" replace />} />
+              <Route path="*" element={<Navigate to="/admin/courses" replace />} />
             </Route>
           </Route>
 
