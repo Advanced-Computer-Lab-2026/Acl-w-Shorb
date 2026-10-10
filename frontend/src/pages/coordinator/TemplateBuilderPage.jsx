@@ -10,13 +10,14 @@ import {
   Link, useLocation, useNavigate, useParams, useSearchParams,
 } from 'react-router-dom';
 import {
-  Save, Send, Loader2, RotateCw, AlertCircle, SearchX, Layers, Tag, Users, Info,
+  Save, Send, Loader2, RotateCw, AlertCircle, AlertTriangle, SearchX, Layers, Tag, Users, Info,
 } from 'lucide-react';
 import BackLink from '../../components/ui/BackLink';
 import Button from '../../components/ui/Button';
 import Alert from '../../components/ui/Alert';
 import ProblemAlert from '../../components/ui/ProblemAlert';
 import EmptyState from '../../components/ui/EmptyState';
+import Badge from '../../components/ui/Badge';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
 import { SelectField, TextField } from '../../components/ui/FormFields';
 import OfferingStatusBadge from '../../components/offerings/OfferingStatusBadge';
@@ -56,6 +57,29 @@ function useLoad(key, load) {
     stale: state.data, // the previous result, shown while the next one loads
     retry: () => setAttempt((n) => n + 1),
   };
+}
+
+/**
+ * Curriculum courses of this major + semester that have no timetable yet (no offering, a draft one, or
+ * one not open to the cohort). The template can be saved as a draft, but not published, until they do.
+ */
+function CatalogueGapsAlert({ gaps, cohort, published }) {
+  if (!gaps?.length) return null;
+  return (
+    <Alert variant="warning" icon={AlertTriangle}>
+      <p className="font-semibold">
+        {gaps.length === 1 ? '1 curriculum course has' : `${gaps.length} curriculum courses have`} no timetable for {cohort} yet
+      </p>
+      <ul className="mt-1 list-disc space-y-0.5 pl-4">
+        {gaps.map((g) => <li key={g.course.id}><span className="font-semibold">{g.course.code}</span> {g.course.name}: {g.reason}.</li>)}
+      </ul>
+      <p className="mt-2">
+        {published
+          ? `This published template cannot be changed, and no students can be assigned to it, until ${gaps.length === 1 ? 'it is' : 'they are'} added.`
+          : `You can save this template as a draft, but it cannot be published (or get students) until ${gaps.length === 1 ? 'it is' : 'they are'} added.`}
+      </p>
+    </Alert>
+  );
 }
 
 /** One course of the group: its lecture (a choice only when the group has several) and credit hours. */
@@ -156,6 +180,8 @@ export default function TemplateBuilderPage() {
   const [confirm, setConfirm] = useState(null); // 'publish' | 'updatePublished'
 
   const published = template?.status === TEMPLATE_STATUS.PUBLISHED;
+  const gaps = shown?.catalogueGaps ?? data?.catalogueGaps ?? [];
+  const gapsAlert = data ? <CatalogueGapsAlert gaps={gaps} cohort={cohortLabel(data)} published={published} /> : null;
   const issues = shown?.validation?.issues || [];
   const blocking = issues.some((i) => i.blocking);
   const canSave = Boolean(shown) && !preview.loading && !blocking && !(published && issues.length);
@@ -300,6 +326,7 @@ export default function TemplateBuilderPage() {
       <div className="space-y-6">
         {back}
         {header}
+        {gapsAlert}
         {content}
       </div>
     );
@@ -310,6 +337,7 @@ export default function TemplateBuilderPage() {
     <div className="space-y-6">
       {back}
       {header}
+      {gapsAlert}
       {published && (
         <Alert variant="notice" icon={Users}>
           This template is published. Saving updates the schedules of every student in it, so it must stay complete and clash-free.
@@ -349,6 +377,16 @@ export default function TemplateBuilderPage() {
                     onChange={(v) => { setProblem(null); setLectures((l) => ({ ...l, [item.course.id]: v })); }}
                   />
                 ))}
+                {gaps.map((g) => (
+                  <tr key={g.course.id} className="bg-amber-50/60 align-top">
+                    <td className="py-3 pl-5 pr-4">
+                      <p className="font-semibold text-gray-900">{g.course.code}</p>
+                      <p className="text-gray-500">{g.course.name}</p>
+                    </td>
+                    <td className="px-4 py-3 text-gray-400">—</td>
+                    <td className="px-4 py-3"><Badge color="amber" icon={AlertTriangle}>No timetable</Badge></td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>
@@ -386,6 +424,13 @@ export default function TemplateBuilderPage() {
           <TemplateIssues issues={issues} published={published} okMessage="Every tutorial is complete and clash-free: ready to publish." />
 
           <div className="flex flex-col gap-3">
+            {gaps.length > 0 && (
+              <p className="text-sm text-amber-800">
+                {published
+                  ? 'Changes cannot be saved until every curriculum course has a timetable.'
+                  : 'Only a draft can be saved until every curriculum course has a timetable.'}
+              </p>
+            )}
             {published ? (
               <Button icon={Save} disabled={!canSave} loading={saving === 'save'} loadingText="Saving..." onClick={() => setConfirm('updatePublished')} fullWidth>
                 Save changes

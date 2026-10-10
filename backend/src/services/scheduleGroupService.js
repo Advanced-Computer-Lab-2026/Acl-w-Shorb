@@ -16,6 +16,9 @@
  * Rules:
  *   - The course list is automatic: every published offering in the term that is eligible
  *     for the major + semester, except electives and deleted (archived) courses.
+ *   - It must cover the curriculum: every catalogue course of the major + semester offered in the
+ *     term's season (catalogueGaps). A course missing because it has no offering, only a draft one,
+ *     or one not open to the cohort is allowed in a draft but blocks publishing and assigning.
  *   - The tutorials are automatic: every tutorial / lab number tagged with the group.
  *   - The lecture of a course is the one tagged with the group; when several are tagged the
  *     coordinator picks one (lectures: { courseId: sectionId }).
@@ -29,7 +32,9 @@
  *   assertNoBlockingIssues(check);   // or assertPublishable(check) before publishing
  */
 import * as E from '../constants/index.js';
-import { CourseOffering, ScheduleGroup, Section } from '../models/index.js';
+import {
+  AcademicTerm, Course, CourseOffering, ScheduleGroup, Section,
+} from '../models/index.js';
 import httpError from '../utils/httpError.js';
 import { describeMeeting, findClashes } from '../utils/timetable.js';
 import { minutesToHHmm } from '../models/_shared.js';
@@ -139,6 +144,38 @@ export async function getTemplateCourses(termId, major, semester) {
     .sort((a, b) => a.course.code.localeCompare(b.course.code));
 }
 
+/**
+ * Catalogue courses of this major + semester (placement for the major or ALL) that the term's season
+ * offers, but that are not in the template's course list, each with the reason:
+ * no offering in the term, an unpublished (draft) offering, or an offering not open to this cohort.
+ * Electives and archived courses are never required. Returns [{ course, reason }].
+ */
+export async function catalogueGaps(termId, major, semester, templateCourses) {
+  const term = await AcademicTerm.findById(termId).select('name season').lean();
+  if (!term) return [];
+  const required = await Course.find({
+    isArchived: { $ne: true },
+    courseType: { $ne: E.COURSE_TYPES.ELECTIVE },
+    offeringSeasons: term.season,
+    placements: { $elemMatch: { semester, major: { $in: [major, 'ALL'] } } },
+  }).select('code name').lean();
+  const covered = new Set(templateCourses.map((tc) => String(tc.course._id)));
+  const missing = required.filter((c) => !covered.has(String(c._id)));
+  if (!missing.length) return [];
+  const offerings = await CourseOffering.find({ term: termId, course: { $in: missing.map((c) => c._id) } })
+    .select('course status').lean();
+  const offeringOf = new Map(offerings.map((o) => [String(o.course), o]));
+  const cohort = cohortName(major, semester);
+  return missing.sort((a, b) => a.code.localeCompare(b.code)).map((course) => {
+    const offering = offeringOf.get(String(course._id));
+    let reason;
+    if (!offering) reason = `it has no course offering in ${term.name}`;
+    else if (offering.status !== E.PUBLICATION_STATUS.PUBLISHED) reason = `its ${term.name} offering is still an unpublished draft`;
+    else reason = `its ${term.name} offering is not open to ${cohort}; the Administrator must add ${cohort} to its eligible groups`;
+    return { course, reason };
+  });
+}
+
 /** The slots of these offerings tagged with the cohort (any study group), sorted by type and number. */
 async function cohortSections(offeringIds, major, semester) {
   return Section.find({ offering: { $in: offeringIds }, major, semester }).sort({ type: 1, groupNumber: 1 }).lean();
@@ -165,7 +202,10 @@ function studyGroupsOf(templateCourses, sections) {
  */
 export async function loadGroupParts(termId, major, semester, groupNumber) {
   const templateCourses = await getTemplateCourses(termId, major, semester);
-  const sections = await cohortSections(templateCourses.map((tc) => tc.offering._id), major, semester);
+  const [sections, gaps] = await Promise.all([
+    cohortSections(templateCourses.map((tc) => tc.offering._id), major, semester),
+    catalogueGaps(termId, major, semester, templateCourses),
+  ]);
   const group = studyGroupsOf(templateCourses, sections).get(groupNumber);
   return {
     termId,
@@ -173,6 +213,7 @@ export async function loadGroupParts(termId, major, semester, groupNumber) {
     semester,
     groupNumber,
     templateCourses,
+    catalogueGaps: gaps,
     sections,
     sectionById: new Map(sections.map((s) => [String(s._id), s])),
     tutorialNumbers: [...(group?.tutorials || [])].sort((a, b) => a - b),
@@ -292,6 +333,10 @@ export async function validateEntries({ parts, entries, excludeGroupId = null })
   if (!parts.tutorialNumbers.length) {
     issues.push(issue(ISSUE.MISSING_REQUIRED_SLOT, `No tutorials are tagged for ${groupName} yet; tag them on the Course Offerings page`, false));
   }
+  // The curriculum: a catalogue course of this major + semester that cannot be in the template yet.
+  (parts.catalogueGaps || []).forEach(({ course, reason }) => {
+    issues.push(issue(ISSUE.UNPUBLISHED_OFFERING, `${course.code} (${course.name}) is a ${cohortName(major, semester)} course in the catalogue, but ${reason}`, false, { course: course._id }));
+  });
   // Tutorials tagged since the template was saved: saving it again adds them.
   parts.tutorialNumbers.filter((n) => !tutorials.includes(n)).forEach((n) => {
     issues.push(issue(ISSUE.MISSING_REQUIRED_SLOT, `Tutorial ${n} is now tagged for ${groupName}; save the template to add it`, false, { tutorialNumber: n }));
@@ -487,6 +532,11 @@ function tutorialViews(entries, sectionOf, courseOf, instructorsOf) {
   });
 }
 
+/** catalogueGaps() as JSON: [{ course: { id, code, name }, reason }]. */
+const gapsView = (gaps = []) => gaps.map(({ course, reason }) => ({
+  course: { id: String(course._id), code: course.code, name: course.name }, reason,
+}));
+
 const courseView = (course, code) => (course?.code
   ? { id: String(course._id), code: course.code, name: course.name, creditHours: course.creditHours }
   : { id: String(course?._id || course), code });
@@ -539,6 +589,7 @@ export async function previewTemplate(parts, lecturePicks, { excludeGroupId = nu
       lecture: entries.find((e) => String(e.course) === String(course._id))?.sections.lecture || null,
     })),
     tutorials: tutorialViews(entries, (id) => parts.sectionById.get(String(id)), (e) => courseView(courseById.get(String(e.course))?.course), instructorsOf),
+    catalogueGaps: gapsView(parts.catalogueGaps), // curriculum courses with no timetable: draft only
     validation,
   };
 }
@@ -551,10 +602,11 @@ export async function previewTemplate(parts, lecturePicks, { excludeGroupId = nu
 export async function getBuilderData(term, major, semester, { excludeGroupId = null } = {}) {
   const templateCourses = await getTemplateCourses(term._id, major, semester);
   const offeringIds = templateCourses.map((tc) => tc.offering._id);
-  const [sections, templates, untagged] = await Promise.all([
+  const [sections, templates, untagged, gaps] = await Promise.all([
     cohortSections(offeringIds, major, semester),
     ScheduleGroup.find({ term: term._id, major, semester, _id: { $ne: excludeGroupId } }).select('groupNumber label').lean(),
     Section.countDocuments({ offering: { $in: offeringIds }, $or: [{ major: { $exists: false } }, { major: null }] }),
+    catalogueGaps(term._id, major, semester, templateCourses),
   ]);
   const templateOf = new Map(templates.map((t) => [t.groupNumber, { id: String(t._id), name: t.label || templateLabel(major, semester, t.groupNumber) }]));
   const groups = studyGroupsOf(templateCourses, sections);
@@ -572,6 +624,7 @@ export async function getBuilderData(term, major, semester, { excludeGroupId = n
       template: templateOf.get(groupNumber) || null,
     })),
     untaggedSlots: untagged, // slots of these courses with no study group: not usable in templates
+    catalogueGaps: gapsView(gaps), // curriculum courses with no timetable: templates can only be drafts
   };
 }
 

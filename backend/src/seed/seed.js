@@ -484,6 +484,12 @@ async function buildDocuments() {
     const name = cohortName(major, semester, groupNumber);
     const cohort = { major, semester };
     const codes = templateCodes(major, semester);
+    // scheduleGroupService.catalogueGaps: a published template covers every catalogue course of its
+    // major + semester offered this season (non-elective, not archived).
+    courses.filter((c) => !c.isArchived && c.courseType !== E.COURSE_TYPES.ELECTIVE && c.offeringSeasons.includes(term.season)
+      && c.placements.some((p) => p.semester === semester && [major, 'ALL'].includes(p.major)))
+      .filter((c) => !codes.includes(c.code))
+      .forEach((c) => templateProblems.push(`${name}: ${c.code} is a ${major} ${semester} course in the catalogue but is not offered to ${major} ${semester} this term`));
     const entries = tutorialNumbers.flatMap((n) => codes.map((code) => {
       const course = courseOf(code);
       const required = course.requiredComponents;
