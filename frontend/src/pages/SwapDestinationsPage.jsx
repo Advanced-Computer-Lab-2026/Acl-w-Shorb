@@ -65,21 +65,26 @@ export default function SwapDestinationsPage() {
       <div className="mb-8">
         <h1 className="text-2xl font-bold text-gray-900">Available Swap Destinations</h1>
         <p className="text-gray-500 mt-1">
-          These groups perfectly match your current course registrations. Click a group to compare schedules.
+          These tutorials (in any study group of your major and semester) have exactly your courses. Click one to compare schedules.
         </p>
+        {data.currentTutorialNumber != null && (
+          <p className="mt-2 text-sm font-medium text-gray-700">
+            You are in Group {data.currentGroupNumber} · Tutorial {data.currentTutorialNumber}.
+          </p>
+        )}
       </div>
 
       {data.destinations.length === 0 ? (
         <div className="text-center py-16 bg-gray-50 rounded-xl border border-gray-200 flex flex-col items-center">
           <Calendar size={48} className="text-gray-300 mb-4" />
           <h3 className="text-lg font-medium text-gray-900">No matches found</h3>
-          <p className="text-gray-500">There are currently no published groups that perfectly match your enrolled courses.</p>
+          <p className="text-gray-500">There are currently no other published tutorials that exactly match your enrolled courses.</p>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
           {data.destinations.map(group => (
             <button
-              key={group._id}
+              key={`${group._id}-${group.tutorialNumber ?? ''}`}
               onClick={() => setSelectedGroup(group)}
               className="flex flex-col text-left bg-white border border-gray-200 rounded-xl p-4 shadow-sm hover:shadow-md hover:border-indigo-300 hover:ring-1 hover:ring-indigo-300 transition-all group focus:outline-none focus:ring-2 focus:ring-indigo-600"
             >
@@ -89,9 +94,9 @@ export default function SwapDestinationsPage() {
                     Exact Match
                   </span>
                   <h3 className="text-lg font-bold text-gray-900 group-hover:text-indigo-600 transition-colors">
-                    Group {group.groupNumber}
+                    {group.tutorialNumber != null ? `Group ${group.groupNumber} · Tutorial ${group.tutorialNumber}` : `Group ${group.groupNumber}`}
                   </h3>
-                  {group.label && <p className="text-xs text-gray-500">{group.label}</p>}
+                  {group.tutorialNumber == null && group.label && <p className="text-xs text-gray-500">{group.label}</p>}
                 </div>
               </div>
               

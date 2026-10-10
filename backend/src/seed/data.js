@@ -478,13 +478,15 @@ const TEST_PERIODS = {
 };
 const TEST_CAPACITY = { lecture: 200, tutorial: 25, lab: 25, elective: 30 };
 
-// A timetable plan for one term:
-//   lectures: one lecture group per course, shared by every study group (and major) taking it.
-//     'MON2' = Monday, 2nd period. Lectures only use periods 1-2.
-//   cohorts: one major + semester. `groups` study groups get their own tutorial and lab slots; the
-//     first `templates` of them become published schedule templates (Req 28). The rest are spare
-//     slots, so a Coordinator can create a new template (Req 28) or move a template to free
-//     slots (Req 29). status 'draft' = offerings not published yet (Req 27).
+// A timetable plan for one term (Reqs 22-30). Every slot is tagged with its major, semester and study
+// group, like the Administrator does on the offerings page:
+//   lectures: Group 1's lecture times of each course. 'MON2' = Monday, 2nd period; lectures only use
+//     periods 1-2. Every study group has its own lectures: Group 2 meets 2 days later, Group 3 4 days later.
+//   cohorts: one major + semester. groups[i] = how many tutorials study group i+1 has. Tutorial
+//     numbers run on across the groups ([2, 2] = Group 1: Tut 1-2, Group 2: Tut 3-4), and every course
+//     of the cohort has a Tut N (and Lab N when it has labs) for each of them. The first `templates`
+//     groups become published schedule templates (Req 28); the rest are tagged but have no template,
+//     so a Coordinator can create one (Req 28). status 'draft' = offerings not published yet (Req 27).
 //   electiveBlocks: electives are not part of a cohort (students pick them separately), so they
 //     never appear in a schedule template. Every elective meets in one of two fixed blocks that
 //     CS 9 keeps free, so any Elective I + Elective II pair fits around a CS 9 week.
@@ -508,13 +510,14 @@ const CURRENT_TERM_PLAN = {
     'DMET 704': ['SAT2'],
   },
   cohorts: [
-    { major: 'CS', semester: 5, courses: ['MATH 501', 'DMET 501', 'CSEN 501', 'CSEN 503', 'CSEN 605', 'CSEN 502'], groups: 4, templates: 3 },
-    { major: 'DMET', semester: 5, courses: ['MATH 501', 'DMET 501', 'CSEN 501', 'CSEN 503', 'CSEN 605', 'DMET 502'], groups: 4, templates: 3 },
-    { major: 'CS', semester: 7, courses: ['DMET 502', 'CSEN 701', 'CSEN 703', 'CSEN 702', 'CSEN 704'], groups: 4, templates: 3 },
-    { major: 'CS', semester: 9, courses: ['DMET 901', 'CSEN 901', 'CSEN 903'], groups: 4, templates: 3 },
+    // CS 5 Group 3 (Tut 7-8) has slots but no template: "create template" (Req 28) can use it.
+    { major: 'CS', semester: 5, courses: ['MATH 501', 'DMET 501', 'CSEN 501', 'CSEN 503', 'CSEN 605', 'CSEN 502'], groups: [3, 3, 2], templates: 2 },
+    { major: 'DMET', semester: 5, courses: ['MATH 501', 'DMET 501', 'CSEN 501', 'CSEN 503', 'CSEN 605', 'DMET 502'], groups: [2, 2], templates: 2 },
+    { major: 'CS', semester: 7, courses: ['DMET 502', 'CSEN 701', 'CSEN 703', 'CSEN 702', 'CSEN 704'], groups: [2, 2], templates: 2 },
+    { major: 'CS', semester: 9, courses: ['DMET 901', 'CSEN 901', 'CSEN 903'], groups: [2, 2], templates: 2 },
     // Complete, publishable drafts: the Administrator can publish them (Req 27), then a
-    // Coordinator can build DMET 7 templates from them (Req 28).
-    { major: 'DMET', semester: 7, courses: ['DMET 702', 'DMET 703', 'DMET 704', 'DMET 706'], groups: 2, templates: 0, status: 'draft' },
+    // Coordinator can build the DMET 7 Group 1 template from them (Req 28).
+    { major: 'DMET', semester: 7, courses: ['DMET 702', 'DMET 703', 'DMET 704', 'DMET 706'], groups: [2], templates: 0, status: 'draft' },
   ],
   electiveBlocks: [
     { lecture: 'WED1', tutorial: 'WED2', courses: ['CSEN 905', 'CSEN 909', 'CSEN 913', 'DMET 905', 'DMET 909'] },
@@ -536,7 +539,7 @@ export const PAST_TERM_PLAN = {
     'MNGT 601': ['MON2'],
   },
   cohorts: [
-    { major: 'CS', semester: 6, courses: ['CSEN 601', 'CSEN 602', 'DMET 602', 'CSEN 603', 'CSEN 604', 'MNGT 601'], groups: 2, templates: 0 },
+    { major: 'CS', semester: 6, courses: ['CSEN 601', 'CSEN 602', 'DMET 602', 'CSEN 603', 'CSEN 604', 'MNGT 601'], groups: [2], templates: 0 },
   ],
   electiveBlocks: [],
 };
@@ -552,16 +555,21 @@ const toMeeting = (slot, room) => {
   const [startMinute, endMinute] = TEST_PERIODS[period];
   return { day, startMinute, endMinute, room };
 };
+// Group 2's lectures meet 2 days after Group 1's, Group 3's 4 days after ('SAT1' -> 'MON1' -> 'WED1').
+const shiftDays = (slot, by) => {
+  const [, day, period] = slot.match(/^([A-Z]{3})(\d)$/);
+  return `${TEST_DAYS[(TEST_DAYS.indexOf(day) + by) % TEST_DAYS.length]}${period}`;
+};
+const LECTURE_DAY_SHIFT = 2;
 const LABELS = { lecture: 'Lec', tutorial: 'Tut', lab: 'Lab' };
 
 /**
  * Builds plain offering/section data for one term from a plan (course codes and instructor
  * emails, not ids; seed.js resolves them to the Course and Instructor documents).
- * Tutorials and labs are placed per study group: study group g fills its own free
- * afternoon slots (periods 3-5) in order, starting with period 3+g on each day, so
- * no study group ever has two classes at the same time.
- * Also returns `studyGroups`: which section of each course belongs to each study group, and
- * whether it becomes a schedule template.
+ * Every cohort slot is tagged { major, semester, studyGroup }. Each study group gets its own
+ * lectures (periods 1-2); each tutorial set fills its own free afternoon slots (periods 3-5) in
+ * order, starting with period 3+t, so no tutorial ever has two classes at the same time.
+ * Also returns `studyGroups`: [{ major, semester, groupNumber, tutorialNumbers, isTemplate }].
  */
 export function buildTestTimetable(plan = CURRENT_TERM_PLAN, courseList = courses) {
   const courseByCode = new Map(courseList.map((c) => [c.code, c]));
@@ -569,7 +577,7 @@ export function buildTestTimetable(plan = CURRENT_TERM_PLAN, courseList = course
   const offerings = new Map(); // code -> { courseCode, eligibleGroups, instructors: [email], status }
   const sections = [];
   const studyGroups = [];
-  const nextGroupNumber = {}; // `${code}|${type}` -> last used group number
+  const nextGroupNumber = {}; // `${code}|${type}` -> last used number (untagged slots: electives)
   const counters = { room: 0, staff: 0 };
 
   // Who teaches when ('MON2' = Monday, 2nd period), so nobody gets two classes at the same time
@@ -603,10 +611,15 @@ export function buildTestTimetable(plan = CURRENT_TERM_PLAN, courseList = course
     const list = offerings.get(code).instructors;
     if (!list.includes(email)) list.push(email);
   };
-  const addSection = (code, type, slots, capacity, instructorEmail) => {
-    const key = `${code}|${type}`;
-    nextGroupNumber[key] = (nextGroupNumber[key] || 0) + 1;
-    const groupNumber = nextGroupNumber[key];
+  // tag = { major, semester, studyGroup } and number = the slot's number in its cohort; untagged
+  // slots (electives) are numbered per course.
+  const addSection = (code, type, slots, capacity, instructorEmail, { tag = null, number } = {}) => {
+    let groupNumber = number;
+    if (groupNumber === undefined) {
+      const key = `${code}|${type}`;
+      nextGroupNumber[key] = (nextGroupNumber[key] || 0) + 1;
+      groupNumber = nextGroupNumber[key];
+    }
     counters.room += 1;
     const room = type === 'lecture' ? `H${counters.room}` : `${type === 'lab' ? 'C6' : 'C7'}.${100 + counters.room}`;
     addInstructor(code, instructorEmail);
@@ -618,42 +631,53 @@ export function buildTestTimetable(plan = CURRENT_TERM_PLAN, courseList = course
       meetings: slots.map((s) => toMeeting(s, room)),
       capacity,
       instructorEmail,
+      ...(tag || {}),
     });
     return groupNumber;
   };
 
-  // Shared lectures first.
   plan.cohorts.forEach(({ major, semester, courses: codes, status = 'published' }) => codes
     .forEach((code) => offeringFor(code, major, semester, status)));
-  const lectureGroup = {};
-  Object.entries(plan.lectures).forEach(([code, slots]) => {
-    if (!offerings.has(code)) throw new Error(`Seed: ${code} has a lecture time but is in no cohort`);
-    lectureGroup[code] = addSection(code, 'lecture', slots, TEST_CAPACITY.lecture, pickFree(doctors, slots, code));
-  });
   // Lab-only courses (e.g. CSEN 704) still get a responsible doctor (no slot to teach).
-  offerings.forEach((o) => { if (!o.instructors.length) addInstructor(o.courseCode, pickFree(doctors, [], o.courseCode)); });
+  offerings.forEach((o) => { if (!o.instructors.length && !codesWithLectures(plan).has(o.courseCode)) addInstructor(o.courseCode, pickFree(doctors, [], o.courseCode)); });
 
-  // Tutorials and labs, cohort by cohort, study group by study group. They go on the
-  // cohort's lecture days first, so the remaining days stay free (days off, Req 31).
-  plan.cohorts.forEach(({ major, semester, courses: codes, groups, templates }) => {
-    const lectureDays = new Set(codes.flatMap((code) => (plan.lectures[code] || []).map((s) => s.slice(0, 3))));
-    for (let g = 0; g < groups; g += 1) {
-      const afternoon = (days) => [0, 1, 2].flatMap((shift) => days.map((day) => `${day}${3 + ((g + shift) % 3)}`));
-      const freeSlots = [
-        ...afternoon(TEST_DAYS.filter((d) => lectureDays.has(d))),
-        ...afternoon(TEST_DAYS.filter((d) => !lectureDays.has(d))),
-      ];
-      const take = (n) => freeSlots.splice(0, n);
-      const chosen = {};
-      codes.forEach((code) => { chosen[code] = { lecture: lectureGroup[code] ?? null, tutorial: null, lab: null }; });
-      ['tutorial', 'lab'].forEach((type) => codes.forEach((code) => {
-        const n = meetingsOf(code, type);
-        if (!n) return;
-        const slots = take(n);
-        chosen[code][type] = addSection(code, type, slots, TEST_CAPACITY[type], pickFree(TEACHING_TAS(), slots, code));
-      }));
-      studyGroups.push({ major, semester, groupNumber: g + 1, isTemplate: g < templates, sections: chosen });
-    }
+  // Cohort by cohort, group by group: the group's lectures, then each of its tutorials' tutorials and
+  // labs. Tutorials go on the group's lecture days first, so the other days stay free (days off, Req 31).
+  plan.cohorts.forEach(({
+    major, semester, courses: codes, groups, templates,
+  }) => {
+    let tutorialNumber = 0;
+    groups.forEach((tutorialCount, g) => {
+      const studyGroup = g + 1;
+      const tag = { major, semester, studyGroup };
+      const lectureSlots = (code) => (plan.lectures[code] || []).map((slot) => shiftDays(slot, g * LECTURE_DAY_SHIFT));
+      codes.forEach((code) => {
+        if (!meetingsOf(code, 'lecture')) return;
+        if (!plan.lectures[code]) throw new Error(`Seed: ${code} needs lecture times in the plan`);
+        addSection(code, 'lecture', lectureSlots(code), TEST_CAPACITY.lecture, pickFree(doctors, lectureSlots(code), code), { tag, number: studyGroup });
+      });
+      const lectureDays = new Set(codes.flatMap((code) => lectureSlots(code).map((s) => s.slice(0, 3))));
+      const tutorialNumbers = [];
+      for (let t = 0; t < tutorialCount; t += 1) {
+        tutorialNumber += 1;
+        tutorialNumbers.push(tutorialNumber);
+        const afternoon = (days) => [0, 1, 2].flatMap((shift) => days.map((day) => `${day}${3 + ((t + shift) % 3)}`));
+        const freeSlots = [
+          ...afternoon(TEST_DAYS.filter((d) => lectureDays.has(d))),
+          ...afternoon(TEST_DAYS.filter((d) => !lectureDays.has(d))),
+        ];
+        const take = (n) => freeSlots.splice(0, n);
+        ['tutorial', 'lab'].forEach((type) => codes.forEach((code) => {
+          const n = meetingsOf(code, type);
+          if (!n) return;
+          const slots = take(n);
+          addSection(code, type, slots, TEST_CAPACITY[type], pickFree(TEACHING_TAS(), slots, code), { tag, number: tutorialNumber });
+        }));
+      }
+      studyGroups.push({
+        major, semester, groupNumber: studyGroup, tutorialNumbers, isTemplate: g < templates,
+      });
+    });
   });
 
   // Electives: one lecture + one tutorial each, inside their block.
@@ -671,6 +695,11 @@ export function buildTestTimetable(plan = CURRENT_TERM_PLAN, courseList = course
   return { offerings: [...offerings.values()], sections, studyGroups };
 }
 
+/** Courses of a plan that have lecture times (the others are lab-only and need a responsible doctor). */
+function codesWithLectures(plan) {
+  return new Set(Object.keys(plan.lectures));
+}
+
 // ---- Normal students to assign to schedule groups (Req 30) ------------------
 // Same shape as normalStudents above; all use the shared seed password.
 export const testNormalStudents = [
@@ -685,37 +714,39 @@ export const testNormalStudents = [
 ];
 
 // ---- Standard schedule group assignments (Req 30) ---------------------------
-// studentId -> study group number in the student's own cohort (major + semester): the group the
-// Coordinator first placed them in. Each gets a processed standard schedule copied from that
-// group's template, like the Coordinator's "assign" (completed swaps below then move students).
+// studentId -> tutorial number in the student's own cohort (major + semester); the study group is
+// the one that has that tutorial (CURRENT_TERM_PLAN: e.g. CS 5 Group 1 = Tut 1-3, Group 2 = Tut 4-6).
+// Each gets a processed standard schedule copied from that tutorial's timetable, like the
+// Coordinator's "assign" (completed swaps below then move students).
 // Left unassigned on purpose, so Req 30 "assign" can be tested: Salma Hegazy (CS 5),
 // Hazem Galal (CS 7). Mostafa Ayman is deactivated, so he cannot be assigned.
 export const groupAssignments = {
-  '62-1101': 1, // Karim Mostafa, CS 5
-  '62-2101': 1, // Nour Elshamy, DMET 5
-  '62-2102': 2, // Adham Raafat, DMET 5
-  '61-11184': 1, // Yahia Hosny, CS 7
-  '61-1103': 2, // Malak Ezzat, CS 7
-  '60-1105': 1, // Jana Wagdy, CS 9
-  '60-1106': 2, // Ziad Hamdy, CS 9
+  '62-1101': 1, // Karim Mostafa, CS 5 Group 1 Tut 1
+  '62-2101': 1, // Nour Elshamy, DMET 5 Group 1 Tut 1
+  '62-2102': 3, // Adham Raafat, DMET 5 Group 2 Tut 3
+  '61-11184': 1, // Yahia Hosny, CS 7 Group 1 Tut 1
+  '61-1103': 3, // Malak Ezzat, CS 7 Group 2 Tut 3
+  '60-1105': 1, // Jana Wagdy, CS 9 Group 1 Tut 1
+  '60-1106': 3, // Ziad Hamdy, CS 9 Group 2 Tut 3
 };
 
 // ---- Whole-schedule swap requests (Req 34-39) -------------------------------
-// One per normal-student workflow status (Req 6): open, completed, withdrawn. groups are study
-// group numbers in the requester's cohort; fromGroup = the requester's group when they asked.
-// A completed swap exchanges both students' groups and slots, exactly like Req 37.
+// One per normal-student workflow status (Req 6): open, completed, withdrawn. Swaps are between
+// tutorials of the requester's cohort, in any study group; fromTutorial = the requester's tutorial
+// when they asked. A completed swap exchanges both students' group, tutorial and slots (Req 37).
 // "Expired" cannot exist yet: the current term's swap deadline is still ahead.
 export const swapRequests = [
-  // Jana Wagdy (CS 9 group 1) sees this request and can complete it (Req 36, 37).
-  { requester: '60-1106', fromGroup: 2, desiredGroups: [1, 3], status: 'open', hoursAgo: 6 },
-  // Adham moved to group 1 and Nour to group 2.
-  { requester: '62-2102', fromGroup: 2, desiredGroups: [1], status: 'completed', completedBy: '62-2101', hoursAgo: 50, completedHoursAgo: 26 },
-  { requester: '61-1103', fromGroup: 2, desiredGroups: [3], status: 'withdrawn', hoursAgo: 72, withdrawnHoursAgo: 40 },
+  // Jana Wagdy (CS 9 Tut 1) sees this request and can complete it (Req 36, 37).
+  { requester: '60-1106', fromTutorial: 3, desiredTutorials: [1, 2], status: 'open', hoursAgo: 6 },
+  // Across groups: Adham moved to DMET 5 Group 1 Tut 1 and Nour to Group 2 Tut 3.
+  { requester: '62-2102', fromTutorial: 3, desiredTutorials: [1], status: 'completed', completedBy: '62-2101', hoursAgo: 50, completedHoursAgo: 26 },
+  { requester: '61-1103', fromTutorial: 3, desiredTutorials: [4], status: 'withdrawn', hoursAgo: 72, withdrawnHoursAgo: 40 },
 ];
 
 // ---- Advising schedules (Req 31-33, 49, 62-82) ------------------------------
-// Built by the student's assigned advisor from one study group's slots (so they are clash-free);
-// sectionsFrom takes a course's slots from another study group instead.
+// Built by the student's assigned advisor from one study group's lectures and one of its tutorials
+// (so they are clash-free): studyGroup = { major, semester, group, tutorial }. sectionsFrom takes a
+// course's slots from another cohort's group and tutorial instead.
 // seed.js checks prerequisites, mandatory courses, published offerings, clashes and the
 // credit-hour allowance (Req 59, 63, 79). One schedule per advising workflow status (Req 6):
 //   draft: being built, hidden from the student (Req 31).
@@ -728,7 +759,7 @@ export const advisingSchedules = [
   {
     studentId: '59-10877',
     state: 'processed',
-    studyGroup: { major: 'DMET', semester: 5, groupNumber: 3 },
+    studyGroup: { major: 'DMET', semester: 5, group: 2, tutorial: 4 },
     courses: ['CSEN 501', 'CSEN 503', 'CSEN 605', 'DMET 501', 'DMET 502', 'MATH 501'],
   },
   // Mohamed Baron, CS 7, good standing: 28 of 28 hours, with his failed MATH 501 as a mandatory
@@ -736,8 +767,8 @@ export const advisingSchedules = [
   {
     studentId: '62-41925',
     state: 'processed',
-    studyGroup: { major: 'CS', semester: 7, groupNumber: 3 },
-    sectionsFrom: { 'MATH 501': { major: 'CS', semester: 5, groupNumber: 4 } },
+    studyGroup: { major: 'CS', semester: 7, group: 2, tutorial: 4 },
+    sectionsFrom: { 'MATH 501': { major: 'CS', semester: 5, group: 3, tutorial: 7 } },
     courses: ['MATH 501', 'CSEN 701', 'CSEN 702', 'CSEN 703', 'CSEN 704', 'DMET 502'],
   },
   // Youssef Tamer, CS 5, on probation: 30 - 25% = 22.5, rounded up to 23 hours; 22 chosen.
@@ -746,14 +777,14 @@ export const advisingSchedules = [
   {
     studentId: '59-4432',
     state: 'ready_for_review',
-    studyGroup: { major: 'CS', semester: 5, groupNumber: 3 },
+    studyGroup: { major: 'CS', semester: 5, group: 3, tutorial: 7 },
     courses: ['CSEN 501', 'CSEN 503', 'CSEN 605', 'DMET 501', 'MATH 501'],
   },
   // Ahmed Khaled, CS 7, on probation: 28 - 25% = 21 hours; 18 chosen so far.
   {
     studentId: '58-1234',
     state: 'draft',
-    studyGroup: { major: 'CS', semester: 7, groupNumber: 2 },
+    studyGroup: { major: 'CS', semester: 7, group: 1, tutorial: 2 },
     courses: ['CSEN 701', 'CSEN 702', 'CSEN 703', 'CSEN 704'],
   },
   // Seif Amr, CS 9, on probation: 24 - 25% = 18 hours. Only his three failed CS 7 courses
@@ -762,7 +793,7 @@ export const advisingSchedules = [
     studentId: '57-0593',
     state: 'reopened',
     reopenReason: 'Student asked to review his tutorial times with his advisor.',
-    studyGroup: { major: 'CS', semester: 7, groupNumber: 3 },
+    studyGroup: { major: 'CS', semester: 7, group: 2, tutorial: 4 },
     courses: ['CSEN 701', 'CSEN 703', 'DMET 502'],
   },
 ];

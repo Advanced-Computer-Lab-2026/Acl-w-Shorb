@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ChevronRight } from 'lucide-react';
 import OfferingStatusBadge from '../offerings/OfferingStatusBadge';
 import { cohortLabel } from '../../constants/templates';
+import { tutorialRange } from './templateForm';
 
 const formatDate = (iso) => (iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
 
@@ -31,7 +32,7 @@ export default function TemplatesTable({ templates, linkTo, onOpen }) {
                 >
                   {t.label}
                 </Link>
-                <p className="text-gray-500">Study group {t.groupNumber}</p>
+                <p className="text-gray-500">Study group {t.groupNumber} · {tutorialRange(t.tutorialNumbers)}</p>
               </td>
               <td className="px-4 py-4">
                 <span className="whitespace-nowrap rounded-md bg-indigo-50 px-2 py-0.5 text-xs font-semibold text-indigo-700">{cohortLabel(t)}</span>

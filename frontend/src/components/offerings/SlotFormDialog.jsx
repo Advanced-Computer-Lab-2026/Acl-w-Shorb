@@ -1,6 +1,8 @@
 // Req 22: add a lecture / tutorial / lab slot (group) to an offering. Req 25: update one.
 // A group meets as often as its course needs (2 contact hours = 1 meeting a week), so the meeting rows
 // start at that count. The backend re-checks everything, including room and instructor clashes.
+// Reqs 28-30: a slot can be tagged with the major + semester and study group it is for; schedule
+// templates are built from those tags. Tutorial / lab numbers then count within that major + semester.
 import { useState } from 'react';
 import { Plus, Trash2, Info } from 'lucide-react';
 import Dialog from '../ui/Dialog';
@@ -10,7 +12,7 @@ import { courseOfferingApi } from '../../api/courseOfferingApi';
 import { toProblem } from '../../utils/errorMessage';
 import {
   SLOT_TYPES, SLOT_TYPE_LABELS, WEEK_DAYS, requiredMeetings, slotName, hoursText, courseSlotTypes,
-  INSTRUCTOR_KIND_FOR_SLOT, INSTRUCTOR_KIND_LABELS, INSTRUCTOR_KIND_PLURALS,
+  INSTRUCTOR_KIND_FOR_SLOT, INSTRUCTOR_KIND_LABELS, INSTRUCTOR_KIND_PLURALS, cohortKey, parseCohortKey,
 } from '../../constants/courseOfferings';
 import { inputClass, labelClass, iconButtonClass, linkButtonClass } from './fieldStyles';
 
@@ -56,6 +58,9 @@ export default function SlotFormDialog({
   const [groupNumber, setGroupNumber] = useState(slot ? String(slot.groupNumber) : '');
   const [label, setLabel] = useState(slot?.label ?? '');
   const [capacity, setCapacity] = useState(slot ? String(slot.capacity) : '');
+  // Study-group tag (Reqs 28-30): cohort = 'CS 5' or '' (untagged), plus the study group number.
+  const [cohort, setCohort] = useState(cohortKey(slot));
+  const [studyGroup, setStudyGroup] = useState(slot?.studyGroup ? String(slot.studyGroup) : '');
   const [originalInstructor] = useState(() => initialInstructor(slot, offering.instructors));
   const [instructor, setInstructor] = useState(() => originalInstructor
     || (!slot ? defaultInstructor(offering.instructors, initialType) : ''));
@@ -67,7 +72,10 @@ export default function SlotFormDialog({
   const [problem, setProblem] = useState(null);
 
   const required = requiredMeetings(course, type);
-  const nextGroup = 1 + Math.max(0, ...offering.sections.filter((s) => s.type === type).map((s) => s.groupNumber));
+  const cohorts = offering.taggableCohorts || [];
+  // Numbers count per type, and within the major + semester for tagged slots (CS 5 and DMET 5 both have Tutorial 1).
+  const nextGroup = 1 + Math.max(0, ...offering.sections
+    .filter((s) => s.type === type && cohortKey(s) === cohort && s._id !== slot?._id).map((s) => s.groupNumber));
   const assigned = slot?.assignedCount ?? 0;
   const allowedTypes = courseSlotTypes(course);
   const neededKind = INSTRUCTOR_KIND_FOR_SLOT[type];
@@ -91,6 +99,7 @@ export default function SlotFormDialog({
     else if (cap < assigned) e.capacity = `Cannot be lower than the ${assigned} students already assigned`;
     if (groupNumber !== '' && (!Number.isInteger(Number(groupNumber)) || Number(groupNumber) < 1)) e.groupNumber = 'Enter a whole number of at least 1';
     if (editing && groupNumber === '') e.groupNumber = 'Group number is required';
+    if (cohort && (!/^\d+$/.test(studyGroup.trim()) || Number(studyGroup) < 1)) e.studyGroup = 'Enter the study group number (1 or more)';
     meetings.forEach((m) => {
       const problems = [];
       if (!m.day) problems.push('Choose a day.');
@@ -120,6 +129,7 @@ export default function SlotFormDialog({
         meetings: meetingList,
         ...(groupNumber !== '' ? { groupNumber: Number(groupNumber) } : {}),
         ...(label.trim() ? { label: label.trim() } : {}),
+        ...(cohort ? { ...parseCohortKey(cohort), studyGroup: Number(studyGroup) } : {}),
         instructor: instructorRef(instructor),
       };
     }
@@ -130,6 +140,12 @@ export default function SlotFormDialog({
     if (Number(capacity) !== slot.capacity) body.capacity = Number(capacity);
     if (instructor !== originalInstructor) body.instructor = instructorRef(instructor);
     if (!sameMeetings(meetings, slot.meetings)) body.meetings = meetingList;
+    // The tag is sent whole: all three fields, or all null to untag.
+    if (cohort !== cohortKey(slot) || (cohort && Number(studyGroup) !== slot.studyGroup)) {
+      Object.assign(body, cohort
+        ? { ...parseCohortKey(cohort), studyGroup: Number(studyGroup) }
+        : { major: null, semester: null, studyGroup: null });
+    }
     return body;
   };
 
@@ -219,7 +235,9 @@ export default function SlotFormDialog({
             className={inputClass(errors.groupNumber)}
           />
           <p className={`text-sm ${errors.groupNumber ? 'text-red-600' : 'text-gray-500'}`}>
-            {errors.groupNumber || (editing ? 'Must be unique among this course\'s groups of this type.' : 'Leave empty to use the next free number.')}
+            {errors.groupNumber || (editing
+              ? `Must be unique among this course's ${type}s${cohort ? ` for ${cohort}` : ''}.`
+              : 'Leave empty to use the next free number.')}
           </p>
         </div>
         <div className="space-y-2">
@@ -272,6 +290,47 @@ export default function SlotFormDialog({
           </p>
         </div>
       </div>
+
+      <fieldset className="space-y-3 rounded-xl border border-gray-200 p-4">
+        <legend className={`${labelClass} px-1`}>Study group <span className="font-normal text-gray-400">(for schedule templates)</span></legend>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-2">
+            <label htmlFor="slot-cohort" className={labelClass}>Major and semester</label>
+            <select
+              id="slot-cohort"
+              value={cohort}
+              onChange={(e) => { setCohort(e.target.value); if (!e.target.value) setStudyGroup(''); }}
+              className={inputClass()}
+            >
+              <option value="">No study group</option>
+              {cohorts.map((c) => <option key={cohortKey(c)} value={cohortKey(c)}>{cohortKey(c)}</option>)}
+            </select>
+            <p className="text-sm text-gray-500">
+              {cohorts.length ? 'From the offering\'s eligible groups.' : 'Add a CS or DMET eligible group to the offering first.'}
+            </p>
+          </div>
+          <div className="space-y-2">
+            <label htmlFor="slot-study-group" className={labelClass}>Study group number</label>
+            <input
+              id="slot-study-group"
+              type="number"
+              min="1"
+              inputMode="numeric"
+              value={studyGroup}
+              onChange={(e) => setStudyGroup(e.target.value)}
+              disabled={!cohort}
+              placeholder={cohort ? 'e.g. 1' : 'Choose a major and semester first'}
+              aria-invalid={Boolean(errors.studyGroup)}
+              className={inputClass(errors.studyGroup)}
+            />
+            <p className={`text-sm ${errors.studyGroup ? 'text-red-600' : 'text-gray-500'}`}>
+              {errors.studyGroup || (type === 'lecture'
+                ? 'The study group whose students attend this lecture.'
+                : `${SLOT_TYPE_LABELS[type]} numbers run on across ${cohort || 'the major and semester'}'s groups; ${SLOT_TYPE_LABELS[type]} N must be in the same group in every course${type === 'lab' ? ' (and as Tutorial N)' : ''}.`)}
+            </p>
+          </div>
+        </div>
+      </fieldset>
 
       <fieldset className="space-y-3">
         <legend className={labelClass}>Weekly meetings</legend>

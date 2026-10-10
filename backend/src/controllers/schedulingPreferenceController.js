@@ -75,13 +75,18 @@ async function getCourseOptions(term, student) {
     term: term._id,
     course: { $in: [...courses.keys()] },
   })
-    .select('course type groupNumber')
+    .select('course type groupNumber major')
     .lean();
+  // Slots tagged for a major (Reqs 28-30) are numbered per major, so CS and DMET can both have
+  // Tutorial 1: show the student's own major's slots (and untagged ones), each number once.
+  const ownMajor = (section) => !section.major || student.major === E.MAJORS.UNDECLARED || section.major === student.major;
   const groupsByCourse = new Map();
-  sections.forEach((section) => {
+  sections.filter(ownMajor).forEach((section) => {
     const courseId = String(section.course);
     const groups = groupsByCourse.get(courseId) || [];
-    groups.push({ type: section.type, groupNumber: section.groupNumber });
+    if (!groups.some((g) => g.type === section.type && g.groupNumber === section.groupNumber)) {
+      groups.push({ type: section.type, groupNumber: section.groupNumber });
+    }
     groupsByCourse.set(courseId, groups);
   });
 

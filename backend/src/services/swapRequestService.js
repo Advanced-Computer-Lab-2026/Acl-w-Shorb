@@ -8,7 +8,9 @@
 //   on main yet. No notifications or workflow updates yet.
 import mongoose from 'mongoose';
 import * as E from '../constants/index.js';
-import { AcademicTerm, Schedule, SwapRequest } from '../models/index.js';
+import {
+  AcademicTerm, Schedule, ScheduleGroup, SwapRequest,
+} from '../models/index.js';
 import httpError from '../utils/httpError.js';
 
 // Display fields only: a ScheduleGroup carries no student identity.
@@ -53,16 +55,34 @@ export async function loadProcessedStandardSchedule(studentId, termId = null) {
   });
 }
 
-/** ScheduleGroup -> display fields. A deleted / unpopulated group becomes null. */
-function groupView(group) {
+/**
+ * ScheduleGroup (+ tutorial) -> display fields. A deleted / unpopulated group becomes null.
+ * Swaps are between tutorials (Req 34-37): tutorialNumber is null only for requests made before
+ * templates had tutorials.
+ */
+function groupView(group, tutorialNumber = null) {
   if (!group) return null;
   return {
     _id: group._id,
     groupNumber: group.groupNumber,
+    tutorialNumber: tutorialNumber ?? null,
     label: group.label ?? null,
     major: group.major,
     semester: group.semester,
   };
+}
+
+/** The desired destinations of a request: desiredTutorials[i] is in desiredGroups[i]. */
+function desiredViews(r) {
+  const tutorials = r.desiredTutorials || [];
+  return (r.desiredGroups || []).map((g, i) => groupView(g, tutorials[i])).filter(Boolean);
+}
+
+/** Does the request ask for this group + tutorial? Old requests (no tutorials) ask for whole groups. */
+function wantsPlace(r, groupId, tutorialNumber) {
+  const groups = (r.desiredGroups || []).map((g) => String(g?._id ?? g));
+  if (!r.desiredTutorials?.length) return groups.includes(String(groupId));
+  return groups.some((g, i) => g === String(groupId) && r.desiredTutorials[i] === tutorialNumber);
 }
 
 /**
@@ -120,8 +140,10 @@ export async function listEligibleRequests(viewerId) {
 
   const mine = await loadProcessedStandardSchedule(viewerId, term._id);
   if (!mine || !mine.standardGroup) return [];
+  const myGroup = await ScheduleGroup.findById(mine.standardGroup).select('major semester').lean();
+  const myTutorial = mine.standardTutorial ?? null;
 
-  const candidates = await SwapRequest.find({
+  const found = await SwapRequest.find({
     term: term._id,
     status: E.SWAP_STATUS.OPEN,
     expiresAt: { $gt: new Date() },
@@ -130,11 +152,14 @@ export async function listEligibleRequests(viewerId) {
     requester: { $ne: viewerId },
   })
     // requester / requesterStudentId are deliberately NOT selected.
-    .select('requesterSchedule currentGroup desiredGroups expiresAt createdAt')
+    .select('requesterSchedule currentGroup currentTutorial desiredGroups desiredTutorials expiresAt createdAt')
     .populate({ path: 'currentGroup', select: GROUP_VIEW })
     .populate({ path: 'desiredGroups', select: GROUP_VIEW })
     .sort({ createdAt: -1 });
 
+  // My exact tutorial must be wanted, and both students must be in the same major + semester.
+  const candidates = found.filter((r) => wantsPlace(r, mine.standardGroup, myTutorial)
+    && r.currentGroup?.major === myGroup?.major && r.currentGroup?.semester === myGroup?.semester);
   if (!candidates.length) return [];
 
   // Revalidate the requester's side: still processed, same term, same subjects —
@@ -160,8 +185,8 @@ export async function listEligibleRequests(viewerId) {
     return [{
       requestId: r._id,
       expiresAt: r.expiresAt,
-      currentGroup: groupView(r.currentGroup),
-      desiredGroups: (r.desiredGroups || []).map(groupView).filter(Boolean),
+      currentGroup: groupView(r.currentGroup, r.currentTutorial),
+      desiredGroups: desiredViews(r),
       schedule: weeklyScheduleView(schedule),
     }];
   });
@@ -181,12 +206,12 @@ function myRequestSummary(r, viewerId) {
     expiresAt: r.expiresAt,
     createdAt: r.createdAt,
     completedAt: r.completedAt ?? null,
-    currentGroup: groupView(r.currentGroup),
-    desiredGroups: (r.desiredGroups || []).map(groupView).filter(Boolean),
-    // Req 37 stores completedWithGroup as the completer's group BEFORE the swap:
+    currentGroup: groupView(r.currentGroup, r.currentTutorial),
+    desiredGroups: desiredViews(r),
+    // Req 37 stores completedWithGroup (+ tutorial) as the completer's place BEFORE the swap:
     // completer moves out of completedWithGroup into the requester's currentGroup.
-    previousGroup: iAmCompleter ? groupView(r.completedWithGroup) : null,
-    newGroup: iAmCompleter ? groupView(r.currentGroup) : null,
+    previousGroup: iAmCompleter ? groupView(r.completedWithGroup, r.completedWithTutorial) : null,
+    newGroup: iAmCompleter ? groupView(r.currentGroup, r.currentTutorial) : null,
   };
 }
 
@@ -202,7 +227,7 @@ export async function listMyRequests(viewerId, status = null) {
   if (status) filter.status = status;
 
   const requests = await SwapRequest.find(filter)
-    .select('requester status currentGroup desiredGroups completedWithGroup expiresAt createdAt completedAt')
+    .select('requester status currentGroup currentTutorial desiredGroups desiredTutorials completedWithGroup completedWithTutorial expiresAt createdAt completedAt')
     .populate({ path: 'currentGroup', select: GROUP_VIEW })
     .populate({ path: 'desiredGroups', select: GROUP_VIEW })
     .populate({ path: 'completedWithGroup', select: GROUP_VIEW })
@@ -299,8 +324,16 @@ export async function completeMyRequest(viewerId, requestId) {
       if (!completerSchedule) {
         throw httpError(409, 'Your processed standard schedule was not found.');
       }
-      if (!(request.desiredGroups || []).some((group) => String(group) === String(completerSchedule.standardGroup))) {
-        throw httpError(409, 'Your standard group is not one of the requested groups.');
+      const completerTutorial = completerSchedule.standardTutorial ?? null;
+      if (!wantsPlace(request, completerSchedule.standardGroup, completerTutorial)) {
+        throw httpError(409, request.desiredTutorials?.length
+          ? 'Your tutorial is not one of the requested tutorials.'
+          : 'Your standard group is not one of the requested groups.');
+      }
+      // Swaps stay inside one major + semester: a CS student never swaps with a DMET student.
+      const completerGroup = await ScheduleGroup.findById(completerSchedule.standardGroup, 'major semester', { session }).lean();
+      if (completerGroup?.major !== request.currentGroup?.major || completerGroup?.semester !== request.currentGroup?.semester) {
+        throw httpError(409, 'Swaps are only possible between students of the same major and semester.');
       }
 
       const requesterSchedule = await Schedule.findOne(
@@ -355,6 +388,7 @@ export async function completeMyRequest(viewerId, requestId) {
             completedAt: now,
             completedBySchedule: completerSchedule._id,
             completedWithGroup: completerSchedule.standardGroup,
+            ...(completerTutorial != null ? { completedWithTutorial: completerTutorial } : {}),
           },
         },
         { session, returnDocument: 'after' },
@@ -367,19 +401,22 @@ export async function completeMyRequest(viewerId, requestId) {
         state: E.SCHEDULE_STATES.PROCESSED,
         courseSignature: completerSchedule.courseSignature,
         standardGroup: completerSchedule.standardGroup,
+        standardTutorial: completerTutorial,
       };
+      const requesterTutorial = requesterSchedule.standardTutorial ?? null;
       const requesterFilter = {
         _id: requesterSchedule._id,
         revision: requesterSchedule.revision,
         state: E.SCHEDULE_STATES.PROCESSED,
         courseSignature: requesterSchedule.courseSignature,
         standardGroup: request.currentGroup._id ?? request.currentGroup,
+        standardTutorial: requesterTutorial,
       };
 
       // One student leaves and one student joins each section, so seat counts do not change.
       const completerUpdate = await Schedule.updateOne(
         completerFilter,
-        { $set: { standardGroup: request.currentGroup._id ?? request.currentGroup, items: requesterItems } },
+        { $set: { standardGroup: request.currentGroup._id ?? request.currentGroup, standardTutorial: requesterTutorial, items: requesterItems } },
         { session },
       );
       if (completerUpdate.modifiedCount !== 1) {
@@ -388,7 +425,7 @@ export async function completeMyRequest(viewerId, requestId) {
 
       const requesterUpdate = await Schedule.updateOne(
         requesterFilter,
-        { $set: { standardGroup: completerSchedule.standardGroup, items: completerItems } },
+        { $set: { standardGroup: completerSchedule.standardGroup, standardTutorial: completerTutorial, items: completerItems } },
         { session },
       );
       if (requesterUpdate.modifiedCount !== 1) {
@@ -399,7 +436,7 @@ export async function completeMyRequest(viewerId, requestId) {
         requestId: claimed._id,
         status: claimed.status,
         completedAt: claimed.completedAt,
-        newGroup: groupView(request.currentGroup),
+        newGroup: groupView(request.currentGroup, requesterTutorial),
         schedule: weeklyScheduleView(requesterSchedule),
       };
     });

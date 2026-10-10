@@ -64,6 +64,7 @@ const scheduleSchema = new Schema(
     kind: { type: String, enum: E.values(E.SCHEDULE_KINDS), required: true },
 
     standardGroup: { type: ObjectId, ref: 'ScheduleGroup', default: null }, // normal students (Req 30)
+    standardTutorial: { type: Number, min: 1, default: null }, // their tutorial in that group (Req 30, 34-37)
 
     items: { type: [scheduleItemSchema], default: [] },
     courseSignature: { type: String, default: '' }, // auto; swap matching (Req 34, 36)

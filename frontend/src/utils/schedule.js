@@ -1,9 +1,11 @@
 // Swap requests come back as { requestId }, everything else as { id } or { _id }.
 export const entityId = (value) => String(value?.id || value?._id || value?.requestId || value || '');
 
+// Swaps are between tutorials (Reqs 34-37): "Group 2 · Tutorial 4". Older requests have no tutorial.
 export function groupLabel(group) {
   if (!group) return 'Not available';
   if (typeof group === 'string' || typeof group === 'number') return `Group ${group}`;
+  if (group.tutorialNumber != null && group.groupNumber != null) return `Group ${group.groupNumber} · Tutorial ${group.tutorialNumber}`;
   return group.label || (group.groupNumber != null ? `Group ${group.groupNumber}` : 'Group details unavailable');
 }
 

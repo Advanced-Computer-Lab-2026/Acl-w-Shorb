@@ -7,7 +7,7 @@ import Button from '../ui/Button';
 import Badge from '../ui/Badge';
 import CapacityBar from './CapacityBar';
 import {
-  SLOT_TYPE_LABELS, SLOT_TYPE_PLURALS, DAY_SHORT, requiredMeetings, slotName, hoursText,
+  SLOT_TYPE_LABELS, SLOT_TYPE_PLURALS, DAY_SHORT, requiredMeetings, slotName, hoursText, studyGroupName,
 } from '../../constants/courseOfferings';
 import { iconButtonClass } from './fieldStyles';
 
@@ -84,7 +84,13 @@ export default function SlotGroupCard({
                 <tr key={slot._id} className="align-top transition-colors hover:bg-gray-50/70">
                   <td className="px-5 py-4 [overflow-wrap:anywhere]">
                     <p className="font-semibold text-gray-900">{slotName(slot)}</p>
-                    {slot.label && <p className="text-xs text-gray-500">Group {slot.groupNumber}</p>}
+                    {slot.label && <p className="text-xs text-gray-500">Number {slot.groupNumber}</p>}
+                    {/* Reqs 28-30: which study group's template can use this slot. */}
+                    <p className="mt-1">
+                      {studyGroupName(slot)
+                        ? <Badge color="indigo">{studyGroupName(slot)}</Badge>
+                        : <Badge color="gray">No study group</Badge>}
+                    </p>
                   </td>
                   <td className="px-5 py-4">
                     <ul className="space-y-1.5">
