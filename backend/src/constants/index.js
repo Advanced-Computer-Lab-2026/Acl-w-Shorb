@@ -72,6 +72,17 @@ const COMPONENT_TYPES = Object.freeze({ LECTURE: 'lecture', TUTORIAL: 'tutorial'
 const INSTRUCTOR_KINDS = Object.freeze({ DOCTOR: 'doctor', TA: 'ta' });
 const INSTRUCTOR_KIND_FOR_SLOT = Object.freeze({ lecture: 'doctor', tutorial: 'ta', lab: 'ta' });
 
+// Discipline is not entered by the admin (not part of Req 18); it is derived from the code prefix.
+const DISCIPLINE_BY_PREFIX = Object.freeze({
+  CSEN: 'cs', CSIS: 'cs', DMET: 'media', MATH: 'math',
+  PHYS: 'physics', PHYSP: 'physics', PHYST: 'physics', CHEMP: 'chemistry', CHEMT: 'chemistry',
+  ELCT: 'electronics', COMM: 'communication', EDPT: 'engineering', ENGD: 'engineering',
+  MNGT: 'management', HUMA: 'management',
+  AS: 'english', SM: 'english', RPW: 'english', CPS: 'english', DE: 'german',
+});
+const disciplineForCode = (code) => DISCIPLINE_BY_PREFIX[String(code ?? '').trim().split(/\s+/)[0].toUpperCase()]
+  || DISCIPLINES.OTHER;
+
 // English and German courses are taught in tutorials only (no lectures or labs).
 const TUTORIAL_ONLY_DISCIPLINES = Object.freeze(['english', 'german']);
 
@@ -342,5 +353,5 @@ export {
   WALLET_TX_REASONS, GRADUATION_PLAN_STATUS, EXIT_EXAM_JUSTIFICATIONS, ATTEMPT_TYPES,
   ATTEMPT_RESULTS, NOTIFICATION_TYPES, SCHEDULE_ACTIVITY_ACTIONS, CALENDAR_PROVIDERS,
   OTP_PURPOSES, EMAIL_DOMAINS, TERM_DEADLINES,
-  values,
+  values, disciplineForCode,
 };

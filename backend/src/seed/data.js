@@ -8,6 +8,7 @@
  * with the same rule functions the API uses), so nothing here should be rejected by the app.
  * Invalid input for "is it rejected?" tests belongs in the test itself, not in the seed.
  */
+import { disciplineForCode } from '../constants/index.js';
 
 /* ------------------------------------------------------------------ */
 /* Academic term                                                       */
@@ -141,14 +142,6 @@ const electiveRows = [
   ['DMET 911', 'Human-Computer Interaction', 2, 2, 0, 4, ELECTIVE_PLACEMENT, ['DMET 601']],
 ];
 
-const DISCIPLINE_BY_PREFIX = {
-  CSEN: 'cs', CSIS: 'cs', DMET: 'media', MATH: 'math',
-  PHYS: 'physics', PHYSp: 'physics', PHYSt: 'physics', CHEMp: 'chemistry', CHEMt: 'chemistry',
-  ELCT: 'electronics', COMM: 'communication', EDPT: 'engineering', ENGD: 'engineering',
-  MNGT: 'management', HUMA: 'management',
-  AS: 'english', SM: 'english', RPW: 'english', CPS: 'english', DE: 'german',
-};
-
 // Semesters 1, 3, 5 … run in Winter; 2, 4, 6 … in Spring. Electives run in both.
 function seasonsFor(placements, courseType) {
   if (courseType === 'elective') return ['winter', 'spring'];
@@ -161,7 +154,7 @@ const toCourse = (courseType) => ([code, name, lecture, tutorial, lab, creditHou
   creditHours,
   contactHours: { lecture, tutorial, lab },
   courseType,
-  discipline: DISCIPLINE_BY_PREFIX[code.split(' ')[0]] || 'other',
+  discipline: disciplineForCode(code),
   placements,
   offeringSeasons: seasonsFor(placements, courseType),
   prerequisiteCodes: prerequisites, // resolved to ObjectIds by seed.js
