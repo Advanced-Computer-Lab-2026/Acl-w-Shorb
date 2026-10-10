@@ -5,6 +5,11 @@ import httpError from '../utils/httpError.js';
 import * as E from '../constants/index.js';
 import { getCurrentTerm } from './termService.js';
 
+// One assigned section with its meetings, so a page can name the exact slot (Req 40).
+const sectionView = (section) => (section ? {
+  id: section._id, label: section.label, groupNumber: section.groupNumber, meetings: section.meetings,
+} : null);
+
 // Helper to map DB items/entries to the flat 'events' array for the UI grid
 export const mapToGridEvents = (list = []) => {
   const events = [];
@@ -89,7 +94,20 @@ export async function fetchAndFormatSchedule(studentId, userRole, scheduleId) {
     studentId, 
     term: activeTermId,
     state: schedule.state,
-    events: mapToGridEvents(schedule.items)
+    events: mapToGridEvents(schedule.items),
+    // Per-course items with their ids, used by the slot-change request form (Req 40).
+    items: schedule.items.map((item) => ({
+      id: item._id,
+      courseCode: item.courseCode,
+      courseName: item.course?.name,
+      creditHours: item.creditHours,
+      state: item.state,
+      sections: {
+        lecture: sectionView(item.sections?.lecture),
+        tutorial: sectionView(item.sections?.tutorial),
+        lab: sectionView(item.sections?.lab),
+      },
+    })),
   };
 
   // If it's a standard schedule, pass the group metadata back to the frontend

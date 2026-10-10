@@ -10,6 +10,7 @@ export const termApi = {
     return data;
   },
 
+  /** The current term, with its advising and swap deadlines. */
   async getCurrent() {
     const { data } = await api.get(`${base}/current`);
     return data;
