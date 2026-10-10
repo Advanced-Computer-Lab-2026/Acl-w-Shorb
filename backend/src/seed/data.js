@@ -188,6 +188,7 @@ export const advisors = [
   { fullName: 'Dr. Salma Farouk', email: 'salma.farouk@guc.edu.eg', department: 'DMET' },
   { fullName: 'Dr. Omar Nabil', email: 'omar.nabil@guc.edu.eg', department: 'DMET' },
   { fullName: 'Dr. Heba Mostafa', email: 'heba.mostafa@guc.edu.eg', department: 'CSEN' },
+  { fullName: 'Hadwa Pasha', email: 'hadwa.hassan@guc.edu.eg', department: 'CSEN' },
 ];
 
 // Advisor accounts that are NOT in the advising system yet, so a Coordinator can add them (Req 11).

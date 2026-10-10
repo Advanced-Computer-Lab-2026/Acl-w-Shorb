@@ -14,7 +14,7 @@ import {
 } from '../services/otpService.js';
 
 const RESET = E.OTP_PURPOSES.PASSWORD_RESET;
-// Same message for unknown email, wrong password and deactivated account, so nobody can probe which accounts exist.
+// Only reveal account status after verifying the password.
 const INVALID_LOGIN = 'Invalid email or password';
 const RESET_EXPIRED = 'Your reset session has expired. Please start again.';
 
@@ -35,8 +35,9 @@ export async function login(req, res) {
   if (typeof password !== 'string' || !password) throw httpError(400, 'Password is required');
 
   const user = await User.findOne({ email }).select('+passwordHash +tokenVersion');
-  const valid = user && user.isActive && (await bcrypt.compare(password, user.passwordHash));
+  const valid = user && (await bcrypt.compare(password, user.passwordHash));
   if (!valid) throw httpError(401, INVALID_LOGIN);
+  if (!user.isActive) throw httpError(403, 'Your account is disabled. Please contact an administrator for assistance.');
 
   await User.updateOne({ _id: user._id }, { lastLoginAt: new Date() });
   setAuthCookie(res, user);
