@@ -1,16 +1,27 @@
 // Sidebar links for each role. To add a page to a role's sidebar, add one line here.
+// studentType (optional) shows a student link only to normal or only to advising students.
 import {
   ArrowLeftRight,
+  Bell,
   BookOpen,
   CalendarClock,
   CalendarDays,
   CalendarRange,
   LayoutDashboard,
   LayoutTemplate,
+  Repeat,
+  UserRound,
   UsersRound,
   WalletCards,
 } from 'lucide-react';
 import { ROLES } from './roles';
+import { STUDENT_TYPES } from './student';
+
+// Every role gets these at the bottom of its sidebar (Req 4, 5).
+const COMMON_LINKS = [
+  { to: '/profile', label: 'Profile', icon: UserRound, end: true },
+  { to: '/notifications', label: 'Notifications', icon: Bell, end: true },
+];
 
 export const NAV_LINKS = Object.freeze({
   [ROLES.ADMINISTRATOR]: [
@@ -18,30 +29,36 @@ export const NAV_LINKS = Object.freeze({
     { to: '/admin/terms', label: 'Academic Terms', icon: CalendarClock, end: true },
     { to: '/admin/offerings', label: 'Course Offerings', icon: CalendarRange, end: true },
     { to: '/students', label: 'Student Management', icon: UsersRound, end: false },
+    ...COMMON_LINKS,
   ],
   [ROLES.STUDENT]: [
     { to: '/student', label: 'Dashboard', icon: LayoutDashboard, end: true },
     { to: '/student/schedule', label: 'My Schedule', icon: CalendarDays, end: true },
-    { to: '/student/scheduling-preferences', label: 'Scheduling Preferences', icon: CalendarRange, end: true },
+    { to: '/student/scheduling-preferences', label: 'Scheduling Preferences', icon: CalendarRange, end: true, studentType: STUDENT_TYPES.ADVISING },
+    { to: '/student/slot-changes/new', label: 'Request Slot Change', icon: CalendarClock, end: true, studentType: STUDENT_TYPES.ADVISING },
     { to: '/student/schedule/swap', label: 'Schedule Swap', icon: ArrowLeftRight, end: true },
+    { to: '/student/swaps', label: 'Swap Requests', icon: Repeat, end: true, studentType: STUDENT_TYPES.NORMAL },
     { to: '/student/academic-history', label: 'Academic History', icon: BookOpen, end: true },
     { to: '/student/transaction-history', label: 'Transaction History', icon: WalletCards, end: true },
+    ...COMMON_LINKS,
   ],
   [ROLES.ADVISOR]: [
     { to: '/advisor', label: 'Dashboard', icon: LayoutDashboard, end: true },
     { to: '/students', label: 'Advising Students', icon: UsersRound, end: false },
     { to: '/advisor/academic-history', label: 'Academic History', icon: BookOpen, end: true },
+    ...COMMON_LINKS,
   ],
   [ROLES.COORDINATOR]: [
     { to: '/coordinator', label: 'Dashboard', icon: LayoutDashboard, end: true },
     { to: '/students', label: 'Student Management', icon: UsersRound, end: false },
     { to: '/coordinator/templates', label: 'Schedule Templates', icon: LayoutTemplate, end: false },
+    ...COMMON_LINKS,
   ],
 });
 
 export const navLinksFor = (user) => {
   const links = NAV_LINKS[user?.role] || [];
-  if (user?.role !== ROLES.STUDENT || user?.studentType === 'advising') return links;
+  if (user?.role !== ROLES.STUDENT) return links;
 
-  return links.filter((link) => link.to !== '/student/scheduling-preferences');
+  return links.filter((link) => !link.studentType || link.studentType === user.studentType);
 };

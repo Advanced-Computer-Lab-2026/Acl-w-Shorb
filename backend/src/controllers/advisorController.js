@@ -36,6 +36,25 @@ async function notifyAdvisor(advisor, action) {
     }
 }
 
+// GET /api/advisors — every advisor account, for pickers such as the student directory's advisor
+// filter (Req 52) and assigning advisors (Req 14). inAdvising = member of the advising system (Req 11).
+export async function listAdvisors(req, res) {
+  const advisors = await User.find({ role: E.ROLES.ADVISOR })
+    .select('fullName email department accountStatus advising.isMember')
+    .sort({ fullName: 1 })
+    .lean();
+  res.json({
+    advisors: advisors.map((a) => ({
+      id: a._id,
+      fullName: a.fullName,
+      email: a.email,
+      department: a.department,
+      accountStatus: a.accountStatus,
+      inAdvising: Boolean(a.advising?.isMember),
+    })),
+  });
+}
+
 // GET /api/advisors/lookup?email=...  → shows the advisor's full name for a valid email
 export async function lookupAdvisor(req, res) {
     const advisor = await findAdvisor(readAdvisorEmail(req.query.email));

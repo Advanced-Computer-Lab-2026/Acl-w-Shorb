@@ -3,96 +3,56 @@ import * as E from '../constants/index.js';
 import { User, Student } from '../models/User.js';
 import httpError from '../utils/httpError.js';
 import { WorkflowService } from '../services/workflowService.js';
-import { studentDirectoryFilter, assertStudentDirectoryAccess } from '../services/studentAccess.js';
+import { assertStudentDirectoryAccess } from '../services/studentAccess.js';
+import { buildStudentFilter } from '../services/studentDirectory.js';
 
 /**
  * Student directory for Coordinators and Admins, with advising-only access for Advisors.
  * Implements student listing, search, filtering, and profile lookup.
  */
 export const getStudents = async (req, res) => {
+  // Search and every filter (Req 7, 8, 50-52) are built in services/studentDirectory.js.
+  const filter = buildStudentFilter(req.query, req.user);
 
-  try {
-    const {
-      search,
-      studentType,
-      advisor,
-      major,
-      semester,
-      standing,
-      status,
+  const students = await Student.find(filter)
+    .select('fullName email studentId studentType major currentSemester assignedAdvisor advisingReasons workflow accountStatus')
+    .populate('assignedAdvisor', 'fullName email')
+    .sort({ studentId: 1 })
+    .lean();
+
+  const results = students.map((student) => {
+    const { status, blockingStep } = WorkflowService.calculateStatus(student);
+
+    return {
+      id: student._id,
+      fullName: student.fullName,
+      email: student.email,
+      studentId: student.studentId,
+      studentType: student.studentType,
+      major: student.major,
+      currentSemester: student.currentSemester,
+      assignedAdvisor: student.assignedAdvisor,
+      advisingReasons: student.advisingReasons || [],
+      pendingRequestTypes: student.workflow?.pendingRequestTypes || [],
+      workflowStatus: status,
       blockingStep,
-      accountStatus
-    } = req.query;
+      lastUpdate: student.workflow?.updatedAt || null,
+      accountStatus: student.accountStatus,
+    };
+  });
 
-    const query = studentDirectoryFilter(req.user, studentType);
-
-    // --- Req 7: Search Logic ---
-    if (search) {
-      query.$or = [
-        { studentId: { $regex: search, $options: 'i' } },
-        { fullName: { $regex: search, $options: 'i' } },
-        { email: { $regex: search, $options: 'i' } }
-      ];
-    }
-
-    // --- advisor text search ---
-    if (advisor) {
-      const matchingAdvisors = await User.find({
-        role: E.ROLES.ADVISOR,
-        fullName: { $regex: advisor, $options: 'i' }
-      }).select('_id').lean();
-
-      const advisorIds = matchingAdvisors.map(adv => adv._id);
-      query.assignedAdvisor = { $in: advisorIds };
-    }
-
-    // --- Req 8: Filtering Logic ---
-    if (major) query.major = major;
-    if (semester) query.currentSemester = parseInt(semester);
-    if (standing) query.academicStanding = standing;
-    if (status) query['workflow.status'] = status;
-    if (blockingStep) query['workflow.blockingStep'] = blockingStep;
-    if (accountStatus) query.accountStatus = accountStatus;
-
-    const students = await Student.find(query)
-      .select('fullName email studentId studentType major currentSemester assignedAdvisor workflow accountStatus')
-      .populate('assignedAdvisor', 'fullName')
-      .lean();
-
-    const results = students.map(student => {
-      const { status, blockingStep } = WorkflowService.calculateStatus(student);
-
-      return {
-        id: student._id,
-        fullName: student.fullName,
-        email: student.email,
-        studentId: student.studentId,
-        studentType: student.studentType,
-        major: student.major,
-        currentSemester: student.currentSemester,
-        assignedAdvisor: student.assignedAdvisor,
-        workflowStatus: status,
-        blockingStep: blockingStep,
-        lastUpdate: student.workflow?.updatedAt || null,
-        accountStatus: student.accountStatus
-      };
-    });
-
-    res.status(200).json({
-      success: true,
-      count: results.length,
-      data: results,
-    });
-  } catch (error) {
-    throw error;
-  }
+  res.status(200).json({
+    success: true,
+    count: results.length,
+    data: results,
+  });
 };
 
 export const getStudentById = async (req, res) => {
   const { id } = req.params;
   if (!mongoose.isValidObjectId(id)) throw httpError(400, 'Invalid student ID');
 
-  const student = await Student.findById(id).populate('assignedAdvisor', 'fullName').lean();
+  const student = await Student.findById(id).populate('assignedAdvisor', 'fullName email').lean();
 
   if (!student) {
     return res.status(404).json({

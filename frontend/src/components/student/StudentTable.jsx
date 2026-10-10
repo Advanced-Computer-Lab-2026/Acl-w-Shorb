@@ -1,6 +1,12 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import StatusBadge from './StatusBadge';
 import { User, AlertCircle } from 'lucide-react';
+import { BLOCKING_STEP_LABELS, labelFor } from '../../constants/student';
+
+// "12 Oct 2026, 14:05": the last update needs its time, not just the day (Req 50).
+const formatUpdate = (iso) => new Date(iso).toLocaleString('en-GB', {
+  day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
+});
 
 const StudentTable = ({ students, loading, error }) => {
   const navigate = useNavigate();
@@ -69,13 +75,13 @@ const StudentTable = ({ students, loading, error }) => {
                     : student.assignedAdvisor || <span className="text-gray-400 italic">Unassigned</span>}
               </td>
               <td className="px-6 py-4 whitespace-nowrap">
-                <StatusBadge status={student.workflowStatus} type={student.studentType} />
+                <StatusBadge status={student.workflowStatus} />
               </td>
               <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                {student.blockingStep || '-'}
+                {labelFor(BLOCKING_STEP_LABELS, student.blockingStep)}
               </td>
               <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                {student.lastUpdate ? new Date(student.lastUpdate).toLocaleDateString() : '-'}
+                {student.lastUpdate ? formatUpdate(student.lastUpdate) : '—'}
               </td>
             </tr>
           ))}

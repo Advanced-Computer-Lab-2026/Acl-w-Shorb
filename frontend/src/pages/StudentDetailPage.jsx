@@ -7,6 +7,9 @@ import { ROLES } from '../constants/roles';
 import BackLink from '../components/ui/BackLink';
 import errorMessage from '../utils/errorMessage';
 import AcademicHistoryPage from './AcademicHistoryPage';
+import {
+  ADVISING_REASON_LABELS, BLOCKING_STEP_LABELS, WORKFLOW_STATUS_LABELS, labelFor,
+} from '../constants/student';
 import StudentSchedulingPreferences from '../components/student/StudentSchedulingPreferences';
 
 function label(value) {
@@ -117,10 +120,15 @@ export function StudentProfilePage() {
       ['Faculty', student.faculty], ['Major', student.major], ['Current semester', student.currentSemester],
       ['Academic standing', student.academicStanding], ['GPA', student.gpa], ['Completed credit hours', student.completedCreditHours],
       ['Assigned advisor', student.assignedAdvisor?.fullName || 'Unassigned'], ['Advisor email', student.assignedAdvisor?.email],
+      // Req 53: why the student is in advising.
+      ...(student.studentType === 'advising'
+        ? [['Advising reasons', (student.advisingReasons || []).map((r) => labelFor(ADVISING_REASON_LABELS, r)).join(', ') || 'None recorded']]
+        : []),
     ] },
     { title: 'Workflow and account', values: [
       ['Student type', student.studentType], ['Account status', student.accountStatus], ['Enrollment status', student.enrollmentStatus],
-      ['Workflow status', student.calculatedStatus], ['Blocking step', student.calculatedBlockingStep || 'None'],
+      ['Workflow status', student.calculatedStatus ? labelFor(WORKFLOW_STATUS_LABELS, student.calculatedStatus) : 'No schedule yet'],
+      ['Blocking step', student.calculatedBlockingStep ? labelFor(BLOCKING_STEP_LABELS, student.calculatedBlockingStep) : 'None'],
       ['Last updated', student.workflow?.updatedAt ? new Date(student.workflow.updatedAt).toLocaleString() : 'No updates yet'],
     ] },
   ];
@@ -135,7 +143,8 @@ export function StudentProfilePage() {
               {values.map(([name, value]) => (
                 <div key={name} className="grid gap-1 py-4 sm:grid-cols-2 sm:gap-4">
                   <dt className="text-sm text-gray-500">{name}</dt>
-                  <dd className="break-words text-sm font-medium text-gray-900 first-letter:uppercase">{label(value)}</dd>
+                  {/* Capitalise words like "probation", but never an email address. */}
+                  <dd className={`break-words text-sm font-medium text-gray-900 ${/email/i.test(name) ? '' : 'first-letter:uppercase'}`}>{label(value)}</dd>
                 </div>
               ))}
             </dl>
