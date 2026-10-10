@@ -45,3 +45,25 @@ export async function getStudentScheduleVersions(req, res, next) {
     next(httpError(500, 'Failed to fetch student schedule versions.'));
   }
 }
+
+// Renamed to getCourseScheduleForStudent
+export async function getCourseScheduleForStudent(req, res, next) {
+  try {
+    const { studentId, courseId } = req.params;
+    const user = req.user;
+
+    // Optional but recommended: check permissions like you did in other routes
+    if (studentId !== user._id.toString()) {
+      const allowedRoles = [E.ROLES.ADVISOR, E.ROLES.COORDINATOR, E.ROLES.ADMINISTRATOR];
+      if (!allowedRoles.includes(user.role)) {
+        throw httpError(403, 'You do not have permission to view this schedule.');
+      }
+    }
+
+    const scheduleData = await scheduleService.fetchStudentCourseSchedule(studentId, courseId);
+    res.status(200).json(scheduleData);
+  } catch (error) {
+    if (error.expose) return next(error);
+    next(httpError(500, 'Failed to fetch course schedule.'));
+  }  
+}

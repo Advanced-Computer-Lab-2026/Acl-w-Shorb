@@ -1,7 +1,7 @@
 // Reqs 19 and 21: details of one course, with Edit and Delete. Logic lives in useCourseDetails().
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { BookX, Pencil, Trash2 } from 'lucide-react';
+import { BookX, Pencil, RotateCcw, Trash2 } from 'lucide-react';
 import useCourseDetails from '../../hooks/useCourseDetails';
 import Alert from '../../components/ui/Alert';
 import BackLink from '../../components/ui/BackLink';
@@ -38,8 +38,9 @@ function CourseDetails({ id }) {
   const location = useLocation();
   const catalogueSearch = location.state?.catalogueSearch || '';
   const cataloguePath = `/admin/courses${catalogueSearch}`;
+  // The catalogue gets the deleted course's id so its message can offer "Undo".
   const details = useCourseDetails(id, {
-    onDeleted: (message) => navigate(cataloguePath, { state: { notice: message } }),
+    onDeleted: (message) => navigate(cataloguePath, { state: { notice: message, deletedCourseId: id } }),
   });
   const { course, loading, error, notFound } = details;
 
@@ -89,12 +90,14 @@ function CourseDetails({ id }) {
   return (
     <div className="space-y-6">
       {backLink}
-      <Alert variant="success">{notice}</Alert>
+      <Alert variant="success">{details.restoredMessage || notice}</Alert>
+      <Alert>{details.restoreError}</Alert>
       {course.isArchived && (
         <Alert variant="warning">
           This course was deleted
           {course.archivedAt && ` on ${formatDate(course.archivedAt)}`}
-          {course.archivedBy && ` by ${course.archivedBy.fullName}`}. It is kept for past records and can no longer be edited.
+          {course.archivedBy && ` by ${course.archivedBy.fullName}`}. It is kept for past records and is hidden from the
+          catalogue. Restore it to use and edit it again.
         </Alert>
       )}
 
@@ -108,7 +111,11 @@ function CourseDetails({ id }) {
             </div>
             <p className="text-gray-500 mt-2">{course.name}</p>
           </div>
-          {!course.isArchived && (
+          {course.isArchived ? (
+            <Button icon={RotateCcw} onClick={details.restore} loading={details.restoring} loadingText="Restoring...">
+              Restore course
+            </Button>
+          ) : (
             <div className="flex gap-3">
               <Button variant="secondary" icon={Pencil} onClick={() => navigate(`/admin/courses/${course.id}/edit`, { state: { catalogueSearch } })}>
                 Edit

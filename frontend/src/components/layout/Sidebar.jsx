@@ -1,9 +1,87 @@
 // Left navigation for every logged-in area. Links come from constants/navigation.js.
 // Always visible on large screens; on small screens it slides in when `open` is true.
 import { NavLink } from 'react-router-dom';
-import { GraduationCap, X } from 'lucide-react';
+import { GraduationCap, X, BookOpen, ChevronDown, ChevronUp, Loader2 } from 'lucide-react';
 import useAuth from '../../context/useAuth';
 import { navLinksFor } from '../../constants/navigation';
+import { courseApi } from '../../api/courseApi';
+import { useState, useEffect } from 'react';
+import { ROLES } from '../../constants/roles';
+
+function RegisteredCoursesSection({ userId, collapsed }) {
+  const [isOpen, setIsOpen] = useState(false);
+  const [data, setData] = useState({ courses: [], totalCreditHours: 0 });
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
+
+  useEffect(() => {
+    if (isOpen && userId) {
+      setLoading(true);
+      courseApi.getCurrentCourses(userId)
+        .then(res => {
+          setData(res);
+          setError(null);
+        })
+        .catch(err => {
+          setError('Failed to load courses');
+          console.error(err);
+        })
+        .finally(() => setLoading(false));
+    }
+  }, [isOpen, userId]);
+
+  return (
+    <div className="mt-4 pt-4 border-t border-indigo-800">
+      <button
+        onClick={() => setIsOpen(!isOpen)}
+        className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 text-indigo-200 hover:bg-white/5 hover:text-white ${collapsed ? 'lg:justify-center lg:px-2' : ''}`}
+      >
+        <BookOpen className="w-5 h-5" />
+        <span className={collapsed ? 'lg:sr-only' : ''}>Registered Courses</span>
+        {!collapsed && (
+          <span className="ml-auto">
+            {isOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+          </span>
+        )}
+      </button>
+
+      {isOpen && !collapsed && (
+        <div className="mt-2 space-y-1 px-3">
+          {loading ? (
+            <div className="flex items-center gap-2 py-2 text-xs text-indigo-300">
+              <Loader2 className="w-3 h-3 animate-spin" />
+              <span>Loading...</span>
+            </div>
+          ) : error ? (
+            <div className="py-2 text-xs text-red-300">{error}</div>
+          ) : (
+            <>
+              <div className="px-3 py-1 text-[10px] uppercase tracking-wider text-indigo-400 font-bold">
+                Total Credits: {data.totalCreditHours}
+              </div>
+              <div className="space-y-1">
+                {data.courses.map((course) => (
+                  <NavLink
+                    key={course._id}
+                    to={`/courses/${course.term}/${course.course}`}
+                    className={({ isActive }) => `flex items-center gap-3 rounded-lg px-3 py-2 text-xs transition-colors ${
+                      isActive ? 'bg-white/10 text-white' : 'text-indigo-300 hover:bg-white/5 hover:text-white'
+                    }`}
+                  >
+                    {course.courseCode}
+                  </NavLink>
+                ))}
+                {data.courses.length === 0 && (
+                  <div className="px-3 py-2 text-xs text-indigo-400 italic">No courses registered</div>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
 
 function SidebarContent({ onNavigate, onClose, collapsed = false }) {
   const { user } = useAuth();
@@ -22,7 +100,7 @@ function SidebarContent({ onNavigate, onClose, collapsed = false }) {
           <button
             type="button"
             onClick={onClose}
-            autoFocus // drawer just opened: move keyboard focus into it
+            autoFocus
             aria-label="Close menu"
             className="p-2 rounded-lg text-indigo-200 hover:bg-white/10 hover:text-white transition-colors lg:hidden"
           >
@@ -48,6 +126,10 @@ function SidebarContent({ onNavigate, onClose, collapsed = false }) {
             <span className={collapsed ? 'lg:sr-only' : ''}>{label}</span>
           </NavLink>
         ))}
+
+        {user?.role === ROLES.STUDENT && (
+          <RegisteredCoursesSection userId={user._id} collapsed={collapsed} />
+        )}
       </nav>
     </div>
   );
@@ -58,7 +140,6 @@ export default function Sidebar({ open, onClose, expanded, onExpand, onCollapse 
 
   return (
     <>
-      {/* Large screens: fixed column */}
       <aside
         onMouseEnter={onExpand}
         onMouseLeave={(event) => {
@@ -76,7 +157,6 @@ export default function Sidebar({ open, onClose, expanded, onExpand, onCollapse 
         <SidebarContent collapsed={collapsed} />
       </aside>
 
-      {/* Small screens: drawer over the page */}
       {open && (
         <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label="Menu">
           <div className="absolute inset-0 bg-gray-900/50 animate-fade-in" onClick={onClose} />
