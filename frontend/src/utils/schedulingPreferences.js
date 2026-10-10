@@ -1,7 +1,10 @@
+// Pickable days: the GUC teaching week is Sat–Thu, so no Friday preferences.
 export const DAYS = [
   ['SAT', 'Saturday'], ['SUN', 'Sunday'], ['MON', 'Monday'],
-  ['TUE', 'Tuesday'], ['WED', 'Wednesday'], ['THU', 'Thursday'], ['FRI', 'Friday'],
+  ['TUE', 'Tuesday'], ['WED', 'Wednesday'], ['THU', 'Thursday'],
 ];
+// Labels also cover FRI so older saved preferences still read correctly.
+const DAY_LABELS = Object.fromEntries([...DAYS, ['FRI', 'Friday']]);
 
 export const COMPONENT_TYPES = [
   ['lecture', 'Lecture'], ['tutorial', 'Tutorial'], ['lab', 'Lab'],
@@ -16,7 +19,7 @@ export function minuteToTime(value) {
 
 // Accept saved API items as well as the student's editable form representation.
 export function preferenceDescription(item, courseOptions = []) {
-  const day = DAYS.find(([value]) => value === item.day)?.[1] || item.day;
+  const day = DAY_LABELS[item.day] || item.day;
   const start = item.startTime ?? minuteToTime(item.startMinute);
   const end = item.endTime ?? minuteToTime(item.endMinute);
   if (item.kind === 'preferred_day') return `Prefers ${day}`;

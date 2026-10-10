@@ -144,7 +144,8 @@ function normalizeItems(items, courseOptions) {
     const normalized = { kind: item.kind, priority: item.priority };
     if (item.note != null && item.note.trim()) normalized.note = item.note.trim();
     if (['preferred_day', 'avoided_day', 'day_off'].includes(item.kind)) {
-      if (!E.WEEK_DAYS.includes(item.day)) throw httpError(400, `Preference ${index + 1} needs a valid day.`);
+      // Only teaching days (Sat–Thu): no classes run on Friday.
+      if (!E.TEACHING_DAYS.includes(item.day)) throw httpError(400, `Preference ${index + 1} needs a teaching day (Saturday to Thursday).`);
       normalized.day = item.day;
     }
 
