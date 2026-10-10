@@ -64,6 +64,7 @@ const scheduleSchema = new Schema(
     kind: { type: String, enum: E.values(E.SCHEDULE_KINDS), required: true },
 
     standardGroup: { type: ObjectId, ref: 'ScheduleGroup', default: null }, // normal students (Req 30)
+    standardTutorial: { type: Number, min: 1, default: null }, // their tutorial in that group (Req 30, 34-37)
 
     items: { type: [scheduleItemSchema], default: [] },
     courseSignature: { type: String, default: '' }, // auto; swap matching (Req 34, 36)
@@ -101,8 +102,12 @@ const scheduleSchema = new Schema(
   { ...baseOptions, optimisticConcurrency: true },
 );
 
-// an advising student can have multiple draft shcedules, so remove uniqueness contraint
-// scheduleSchema.index({ student: 1, term: 1 }, { unique: true });
+// An advising student can have several schedule versions in a term, so uniqueness only applies to
+// standard schedules: a normal student is in exactly one study group per term (Req 30).
+scheduleSchema.index(
+  { student: 1, term: 1 },
+  { unique: true, partialFilterExpression: { kind: E.SCHEDULE_KINDS.STANDARD }, name: 'one_standard_schedule_per_term' },
+);
 scheduleSchema.index({ term: 1, kind: 1, state: 1 });
 scheduleSchema.index({ term: 1, standardGroup: 1 });
 scheduleSchema.index({ term: 1, courseSignature: 1, state: 1 });

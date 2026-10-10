@@ -84,7 +84,7 @@ export async function fetchAndFormatSchedule(studentId, userRole, scheduleId) {
     .populate('items.sections.lecture')
     .populate('items.sections.tutorial')
     .populate('items.sections.lab')
-    .populate('standardGroup', 'groupNumber status courseSignature')
+    .populate('standardGroup', 'groupNumber label major semester status courseSignature')
     .exec();
 
   if (!schedule) throw httpError(404, 'No schedule found for this student in the active term.');
@@ -113,6 +113,10 @@ export async function fetchAndFormatSchedule(studentId, userRole, scheduleId) {
   // If it's a standard schedule, pass the group metadata back to the frontend
   if (schedule.kind === E.SCHEDULE_KINDS.STANDARD && schedule.standardGroup) {
     scheduleResponseData.groupNumber = schedule.standardGroup.groupNumber;
+    scheduleResponseData.tutorialNumber = schedule.standardTutorial ?? null; // Req 30: same tutorial in every course
+    scheduleResponseData.groupLabel = schedule.standardGroup.label;
+    scheduleResponseData.groupMajor = schedule.standardGroup.major;
+    scheduleResponseData.groupSemester = schedule.standardGroup.semester;
     scheduleResponseData.groupId = schedule.standardGroup._id;
     scheduleResponseData.groupStatus = schedule.standardGroup.status;
     scheduleResponseData.courseSignature = schedule.standardGroup.courseSignature;

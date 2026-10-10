@@ -1,7 +1,10 @@
 /**
- * Reqs 28–30, 34–37. Standard schedule template for NORMAL students, one per
- * (term, major, semester, groupNumber). A normal student's processed schedule
- * is created from the assigned group's published template (Req 30).
+ * Reqs 28–30, 34–37. Standard schedule template for NORMAL students, one per study group
+ * (term, major, semester, groupNumber). A study group has its own lectures and several tutorials;
+ * a normal student is in one group and one tutorial, and has the same tutorial number in every
+ * course. So the template holds one timetable per tutorial: one entry per course per tutorial
+ * (entry.tutorialNumber), all entries of a course sharing the group's lecture.
+ * A student's processed schedule is the entries of their tutorial (Req 30).
  *
  * courseSignature = sorted, '|'-joined course codes. Two groups are
  * swap-compatible only when their signatures are identical (Req 34, 36, 37).
@@ -19,6 +22,7 @@ const templateEntrySchema = new Schema(
     course: { type: ObjectId, ref: 'Course', required: true },
     courseCode: { type: String, required: true, trim: true },
     offering: { type: ObjectId, ref: 'CourseOffering', required: true },
+    tutorialNumber: { type: Number, min: 1, default: null }, // null only on templates made before tutorials
     sections: {
       lecture: { type: ObjectId, ref: 'Section', default: null },
       tutorial: { type: ObjectId, ref: 'Section', default: null },
@@ -38,6 +42,7 @@ const scheduleGroupSchema = new Schema(
 
     entries: { type: [templateEntrySchema], default: [] },
     courseSignature: { type: String, default: '' }, // auto-computed
+    tutorialNumbers: { type: [Number], default: [] }, // auto-computed: the group's tutorials, sorted
 
     status: {
       type: String,
@@ -59,10 +64,17 @@ scheduleGroupSchema.index({ term: 1, major: 1, semester: 1, groupNumber: 1 }, { 
 scheduleGroupSchema.index({ term: 1, courseSignature: 1, status: 1 });
 
 const signatureOf = (entries) => buildCourseSignature((entries || []).map((e) => e.courseCode));
+const tutorialsOf = (entries) => [...new Set((entries || []).map((e) => e.tutorialNumber).filter((n) => n != null))]
+  .sort((a, b) => a - b);
+
+scheduleGroupSchema.index({ term: 1, major: 1, semester: 1, tutorialNumbers: 1 }); // swaps (Req 34-37)
 
 scheduleGroupSchema.pre('validate', function setSignature() {
   this.courseSignature = signatureOf(this.entries);
+  this.tutorialNumbers = tutorialsOf(this.entries);
 });
-recomputeOnQueryUpdate(scheduleGroupSchema, ['entries'], (doc) => ({ courseSignature: signatureOf(doc.entries) }));
+recomputeOnQueryUpdate(scheduleGroupSchema, ['entries'], (doc) => ({
+  courseSignature: signatureOf(doc.entries), tutorialNumbers: tutorialsOf(doc.entries),
+}));
 
 export default mongoose.model('ScheduleGroup', scheduleGroupSchema);

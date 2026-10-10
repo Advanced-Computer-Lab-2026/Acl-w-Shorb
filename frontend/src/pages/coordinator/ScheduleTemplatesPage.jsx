@@ -50,7 +50,7 @@ export default function ScheduleTemplatesPage() {
     <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
       <div className="min-w-0 max-w-2xl">
         <h1 className="text-3xl font-bold text-gray-900">Schedule Templates</h1>
-        <p className="mt-2 text-gray-500">Standard weekly schedules for normal students, one per major, semester and study group. Students are assigned to published templates.</p>
+        <p className="mt-2 text-gray-500">Standard weekly schedules for normal students, one per study group of a major and semester, with a timetable for each of its tutorials. Students are assigned to a tutorial of a published template.</p>
       </div>
       {terms.length > 0 && (
         <div className="flex shrink-0 flex-col gap-3 sm:flex-row sm:items-end">
@@ -120,7 +120,7 @@ export default function ScheduleTemplatesPage() {
         <EmptyState
           icon={LayoutTemplate}
           title={`No schedule templates in ${selectedTerm?.name} yet`}
-          description={termEnded ? 'This term has ended.' : 'Create one for a major and semester, choosing a lecture, tutorial and lab for each course.'}
+          description={termEnded ? 'This term has ended.' : 'Create one per study group of a major and semester. Its tutorials come from the slots tagged with that group on the Course Offerings page.'}
           action={!termEnded && <Button icon={Plus} onClick={newTemplate}>New template</Button>}
         />
       </div>

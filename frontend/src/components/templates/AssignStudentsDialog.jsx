@@ -1,6 +1,7 @@
-// Req 30: assign or reassign normal students to a published template. The list shows the normal
-// students of the same major and semester and the group each is in now; picking one from another
-// group moves them. Each student's schedule is created (or replaced) from this template.
+// Req 30: assign or reassign normal students to one tutorial of a published template (a study group).
+// A normal student has the same tutorial number in every course, so the coordinator first picks the
+// tutorial. The list shows the normal students of the same major and semester and where each is now;
+// picking one from another group or tutorial moves them. Their schedule becomes that tutorial's timetable.
 import { useEffect, useState } from 'react';
 import {
   Search, Loader2, UsersRound, RotateCw, AlertCircle, ArrowRight, ArrowLeftRight, CheckCircle2,
@@ -13,16 +14,20 @@ import ProblemAlert from '../ui/ProblemAlert';
 import { inputClass } from '../offerings/fieldStyles';
 import { scheduleGroupApi } from '../../api/scheduleGroupApi';
 import errorMessage, { toProblem } from '../../utils/errorMessage';
+import { tutorialName } from './templateForm';
+
+// Is the student already in this group's chosen tutorial?
+const inTutorial = (s, tutorial) => s.inThisGroup && (s.currentGroup?.tutorialNumber ?? null) === (tutorial ?? null);
 
 // Why a student cannot be picked, or null. Moving a student with an open swap request is refused by the backend.
-const blockedReason = (s) => {
-  if (s.inThisGroup) return 'Already in this group';
+const blockedReason = (s, tutorial) => {
+  if (inTutorial(s, tutorial)) return `Already in ${tutorialName(tutorial).toLowerCase()}`;
   if (s.currentGroup && s.hasOpenSwapRequest) return 'Has an open swap request';
   return null;
 };
 
-function CurrentGroup({ student }) {
-  if (student.inThisGroup) return <Badge color="green" icon={CheckCircle2}>In this group</Badge>;
+function CurrentGroup({ student, tutorial }) {
+  if (inTutorial(student, tutorial)) return <Badge color="green" icon={CheckCircle2}>In {tutorialName(tutorial).toLowerCase()}</Badge>;
   if (!student.currentGroup) return <Badge color="gray">Not assigned yet</Badge>;
   return (
     <span className="flex flex-wrap items-center gap-1.5">
@@ -33,6 +38,9 @@ function CurrentGroup({ student }) {
 }
 
 export default function AssignStudentsDialog({ template, onClose, onAssigned }) {
+  const tutorials = template.tutorials.filter((t) => t.number != null);
+  const [tutorial, setTutorial] = useState(() => (tutorials.length === 1 ? tutorials[0].number : null));
+  const needsTutorial = tutorials.length > 0;
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
   const [result, setResult] = useState({ key: null, students: [], truncated: false, error: null });
@@ -65,14 +73,19 @@ export default function AssignStudentsDialog({ template, onClose, onAssigned }) 
     });
   };
 
+  // Students already in the chosen tutorial cannot be picked again.
+  const pickTutorial = (n) => {
+    setTutorial(n);
+    setSelected((prev) => new Map([...prev].filter(([, s]) => !inTutorial(s, n))));
+  };
   const moving = [...selected.values()].filter((s) => s.currentGroup).length;
 
   const submit = async () => {
-    if (!selected.size) return;
+    if (!selected.size || (needsTutorial && !tutorial)) return;
     setSaving(true);
     setProblem(null);
     try {
-      const { message } = await scheduleGroupApi.assignStudents(template.id, [...selected.keys()]);
+      const { message } = await scheduleGroupApi.assignStudents(template.id, [...selected.keys()], tutorial ?? undefined);
       await onAssigned(message);
     } catch (err) {
       setProblem(toProblem(err, 'Could not assign the students.'));
@@ -102,7 +115,7 @@ export default function AssignStudentsDialog({ template, onClose, onAssigned }) 
     list = (
       <ul className={`divide-y divide-gray-100 rounded-xl border border-gray-200 transition-opacity ${loading ? 'opacity-60' : ''}`}>
         {result.students.map((s) => {
-          const reason = blockedReason(s);
+          const reason = blockedReason(s, tutorial);
           const checked = selected.has(s.studentId);
           return (
             <li key={s.id}>
@@ -118,10 +131,10 @@ export default function AssignStudentsDialog({ template, onClose, onAssigned }) 
                 <span className="min-w-0 flex-1">
                   <span className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-semibold text-gray-900">{s.fullName} <span className="font-normal text-gray-500">· {s.studentId}</span></span>
-                    <CurrentGroup student={s} />
+                    <CurrentGroup student={s} tutorial={tutorial} />
                   </span>
                   <span className="block text-sm text-gray-500 [overflow-wrap:anywhere]">{s.email}</span>
-                  {reason && !s.inThisGroup && <span className="block text-xs text-red-600">{reason}: it must be completed, withdrawn or expire before the student can move.</span>}
+                  {reason && !inTutorial(s, tutorial) && <span className="block text-xs text-red-600">{reason}: it must be completed, withdrawn or expire before the student can move.</span>}
                 </span>
               </label>
             </li>
@@ -136,20 +149,49 @@ export default function AssignStudentsDialog({ template, onClose, onAssigned }) 
       open
       size="xl"
       title={`Assign students to ${template.label}`}
-      description={`Normal ${template.major} semester ${template.semester} students. Each one gets this template's timetable as their schedule.`}
+      description={`Normal ${template.major} semester ${template.semester} students. Each one gets the chosen tutorial's timetable as their schedule.`}
       busy={saving}
       onClose={onClose}
       onSubmit={submit}
       footer={(
         <>
           <Button variant="secondary" onClick={onClose} disabled={saving}>Cancel</Button>
-          <Button type="submit" icon={UsersRound} disabled={!selected.size} loading={saving} loadingText="Assigning...">
-            {selected.size ? `Assign ${selected.size} student${selected.size === 1 ? '' : 's'}` : 'Assign students'}
+          <Button type="submit" icon={UsersRound} disabled={!selected.size || (needsTutorial && !tutorial)} loading={saving} loadingText="Assigning...">
+            {selected.size
+              ? `Assign ${selected.size} student${selected.size === 1 ? '' : 's'}${tutorial ? ` to ${tutorialName(tutorial).toLowerCase()}` : ''}`
+              : 'Assign students'}
           </Button>
         </>
       )}
     >
       <ProblemAlert problem={problem} />
+      {needsTutorial && (
+        <fieldset>
+          <legend className="text-sm font-semibold text-gray-700">Tutorial</legend>
+          <p className="text-sm text-gray-500">The students get the same tutorial number in every course.</p>
+          <div className="mt-2 flex flex-wrap gap-2" role="radiogroup" aria-label="Tutorial">
+            {tutorials.map((t) => {
+              const active = tutorial === t.number;
+              const full = t.seatsLeft === 0;
+              return (
+                <label
+                  key={t.number}
+                  className={`flex cursor-pointer flex-col rounded-xl border px-3 py-2 text-sm focus-within:ring-2 focus-within:ring-indigo-500 ${
+                    active ? 'border-indigo-600 bg-indigo-50 text-indigo-700' : 'border-gray-200 text-gray-700 hover:bg-gray-50'
+                  }`}
+                >
+                  <input type="radio" name="tutorial" value={t.number} checked={active} onChange={() => pickTutorial(t.number)} disabled={saving} className="sr-only" />
+                  <span className="font-semibold">{tutorialName(t.number)}</span>
+                  <span className={`text-xs ${full ? 'font-semibold text-red-600' : 'text-gray-500'}`}>
+                    {t.seatsLeft == null ? '' : full ? 'Full' : `${t.seatsLeft} seat${t.seatsLeft === 1 ? '' : 's'} left`}
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+          {!tutorial && <p className="mt-2 text-sm text-amber-700">Choose a tutorial first.</p>}
+        </fieldset>
+      )}
       <div className="relative">
         <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
         <input
@@ -164,7 +206,7 @@ export default function AssignStudentsDialog({ template, onClose, onAssigned }) 
       {result.truncated && <Alert variant="notice">Showing the first 200 matches. Search to narrow the list.</Alert>}
       {moving > 0 && (
         <Alert variant="warning" icon={ArrowRight}>
-          {moving} selected student{moving === 1 ? ' is' : 's are'} in another group and will be reassigned. Their schedule is replaced by this template.
+          {moving} selected student{moving === 1 ? ' is' : 's are'} in another group or tutorial and will be reassigned. Their schedule is replaced by {tutorial ? tutorialName(tutorial).toLowerCase() : 'the chosen tutorial'}&apos;s timetable.
         </Alert>
       )}
       {list}

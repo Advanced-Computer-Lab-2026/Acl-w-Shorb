@@ -27,8 +27,17 @@ const sectionSchema = new Schema(
     course: { type: ObjectId, ref: 'Course', required: true },
 
     type: { type: String, enum: E.values(E.COMPONENT_TYPES), required: true },
+    // Lecture number, or the tutorial / lab number. For a slot tagged with a major + semester below,
+    // numbers count within that cohort (CS 5 Tut 1-8 and DMET 5 Tut 1-8 can share one offering).
     groupNumber: { type: Number, required: true, min: 1 },
     label: { type: String, trim: true }, // optional display name, e.g. "T07"
+
+    // Reqs 28-30: which major + semester and study group the slot is for. All three or none.
+    // A study group has its own lectures and several tutorials; Lab N goes with Tut N of the same group.
+    // Untagged slots (e.g. electives) are never used by schedule templates.
+    major: { type: String, enum: E.values(E.MAJORS), default: undefined },
+    semester: { type: Number, min: 1, max: 12, default: undefined },
+    studyGroup: { type: Number, min: 1, default: undefined },
 
     meetings: {
       type: [meetingSchema],
@@ -49,8 +58,13 @@ const sectionSchema = new Schema(
   baseOptions,
 );
 
-sectionSchema.index({ offering: 1, type: 1, groupNumber: 1 }, { unique: true });
+// One Tut N per course per cohort; untagged slots (no major / semester) keep one Tut N per course.
+sectionSchema.index(
+  { offering: 1, type: 1, major: 1, semester: 1, groupNumber: 1 },
+  { unique: true, name: 'one_number_per_type_and_cohort' },
+);
 sectionSchema.index({ term: 1, course: 1, type: 1 });
+sectionSchema.index({ term: 1, major: 1, semester: 1, studyGroup: 1 }); // templates, tutorial checks
 sectionSchema.index({ term: 1, 'meetings.day': 1, 'meetings.room': 1 }); // room conflicts
 sectionSchema.index({ term: 1, 'instructor.email': 1 });                // instructor conflicts
 

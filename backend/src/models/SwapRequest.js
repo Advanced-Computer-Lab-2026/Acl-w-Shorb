@@ -29,6 +29,10 @@ const swapRequestSchema = new Schema(
       validate: { validator: (v) => Array.isArray(v) && v.length > 0, message: 'Select at least one desired group' },
     },
     courseSignature: { type: String, required: true },
+    // Swaps are between tutorials (any group of the same major + semester). desiredTutorials[i] is in
+    // desiredGroups[i]. Requests made before tutorials existed have no tutorial numbers.
+    currentTutorial: { type: Number, min: 1, default: null },
+    desiredTutorials: { type: [Number], default: undefined },
 
     status: { type: String, enum: E.values(E.SWAP_STATUS), default: E.SWAP_STATUS.OPEN },
     expiresAt: { type: Date, required: true }, // = term.swapDeadline
@@ -36,6 +40,7 @@ const swapRequestSchema = new Schema(
     completedBy: { type: ObjectId, ref: 'User', default: null },
     completedBySchedule: { type: ObjectId, ref: 'Schedule' },
     completedWithGroup: { type: ObjectId, ref: 'ScheduleGroup' },
+    completedWithTutorial: { type: Number, min: 1 },
     completedAt: Date,
     withdrawnAt: Date,
     expiredAt: Date,
@@ -51,6 +56,7 @@ swapRequestSchema.index(
   { unique: true, partialFilterExpression: { status: E.SWAP_STATUS.OPEN }, name: 'one_open_swap_per_student' },
 );
 swapRequestSchema.index({ term: 1, status: 1, courseSignature: 1, desiredGroups: 1 }); // Req 36
+swapRequestSchema.index({ term: 1, status: 1, courseSignature: 1, desiredTutorials: 1 }); // Req 36 (tutorials)
 swapRequestSchema.index({ requester: 1, createdAt: -1 });
 swapRequestSchema.index({ completedBy: 1, createdAt: -1 });
 swapRequestSchema.index({ status: 1, expiresAt: 1 }); // expiry job

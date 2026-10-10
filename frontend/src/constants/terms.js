@@ -7,11 +7,12 @@ export const SEASON_OPTIONS = Object.freeze([
 ]);
 
 // Term and teaching dates are whole days (stored as midnight UTC, like the seed).
+// Teaching first: it follows the season, and the term dates are set around it.
 export const TERM_DAY_FIELDS = Object.freeze([
-  { name: 'termStart', label: 'Term start' },
-  { name: 'termEnd', label: 'Term end' },
   { name: 'teachingStart', label: 'Teaching start' },
   { name: 'teachingEnd', label: 'Teaching end' },
+  { name: 'termStart', label: 'Term start' },
+  { name: 'termEnd', label: 'Term end' },
 ]);
 
 // Deadlines have a time: actions are blocked right after it (Req 16, 17).

@@ -2,7 +2,7 @@
 import { Router } from 'express';
 import * as E from '../constants/index.js';
 import {
-  getBuilder, listGroups, getGroup, getGroupBuilder, createGroup, updateGroup, publishGroup,
+  getBuilder, previewGroup, listGroups, getGroup, getGroupBuilder, createGroup, updateGroup, publishGroup,
   assignStudents, listGroupStudents, listGroupCandidates,
 } from '../controllers/scheduleGroupController.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
@@ -18,6 +18,7 @@ router.get('/:id', canRead, getGroup);
 router.get('/:id/builder', canRead, getGroupBuilder);
 router.get('/:id/students', canRead, listGroupStudents);
 router.get('/:id/candidates', canRead, listGroupCandidates);
+router.post('/preview', canEdit, previewGroup);
 router.post('/', canEdit, createGroup);
 router.patch('/:id', canEdit, updateGroup);
 router.post('/:id/publish', canEdit, publishGroup);

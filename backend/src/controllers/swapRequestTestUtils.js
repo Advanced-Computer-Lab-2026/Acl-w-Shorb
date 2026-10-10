@@ -166,19 +166,24 @@ export async function makeTerm({
   academicYear, season, isCurrent, advisingDeadline, swapDeadline,
 } = {}) {
   const year = Number(academicYear.slice(0, 4));
-  const doc = await AcademicTerm.create({
+  // Test fixture: a far-away year (so it never collides with real terms) with deadlines near today.
+  // That is not a valid real term (Req 16 date rules), so it is inserted directly, skipping the model's
+  // validation; MongoDB's unique indexes (year + season, one current term) still apply.
+  const { insertedId } = await AcademicTerm.collection.insertOne({
     academicYear,
     season,
+    name: `${season[0].toUpperCase()}${season.slice(1)} ${academicYear}`,
     termStart: new Date(`${year}-01-01`),
     teachingStart: new Date(`${year}-01-05`),
     teachingEnd: new Date(`${year}-03-01`),
     termEnd: new Date(`${year}-03-10`),
     advisingDeadline: advisingDeadline ?? new Date(`${year}-03-10`),
     swapDeadline: swapDeadline ?? new Date(`${year}-03-10`),
-    isCurrent,
+    timezone: 'Africa/Cairo',
+    isCurrent: Boolean(isCurrent),
   });
-  created.terms.push(doc._id);
-  return doc;
+  created.terms.push(insertedId);
+  return AcademicTerm.findById(insertedId);
 }
 
 /** Reuses the existing `isCurrent` term so the one-current-term index is never violated. */

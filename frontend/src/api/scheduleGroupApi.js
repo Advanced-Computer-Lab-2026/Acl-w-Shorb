@@ -1,4 +1,5 @@
 // Reqs 28, 29, 30: standard schedule templates for normal students (one per major, semester and study group).
+// A template has one timetable per tutorial of its group, built from the slots tagged with that group.
 // Coordinators edit them; Administrators can read them.
 import api from './axios';
 
@@ -17,7 +18,7 @@ export const scheduleGroupApi = {
     return data;
   },
 
-  /** Everything the "new template" page needs: { term, major, semester, suggestedGroupNumber, courses }. */
+  /** The "new template" page: { term, major, semester, courses, studyGroups: [{ groupNumber, tutorialNumbers, template }], untaggedSlots }. */
   async builder({ term, major, semester }) {
     const { data } = await api.get(`${base}/builder`, { params: { term, major, semester } });
     return data;
@@ -29,13 +30,22 @@ export const scheduleGroupApi = {
     return data;
   },
 
-  /** body: { term, major, semester, groupNumber?, label?, entries: [{ course, sections: { lecture, tutorial, lab } }] } */
+  /**
+   * What a group's template would be, before saving: { courses (with lectureOptions), tutorials, validation }.
+   * body: { term?, major, semester, groupNumber, lectures? } to create, or { templateId, lectures? } to edit.
+   */
+  async preview(body) {
+    const { data } = await api.post(`${base}/preview`, body);
+    return data;
+  },
+
+  /** body: { term, major, semester, groupNumber, label?, lectures?: { courseId: lectureId } } */
   async create(body) {
     const { data } = await api.post(base, body);
     return data;
   },
 
-  /** body: { groupNumber?, label?, entries? }. Returns the template plus `studentsUpdated`. */
+  /** body: { label?, lectures? } (sending lectures rebuilds the tutorials from the tags). Returns the template plus `studentsUpdated`. */
   async update(id, body) {
     const { data } = await api.patch(`${base}/${id}`, body);
     return data;
@@ -59,8 +69,8 @@ export const scheduleGroupApi = {
   },
 
   /** studentIds are GUC IDs ("62-1101"). -> { message, students: [{ studentId, fullName, action, fromGroup }] } */
-  async assignStudents(id, studentIds) {
-    const { data } = await api.post(`${base}/${id}/students`, { studentIds });
+  async assignStudents(id, studentIds, tutorialNumber) {
+    const { data } = await api.post(`${base}/${id}/students`, { studentIds, tutorialNumber });
     return data;
   },
 };
