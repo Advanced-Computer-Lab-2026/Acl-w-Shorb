@@ -4,12 +4,13 @@ import { PASSWORD_RULES } from '../../utils/validation';
 
 export default function PasswordChecklist({ password }) {
   return (
-    <ul className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm">
+    <ul id="reset-password-rules" className="reset-password-rules">
       {PASSWORD_RULES.map((rule) => {
         const met = rule.test(password);
         return (
-          <li key={rule.id} className={`flex items-center gap-2 ${met ? 'text-green-600' : 'text-gray-500'}`}>
-            {met ? <CheckCircle2 className="w-4 h-4 shrink-0" /> : <Circle className="w-4 h-4 shrink-0" />}
+          <li key={rule.id} className={met ? 'reset-rule-met' : ''}>
+            {met ? <CheckCircle2 size={16} aria-hidden="true" /> : <Circle size={16} aria-hidden="true" />}
+            <span className="login-sr-only">{met ? 'Met: ' : 'Not met: '}</span>
             {rule.label}
           </li>
         );

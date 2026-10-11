@@ -1,95 +1,61 @@
-// The four screens of the forgot-password page. Display only: every value and
-// action comes from useForgotPassword() through the `flow` prop.
-import {
-  ArrowLeft, ArrowRight, CheckCircle2, KeyRound, Loader2, Lock, Mail, ShieldCheck,
-} from 'lucide-react';
+﻿// Display-only steps: useForgotPassword owns the recovery state and API calls.
+import { useEffect, useRef } from 'react';
+import { ArrowLeft, ArrowRight, CheckCircle2, CircleAlert, KeyRound, Loader2, LockKeyhole, Mail, ShieldCheck } from 'lucide-react';
 import OtpInput from './OtpInput';
 import PasswordInput from './PasswordInput';
 import PasswordChecklist from './PasswordChecklist';
 
 function StepHeader({ icon: Icon, title, children }) {
+  const heading = useRef(null);
+  useEffect(() => { heading.current?.focus(); }, []);
   return (
-    <div className="text-center lg:text-left">
-      <div className="mx-auto lg:mx-0 mb-4 w-14 h-14 rounded-2xl bg-indigo-50 flex items-center justify-center">
-        <Icon className="w-7 h-7 text-indigo-600" />
-      </div>
-      <h2 className="text-3xl font-bold text-gray-900">{title}</h2>
-      <p className="text-gray-500 mt-2">{children}</p>
+    <div className="login-panel-heading">
+      <span className="login-lock-mark"><Icon size={23} strokeWidth={1.6} aria-hidden="true" /></span>
+      <h2 id="reset-title" ref={heading} tabIndex={-1}>{title}</h2>
+      <p>{children}</p>
     </div>
   );
 }
 
 function ErrorMessage({ message }) {
   if (!message) return null;
-  return (
-    <div role="alert" className="bg-red-50 border-l-4 border-red-500 text-red-700 p-3 rounded-md text-sm">
-      {message}
-    </div>
-  );
-}
-
-function Notice({ message }) {
-  if (!message) return null;
-  return <div className="bg-indigo-50 text-indigo-700 p-3 rounded-md text-sm">{message}</div>;
+  return <div role="alert" className="login-error"><CircleAlert size={18} aria-hidden="true" /><p>{message}</p></div>;
 }
 
 function SubmitButton({ loading, loadingText, children }) {
   return (
-    <button
-      type="submit"
-      disabled={loading}
-      className="w-full flex items-center justify-center gap-2 bg-indigo-600 text-white py-3 px-4 rounded-xl font-semibold hover:bg-indigo-700 active:scale-[0.98] transition-all disabled:bg-indigo-400 disabled:cursor-not-allowed shadow-lg shadow-indigo-200"
-    >
-      {loading ? (
-        <>
-          <Loader2 className="w-5 h-5 animate-spin" />
-          <span>{loadingText}</span>
-        </>
-      ) : children}
-    </button>
+    <>
+      <button type="submit" disabled={loading} className="login-submit">
+        {loading ? <><Loader2 size={19} className="login-spinner" aria-hidden="true" /><span>{loadingText}</span></> : <><span>{children}</span><ArrowRight size={18} aria-hidden="true" /></>}
+      </button>
+      <span className="login-sr-only" role="status">{loading ? loadingText : ''}</span>
+    </>
   );
 }
 
-// Runs `action` on submit instead of reloading the page.
-const onSubmit = (action) => (e) => {
-  e.preventDefault();
-  action();
+const onSubmit = (action, loading) => (event) => {
+  event.preventDefault();
+  if (!loading) action();
 };
 
 export function EmailStep({ flow }) {
   return (
-    <form onSubmit={onSubmit(flow.sendCode)} className="space-y-6" noValidate>
+    <form onSubmit={onSubmit(flow.sendCode, flow.loading)} className="login-form reset-form" noValidate>
       <StepHeader icon={KeyRound} title="Forgot your password?">
-        Enter your GUC email and we&apos;ll send you a 6-digit code to reset it.
+        Enter your university email. We’ll send you a 6-digit code to get you back in.
       </StepHeader>
       <ErrorMessage message={flow.error} />
-      <div className="space-y-2">
-        <label htmlFor="reset-email" className="text-sm font-semibold text-gray-700 block">University Email</label>
-        <div className="relative group">
-          <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-gray-400 group-focus-within:text-indigo-600 transition-colors">
-            <Mail className="w-5 h-5" />
-          </div>
-          <input
-            id="reset-email"
-            type="email"
-            value={flow.email}
-            onChange={(e) => flow.setEmail(e.target.value)}
-            autoComplete="email"
-            autoFocus
-            placeholder="name@guc.edu.eg"
-            className="block w-full pl-10 pr-3 py-3 bg-white border border-gray-200 rounded-xl text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all"
-          />
+      <div className="login-field">
+        <label htmlFor="reset-email">University email</label>
+        <div className="login-input-wrap">
+          <Mail size={18} strokeWidth={1.7} aria-hidden="true" />
+          <input id="reset-email" name="email" type="email" value={flow.email} onChange={(e) => flow.setEmail(e.target.value)} autoComplete="email" autoCapitalize="none" spellCheck={false} readOnly={flow.loading} placeholder="name@guc.edu.eg" required />
         </div>
       </div>
-      <SubmitButton loading={flow.loading} loadingText="Sending code...">Send code</SubmitButton>
+      <SubmitButton loading={flow.loading} loadingText="Sending code…">Send code</SubmitButton>
       {flow.canReturnToCode && (
-        <button
-          type="button"
-          onClick={flow.backToCode}
-          className="flex w-full items-center justify-center gap-1 text-sm font-medium text-gray-500 hover:text-gray-700 transition-colors"
-        >
-          Continue to verification code
-          <ArrowRight className="w-4 h-4" />
+        <button type="button" onClick={flow.backToCode} disabled={flow.loading} className="reset-text-button">
+          Continue to verification code <ArrowRight size={16} aria-hidden="true" />
         </button>
       )}
     </form>
@@ -98,30 +64,23 @@ export function EmailStep({ flow }) {
 
 export function CodeStep({ flow }) {
   return (
-    <form onSubmit={onSubmit(flow.verifyCode)} className="space-y-6">
-      <StepHeader icon={ShieldCheck} title="Enter verification code">
-        We sent a code to <span className="font-semibold text-gray-700">{flow.email.trim()}</span>.
+    <form onSubmit={onSubmit(flow.verifyCode, flow.loading)} className="login-form reset-form">
+      <StepHeader icon={ShieldCheck} title="Check your inbox.">
+        Enter the code sent to <strong>{flow.email.trim()}</strong>.
         {flow.expiresInMinutes && ` It expires in ${flow.expiresInMinutes} minutes.`}
       </StepHeader>
-      <Notice message={!flow.error && flow.notice} />
+      {!flow.error && flow.notice && <div className="reset-notice" role="status">{flow.notice}</div>}
       <ErrorMessage message={flow.error} />
-      <OtpInput value={flow.code} onChange={flow.setCode} disabled={flow.loading} hasError={Boolean(flow.error)} />
-      <SubmitButton loading={flow.loading} loadingText="Verifying...">Verify code</SubmitButton>
-      <div className="flex items-center justify-between text-sm">
-        <button
-          type="button"
-          onClick={flow.backToEmail}
-          className="flex items-center gap-1 font-medium text-gray-500 hover:text-gray-700 transition-colors"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          Change email
+      <div className="login-field">
+        <p id="reset-code-label" className="reset-field-label">Verification code</p>
+        <OtpInput value={flow.code} onChange={flow.setCode} disabled={flow.loading} hasError={Boolean(flow.error)} />
+      </div>
+      <SubmitButton loading={flow.loading} loadingText="Verifying…">Verify code</SubmitButton>
+      <div className="reset-code-actions">
+        <button type="button" onClick={flow.backToEmail} disabled={flow.loading} className="reset-text-button">
+          <ArrowLeft size={15} aria-hidden="true" />Change email
         </button>
-        <button
-          type="button"
-          onClick={flow.resendCode}
-          disabled={flow.cooldown > 0 || flow.loading}
-          className="font-medium text-indigo-600 hover:text-indigo-500 transition-colors disabled:text-gray-400 disabled:cursor-not-allowed"
-        >
+        <button type="button" onClick={flow.resendCode} disabled={flow.cooldown > 0 || flow.loading} className="reset-text-button">
           {flow.cooldown > 0 ? `Resend code in ${flow.cooldown}s` : 'Resend code'}
         </button>
       </div>
@@ -132,46 +91,26 @@ export function CodeStep({ flow }) {
 export function NewPasswordStep({ flow }) {
   const showMatch = flow.confirmPassword.length > 0;
   const matches = flow.password === flow.confirmPassword;
-
   return (
-    <form onSubmit={onSubmit(flow.submitPassword)} className="space-y-5">
-      <StepHeader icon={Lock} title="Choose a new password">
-        Your new password must meet all the requirements below.
-      </StepHeader>
+    <form onSubmit={onSubmit(flow.submitPassword, flow.loading)} className="login-form reset-form" noValidate>
+      <StepHeader icon={LockKeyhole} title="A fresh start.">Choose a new password that meets the requirements below.</StepHeader>
       <ErrorMessage message={flow.error} />
-      <PasswordInput label="New password" value={flow.password} onChange={flow.setPassword} autoFocus disabled={flow.loading} />
+      <PasswordInput label="New password" value={flow.password} onChange={flow.setPassword} disabled={flow.loading} describedBy="reset-password-rules" />
       <PasswordChecklist password={flow.password} />
-      <div className="space-y-2">
-        <PasswordInput label="Re-enter new password" value={flow.confirmPassword} onChange={flow.setConfirmPassword} disabled={flow.loading} />
-        {showMatch && (
-          <p className={`text-sm ${matches ? 'text-green-600' : 'text-red-600'}`}>
-            {matches ? 'Passwords match' : 'Passwords do not match'}
-          </p>
-        )}
+      <div>
+        <PasswordInput label="Re-enter new password" value={flow.confirmPassword} onChange={flow.setConfirmPassword} disabled={flow.loading} describedBy={showMatch ? 'reset-password-match' : undefined} invalid={showMatch && !matches} />
+        {showMatch && <p id="reset-password-match" className={`reset-match ${matches ? 'reset-match-success' : 'login-field-error'}`} aria-live="polite">{matches ? 'Passwords match' : 'Passwords do not match'}</p>}
       </div>
-      <SubmitButton loading={flow.loading} loadingText="Updating password...">Update password</SubmitButton>
+      <SubmitButton loading={flow.loading} loadingText="Updating password…">Update password</SubmitButton>
     </form>
   );
 }
 
 export function DoneStep({ onDone }) {
   return (
-    <div className="space-y-6">
-      <div className="text-center lg:text-left">
-        <div className="mx-auto lg:mx-0 mb-4 w-14 h-14 rounded-2xl bg-green-50 flex items-center justify-center">
-          <CheckCircle2 className="w-7 h-7 text-green-600" />
-        </div>
-        <h2 className="text-3xl font-bold text-gray-900">Password updated</h2>
-        <p className="text-gray-500 mt-2">Your password has been changed. You can now sign in with your new password.</p>
-      </div>
-      <button
-        type="button"
-        onClick={onDone}
-        autoFocus
-        className="w-full bg-indigo-600 text-white py-3 px-4 rounded-xl font-semibold hover:bg-indigo-700 active:scale-[0.98] transition-all shadow-lg shadow-indigo-200"
-      >
-        Back to sign in
-      </button>
+    <div className="login-form reset-form reset-done">
+      <StepHeader icon={CheckCircle2} title="You’re all set.">Your password has been updated. Sign in with your new password to pick up where you left off.</StepHeader>
+      <button type="button" onClick={onDone} className="login-submit">Back to sign in <ArrowRight size={18} aria-hidden="true" /></button>
     </div>
   );
 }
