@@ -1,35 +1,19 @@
 ﻿// Display-only steps: useForgotPassword owns the recovery state and API calls.
 import { useEffect, useRef } from 'react';
-import { ArrowLeft, ArrowRight, CheckCircle2, CircleAlert, KeyRound, Loader2, LockKeyhole, Mail, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CheckCircle2, KeyRound, LockKeyhole, Mail, ShieldCheck } from 'lucide-react';
+import { AuthHeading } from './AuthPageLayout';
+import { AuthError, AuthInput, AuthSubmitButton, AuthTextButton } from './AuthControls';
 import OtpInput from './OtpInput';
 import PasswordInput from './PasswordInput';
 import PasswordChecklist from './PasswordChecklist';
 
-function StepHeader({ icon: Icon, title, children }) {
+function StepHeader({ icon, title, children, success = false }) {
   const heading = useRef(null);
   useEffect(() => { heading.current?.focus(); }, []);
   return (
-    <div className="login-panel-heading">
-      <span className="login-lock-mark"><Icon size={23} strokeWidth={1.6} aria-hidden="true" /></span>
-      <h2 id="reset-title" ref={heading} tabIndex={-1}>{title}</h2>
-      <p>{children}</p>
-    </div>
-  );
-}
-
-function ErrorMessage({ message }) {
-  if (!message) return null;
-  return <div role="alert" className="login-error"><CircleAlert size={18} aria-hidden="true" /><p>{message}</p></div>;
-}
-
-function SubmitButton({ loading, loadingText, children }) {
-  return (
-    <>
-      <button type="submit" disabled={loading} className="login-submit">
-        {loading ? <><Loader2 size={19} className="login-spinner" aria-hidden="true" /><span>{loadingText}</span></> : <><span>{children}</span><ArrowRight size={18} aria-hidden="true" /></>}
-      </button>
-      <span className="login-sr-only" role="status">{loading ? loadingText : ''}</span>
-    </>
+    <AuthHeading icon={icon} id="reset-title" title={title} headingRef={heading} focusable success={success} className="mb-2">
+      {children}
+    </AuthHeading>
   );
 }
 
@@ -40,23 +24,31 @@ const onSubmit = (action, loading) => (event) => {
 
 export function EmailStep({ flow }) {
   return (
-    <form onSubmit={onSubmit(flow.sendCode, flow.loading)} className="login-form reset-form" noValidate>
+    <form onSubmit={onSubmit(flow.sendCode, flow.loading)} className="flex flex-col gap-5" noValidate>
       <StepHeader icon={KeyRound} title="Forgot your password?">
         Enter your university email. We’ll send you a 6-digit code to get you back in.
       </StepHeader>
-      <ErrorMessage message={flow.error} />
-      <div className="login-field">
-        <label htmlFor="reset-email">University email</label>
-        <div className="login-input-wrap">
-          <Mail size={18} strokeWidth={1.7} aria-hidden="true" />
-          <input id="reset-email" name="email" type="email" value={flow.email} onChange={(e) => flow.setEmail(e.target.value)} autoComplete="email" autoCapitalize="none" spellCheck={false} readOnly={flow.loading} placeholder="name@guc.edu.eg" required />
-        </div>
-      </div>
-      <SubmitButton loading={flow.loading} loadingText="Sending code…">Send code</SubmitButton>
+      <AuthError message={flow.error} />
+      <AuthInput
+        label="University email"
+        icon={Mail}
+        id="reset-email"
+        name="email"
+        type="email"
+        value={flow.email}
+        onChange={(e) => flow.setEmail(e.target.value)}
+        autoComplete="email"
+        autoCapitalize="none"
+        spellCheck={false}
+        readOnly={flow.loading}
+        placeholder="name@guc.edu.eg"
+        required
+      />
+      <AuthSubmitButton loading={flow.loading} loadingText="Sending code…" className="mt-2">Send code</AuthSubmitButton>
       {flow.canReturnToCode && (
-        <button type="button" onClick={flow.backToCode} disabled={flow.loading} className="reset-text-button">
+        <AuthTextButton onClick={flow.backToCode} disabled={flow.loading}>
           Continue to verification code <ArrowRight size={16} aria-hidden="true" />
-        </button>
+        </AuthTextButton>
       )}
     </form>
   );
@@ -64,25 +56,25 @@ export function EmailStep({ flow }) {
 
 export function CodeStep({ flow }) {
   return (
-    <form onSubmit={onSubmit(flow.verifyCode, flow.loading)} className="login-form reset-form">
+    <form onSubmit={onSubmit(flow.verifyCode, flow.loading)} className="flex flex-col gap-5">
       <StepHeader icon={ShieldCheck} title="Check your inbox.">
         Enter the code sent to <strong>{flow.email.trim()}</strong>.
         {flow.expiresInMinutes && ` It expires in ${flow.expiresInMinutes} minutes.`}
       </StepHeader>
-      {!flow.error && flow.notice && <div className="reset-notice" role="status">{flow.notice}</div>}
-      <ErrorMessage message={flow.error} />
-      <div className="login-field">
-        <p id="reset-code-label" className="reset-field-label">Verification code</p>
+      {!flow.error && flow.notice && <div className="rounded-xl bg-auth-notice-surface p-[.85rem] text-auth-label leading-[1.6] text-auth-notice" role="status">{flow.notice}</div>}
+      <AuthError message={flow.error} />
+      <div>
+        <p id="reset-code-label" className="mb-2 text-auth-label font-semibold">Verification code</p>
         <OtpInput value={flow.code} onChange={flow.setCode} disabled={flow.loading} hasError={Boolean(flow.error)} />
       </div>
-      <SubmitButton loading={flow.loading} loadingText="Verifying…">Verify code</SubmitButton>
-      <div className="reset-code-actions">
-        <button type="button" onClick={flow.backToEmail} disabled={flow.loading} className="reset-text-button">
+      <AuthSubmitButton loading={flow.loading} loadingText="Verifying…" className="mt-2">Verify code</AuthSubmitButton>
+      <div className="flex flex-wrap justify-between gap-x-3 gap-y-1">
+        <AuthTextButton onClick={flow.backToEmail} disabled={flow.loading}>
           <ArrowLeft size={15} aria-hidden="true" />Change email
-        </button>
-        <button type="button" onClick={flow.resendCode} disabled={flow.cooldown > 0 || flow.loading} className="reset-text-button">
+        </AuthTextButton>
+        <AuthTextButton onClick={flow.resendCode} disabled={flow.cooldown > 0 || flow.loading}>
           {flow.cooldown > 0 ? `Resend code in ${flow.cooldown}s` : 'Resend code'}
-        </button>
+        </AuthTextButton>
       </div>
     </form>
   );
@@ -92,25 +84,25 @@ export function NewPasswordStep({ flow }) {
   const showMatch = flow.confirmPassword.length > 0;
   const matches = flow.password === flow.confirmPassword;
   return (
-    <form onSubmit={onSubmit(flow.submitPassword, flow.loading)} className="login-form reset-form" noValidate>
+    <form onSubmit={onSubmit(flow.submitPassword, flow.loading)} className="flex flex-col gap-5" noValidate>
       <StepHeader icon={LockKeyhole} title="A fresh start.">Choose a new password that meets the requirements below.</StepHeader>
-      <ErrorMessage message={flow.error} />
+      <AuthError message={flow.error} />
       <PasswordInput label="New password" value={flow.password} onChange={flow.setPassword} disabled={flow.loading} describedBy="reset-password-rules" />
       <PasswordChecklist password={flow.password} />
       <div>
         <PasswordInput label="Re-enter new password" value={flow.confirmPassword} onChange={flow.setConfirmPassword} disabled={flow.loading} describedBy={showMatch ? 'reset-password-match' : undefined} invalid={showMatch && !matches} />
-        {showMatch && <p id="reset-password-match" className={`reset-match ${matches ? 'reset-match-success' : 'login-field-error'}`} aria-live="polite">{matches ? 'Passwords match' : 'Passwords do not match'}</p>}
+        {showMatch && <p id="reset-password-match" className={`mt-2 text-xs leading-normal ${matches ? 'text-auth-success' : 'text-auth-error'}`} aria-live="polite">{matches ? 'Passwords match' : 'Passwords do not match'}</p>}
       </div>
-      <SubmitButton loading={flow.loading} loadingText="Updating password…">Update password</SubmitButton>
+      <AuthSubmitButton loading={flow.loading} loadingText="Updating password…" className="mt-2">Update password</AuthSubmitButton>
     </form>
   );
 }
 
 export function DoneStep({ onDone }) {
   return (
-    <div className="login-form reset-form reset-done">
-      <StepHeader icon={CheckCircle2} title="You’re all set.">Your password has been updated. Sign in with your new password to pick up where you left off.</StepHeader>
-      <button type="button" onClick={onDone} className="login-submit">Back to sign in <ArrowRight size={18} aria-hidden="true" /></button>
+    <div className="flex flex-col gap-5">
+      <StepHeader icon={CheckCircle2} title="You’re all set." success>Your password has been updated. Sign in with your new password to pick up where you left off.</StepHeader>
+      <AuthSubmitButton type="button" onClick={onDone} className="mt-2">Back to sign in</AuthSubmitButton>
     </div>
   );
 }

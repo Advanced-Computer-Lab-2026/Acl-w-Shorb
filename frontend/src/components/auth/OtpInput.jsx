@@ -53,7 +53,7 @@ export default function OtpInput({ value, onChange, disabled = false, hasError =
   };
 
   return (
-    <div className="reset-code-inputs" role="group" aria-labelledby="reset-code-label">
+    <div className="grid grid-cols-6 gap-[clamp(.25rem,1vw,.5rem)]" role="group" aria-labelledby="reset-code-label">
       {digits.map((digit, i) => (
         <input
           key={i} // the boxes never reorder, so the index is a safe key
@@ -69,7 +69,7 @@ export default function OtpInput({ value, onChange, disabled = false, hasError =
           onKeyDown={(e) => handleKeyDown(i, e)}
           onPaste={(e) => handlePaste(i, e)}
           onFocus={(e) => e.target.select()}
-          className={`reset-code-input${hasError ? ' reset-code-invalid' : ''}`}
+          className={`auth-code-input h-14 min-w-0 w-full rounded-[.7rem] border bg-auth-input text-center text-2xl font-semibold leading-normal tabular-nums text-auth-ink disabled:opacity-[.65] ${hasError ? 'border-auth-invalid' : 'border-auth-border'}`}
         />
       ))}
     </div>

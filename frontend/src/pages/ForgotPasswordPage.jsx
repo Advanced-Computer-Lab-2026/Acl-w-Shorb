@@ -1,7 +1,8 @@
 import { useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
-import AuthPageLayout from '../components/auth/AuthPageLayout';
+import AuthPageLayout, { AuthPanel } from '../components/auth/AuthPageLayout';
+import { AuthTextButton } from '../components/auth/AuthControls';
 import { EmailStep, CodeStep, NewPasswordStep, DoneStep } from '../components/auth/ForgotPasswordSteps';
 import useForgotPassword, { STEPS } from '../hooks/useForgotPassword';
 
@@ -20,24 +21,23 @@ export default function ForgotPasswordPage() {
 
   return (
     <AuthPageLayout>
-      <section className="login-panel reset-panel" aria-labelledby="reset-title">
-        <div key={flow.step} className="reset-step">
+      <AuthPanel aria-labelledby="reset-title">
+        <div key={flow.step} className="auth-step">
           {flow.step === STEPS.EMAIL && <EmailStep flow={flow} />}
           {flow.step === STEPS.CODE && <CodeStep flow={flow} />}
           {flow.step === STEPS.PASSWORD && <NewPasswordStep flow={flow} />}
           {flow.step === STEPS.DONE && <DoneStep onDone={returnToLogin} />}
         </div>
         {flow.step !== STEPS.DONE && (
-          <button
-            type="button"
+          <AuthTextButton
             onClick={returnToLogin}
-            className="reset-text-button reset-back"
+            className="mt-6 w-full border-t border-auth-divider pt-4"
           >
             <ArrowLeft size={16} aria-hidden="true" />
             Back to sign in
-          </button>
+          </AuthTextButton>
         )}
-      </section>
+      </AuthPanel>
     </AuthPageLayout>
   );
 }
