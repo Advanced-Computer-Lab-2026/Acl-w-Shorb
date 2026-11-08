@@ -10,4 +10,9 @@ agents.md
 /.claude/
 .vscode
 MET and DMET Curriculum.md
-/.github/
+/.github/*
+!/.github/skills/
+/.github/skills/*
+!/.github/skills/ui-requirements/
+!/.github/skills/ui-requirements/**
+!/AGENTS.md
