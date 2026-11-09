@@ -6,6 +6,12 @@ export const swapApi = {
     return response.data;
   },
 
+  // Req 35: desiredGroups = [{ groupId, tutorialNumber }]. Current group/schedule are taken from the server.
+  async submitRequest(desiredGroups) {
+    const response = await api.post('/swap-requests', { desiredGroups });
+    return response.data;
+  },
+
   // Req 36: eligible requests are anonymous (no requester name, email, student ID or user ID).
   async listEligibleRequests() {
     const response = await api.get('/swap-requests/eligible');

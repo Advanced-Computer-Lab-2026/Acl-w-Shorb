@@ -134,8 +134,9 @@ const ScheduleGrid = ({
         className="grid gap-1 bg-gray-100 p-1.5 rounded-xl border border-gray-200 w-full"
         style={{
           gridTemplateColumns: `100px ${columns
-            .map((c) => (c.isBreak ? '50px' : 'minmax(0, 1fr)'))
+            .map((c) => (c.isBreak ? '48px' : 'minmax(150px, 1fr)'))
             .join(' ')}`,
+          minWidth: '960px',
           gridTemplateRows: `auto repeat(${DAYS_MAP.length}, minmax(80px, auto))`,
         }}
       >
@@ -238,10 +239,10 @@ const ScheduleGrid = ({
             >
               <div>
                 <div className="flex justify-between items-start gap-1">
-                  <span className="font-bold text-[11px] uppercase tracking-wide">
+                  <span className="min-w-0 truncate font-bold text-[11px] uppercase tracking-wide">
                     {event.courseCode}
                   </span>
-                  <span className={`text-[9px] px-1 py-0.2 rounded font-semibold ${color.badge}`}>
+                  <span className={`shrink-0 text-[9px] px-1 py-0.5 rounded font-semibold ${color.badge}`}>
                     {event.type ? event.type.toUpperCase() : event.slotLabel}
                   </span>
                 </div>
@@ -250,9 +251,9 @@ const ScheduleGrid = ({
                 </p>
               </div>
 
-              <div className="text-[10px] opacity-80 flex justify-between items-center mt-1.5 pt-1 border-t border-white/20 font-medium">
-                <span>{event.room}</span>
-                <span>
+              <div className="text-[10px] opacity-80 flex flex-wrap justify-between items-center gap-x-2 mt-1.5 pt-1 border-t border-white/20 font-medium">
+                <span className="min-w-0 truncate">{event.room}</span>
+                <span className="whitespace-nowrap">
                   {event.startTime} - {event.endTime}
                 </span>
               </div>
