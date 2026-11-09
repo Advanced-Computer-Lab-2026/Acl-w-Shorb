@@ -4,6 +4,7 @@ import {
   ArrowLeftRight,
   Bell,
   BookOpen,
+  CalendarCheck,
   CalendarClock,
   CalendarDays,
   CalendarRange,
@@ -38,6 +39,7 @@ export const NAV_LINKS = Object.freeze({
   [ROLES.STUDENT]: [
     { to: '/student', label: 'Dashboard', icon: LayoutDashboard, end: true },
     { to: '/student/schedule', label: 'My Schedule', icon: CalendarDays, end: true },
+    { to: '/student/calendar', label: 'Calendar Sync', icon: CalendarCheck, end: true },
     { to: '/student/scheduling-preferences', label: 'Scheduling Preferences', icon: CalendarRange, end: true, studentType: STUDENT_TYPES.ADVISING },
     { to: '/student/slot-changes/new', label: 'Request Slot Change', icon: CalendarClock, end: true, studentType: STUDENT_TYPES.ADVISING },
     { to: '/student/schedule/swap', label: 'Schedule Swap', icon: ArrowLeftRight, end: true, studentType: STUDENT_TYPES.NORMAL },
