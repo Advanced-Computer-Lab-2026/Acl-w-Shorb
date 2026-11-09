@@ -92,6 +92,9 @@ export default function SwapDestinationsPage() {
     );
   }
 
+  // Req 35: no submitting after the deadline (the server rejects it too).
+  const deadlinePassed = data.swapDeadline ? new Date(data.swapDeadline) <= new Date() : false;
+
   return (
     <div className="max-w-7xl mx-auto p-6 animate-fade-in">
       <Link
@@ -111,7 +114,7 @@ export default function SwapDestinationsPage() {
         </p>
         {data.swapDeadline && (
           <p className="mt-1 text-sm text-gray-500">
-            {new Date(data.swapDeadline) > new Date()
+            {!deadlinePassed
               ? `Swap requests close on ${formatDeadline(data.swapDeadline)}.`
               : `The swap deadline passed on ${formatDeadline(data.swapDeadline)}. You can no longer submit a request.`}
           </p>
@@ -174,13 +177,13 @@ export default function SwapDestinationsPage() {
                 Click to Compare
               </p>
             </button>
-            <label className="flex items-center gap-2 px-1 text-sm text-gray-700 cursor-pointer">
+            <label className={`flex items-center gap-2 px-1 text-sm ${submitted || deadlinePassed ? 'cursor-not-allowed text-gray-400' : 'cursor-pointer text-gray-700'}`}>
               <input
                 type="checkbox"
                 className="h-4 w-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-600"
                 checked={chosen.has(placeKey(group))}
                 onChange={() => toggleChosen(group)}
-                disabled={submitted}
+                disabled={submitted || deadlinePassed}
               />
               Request {placeName(group)}
             </label>
@@ -192,9 +195,11 @@ export default function SwapDestinationsPage() {
       {data.destinations.length > 0 && !submitted && (
         <div className="sticky bottom-0 -mx-6 mt-8 flex flex-col gap-3 border-t border-gray-200 bg-white px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-sm text-gray-600" aria-live="polite">
-            {chosen.size === 0 ? 'Tick one or more tutorials you would accept.' : `${chosen.size} selected`}
+            {deadlinePassed
+              ? 'The swap deadline has passed. You can no longer submit a request.'
+              : chosen.size === 0 ? 'Tick one or more tutorials you would accept.' : `${chosen.size} selected`}
           </p>
-          <Button icon={ArrowLeftRight} disabled={chosen.size === 0} onClick={() => { setSubmitError(null); setConfirmOpen(true); }}>
+          <Button icon={ArrowLeftRight} disabled={chosen.size === 0 || deadlinePassed} onClick={() => { setSubmitError(null); setConfirmOpen(true); }}>
             Submit swap request
           </Button>
         </div>
