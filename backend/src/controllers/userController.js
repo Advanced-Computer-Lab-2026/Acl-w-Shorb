@@ -5,6 +5,7 @@ import httpError from '../utils/httpError.js';
 import { WorkflowService } from '../services/workflowService.js';
 import { assertStudentDirectoryAccess } from '../services/studentAccess.js';
 import { buildStudentFilter, escapeRegex } from '../services/studentDirectory.js';
+import { buildWorkflowDashboard } from '../services/workflowDashboardService.js';
 
 /**
  * Student directory for Coordinators and Admins, with advising-only access for Advisors.
@@ -46,6 +47,12 @@ export const getStudents = async (req, res) => {
     count: results.length,
     data: results,
   });
+};
+
+// GET /api/students/workflow-dashboard — Req 122.
+export const getWorkflowDashboard = async (req, res) => {
+  const dashboard = await buildWorkflowDashboard({ termId: req.query.termId });
+  res.status(200).json({ success: true, ...dashboard });
 };
 
 export const getStudentById = async (req, res) => {
