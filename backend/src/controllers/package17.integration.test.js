@@ -4,7 +4,7 @@ import { once } from 'node:events';
 import mongoose from 'mongoose';
 import app from '../app.js';
 import { package17Fixture } from '../testSupport/package17Fixture.js';
-import { AcademicTerm, CourseOffering, Schedule, ScheduleActivity, Section, ExtraHoursRequest, GraduationPlan } from '../models/index.js';
+import { AcademicTerm, CourseOffering, Schedule, ScheduleActivity, Section, ExtraHoursRequest, GraduationPlan, SwapRequest } from '../models/index.js';
 import { setAuthCookie } from '../utils/tokens.js';
 import personSnapshot from '../utils/personSnapshot.js';
 
@@ -117,5 +117,52 @@ test('package 17 protected HTTP routes and isolated database transactions', { sk
     const row = response.body.students.find((s) => s.id === String(fixture.students[0]._id));
     assert.equal(row.status, 'pending_approval'); assert.deepEqual(row.pendingRequestTypes, ['extra_hours']);
     assert.equal((await api(coordinator, 'GET', '/coordinator/pending-work?groupBy=invalid')).status, 400);
+  });
+  await t.test('sorted lifecycle updates audit the schedule actually selected in either direction', async () => {
+    for (const direction of [-1, 1]) {
+      const schedules = await Schedule.create([10, 20].map((revision) => ({
+        student: fixture.students[0]._id, studentId: fixture.students[0].studentId,
+        term: fixture.target._id, kind: 'advising', state: 'ready_for_review', revision,
+      })));
+      const ids = schedules.map((schedule) => schedule._id);
+      await mongoose.connection.transaction(async (session) => {
+        const changed = await Schedule.findOneAndUpdate(
+          { _id: { $in: ids }, state: 'ready_for_review' },
+          { $set: { state: 'processed', processedBy: personSnapshot(advisor), processedAt: new Date() } },
+          { session, sort: { revision: direction }, returnDocument: 'after' },
+        );
+        assert.equal(changed.revision, direction === -1 ? 20 : 10);
+        const entries = await ScheduleActivity.find({ schedule: { $in: ids } }).session(session).lean();
+        assert.equal(entries.length, 1);
+        assert.equal(String(entries[0].schedule), String(changed._id));
+        assert.equal(entries[0].scheduleRevision, changed.revision);
+        assert.equal((await Schedule.findOne({ _id: { $in: ids, $ne: changed._id } }).session(session)).state, 'ready_for_review');
+      });
+    }
+  });
+  await t.test('dashboard reflects reassignment after a swap and keeps the swap history', async () => {
+    const student = fixture.students[1];
+    const schedule = await Schedule.create({ student: student._id, studentId: student.studentId,
+      term: fixture.target._id, kind: 'standard', state: 'processed', processedAt: new Date('2026-10-01'),
+    });
+    await SwapRequest.create({ term: fixture.target._id, requester: student._id, requesterSchedule: schedule._id,
+      currentGroup: new mongoose.Types.ObjectId(), desiredGroups: [new mongoose.Types.ObjectId()],
+      courseSignature: 'MATH 501', status: 'completed', completedAt: new Date('2026-11-01'), expiresAt: new Date('2026-11-02'),
+    });
+    const readRow = async () => {
+      const response = await api(coordinator, 'GET', '/coordinator/pending-work?studentType=normal');
+      assert.equal(response.status, 200);
+      return response.body.students.find((row) => row.id === String(student._id));
+    };
+    assert.equal((await readRow()).status, 'swap_completed');
+    await Schedule.updateOne({ _id: schedule._id }, { $set: { processedAt: new Date('2026-11-05') }, $inc: { revision: 1 } });
+    const result = await readRow();
+    assert.equal(result.status, 'schedule_assigned');
+    assert.equal(result.swaps.length, 1);
+    assert.equal(result.swaps[0].status, 'completed');
+    const filtered = await api(coordinator, 'GET', '/coordinator/pending-work?status=schedule_assigned');
+    assert.ok(filtered.body.students.some((row) => row.id === String(student._id)));
+    const stale = await api(coordinator, 'GET', '/coordinator/pending-work?status=swap_completed');
+    assert.ok(!stale.body.students.some((row) => row.id === String(student._id)));
   });
 });

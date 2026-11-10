@@ -29,7 +29,12 @@ export function pendingStudentRow(student, termId, facts, now = new Date()) {
   for (const r of swaps) if (r.status === E.SWAP_STATUS.OPEN && id(r.requester) === id(student)) add(E.PENDING_REQUEST_TYPES.SWAP, r, r.status);
 
   const has = (type) => requests.some((r) => r.type === type);
-  const workflow = deriveWorkflow(student, termId, { schedule, swaps, pendingSlotChange: has(E.PENDING_REQUEST_TYPES.SLOT_CHANGE) }, now);
+  // Assignment resets processedAt; a swap only changes updatedAt. Keep all swaps
+  // in history, but older terminal events must not override a later assignment.
+  const assignedAt = new Date(schedule?.processedAt || schedule?.createdAt || 0).getTime();
+  const currentSwaps = swaps.filter((r) => r.status === E.SWAP_STATUS.OPEN
+    || new Date(r.completedAt || r.withdrawnAt || r.expiredAt || r.createdAt || 0).getTime() >= assignedAt);
+  const workflow = deriveWorkflow(student, termId, { schedule, swaps: currentSwaps, pendingSlotChange: has(E.PENDING_REQUEST_TYPES.SLOT_CHANGE) }, now);
   if (student.studentType === E.STUDENT_TYPES.ADVISING && !has(E.PENDING_REQUEST_TYPES.SLOT_CHANGE)) {
     if (has(E.PENDING_REQUEST_TYPES.MANDATORY_REMOVAL)) {
       workflow.status = E.WORKFLOW_STATUS.PENDING_APPROVAL; workflow.blockingStep = E.BLOCKING_STEPS.MANDATORY_REMOVAL_DECISION;

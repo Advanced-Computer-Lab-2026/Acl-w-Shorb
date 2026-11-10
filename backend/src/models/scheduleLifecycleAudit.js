@@ -47,8 +47,11 @@ export default function scheduleLifecycleAudit(schema) {
     const update = this.getUpdate() || {};
     const fields = update.$set || update;
     if (fields.state === undefined) return;
-    const session = this.getOptions().session;
+    const { session, sort, collation } = this.getOptions();
     const query = this.op === 'updateMany' ? this.model.find(this.getFilter()) : this.model.findOne(this.getFilter());
+    // Match the write's document selection before taking the audit snapshot.
+    if (sort && this.op !== 'updateMany') query.sort(sort);
+    if (collation) query.collation(collation);
     const found = await query.session(session || null).lean();
     const documents = Array.isArray(found) ? found : found ? [found] : [];
     this.lifecycleEntries = documents.map((before) => lifecycleEntry(before, {

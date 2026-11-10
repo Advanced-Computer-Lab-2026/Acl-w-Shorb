@@ -37,3 +37,19 @@ test('request grouping counts each student once per type, including students wit
   assert.deepEqual(groups.find((g) => g.key === 'slot_change'), { key: 'slot_change', label: 'slot_change', students: 1, requests: 2 });
   assert.equal(groups.find((g) => g.key === 'none').students, 1);
 });
+
+test('later assignments supersede terminal swap statuses without hiding swap history', () => {
+  const schedule = { kind: 'standard', state: 'processed', processedAt: '2026-11-05', createdAt: '2026-10-01', updatedAt: '2026-11-09' };
+  for (const status of ['completed', 'withdrawn', 'expired']) {
+    const result = row({ schedules: [schedule], swaps: [{ requester: 's', status, [`${status}At`]: '2026-11-01' }] }, 'normal');
+    assert.equal(result.status, 'schedule_assigned');
+    assert.equal(result.swaps[0].status, status);
+  }
+  // Later edits (including the swap itself) must not reset the assignment time.
+  const completed = { requester: 'other', completedBy: 's', status: 'completed', completedAt: '2026-11-06' };
+  assert.equal(row({ schedules: [schedule], swaps: [completed] }, 'normal').status, 'swap_completed');
+  assert.equal(row({ schedules: [schedule], swaps: [{ ...completed, completedAt: schedule.processedAt }] }, 'normal').status, 'swap_completed');
+  const open = { requester: 's', status: 'open', createdAt: '2026-11-01', expiresAt: '2026-11-20' };
+  assert.equal(row({ schedules: [schedule], swaps: [open] }, 'normal').status, 'swap_request_open');
+  assert.equal(row({ schedules: [{ ...schedule, processedAt: undefined, createdAt: '2026-11-05' }], swaps: [{ ...completed, completedAt: '2026-11-01' }] }, 'normal').status, 'schedule_assigned');
+});

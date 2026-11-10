@@ -29,7 +29,7 @@ export async function pendingWork(query = {}) {
   const ids = students.map((s) => s._id);
   const scoped = { term: term._id, student: { $in: ids } };
   const [schedules, swaps, slotChanges, removals, extraHours, exitExams, plans, terms] = await Promise.all([
-    Schedule.find(scoped).select('student state kind revision updatedAt createdAt lastReopenedAt validation').sort({ updatedAt: -1, _id: -1 }).lean(),
+    Schedule.find(scoped).select('student state kind revision processedAt updatedAt createdAt lastReopenedAt validation').sort({ updatedAt: -1, _id: -1 }).lean(),
     SwapRequest.find({ term: term._id, $or: [{ requester: { $in: ids } }, { completedBy: { $in: ids } }] })
       .select('requester completedBy status expiresAt expiredAt withdrawnAt completedAt createdAt updatedAt currentGroup')
       .populate('currentGroup', 'label groupNumber').lean(),
