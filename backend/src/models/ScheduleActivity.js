@@ -45,8 +45,5 @@ function blockMutation() {
 }
 ['updateOne', 'updateMany', 'findOneAndUpdate', 'deleteOne', 'deleteMany', 'findOneAndDelete', 'replaceOne']
   .forEach((op) => scheduleActivitySchema.pre(op, blockMutation));
-scheduleActivitySchema.pre('save', function preventHistoryEdit() {
-  if (!this.isNew && this.isModified()) throw new Error('ScheduleActivity is append-only');
-});
 
 export default mongoose.model('ScheduleActivity', scheduleActivitySchema);

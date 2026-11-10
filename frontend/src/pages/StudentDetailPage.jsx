@@ -143,9 +143,6 @@ function StudentDetails({ studentId }) {
             />
           )}
           <Outlet context={{ student, basePath, navigationState, canViewAcademicHistory, canViewSchedulingPreferences }} />
-          {student.studentType === 'advising' && !location.pathname.endsWith('/activity') && [ROLES.COORDINATOR, ROLES.ADMINISTRATOR].includes(user?.role) && (
-            <Link to={`${basePath}/activity`} state={navigationState} className="inline-block rounded px-1 py-2 font-semibold text-indigo-700 underline focus-visible:outline-indigo-600">View schedule activity history</Link>
-          )}
         </>
       ) : <p role="status">Student not found.</p>}
     </div>
