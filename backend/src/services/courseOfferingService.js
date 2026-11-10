@@ -281,6 +281,277 @@ async function termSlots(termId, { excludeOffering } = {}) {
   return sections.map((s) => ({ ...toSlot(s, s.course?.code, s.offering?.instructors), offeringId: s.offering?._id }));
 }
 
+/* ------------------------------------------------------------------ */
+/* Req 24: duplicate offerings                                         */
+/* ------------------------------------------------------------------ */
+
+export function assertDuplicationTerms(source, target) {
+  if (String(source._id) === String(target._id)) {
+    throw httpError(400, 'Source and target terms must be different');
+  }
+  if (!E.values(E.SEASONS).includes(source.season)) {
+    throw httpError(400, 'The source term must be Winter, Spring or Summer');
+  }
+  if (new Date(source.termStart) >= new Date(target.termStart)) {
+    throw httpError(400, 'The source term must be earlier than the target term');
+  }
+  assertTermOpen(target);
+}
+
+function duplicationCourseSummary(offering, sections, duplicate, conflicts = []) {
+  const capacity = sections.reduce((sum, section) => sum + (section.capacity || 0), 0);
+  return {
+    sourceOfferingId: offering._id,
+    courseCode: offering.courseCode,
+    courseName: offering.course?.name || offering.courseCode,
+    instructors: offering.instructors.map((instructor) => ({
+      fullName: instructor.fullName,
+      email: instructor.email,
+      kind: instructor.kind,
+    })),
+    eligibleGroups: offering.eligibleGroups,
+    sectionCount: sections.length,
+    totalCapacity: capacity,
+    outcome: duplicate ? 'skipped' : conflicts.length ? 'conflict' : 'ready',
+    conflicts,
+  };
+}
+
+async function loadDuplicationContext(sourceTermId, targetTermId) {
+  const [source, target] = await Promise.all([
+    loadTerm(sourceTermId),
+    loadTerm(targetTermId),
+  ]);
+  assertDuplicationTerms(source, target);
+
+  const [sourceOfferings, targetOfferings] = await Promise.all([
+    CourseOffering.find({ term: source._id }).populate('course', COURSE_FIELDS).lean(),
+    CourseOffering.find({ term: target._id }).select('course courseCode').lean(),
+  ]);
+  const sourceIds = sourceOfferings.map((offering) => offering._id);
+  const [sourceSections, targetSections] = await Promise.all([
+    sourceIds.length ? Section.find({ offering: { $in: sourceIds } }).lean() : [],
+    Section.find({ term: target._id }).populate('course', 'code').populate('offering', 'instructors').lean(),
+  ]);
+  const sectionsByOffering = new Map();
+  sourceSections.forEach((section) => {
+    const key = idOf(section.offering);
+    const list = sectionsByOffering.get(key) || [];
+    list.push(section);
+    sectionsByOffering.set(key, list);
+  });
+  const existingCourses = new Set(targetOfferings.map((offering) => idOf(offering.course)));
+  const targetSlots = targetSections.map((section) => ({
+    ...toSlot(section, section.course?.code, section.offering?.instructors),
+    offeringId: section.offering?._id,
+  }));
+
+  return {
+    source,
+    target,
+    sourceOfferings,
+    sectionsByOffering,
+    existingCourses,
+    targetSlots,
+  };
+}
+
+function duplicationPreviewFromContext(context) {
+  const candidates = context.sourceOfferings
+    .filter((offering) => !context.existingCourses.has(idOf(offering.course)))
+    .flatMap((offering) => (context.sectionsByOffering.get(idOf(offering._id)) || [])
+      .map((section) => ({
+        ...toSlot(section, offering.courseCode, offering.instructors),
+        offeringId: offering._id,
+      })));
+  const conflicts = findResourceConflicts(candidates, context.targetSlots);
+  const conflictsByOffering = new Map();
+  conflicts.forEach((conflict) => {
+    const sourceSection = candidates.find((candidate) => String(candidate.id) === String(conflict.section));
+    const conflictingSection = [...context.targetSlots, ...candidates]
+      .find((candidate) => String(candidate.id) === String(conflict.conflictingSection));
+    const key = sourceSection?.offeringId ? idOf(sourceSection.offeringId) : null;
+    if (!key) return;
+    const list = conflictsByOffering.get(key) || [];
+    list.push({
+      type: conflict.type,
+      section: conflict.section,
+      conflictingSection: conflict.conflictingSection,
+      message: conflict.message,
+      conflictingOfferingId: conflictingSection?.offeringId || null,
+    });
+    conflictsByOffering.set(key, list);
+  });
+
+  const offerings = context.sourceOfferings.map((offering) => {
+    const sourceSections = context.sectionsByOffering.get(idOf(offering._id)) || [];
+    const duplicate = context.existingCourses.has(idOf(offering.course));
+    return duplicationCourseSummary(offering, sourceSections, duplicate, conflictsByOffering.get(idOf(offering._id)) || []);
+  });
+  return {
+    sourceTerm: {
+      _id: context.source._id,
+      name: context.source.name,
+      academicYear: context.source.academicYear,
+      season: context.source.season,
+    },
+    targetTerm: {
+      _id: context.target._id,
+      name: context.target.name,
+      academicYear: context.target.academicYear,
+      season: context.target.season,
+    },
+    counts: {
+      total: offerings.length,
+      ready: offerings.filter((offering) => offering.outcome === 'ready').length,
+      conflicts: offerings.filter((offering) => offering.outcome === 'conflict').length,
+      skipped: offerings.filter((offering) => offering.outcome === 'skipped').length,
+    },
+    offerings,
+  };
+}
+
+export async function previewDuplicateOfferings({ sourceTerm, targetTerm }) {
+  if (!sourceTerm || !targetTerm) throw httpError(400, 'Source and target terms are required');
+  return duplicationPreviewFromContext(await loadDuplicationContext(sourceTerm, targetTerm));
+}
+
+function copiedSectionData(section, offeringId, termId) {
+  const data = section.toObject ? section.toObject() : section;
+  return {
+    offering: offeringId,
+    term: termId,
+    course: data.course,
+    type: data.type,
+    groupNumber: data.groupNumber,
+    label: data.label,
+    major: data.major,
+    semester: data.semester,
+    studyGroup: data.studyGroup,
+    meetings: data.meetings,
+    instructor: data.instructor,
+    capacity: data.capacity,
+    assignedCount: 0,
+  };
+}
+
+function conflictFlagFor(conflict, sectionId, conflictingSectionId) {
+  return {
+    type: conflict.type,
+    section: sectionId,
+    conflictingSection: conflictingSectionId,
+    message: conflict.message,
+    resolved: false,
+  };
+}
+
+export async function duplicateOfferings({ sourceTerm, targetTerm }, user) {
+  if (!sourceTerm || !targetTerm) throw httpError(400, 'Source and target terms are required');
+  const context = await loadDuplicationContext(sourceTerm, targetTerm);
+
+  const result = await mongoose.connection.transaction(async (session) => {
+    const copied = [];
+    const skipped = [];
+    const currentTargetOfferings = await CourseOffering.find({ term: context.target._id })
+      .select('course courseCode').session(session).lean();
+    const existingCourses = new Set(currentTargetOfferings.map((offering) => idOf(offering.course)));
+    const created = [];
+
+    // The unique (term, course) index remains the final concurrency guard. A duplicate found
+    // during this transaction is reported as skipped rather than overwriting the target.
+    // eslint-disable-next-line no-restricted-syntax
+    for (const sourceOffering of context.sourceOfferings) {
+      if (existingCourses.has(idOf(sourceOffering.course))) {
+        skipped.push({ sourceOfferingId: sourceOffering._id, courseCode: sourceOffering.courseCode });
+        continue;
+      }
+      const offering = await new CourseOffering({
+        term: context.target._id,
+        course: idOf(sourceOffering.course),
+        courseCode: sourceOffering.courseCode,
+        instructors: sourceOffering.instructors,
+        eligibleGroups: sourceOffering.eligibleGroups,
+        status: E.PUBLICATION_STATUS.DRAFT,
+        duplicatedFrom: sourceOffering._id,
+        createdBy: user?._id,
+        updatedBy: user?._id,
+      }).save({ session });
+      const sourceSections = context.sectionsByOffering.get(idOf(sourceOffering._id)) || [];
+      const sections = sourceSections.map((section) => copiedSectionData(section, offering._id, context.target._id));
+      const createdSections = sections.length ? await Section.insertMany(sections, { session }) : [];
+      created.push({ sourceOffering, offering, sourceSections, createdSections });
+      existingCourses.add(idOf(sourceOffering.course));
+    }
+
+    const targetSections = await Section.find({ term: context.target._id })
+      .populate('course', 'code').populate('offering', 'instructors').session(session).lean();
+    const targetSlots = targetSections.map((section) => ({
+      ...toSlot(section, section.course?.code, section.offering?.instructors),
+      offeringId: section.offering?._id,
+    }));
+    const candidates = created.flatMap(({ offering, createdSections }) => createdSections
+      .map((section) => ({
+        ...toSlot(section, offering.courseCode, offering.instructors),
+        offeringId: offering._id,
+      })));
+    const conflicts = findResourceConflicts(candidates, targetSlots);
+    const createdById = new Map(created.map((item) => [idOf(item.offering._id), item]));
+
+    for (const conflict of conflicts) {
+      const sourceSection = candidates.find((candidate) => String(candidate.id) === String(conflict.section));
+      const conflictingSection = [...targetSlots, ...candidates]
+        .find((candidate) => String(candidate.id) === String(conflict.conflictingSection));
+      const owner = sourceSection?.offeringId ? createdById.get(idOf(sourceSection.offeringId)) : null;
+      if (!owner || !conflictingSection) continue;
+      const ownerFlags = owner.flags || (owner.flags = []);
+      ownerFlags.push(conflictFlagFor(conflict, conflict.section, conflict.conflictingSection));
+
+      const conflictingOwner = conflictingSection.offeringId
+        ? createdById.get(idOf(conflictingSection.offeringId))
+        : null;
+      if (conflictingOwner && idOf(conflictingOwner.offering._id) !== idOf(owner.offering._id)) {
+        const reciprocal = {
+          ...conflict,
+          section: conflict.conflictingSection,
+          conflictingSection: conflict.section,
+          message: conflict.message,
+        };
+        (conflictingOwner.flags || (conflictingOwner.flags = []))
+          .push(conflictFlagFor(reciprocal, reciprocal.section, reciprocal.conflictingSection));
+      }
+    }
+
+    // eslint-disable-next-line no-restricted-syntax
+    for (const item of created) {
+      // eslint-disable-next-line no-await-in-loop
+      await CourseOffering.updateOne(
+        { _id: item.offering._id },
+        { $set: { conflictFlags: item.flags || [], updatedBy: user?._id } },
+        { session },
+      );
+      copied.push({
+        offeringId: item.offering._id,
+        courseCode: item.offering.courseCode,
+        conflictCount: (item.flags || []).length,
+      });
+    }
+    return { copied, skipped };
+  });
+
+  return {
+    message: `Copied ${result.copied.length} course offering${result.copied.length === 1 ? '' : 's'} as unpublished drafts`,
+    sourceTermId: context.source._id,
+    targetTermId: context.target._id,
+    copied: result.copied,
+    skipped: result.skipped,
+    counts: {
+      copied: result.copied.length,
+      skipped: result.skipped.length,
+      conflicts: result.copied.filter((item) => item.conflictCount > 0).length,
+    },
+  };
+}
+
 /** Throws 400 when a slot's meeting count does not match its course (Req 22, curriculum "2 hours = 1 session"). */
 function assertMeetingCounts(course, sections) {
   const problems = sections.map((s) => meetingCountProblem(course, s)).filter(Boolean);
