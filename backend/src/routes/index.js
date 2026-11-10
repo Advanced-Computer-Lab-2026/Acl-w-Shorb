@@ -16,6 +16,8 @@ import swapRoutes from './swapRoutes.js';
 import studentRoutes from './studentRoutes.js';
 import courseOfferingRoutes from './courseOfferingRoutes.js';
 import courseRoutes from './courseRoutes.js';
+import scheduleActivityRoutes from './scheduleActivityRoutes.js';
+import coordinatorRoutes from './coordinatorRoutes.js';
 const router = Router();
 
 const DB_STATES = ['disconnected', 'connected', 'connecting', 'disconnecting'];
@@ -40,4 +42,6 @@ router.use('/swaps', swapRoutes);
 router.use('/students', studentRoutes);
 router.use('/course-offerings', courseOfferingRoutes);
 router.use('/courses', courseRoutes);
+router.use('/schedule-activity', scheduleActivityRoutes);
+router.use('/coordinator', coordinatorRoutes);
 export default router;

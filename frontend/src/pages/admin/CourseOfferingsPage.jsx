@@ -1,7 +1,7 @@
 // Req 23: Administrator views the course offerings of an academic term and opens one for its details.
 // Req 22: creates an offering. Req 27: publishes / unpublishes offerings for the term.
 import { useEffect, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   Plus, Search, CalendarRange, Layers, Loader2, RotateCw, Send, EyeOff, X, CheckCircle2, AlertTriangle, AlertCircle, Lock, FilterX,
 } from 'lucide-react';
@@ -121,6 +121,7 @@ export default function CourseOfferingsPage() {
               </select>
             </span>
           </label>
+          {!readOnly && <Link to={`/admin/offerings/duplicate?target=${termId}`} className="rounded-xl border border-gray-200 bg-white px-4 py-3 text-center font-semibold text-gray-700 hover:bg-gray-50 focus-visible:outline-indigo-600">Copy from previous term</Link>}
           {!readOnly && <div className="shrink-0 whitespace-nowrap"><Button icon={Plus} onClick={() => setCreating(true)}>New offering</Button></div>}
         </div>
       )}

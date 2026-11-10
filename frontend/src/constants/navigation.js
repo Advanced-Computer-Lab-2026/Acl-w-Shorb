@@ -24,6 +24,7 @@ const COMMON_LINKS = [
   { to: '/profile', label: 'Profile', icon: UserRound, end: true },
   { to: '/notifications', label: 'Notifications', icon: Bell, end: true },
 ];
+const ACTIVITY_LINK = { to: '/schedule-activity', label: 'Schedule Activity', icon: CalendarClock, end: true };
 
 export const NAV_LINKS = Object.freeze({
   [ROLES.ADMINISTRATOR]: [
@@ -33,6 +34,7 @@ export const NAV_LINKS = Object.freeze({
     { to: '/admin/offerings', label: 'Course Offerings', icon: CalendarRange, end: true },
     { to: '/students', label: 'Student Management', icon: UsersRound, end: false },
     { to: '/admin/users', label: 'User Accounts', icon: UserCog, end: true },
+    ACTIVITY_LINK,
     ...COMMON_LINKS,
   ],
   [ROLES.STUDENT]: [
@@ -56,6 +58,7 @@ export const NAV_LINKS = Object.freeze({
     { to: '/students', label: 'Student Management', icon: UsersRound, end: false },
     { to: '/coordinator/advisors', label: 'Advisor Management', icon: UserCheck, end: true },
     { to: '/coordinator/templates', label: 'Schedule Templates', icon: LayoutTemplate, end: false },
+    ACTIVITY_LINK,
     ...COMMON_LINKS,
   ],
 });
