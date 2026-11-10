@@ -9,6 +9,7 @@
  */
 import mongoose from 'mongoose';
 import * as E from '../constants/index.js';
+import scheduleLifecycleAudit from './scheduleLifecycleAudit.js';
 import {
   ObjectId, baseOptions, personSnapshotSchema, buildCourseSignature, recomputeOnQueryUpdate,
 } from './_shared.js';
@@ -149,5 +150,6 @@ scheduleSchema.pre('validate', function recompute() {
   this.set(derivedFromItems(this.items));
 });
 recomputeOnQueryUpdate(scheduleSchema, ['items'], (doc) => derivedFromItems(doc.items));
+scheduleSchema.plugin(scheduleLifecycleAudit);
 
 export default mongoose.model('Schedule', scheduleSchema);
