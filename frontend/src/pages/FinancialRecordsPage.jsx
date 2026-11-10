@@ -4,6 +4,7 @@ import { Loader2, RotateCw } from 'lucide-react';
 import { getFinancialRecords } from '../api/financialRecordApi';
 import Badge from '../components/ui/Badge';
 import Button from '../components/ui/Button';
+import { inputClass, labelClass, linkButtonClass } from '../components/offerings/fieldStyles';
 import errorMessage from '../utils/errorMessage';
 
 const STATUS = {
@@ -19,6 +20,7 @@ const STATUS = {
 const dateFormatter = new Intl.DateTimeFormat('en-GB', {
   day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Africa/Cairo',
 });
+const EMPTY_FILTERS = { search: '', dateFrom: '', dateTo: '', settlementOption: '', status: '' };
 
 function amountLabel(record) {
   if (record.amount == null || !Number.isFinite(Number(record.amount))) return 'Unavailable';
@@ -89,10 +91,12 @@ function RecordDate({ record }) {
 export default function FinancialRecordsPage() {
   const [result, setResult] = useState({ records: [], loading: true, error: '' });
   const [attempt, setAttempt] = useState(0);
+  const [filters, setFilters] = useState(EMPTY_FILTERS);
+  const [query, setQuery] = useState(EMPTY_FILTERS);
 
   useEffect(() => {
     const controller = new AbortController();
-    getFinancialRecords({ signal: controller.signal })
+    getFinancialRecords(query, { signal: controller.signal })
       .then((data) => {
         if (!controller.signal.aborted) setResult({ records: data.financialRecords || [], loading: false, error: '' });
       })
@@ -100,13 +104,26 @@ export default function FinancialRecordsPage() {
         if (!controller.signal.aborted) setResult({ records: [], loading: false, error: errorMessage(error, 'Financial records could not be loaded. Please try again.') });
       });
     return () => controller.abort();
-  }, [attempt]);
+  }, [query, attempt]);
 
   const reload = () => {
     setResult({ records: [], loading: true, error: '' });
     setAttempt((value) => value + 1);
   };
   const { records, loading, error } = result;
+  const hasFilters = Object.values(query).some(Boolean);
+  const hasDraftFilters = Object.values(filters).some(Boolean);
+  const updateFilter = (name, value) => setFilters((current) => ({ ...current, [name]: value }));
+  const applyFilters = (event) => {
+    event.preventDefault();
+    setQuery({ ...filters, search: filters.search.trim() });
+    reload();
+  };
+  const clearFilters = () => {
+    setFilters(EMPTY_FILTERS);
+    setQuery(EMPTY_FILTERS);
+    reload();
+  };
 
   return (
     <div className="space-y-6">
@@ -119,15 +136,32 @@ export default function FinancialRecordsPage() {
       </header>
 
       <section aria-label="Extra-hours financial records" aria-busy={loading} className="overflow-hidden rounded-2xl border border-gray-200 bg-white">
+        <form onSubmit={applyFilters} className="space-y-4 border-b border-gray-200 p-5" aria-label="Search and filter financial records">
+          <div>
+            <label htmlFor="financial-search" className={labelClass}>Search records</label>
+            <input id="financial-search" type="search" maxLength={200} className={`${inputClass()} mt-2`} value={filters.search} onChange={(event) => updateFilter('search', event.target.value)} placeholder="Student ID, request ID or reference" aria-describedby="financial-search-help" />
+            <p id="financial-search-help" className="mt-2 text-sm text-gray-600">Search by student ID, full request ID, transaction reference or deferred-charge reference.</p>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="min-w-0"><label htmlFor="financial-date-from" className={labelClass}>From date</label><input id="financial-date-from" type="date" className={`${inputClass()} mt-2 min-w-0`} value={filters.dateFrom} max={filters.dateTo || undefined} onChange={(event) => updateFilter('dateFrom', event.target.value)} /></div>
+            <div className="min-w-0"><label htmlFor="financial-date-to" className={labelClass}>To date</label><input id="financial-date-to" type="date" className={`${inputClass()} mt-2 min-w-0`} value={filters.dateTo} min={filters.dateFrom || undefined} onChange={(event) => updateFilter('dateTo', event.target.value)} /></div>
+            <div><label htmlFor="financial-settlement" className={labelClass}>Settlement option</label><select id="financial-settlement" className={`${inputClass()} mt-2`} value={filters.settlementOption} onChange={(event) => updateFilter('settlementOption', event.target.value)}><option value="">All settlement options</option><option value="pay_now">Pay now</option><option value="defer_to_installment">Next installment</option></select></div>
+            <div><label htmlFor="financial-status" className={labelClass}>Status</label><select id="financial-status" className={`${inputClass()} mt-2`} value={filters.status} onChange={(event) => updateFilter('status', event.target.value)}><option value="">All statuses</option>{Object.entries(STATUS).map(([value, { label }]) => <option key={value} value={value}>{label}</option>)}</select></div>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <p className="max-w-xl text-sm text-gray-600">Dates include the full day in Cairo time, using the paid, confirmed or creation date shown below.</p>
+            <div className="flex items-center gap-3"><button type="button" className={linkButtonClass} disabled={loading || (!hasFilters && !hasDraftFilters)} onClick={clearFilters}>Clear filters</button><Button type="submit" disabled={loading}>Apply filters</Button></div>
+          </div>
+        </form>
         <div className="border-b border-gray-200 px-5 py-4">
           <p role="status" className="flex items-center gap-2 text-sm text-gray-600">
-            {loading ? <><Loader2 aria-hidden="true" className="h-4 w-4 animate-spin motion-reduce:animate-none" />Loading financial records...</> : error ? 'Records unavailable' : `${records.length} financial record${records.length === 1 ? '' : 's'}`}
+            {loading ? <><Loader2 aria-hidden="true" className="h-4 w-4 animate-spin motion-reduce:animate-none" />Loading financial records...</> : error ? 'Records unavailable' : `${records.length} financial record${records.length === 1 ? '' : 's'}${hasFilters ? ` ${records.length === 1 ? 'matches' : 'match'} your filters` : ''}`}
           </p>
         </div>
         {error ? (
           <div role="alert" className="px-5 py-10"><h2 className="font-semibold text-gray-900">Unable to load financial records</h2><p className="mt-2 text-gray-600">{error}</p></div>
         ) : !loading && records.length === 0 ? (
-          <div className="px-5 py-12"><h2 className="text-lg font-semibold text-gray-900">No financial records yet</h2><p className="mt-2 text-gray-600">Extra-hours payment attempts and deferred charges will appear here once recorded.</p></div>
+          <div className="px-5 py-12"><h2 className="text-lg font-semibold text-gray-900">{hasFilters ? 'No records match your filters' : 'No financial records yet'}</h2><p className="mt-2 text-gray-600">{hasFilters ? 'Try another ID or reference, widen the date range, or clear the filters.' : 'Extra-hours payment attempts and deferred charges will appear here once recorded.'}</p></div>
         ) : !loading && (
           <>
             <div className="hidden overflow-x-auto lg:block">

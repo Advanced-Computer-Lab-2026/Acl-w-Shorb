@@ -326,11 +326,12 @@ export const normalStudents = [
 
 /* ------------------------------------------------------------------ */
 /* Extra-hours history and wallet (Req 83-102, 89)                     */
+/* Includes payment attempts and deferred charges for list filters.   */
 /* Only refunds credit a wallet, and each refund belongs to exactly    */
 /* one payment (Req 102), so the wallet history is built from real     */
 /* extra-hours requests: advisor request -> coordinator approval ->    */
-/* payment (gateway or wallet) -> reversal (refund to wallet, hours    */
-/* revoked, so the course never reached the transcript).               */
+/* payment (gateway or wallet) -> optional reversal (refund to wallet, */
+/* hours revoked). Deferred charges are confirmed or voided.           */
 /* seed.js creates the ExtraHoursRequest, FinancialRecord and          */
 /* WalletTransaction documents, computes each balance, and checks the  */
 /* final balance equals the student's walletBalance and the Req 83     */
@@ -363,6 +364,48 @@ export const extraHoursHistory = [
     approvedAt: new Date('2025-10-12T09:00:00Z'),
     payment: { method: 'wallet', at: new Date('2025-10-13T14:00:00Z'), reference: 'TXN-2025-000117' },
     reversal: { at: new Date('2025-11-02T10:00:00Z'), reason: 'Student dropped the course; refund approved by the coordinator.' },
+  },
+  // Financial-record search/filter examples. Gateway attempts do not change wallets.
+  {
+    studentId: '62-41925',
+    term: { academicYear: '2025/2026', season: 'winter' },
+    semester: 5, advisor: 4, course: 'DMET 909', scheduledHours: 28,
+    requestedAt: new Date('2025-10-01T08:00:00Z'),
+    approvedAt: new Date('2025-10-03T08:00:00Z'),
+    payment: { method: 'gateway', status: 'succeeded', at: new Date('2025-10-06T12:00:00Z'), reference: 'TXN-2025-000201', gatewayTransactionId: 'SANDBOX-PAID-0201' },
+  },
+  {
+    studentId: '62-41925',
+    term: { academicYear: '2025/2026', season: 'winter' },
+    semester: 5, advisor: 4, course: 'CSEN 915', scheduledHours: 28,
+    requestedAt: new Date('2025-10-01T08:00:00Z'),
+    approvedAt: new Date('2025-10-03T08:00:00Z'),
+    payment: { method: 'gateway', status: 'failed', at: new Date('2025-10-07T20:30:00Z'), reference: 'TXN-2025-000202', gatewayTransactionId: 'SANDBOX-FAILED-0202', failureReason: 'Sandbox gateway declined the payment.' },
+  },
+  {
+    studentId: '58-2210',
+    term: { academicYear: '2025/2026', season: 'winter' },
+    semester: 5, advisor: 2, course: 'CSEN 915', scheduledHours: 28,
+    requestedAt: new Date('2025-10-01T08:00:00Z'),
+    approvedAt: new Date('2025-10-03T08:00:00Z'),
+    payment: { method: 'gateway', status: 'cancelled', at: new Date('2025-10-08T09:00:00Z'), reference: 'TXN-2025-000203', gatewayTransactionId: 'SANDBOX-CANCELLED-0203' },
+  },
+  {
+    studentId: '58-2210',
+    term: { academicYear: '2025/2026', season: 'winter' },
+    semester: 5, advisor: 2, course: 'CSEN 915', scheduledHours: 28,
+    requestedAt: new Date('2025-10-01T08:00:00Z'),
+    approvedAt: new Date('2025-10-03T08:00:00Z'),
+    deferral: { status: 'outstanding', at: new Date('2025-10-09T21:30:00Z'), reference: 'DEF-2025-000301' },
+  },
+  {
+    studentId: '62-41925',
+    term: { academicYear: '2025/2026', season: 'winter' },
+    semester: 5, advisor: 4, course: 'DMET 909', scheduledHours: 28,
+    requestedAt: new Date('2025-10-01T08:00:00Z'),
+    approvedAt: new Date('2025-10-03T08:00:00Z'),
+    deferral: { status: 'voided', at: new Date('2025-11-03T10:00:00Z'), reference: 'DEF-2025-000302' },
+    reversal: { at: new Date('2025-11-05T10:00:00Z'), reason: 'Deferred extra-hours course was cancelled before the installment was paid.' },
   },
 ];
 
@@ -738,7 +781,7 @@ export const groupAssignments = {
 // One per normal-student workflow status (Req 6): open, completed, withdrawn. Swaps are between
 // tutorials of the requester's cohort, in any study group; fromTutorial = the requester's tutorial
 // when they asked. A completed swap exchanges both students' group, tutorial and slots (Req 37).
-// "Expired" cannot exist yet: the current term's swap deadline is still ahead.
+// seed.js turns the open example into Expired when the swap deadline has passed.
 export const swapRequests = [
   // Jana Wagdy (CS 9 Tut 1) sees this request and can complete it (Req 36, 37).
   { requester: '60-1106', fromTutorial: 3, desiredTutorials: [1, 2], status: 'open', hoursAgo: 6 },
