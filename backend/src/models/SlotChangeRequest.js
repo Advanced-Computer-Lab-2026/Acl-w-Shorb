@@ -26,7 +26,7 @@ const slotChangeRequestSchema = new Schema(
     courseCode: { type: String, required: true, trim: true },
     componentType: { type: String, enum: E.values(E.COMPONENT_TYPES), required: true },
     currentSection: { type: ObjectId, ref: 'Section', required: true },
-    preferenceNote: { type: String, trim: true, maxlength: 1000 },
+    preferenceNote: { type: String, trim: true, maxlength: E.SLOT_CHANGE_LIMITS.PREFERENCE_NOTE },
 
     status: {
       type: String,
