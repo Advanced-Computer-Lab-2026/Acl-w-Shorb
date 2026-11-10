@@ -40,6 +40,10 @@ import { ROLES } from './constants/roles';
 import { STUDENT_TYPES } from './constants/student';
 import { LOGIN_REQUIRED_MESSAGE } from './constants/messages';
 
+import ExtraHoursListPage from './pages/extra-hours/ExtraHoursListPage';
+import ExtraHoursNewPage from './pages/extra-hours/ExtraHoursNewPage';
+import ExtraHoursDetailPage from './pages/extra-hours/ExtraHoursDetailPage';
+
 function App() {
   return (
     <AuthProvider>
@@ -51,6 +55,11 @@ function App() {
           <Route element={<ProtectedRoute><AppLayout /></ProtectedRoute>}>
             <Route path="/profile" element={<ProfilePage />} />
             <Route path="/notifications" element={<NotificationsPage />} />
+            <Route path="/extra-hours" element={<ProtectedRoute roles={[ROLES.ADVISOR, ROLES.COORDINATOR, ROLES.STUDENT]}><Outlet /></ProtectedRoute>}>
+              <Route index element={<ExtraHoursListPage />} />
+              <Route path="new" element={<ProtectedRoute roles={[ROLES.ADVISOR]}><ExtraHoursNewPage /></ProtectedRoute>} />
+              <Route path=":id" element={<ExtraHoursDetailPage />} />
+            </Route>
             <Route path="/student/swaps" element={<ProtectedRoute roles={[ROLES.STUDENT]}><StudentTypeRoute type={STUDENT_TYPES.NORMAL}><StudentSwapsPage /></StudentTypeRoute></ProtectedRoute>} />
             <Route path="/student/slot-changes/new" element={<ProtectedRoute roles={[ROLES.STUDENT]}><StudentTypeRoute type={STUDENT_TYPES.ADVISING}><SlotChangeRequestPage /></StudentTypeRoute></ProtectedRoute>} />
             <Route path="/students" element={<ProtectedRoute roles={[ROLES.ADVISOR, ROLES.COORDINATOR, ROLES.ADMINISTRATOR]}><Outlet /></ProtectedRoute>}>
