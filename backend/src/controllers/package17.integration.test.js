@@ -71,6 +71,7 @@ test('package 17 protected HTTP routes and isolated database transactions', { sk
       await schedule.save({ session });
     });
     assert.equal(await ScheduleActivity.countDocuments({ action: 'processed' }), 1);
+    assert.equal((await ScheduleActivity.findOne({ action: 'processed' })).studentName, fixture.students[0].fullName);
     await assert.rejects(mongoose.connection.transaction(async (session) => {
       await Schedule.updateOne({ _id: fixture.schedule._id }, { $set: { state: 'draft', lastReopenedBy: personSnapshot(coordinator), lastReopenedAt: new Date(), lastReopenReason: 'Rollback test' }, $inc: { revision: 1 } }, { session });
       throw new Error('rollback');
@@ -81,6 +82,7 @@ test('package 17 protected HTTP routes and isolated database transactions', { sk
       await Schedule.updateOne({ _id: fixture.schedule._id }, { $set: { state: 'draft', lastReopenedBy: personSnapshot(coordinator), lastReopenedAt: new Date(), lastReopenReason: 'Correct the lab allocation' }, $inc: { revision: 1 } }, { session });
     });
     assert.equal(await ScheduleActivity.countDocuments({ action: 'reopened', scheduleRevision: 2 }), 1);
+    assert.equal((await ScheduleActivity.findOne({ action: 'reopened' })).studentName, fixture.students[0].fullName);
     await assert.rejects(Schedule.updateOne({ _id: fixture.schedule._id }, { $set: { state: 'processed', processedBy: personSnapshot(advisor) } }), /requires a database transaction/);
     await assert.rejects(mongoose.connection.transaction(async (session) => {
       await Schedule.updateOne({ _id: fixture.schedule._id }, { $set: { state: 'processed', processedBy: {} } }, { session });
@@ -94,8 +96,10 @@ test('package 17 protected HTTP routes and isolated database transactions', { sk
     const result = await api(admin, 'GET', `/schedule-activity?student=${fixture.students[0]._id}&action=reopened&search=coordinator`);
     assert.equal(result.status, 200); assert.equal(result.body.total, 1);
     assert.equal(result.body.entries[0].reason, 'Correct the lab allocation');
+    assert.equal(result.body.entries[0].studentName, fixture.students[0].fullName);
     const csv = await api(coordinator, 'GET', `/schedule-activity/export?action=reopened&search=coordinator`);
     assert.equal(csv.status, 200); assert.match(csv.body, /Correct the lab allocation/); assert.doesNotMatch(csv.body, /"processed"/);
+    assert.ok(csv.body.includes(`"${fixture.students[0].fullName}"`));
     assert.equal((await api(admin, 'GET', '/schedule-activity?from=2026-02-30')).status, 400);
     assert.equal((await api(admin, 'GET', `/schedule-activity?student=${fixture.students[1]._id}`)).status, 403);
   });

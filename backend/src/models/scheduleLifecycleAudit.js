@@ -1,5 +1,6 @@
 import * as E from '../constants/index.js';
 import ScheduleActivity from './ScheduleActivity.js';
+import { Student } from './User.js';
 import httpError from '../utils/httpError.js';
 
 function lifecycleEntry(before, after) {
@@ -25,6 +26,17 @@ const assertTransaction = (session) => {
   if (!session?.inTransaction()) throw httpError(409, 'Processing or reopening an advising schedule requires a database transaction');
 };
 
+async function snapshotStudentNames(entries, session) {
+  const ids = [...new Set(entries.map((entry) => String(entry.student)))];
+  const students = await Student.find({ _id: { $in: ids } }).select('_id fullName').session(session).lean();
+  const names = new Map(students.map((student) => [String(student._id), student.fullName]));
+  for (const entry of entries) {
+    const name = names.get(String(entry.student));
+    if (!name) throw httpError(404, 'Student not found when recording schedule activity');
+    entry.studentName = name;
+  }
+}
+
 // Package 16 owns lifecycle actions. This plugin records their transitions automatically
 // in the same transaction; there is deliberately no public "add history" endpoint.
 export default function scheduleLifecycleAudit(schema) {
@@ -35,7 +47,10 @@ export default function scheduleLifecycleAudit(schema) {
     const session = this.$session();
     const before = await this.constructor.findById(this._id).session(session || null).lean();
     this.$locals.lifecycleEntry = lifecycleEntry(before, this.toObject());
-    if (this.$locals.lifecycleEntry) assertTransaction(session);
+    if (this.$locals.lifecycleEntry) {
+      assertTransaction(session);
+      await snapshotStudentNames([this.$locals.lifecycleEntry], session);
+    }
   });
   schema.post('save', async function appendLifecycle() {
     if (!this.$locals.lifecycleEntry) return;
@@ -57,7 +72,10 @@ export default function scheduleLifecycleAudit(schema) {
     this.lifecycleEntries = documents.map((before) => lifecycleEntry(before, {
       ...before, ...fields, revision: fields.revision ?? ((before.revision || 1) + (update.$inc?.revision || 0)),
     })).filter(Boolean);
-    if (this.lifecycleEntries.length) assertTransaction(session);
+    if (this.lifecycleEntries.length) {
+      assertTransaction(session);
+      await snapshotStudentNames(this.lifecycleEntries, session);
+    }
   });
   schema.post(operations, async function appendQueryLifecycle() {
     if (!this.lifecycleEntries?.length) return;
