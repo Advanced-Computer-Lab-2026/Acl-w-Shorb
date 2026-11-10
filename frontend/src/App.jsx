@@ -13,6 +13,7 @@ import StudentManagementPage from './pages/StudentManagementPage';
 import StudentDetailPage, { StudentOverviewPage, StudentProfilePage, StudentAcademicHistoryPage, StudentSchedulingPreferencesPage } from './pages/StudentDetailPage';
 import StudentRecordSchedulePage from './pages/StudentRecordSchedulePage';
 import TransactionHistoryPage from './pages/TransactionHistoryPage';
+import FinancialRecordsPage from './pages/FinancialRecordsPage';
 import AcademicHistoryPage from './pages/AcademicHistoryPage';
 import SchedulingPreferencesPage from './pages/SchedulingPreferencesPage';
 import AuthProvider from './context/AuthProvider';
@@ -50,6 +51,7 @@ function App() {
 
           <Route element={<ProtectedRoute><AppLayout /></ProtectedRoute>}>
             <Route path="/profile" element={<ProfilePage />} />
+            <Route path="/financial-records" element={<ProtectedRoute roles={[ROLES.ADMINISTRATOR, ROLES.COORDINATOR]}><FinancialRecordsPage /></ProtectedRoute>} />
             <Route path="/notifications" element={<NotificationsPage />} />
             <Route path="/student/swaps" element={<ProtectedRoute roles={[ROLES.STUDENT]}><StudentTypeRoute type={STUDENT_TYPES.NORMAL}><StudentSwapsPage /></StudentTypeRoute></ProtectedRoute>} />
             <Route path="/student/slot-changes/new" element={<ProtectedRoute roles={[ROLES.STUDENT]}><StudentTypeRoute type={STUDENT_TYPES.ADVISING}><SlotChangeRequestPage /></StudentTypeRoute></ProtectedRoute>} />

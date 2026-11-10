@@ -10,6 +10,7 @@ import {
   LayoutDashboard,
   LayoutTemplate,
   Repeat,
+  ReceiptText,
   UserCog,
   UserRound,
   UserCheck,
@@ -33,6 +34,7 @@ export const NAV_LINKS = Object.freeze({
     { to: '/admin/offerings', label: 'Course Offerings', icon: CalendarRange, end: true },
     { to: '/students', label: 'Student Management', icon: UsersRound, end: false },
     { to: '/admin/users', label: 'User Accounts', icon: UserCog, end: true },
+    { to: '/financial-records', label: 'Financial Records', icon: ReceiptText, end: true },
     ...COMMON_LINKS,
   ],
   [ROLES.STUDENT]: [
@@ -56,6 +58,7 @@ export const NAV_LINKS = Object.freeze({
     { to: '/students', label: 'Student Management', icon: UsersRound, end: false },
     { to: '/coordinator/advisors', label: 'Advisor Management', icon: UserCheck, end: true },
     { to: '/coordinator/templates', label: 'Schedule Templates', icon: LayoutTemplate, end: false },
+    { to: '/financial-records', label: 'Financial Records', icon: ReceiptText, end: true },
     ...COMMON_LINKS,
   ],
 });
