@@ -15,13 +15,10 @@ const CourseDetails = () => {
   const [courseSchedule, setCourseSchedule] = useState(null); // Assigned student data
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const invalidTerm = !termId || termId === 'null';
 
   useEffect(() => {
-    if (!termId || termId === 'null') {
-      setError("Invalid Term ID provided in the URL.");
-      setLoading(false);
-      return;
-    }
+    if (invalidTerm) return;
 
     const fetchData = async () => {
       setLoading(true);
@@ -51,7 +48,19 @@ const CourseDetails = () => {
     };
 
     fetchData();
-  }, [termId, courseId, user?._id]);
+  }, [termId, courseId, user?._id, invalidTerm]);
+
+  if (invalidTerm) return (
+    <div className="p-8">
+      <Link to="/student/schedule" className="inline-flex items-center gap-2 text-sm font-medium text-gray-500 hover:text-gray-900 transition-colors mb-4">
+        <ArrowLeft className="w-4 h-4" /> Back to My Schedule
+      </Link>
+      <div className="bg-red-50 border-l-4 border-red-500 text-red-700 p-4 rounded-md text-sm flex items-start gap-3 animate-fade-in">
+        <AlertCircle className="w-4 h-4 mt-0.5" />
+        <p>Invalid Term ID provided in the URL.</p>
+      </div>
+    </div>
+  );
 
   if (loading) return <FullPageLoader />;
 

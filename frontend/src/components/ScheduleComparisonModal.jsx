@@ -1,4 +1,3 @@
-import React from 'react';
 import { X, ArrowUpDown } from 'lucide-react';
 import ScheduleGrid from './ScheduleGrid'; 
 
