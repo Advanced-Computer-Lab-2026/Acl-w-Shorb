@@ -40,29 +40,3 @@ export function flagCopiedConflicts(copies, existingSections, existingOfferings)
   }
   return conflicts;
 }
-
-export function summarizeOfferingPreview(originals, sections, copies) {
-  const bySource = new Map(copies.offerings.map((o) => [String(o.duplicatedFrom), o]));
-  const offerings = originals.map((original) => {
-    const copy = bySource.get(String(original._id));
-    const ownSections = sections.filter((s) => String(s.offering) === String(original._id));
-    const conflicts = copy?.conflictFlags || [];
-    return {
-      sourceOfferingId: original._id,
-      courseCode: original.courseCode,
-      sectionCount: ownSections.length,
-      totalCapacity: ownSections.reduce((sum, s) => sum + (s.capacity || 0), 0),
-      outcome: !copy ? 'skipped' : conflicts.length ? 'conflict' : 'ready',
-      conflicts,
-    };
-  });
-  return {
-    offerings,
-    counts: {
-      total: offerings.length,
-      ready: offerings.filter((o) => o.outcome === 'ready').length,
-      conflicts: offerings.filter((o) => o.outcome === 'conflict').length,
-      skipped: offerings.filter((o) => o.outcome === 'skipped').length,
-    },
-  };
-}

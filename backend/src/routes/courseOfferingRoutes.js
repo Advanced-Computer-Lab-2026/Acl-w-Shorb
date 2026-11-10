@@ -8,7 +8,7 @@ import {
   publishOffering, unpublishOffering, publishForTerm, unpublishForTerm,
 } from '../controllers/courseOfferingController.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
-import { duplicateForTerm, previewForTerm } from '../controllers/offeringDuplicationController.js';
+import { duplicateForTerm } from '../controllers/offeringDuplicationController.js';
 
 const router = Router();
 
@@ -19,7 +19,6 @@ router.get('/instructors', listInstructors);
 router.get('/', listOfferings);
 router.post('/', createOffering);
 router.post('/duplicate', duplicateForTerm);
-router.post('/duplicate/preview', previewForTerm);
 router.post('/publish', publishForTerm);
 router.post('/unpublish', unpublishForTerm);
 

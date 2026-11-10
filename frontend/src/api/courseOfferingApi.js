@@ -4,10 +4,6 @@ import api from './axios';
 const base = '/course-offerings';
 
 export const courseOfferingApi = {
-  async previewDuplicate(sourceTerm, targetTerm) {
-    const { data } = await api.post(`${base}/duplicate/preview`, { sourceTerm, targetTerm });
-    return data;
-  },
   async duplicate(sourceTerm, targetTerm) {
     const { data } = await api.post(`${base}/duplicate`, { sourceTerm, targetTerm });
     return data;
