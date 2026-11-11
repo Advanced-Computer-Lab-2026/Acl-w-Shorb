@@ -1,4 +1,5 @@
-// Reqs 103, 104, 105 — an advisor creates, updates and deletes (while a draft) a graduation plan for an advising student.
+// Reqs 103–106 — an advisor creates, updates and deletes (while a draft) a graduation plan for an advising
+// student, and sees their own plans. Drafts may be saved unfinished and are private to their creator.
 // validatePlan() is pure (no database) so Reqs 104–107 can reuse it.
 //
 // Rules (change them here):
@@ -250,9 +251,9 @@ export async function getPlanningData(advisor, studentId) {
   };
 }
 
-function checkTerms(body) {
+function checkTerms(body, allowEmpty = false) {
   const { terms } = body || {};
-  if (!Array.isArray(terms) || terms.length === 0) throw httpError(400, 'Assign courses to at least one term.');
+  if (!Array.isArray(terms) || (terms.length === 0 && !allowEmpty)) throw httpError(400, 'Assign courses to at least one term.');
   terms.forEach((t) => {
     if (!t || !SEASON_ORDER.includes(t.season) || !/^\d{4}\/\d{4}$/.test(t.academicYear || '') || !Array.isArray(t.courseIds)) {
       throw httpError(400, 'Each term needs academicYear (e.g. 2027/2028), season and courseIds.');
@@ -265,8 +266,11 @@ function checkTerms(body) {
 
 const personOf = (user) => ({ user: user._id, fullName: user.fullName, email: user.email, role: user.role });
 
-/** Validates the terms and the exit exam for `student`; returns the fields to store on the plan (Reqs 103, 104). */
-async function buildPlanParts(student, body) {
+/**
+ * Validates the terms and the exit exam for `student`; returns the fields to store on the plan (Reqs 103, 104).
+ * allowIncomplete (Req 106): an unfinished draft may leave remaining courses unassigned.
+ */
+async function buildPlanParts(student, body, { allowIncomplete = false } = {}) {
   const ctx = await loadContext(student);
 
   let exitRequest = null;
@@ -290,12 +294,16 @@ async function buildPlanParts(student, body) {
     allowedTerms: ctx.allowedTerms,
     policy: ctx.policy,
   });
-  if (issues.length) throw httpError(400, 'The graduation plan is not valid.', issues);
+  // An unfinished draft may leave courses unassigned; every other rule still applies (Req 106).
+  const blocking = allowIncomplete ? issues.filter((i) => i.code !== 'unassigned') : issues;
+  if (blocking.length) throw httpError(400, 'The graduation plan is not valid.', blocking);
 
-  // A future term may not exist yet; link the ones that do.
-  const existingTerms = await AcademicTerm.find({
-    $or: resolved.map((t) => ({ academicYear: t.academicYear, season: t.season })),
-  }).select('academicYear season').lean();
+  // A future term may not exist yet; link the ones that do. (MongoDB rejects an empty $or.)
+  const existingTerms = resolved.length
+    ? await AcademicTerm.find({
+      $or: resolved.map((t) => ({ academicYear: t.academicYear, season: t.season })),
+    }).select('academicYear season').lean()
+    : [];
   const termId = new Map(existingTerms.map((t) => [termKey(t), t._id]));
 
   return {
@@ -314,13 +322,16 @@ async function buildPlanParts(student, body) {
 /**
  * POST body: { studentId, terms: [{ academicYear, season, courseIds: [], creditHourLimit? }], exitExamRequestId? }
  * Creates the plan as a draft. It must be valid and complete (Req 103); otherwise 400 with every issue.
+ * With unfinished: true (Req 106) courses may stay unassigned and terms may be empty; Req 107 re-checks on submit.
  */
 export async function createGraduationPlan(advisor, body) {
-  checkTerms(body);
-  if (!body.studentId) throw httpError(400, 'studentId is required.');
+  const unfinished = body?.unfinished === true;
+  const input = unfinished && body.terms == null ? { ...body, terms: [] } : body;
+  checkTerms(input, unfinished);
+  if (!input.studentId) throw httpError(400, 'studentId is required.');
 
-  const student = await loadAdvisingStudent(advisor, body.studentId);
-  const parts = await buildPlanParts(student, body);
+  const student = await loadAdvisingStudent(advisor, input.studentId);
+  const parts = await buildPlanParts(student, input, { allowIncomplete: unfinished });
 
   const by = personOf(advisor);
   try {
@@ -347,7 +358,9 @@ export async function createGraduationPlan(advisor, body) {
  */
 export async function updateGraduationPlan(advisor, planId, body) {
   if (!/^[0-9a-f]{24}$/i.test(String(planId || ''))) throw httpError(400, 'Invalid graduation plan ID.');
-  checkTerms(body);
+  const unfinished = body?.unfinished === true;
+  const input = unfinished && body.terms == null ? { ...body, terms: [] } : body;
+  checkTerms(input, unfinished);
 
   // Other advisors' plans are invisible: same 404 as a plan that does not exist.
   const plan = await GraduationPlan.findOne({ _id: planId, 'createdBy.user': advisor._id });
@@ -357,7 +370,7 @@ export async function updateGraduationPlan(advisor, planId, body) {
   }
 
   const student = await loadAdvisingStudent(advisor, plan.student);
-  const parts = await buildPlanParts(student, body);
+  const parts = await buildPlanParts(student, input, { allowIncomplete: unfinished });
 
   // The status check is part of the write, so a submit that lands in between wins and this fails.
   const updated = await GraduationPlan.findOneAndUpdate(
@@ -398,4 +411,41 @@ export async function deleteGraduationPlan(advisor, planId) {
 
   // An exit-exam request that pointed at this plan no longer does.
   await ExitExamRequest.updateMany({ graduationPlan: plan._id }, { $set: { graduationPlan: null } });
+}
+
+/**
+ * Req 106 — plans I created, newest first. Drafts are private: only the creating advisor ever gets them.
+ * Query: ?status=draft|submitted|accepted|rejected  &studentId=<id>
+ * (Coordinator / student views built later must never return status: draft.)
+ */
+export async function listMyGraduationPlans(advisor, query = {}) {
+  const filter = { 'createdBy.user': advisor._id };
+  if (query.status) {
+    if (!E.values(E.GRADUATION_PLAN_STATUS).includes(query.status)) throw httpError(400, 'Unknown plan status.');
+    filter.status = query.status;
+  }
+  if (query.studentId) {
+    if (!/^[0-9a-f]{24}$/i.test(String(query.studentId))) throw httpError(400, 'Invalid student ID.');
+    filter.student = query.studentId;
+  }
+  return GraduationPlan.find(filter).sort({ updatedAt: -1 }).lean();
+}
+
+/** Req 106 — one of my plans; a draft also reports which remaining courses are still unassigned. */
+export async function getMyGraduationPlan(advisor, planId) {
+  if (!/^[0-9a-f]{24}$/i.test(String(planId || ''))) throw httpError(400, 'Invalid graduation plan ID.');
+  // Other advisors' plans (drafts included) are invisible: same 404 as a plan that does not exist.
+  const plan = await GraduationPlan.findOne({ _id: planId, 'createdBy.user': advisor._id }).lean();
+  if (!plan) throw httpError(404, 'Graduation plan not found.');
+  if (plan.status !== E.GRADUATION_PLAN_STATUS.DRAFT) return plan;
+
+  const student = await Student.findById(plan.student);
+  if (!student) return plan;
+  const ctx = await loadContext(student);
+  const assigned = new Set(plan.terms.flatMap((t) => t.courses.map((c) => String(c.course))));
+  const exitId = plan.exitExamCourse ? String(plan.exitExamCourse) : null;
+  const unassignedCourses = [...ctx.remaining.values()]
+    .filter((c) => !assigned.has(c.id) && c.id !== exitId)
+    .map((c) => ({ courseId: c.id, code: c.code, name: c.name, creditHours: c.creditHours }));
+  return { ...plan, isComplete: unassignedCourses.length === 0, unassignedCourses };
 }
