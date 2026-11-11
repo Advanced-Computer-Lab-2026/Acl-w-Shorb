@@ -145,7 +145,7 @@ export function validatePlan({
 
 /* ---------------- data loading ---------------- */
 
-async function loadContext(student) {
+export async function loadContext(student) {
   const majors = student.major === E.MAJORS.UNDECLARED ? ['ALL'] : ['ALL', student.major];
   const [attempts, removals, curriculum, currentTerm, bands, probationPercent, maxTotal] = await Promise.all([
     CourseAttempt.find({ student: student._id }).select('course result').lean(),
@@ -199,13 +199,17 @@ async function loadContext(student) {
   };
 }
 
-/** Advisors plan for advising students only. */
-async function loadAdvisingStudent(advisor, studentId) {
+/** Advisors work with advising students only. `forbidden` is the 403 message (e.g. the exit exam's own). */
+export async function loadAdvisingStudent(
+  advisor,
+  studentId,
+  forbidden = 'Graduation plans are created by advisors for advising students.',
+) {
   if (!/^[0-9a-f]{24}$/i.test(String(studentId || ''))) throw httpError(400, 'Invalid student ID.');
   const student = await Student.findById(studentId);
   if (!student) throw httpError(404, 'Student not found.');
   if (advisor.role !== E.ROLES.ADVISOR || student.studentType !== E.STUDENT_TYPES.ADVISING) {
-    throw httpError(403, 'Graduation plans are created by advisors for advising students.');
+    throw httpError(403, forbidden);
   }
   return student;
 }
@@ -264,7 +268,7 @@ function checkTerms(body, allowEmpty = false) {
   });
 }
 
-const personOf = (user) => ({ user: user._id, fullName: user.fullName, email: user.email, role: user.role });
+export const personOf = (user) => ({ user: user._id, fullName: user.fullName, email: user.email, role: user.role });
 
 /**
  * Validates the terms and the exit exam for `student`; returns the fields to store on the plan (Reqs 103, 104).
