@@ -1,4 +1,4 @@
-// Req 103 — an advisor creates a graduation plan for an advising student.
+// Reqs 103, 104 — an advisor creates and updates (while a draft) a graduation plan for an advising student.
 // validatePlan() is pure (no database) so Reqs 104–107 can reuse it.
 //
 // Rules (change them here):
@@ -250,9 +250,8 @@ export async function getPlanningData(advisor, studentId) {
   };
 }
 
-function checkBody(body) {
-  const { studentId, terms } = body || {};
-  if (!studentId) throw httpError(400, 'studentId is required.');
+function checkTerms(body) {
+  const { terms } = body || {};
   if (!Array.isArray(terms) || terms.length === 0) throw httpError(400, 'Assign courses to at least one term.');
   terms.forEach((t) => {
     if (!t || !SEASON_ORDER.includes(t.season) || !/^\d{4}\/\d{4}$/.test(t.academicYear || '') || !Array.isArray(t.courseIds)) {
@@ -264,22 +263,17 @@ function checkBody(body) {
   });
 }
 
-/**
- * POST body: { studentId, terms: [{ academicYear, season, courseIds: [], creditHourLimit? }], exitExamRequestId? }
- * Creates the plan as a draft. It must be valid and complete (Req 103); otherwise 400 with every issue.
- */
-export async function createGraduationPlan(advisor, body) {
-  checkBody(body);
-  const { studentId, terms, exitExamRequestId } = body;
+const personOf = (user) => ({ user: user._id, fullName: user.fullName, email: user.email, role: user.role });
 
-  const student = await loadAdvisingStudent(advisor, studentId);
+/** Validates the terms and the exit exam for `student`; returns the fields to store on the plan (Reqs 103, 104). */
+async function buildPlanParts(student, body) {
   const ctx = await loadContext(student);
 
   let exitRequest = null;
-  if (exitExamRequestId) {
-    if (!/^[0-9a-f]{24}$/i.test(String(exitExamRequestId))) throw httpError(400, 'Invalid exit-exam request ID.');
+  if (body.exitExamRequestId) {
+    if (!/^[0-9a-f]{24}$/i.test(String(body.exitExamRequestId))) throw httpError(400, 'Invalid exit-exam request ID.');
     exitRequest = await ExitExamRequest.findOne({
-      _id: exitExamRequestId, student: student._id, 'decision.status': E.DECISION_STATUS.APPROVED,
+      _id: body.exitExamRequestId, student: student._id, 'decision.status': E.DECISION_STATUS.APPROVED,
     });
     if (!exitRequest) throw httpError(400, 'That exit-exam request is not approved for this student.');
     if (!ctx.failedIds.has(String(exitRequest.course))) {
@@ -289,7 +283,7 @@ export async function createGraduationPlan(advisor, body) {
 
   const { issues, terms: resolved } = validatePlan({
     student,
-    terms,
+    terms: body.terms,
     remaining: ctx.remaining,
     doneIds: ctx.doneIds,
     exitCourseId: exitRequest ? String(exitRequest.course) : null,
@@ -304,7 +298,31 @@ export async function createGraduationPlan(advisor, body) {
   }).select('academicYear season').lean();
   const termId = new Map(existingTerms.map((t) => [termKey(t), t._id]));
 
-  const by = { user: advisor._id, fullName: advisor.fullName, email: advisor.email, role: advisor.role };
+  return {
+    terms: resolved.map((t) => ({
+      academicYear: t.academicYear,
+      season: t.season,
+      term: termId.get(termKey(t)) ?? null,
+      creditHourLimit: t.creditHourLimit,
+      courses: t.courses.map((c) => ({ course: c.id, courseCode: c.code, creditHours: c.creditHours })),
+    })),
+    exitExamRequest: exitRequest?._id ?? null,
+    exitExamCourse: exitRequest?.course ?? null,
+  };
+}
+
+/**
+ * POST body: { studentId, terms: [{ academicYear, season, courseIds: [], creditHourLimit? }], exitExamRequestId? }
+ * Creates the plan as a draft. It must be valid and complete (Req 103); otherwise 400 with every issue.
+ */
+export async function createGraduationPlan(advisor, body) {
+  checkTerms(body);
+  if (!body.studentId) throw httpError(400, 'studentId is required.');
+
+  const student = await loadAdvisingStudent(advisor, body.studentId);
+  const parts = await buildPlanParts(student, body);
+
+  const by = personOf(advisor);
   try {
     return await GraduationPlan.create({
       student: student._id,
@@ -313,19 +331,47 @@ export async function createGraduationPlan(advisor, body) {
       },
       createdBy: by,
       status: E.GRADUATION_PLAN_STATUS.DRAFT,
-      terms: resolved.map((t) => ({
-        academicYear: t.academicYear,
-        season: t.season,
-        term: termId.get(termKey(t)) ?? null,
-        creditHourLimit: t.creditHourLimit,
-        courses: t.courses.map((c) => ({ course: c.id, courseCode: c.code, creditHours: c.creditHours })),
-      })),
-      exitExamRequest: exitRequest?._id ?? null,
-      exitExamCourse: exitRequest?.course ?? null,
+      ...parts,
       history: [{ to: E.GRADUATION_PLAN_STATUS.DRAFT, by }],
     });
   } catch (err) {
     if (err?.code === 11000) throw httpError(409, 'This student already has an open graduation plan.');
     throw err;
   }
+}
+
+/**
+ * Req 104 — update a graduation plan I created while it is still a draft.
+ * PUT body: { terms: [...], exitExamRequestId? } (same shape and rules as creating). The student cannot
+ * change; leaving out exitExamRequestId clears the exit-exam link.
+ */
+export async function updateGraduationPlan(advisor, planId, body) {
+  if (!/^[0-9a-f]{24}$/i.test(String(planId || ''))) throw httpError(400, 'Invalid graduation plan ID.');
+  checkTerms(body);
+
+  // Other advisors' plans are invisible: same 404 as a plan that does not exist.
+  const plan = await GraduationPlan.findOne({ _id: planId, 'createdBy.user': advisor._id });
+  if (!plan) throw httpError(404, 'Graduation plan not found.');
+  if (plan.status !== E.GRADUATION_PLAN_STATUS.DRAFT) {
+    throw httpError(409, `A ${plan.status} plan cannot be updated. Only a draft can be changed.`);
+  }
+
+  const student = await loadAdvisingStudent(advisor, plan.student);
+  const parts = await buildPlanParts(student, body);
+
+  // The status check is part of the write, so a submit that lands in between wins and this fails.
+  const updated = await GraduationPlan.findOneAndUpdate(
+    { _id: plan._id, 'createdBy.user': advisor._id, status: E.GRADUATION_PLAN_STATUS.DRAFT },
+    {
+      $set: parts,
+      $push: {
+        history: {
+          from: E.GRADUATION_PLAN_STATUS.DRAFT, to: E.GRADUATION_PLAN_STATUS.DRAFT, by: personOf(advisor), note: 'Plan updated',
+        },
+      },
+    },
+    { returnDocument: 'after', runValidators: true },
+  );
+  if (!updated) throw httpError(409, 'This plan is no longer a draft and cannot be updated.');
+  return updated;
 }
