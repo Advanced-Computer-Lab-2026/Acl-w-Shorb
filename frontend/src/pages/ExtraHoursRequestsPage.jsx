@@ -4,7 +4,11 @@ import { extraHoursApi } from '../api/extraHoursApi';
 import PageShell from '../components/PageShell';
 import Button from '../components/ui/Button';
 import EmptyState from '../components/ui/EmptyState';
-import { EXTRA_HOURS_SETTLEMENT_OPTIONS, EXTRA_HOURS_SETTLEMENT_STATUS } from '../constants/student';
+import {
+  EXTRA_HOURS_PAYMENT_METHODS,
+  EXTRA_HOURS_SETTLEMENT_OPTIONS,
+  EXTRA_HOURS_SETTLEMENT_STATUS,
+} from '../constants/student';
 import errorMessage from '../utils/errorMessage';
 
 const approvedDate = new Intl.DateTimeFormat('en-GB', {
@@ -132,8 +136,62 @@ function SettlementChoice({ request, onSaved }) {
   );
 }
 
+function PaymentActions({ request, onPaid }) {
+  const [saving, setSaving] = useState('');
+  const [error, setError] = useState('');
+  if (
+    request.settlement?.option !== EXTRA_HOURS_SETTLEMENT_OPTIONS.PAY_NOW
+    || request.settlement?.status !== EXTRA_HOURS_SETTLEMENT_STATUS.AWAITING_PAYMENT_CHOICE
+  ) return null;
+
+  async function pay(method) {
+    setSaving(method);
+    setError('');
+    try {
+      const result = await extraHoursApi.pay(request.id, method);
+      onPaid(result.payment);
+    } catch (requestError) {
+      setError(errorMessage(requestError, 'Payment could not be completed. Please try again.'));
+    } finally {
+      setSaving('');
+    }
+  }
+
+  return (
+    <section aria-labelledby="payment-title" className="space-y-5 border-t border-gray-200 pt-8">
+      <div>
+        <h2 id="payment-title" className="text-xl font-semibold text-gray-900">Pay approved amount</h2>
+        <p className="mt-1 max-w-2xl text-gray-600">Choose one payment method. The approved courses activate only after payment succeeds.</p>
+      </div>
+      <div className="flex flex-wrap gap-3">
+        <Button
+          type="button"
+          onClick={() => pay(EXTRA_HOURS_PAYMENT_METHODS.WALLET)}
+          loading={saving === EXTRA_HOURS_PAYMENT_METHODS.WALLET}
+          loadingText="Paying from wallet"
+          disabled={Boolean(saving)}
+        >
+          Pay from wallet
+        </Button>
+        <Button
+          type="button"
+          variant="secondary"
+          onClick={() => pay(EXTRA_HOURS_PAYMENT_METHODS.GATEWAY)}
+          loading={saving === EXTRA_HOURS_PAYMENT_METHODS.GATEWAY}
+          loadingText="Opening sandbox gateway"
+          disabled={Boolean(saving)}
+        >
+          Pay with sandbox gateway
+        </Button>
+      </div>
+      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+    </section>
+  );
+}
+
 function RequestDetail({ request: initialRequest }) {
   const [request, setRequest] = useState(initialRequest);
+  const [payment, setPayment] = useState(null);
 
   return (
     <div className="space-y-8">
@@ -221,6 +279,21 @@ function RequestDetail({ request: initialRequest }) {
         request={request}
         onSaved={(settlement) => setRequest((current) => ({ ...current, settlement }))}
       />
+      <PaymentActions
+        request={request}
+        onPaid={(result) => {
+          setPayment(result);
+          setRequest((current) => ({ ...current, settlement: result }));
+        }}
+      />
+      {payment && (
+        <section role="status" className="space-y-2 border-t border-gray-200 pt-8">
+          <h2 className="text-xl font-semibold text-gray-900">Payment completed</h2>
+          <p className="text-gray-600">
+            Your approved courses are now active. Payment reference: <span className="font-medium text-gray-900">{payment.reference}</span>.
+          </p>
+        </section>
+      )}
       <p className="break-all text-sm text-gray-500">Request reference: {request.id}</p>
     </div>
   );

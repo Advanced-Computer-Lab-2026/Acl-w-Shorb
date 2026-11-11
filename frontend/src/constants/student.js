@@ -9,6 +9,10 @@ export const EXTRA_HOURS_SETTLEMENT_OPTIONS = Object.freeze({
 export const EXTRA_HOURS_SETTLEMENT_STATUS = Object.freeze({
   AWAITING_PAYMENT_CHOICE: 'awaiting_payment_choice',
 });
+export const EXTRA_HOURS_PAYMENT_METHODS = Object.freeze({
+  WALLET: 'wallet',
+  GATEWAY: 'gateway',
+});
 
 // Student directory labels (Req 50-52). Must match WORKFLOW_STATUS, BLOCKING_STEPS, ADVISING_REASONS and
 // PENDING_REQUEST_TYPES in backend/src/constants/index.js.
