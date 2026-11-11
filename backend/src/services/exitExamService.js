@@ -1,5 +1,6 @@
 // Req 108 — an advisor requests an exit exam for an advising student with exactly one remaining failed
-// course that cannot be repeated before graduation. Approval is Req 109, the student's view is Req 115.
+// course that cannot be repeated before graduation. Req 109 — the Coordinator approves or rejects it.
+// The student's view is Req 115.
 //
 // Rules (change them here):
 //   - Advisors only, advising students only.
@@ -9,7 +10,7 @@
 //     is not checked against offering data: future offerings are not known.
 //   - One live (pending or approved) request per student and course; a rejected or withdrawn one can be redone.
 import * as E from '../constants/index.js';
-import { ExitExamRequest } from '../models/index.js';
+import { ExitExamRequest, Student } from '../models/index.js';
 import httpError from '../utils/httpError.js';
 import { loadAdvisingStudent, loadContext, personOf } from './graduationPlanService.js';
 
@@ -63,4 +64,68 @@ export async function createExitExamRequest(advisor, body = {}) {
     }
     throw err;
   }
+}
+
+/* ---------------- Req 109 — the Coordinator decides ---------------- */
+
+const DECIDABLE = [E.DECISION_STATUS.APPROVED, E.DECISION_STATUS.REJECTED];
+
+/** Req 109 — requests for the Coordinator. Query: ?status=pending|approved|rejected|withdrawn (all when omitted). */
+export async function listExitExamRequests(query = {}) {
+  const filter = {};
+  if (query.status) {
+    if (!E.values(E.DECISION_STATUS).includes(query.status)) throw httpError(400, 'Unknown request status.');
+    filter['decision.status'] = query.status;
+  }
+  return ExitExamRequest.find(filter).sort({ createdAt: -1 }).lean();
+}
+
+/**
+ * Req 109 — approve or reject a pending request with a response note.
+ * PATCH body: { decision: 'approved' | 'rejected', note }
+ *   approved -> the course may be represented by the exit exam in the student's graduation plan
+ *   rejected -> the Advisor must place the course in a valid term before submitting the plan
+ * Only a pending request can be decided, once. Approval needs the course to still be one of the
+ * student's remaining failed courses.
+ */
+export async function decideExitExamRequest(coordinator, requestId, body = {}) {
+  if (!/^[0-9a-f]{24}$/i.test(String(requestId || ''))) throw httpError(400, 'Invalid exit-exam request ID.');
+  if (!DECIDABLE.includes(body.decision)) throw httpError(400, 'decision must be "approved" or "rejected".');
+  const note = String(body.note ?? '').trim();
+  if (!note) throw httpError(400, 'A response note is required.');
+  if (note.length > MAX_EXPLANATION) throw httpError(400, `The note is limited to ${MAX_EXPLANATION} characters.`);
+
+  const request = await ExitExamRequest.findById(requestId);
+  if (!request) throw httpError(404, 'Exit-exam request not found.');
+  if (request.decision.status !== E.DECISION_STATUS.PENDING) {
+    throw httpError(409, `This request was already ${request.decision.status}.`);
+  }
+
+  if (body.decision === E.DECISION_STATUS.APPROVED) {
+    const student = await Student.findById(request.student);
+    if (!student) throw httpError(409, 'The student for this request no longer exists.');
+    const ctx = await loadContext(student);
+    if (!ctx.failedIds.has(String(request.course))) {
+      throw httpError(409, `${request.courseCode} is no longer one of this student's remaining failed courses.`);
+    }
+  }
+
+  const by = personOf(coordinator);
+  // The pending check is part of the write, so two coordinators cannot both decide the same request.
+  const decided = await ExitExamRequest.findOneAndUpdate(
+    { _id: request._id, 'decision.status': E.DECISION_STATUS.PENDING },
+    {
+      $set: {
+        'decision.status': body.decision, 'decision.decidedBy': by, 'decision.decidedAt': new Date(), 'decision.note': note,
+      },
+      $push: {
+        history: {
+          from: E.DECISION_STATUS.PENDING, to: body.decision, by, note,
+        },
+      },
+    },
+    { returnDocument: 'after' },
+  );
+  if (!decided) throw httpError(409, 'This request was already decided.');
+  return decided;
 }
