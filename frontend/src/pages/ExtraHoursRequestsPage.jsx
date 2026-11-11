@@ -4,6 +4,7 @@ import { extraHoursApi } from '../api/extraHoursApi';
 import PageShell from '../components/PageShell';
 import Button from '../components/ui/Button';
 import EmptyState from '../components/ui/EmptyState';
+import { EXTRA_HOURS_SETTLEMENT_OPTIONS, EXTRA_HOURS_SETTLEMENT_STATUS } from '../constants/student';
 import errorMessage from '../utils/errorMessage';
 
 const approvedDate = new Intl.DateTimeFormat('en-GB', {
@@ -56,7 +57,84 @@ function RequestList({ requests }) {
   );
 }
 
-function RequestDetail({ request }) {
+function SettlementChoice({ request, onSaved }) {
+  const [option, setOption] = useState(request.settlement?.option || '');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const awaitingChoice = request.settlement?.status === EXTRA_HOURS_SETTLEMENT_STATUS.AWAITING_PAYMENT_CHOICE;
+
+  if (!awaitingChoice) return null;
+
+  async function saveChoice() {
+    if (!option) return;
+    setSaving(true);
+    setError('');
+    try {
+      const result = await extraHoursApi.chooseSettlement(request.id, option);
+      onSaved(result.settlement);
+    } catch (requestError) {
+      setError(errorMessage(requestError, 'Your payment choice could not be saved. Please try again.'));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <section aria-labelledby="settlement-choice-title" className="space-y-5 border-t border-gray-200 pt-8">
+      <div>
+        <h2 id="settlement-choice-title" className="text-xl font-semibold text-gray-900">Choose how to settle this request</h2>
+        <p className="mt-1 max-w-2xl text-gray-600">Select what you want to do next. Payment or installment confirmation happens after this choice.</p>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        {[
+          {
+            value: EXTRA_HOURS_SETTLEMENT_OPTIONS.PAY_NOW,
+            title: 'Pay now',
+            description: 'Continue to payment for the approved amount.',
+          },
+          {
+            value: EXTRA_HOURS_SETTLEMENT_OPTIONS.DEFER,
+            title: 'Add to next installment',
+            description: 'Continue with a confirmation for your next university installment.',
+          },
+        ].map((choice) => (
+          <label
+            key={choice.value}
+            className={`cursor-pointer rounded-xl border p-5 transition-colors focus-within:ring-2 focus-within:ring-indigo-500 focus-within:ring-offset-2 ${
+              option === choice.value ? 'border-indigo-600 bg-indigo-50' : 'border-gray-200 bg-white hover:border-gray-300'
+            }`}
+          >
+            <span className="flex items-start gap-3">
+              <input
+                type="radio"
+                name="settlement-option"
+                value={choice.value}
+                checked={option === choice.value}
+                onChange={(event) => setOption(event.target.value)}
+                className="mt-1 h-4 w-4 accent-indigo-600"
+              />
+              <span>
+                <span className="block font-semibold text-gray-900">{choice.title}</span>
+                <span className="mt-1 block text-sm leading-6 text-gray-600">{choice.description}</span>
+              </span>
+            </span>
+          </label>
+        ))}
+      </div>
+      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+      <div className="flex flex-wrap items-center gap-4">
+        <Button type="button" onClick={saveChoice} loading={saving} loadingText="Saving choice" disabled={!option}>
+          Save payment choice
+        </Button>
+        {request.settlement?.chosenAt && !saving && <p className="text-sm text-gray-600">Your current choice is saved.</p>}
+      </div>
+    </section>
+  );
+}
+
+function RequestDetail({ request: initialRequest }) {
+  const [request, setRequest] = useState(initialRequest);
+
   return (
     <div className="space-y-8">
       <dl className="grid gap-6 sm:grid-cols-2">
@@ -139,6 +217,10 @@ function RequestDetail({ request }) {
           </div>
         </dl>
       </section>
+      <SettlementChoice
+        request={request}
+        onSaved={(settlement) => setRequest((current) => ({ ...current, settlement }))}
+      />
       <p className="break-all text-sm text-gray-500">Request reference: {request.id}</p>
     </div>
   );

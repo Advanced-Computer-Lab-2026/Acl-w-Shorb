@@ -21,6 +21,14 @@ function summary(request) {
   };
 }
 
+function settlementSummary(request) {
+  return {
+    option: request.settlement?.option ?? null,
+    status: request.settlement?.status ?? E.SETTLEMENT_STATUS.NOT_APPLICABLE,
+    chosenAt: request.settlement?.chosenAt ?? null,
+  };
+}
+
 // Req 88: include approved requests from earlier terms, too. Ownership is never client-supplied.
 export async function listMyApprovedExtraHoursRequests(req, res) {
   const requests = await ExtraHoursRequest.find(approvedRequestsFor(req.user))
@@ -39,7 +47,7 @@ export async function getMyApprovedExtraHoursRequest(req, res) {
   if (!mongoose.isObjectIdOrHexString(req.params.id)) throw httpError(400, 'Invalid extra-hours request ID.');
 
   const request = await ExtraHoursRequest.findOne({ ...filter, _id: req.params.id })
-    .select('term decision.decidedAt courses requestedHours totalCost currency')
+    .select('term decision.decidedAt courses requestedHours totalCost currency settlement')
     .populate('term', 'name')
     .lean();
   // Do not reveal whether another student's request exists or an unapproved request was found.
@@ -48,6 +56,7 @@ export async function getMyApprovedExtraHoursRequest(req, res) {
   res.set('Cache-Control', 'private, no-store');
   res.json({
     ...summary(request),
+    settlement: settlementSummary(request),
     courses: request.courses.map((course) => ({
       id: String(course._id),
       courseCode: course.courseCode,
@@ -56,5 +65,34 @@ export async function getMyApprovedExtraHoursRequest(req, res) {
       pricePerHour: course.pricePerHour,
       subtotal: course.subtotal,
     })),
+  });
+}
+
+// Req 90: save only the student's settlement direction. Payment and deferral
+// confirmation are separate flows and must not activate the request here.
+export async function chooseMyExtraHoursSettlement(req, res) {
+  const filter = approvedRequestsFor(req.user);
+  if (!mongoose.isObjectIdOrHexString(req.params.id)) throw httpError(400, 'Invalid extra-hours request ID.');
+
+  const option = req.body?.option;
+  if (!Object.values(E.SETTLEMENT_OPTIONS).includes(option)) {
+    throw httpError(400, 'Choose whether to pay now or add the amount to your next installment.');
+  }
+
+  const request = await ExtraHoursRequest.findOne({ ...filter, _id: req.params.id });
+  if (!request) throw httpError(404, 'Approved extra-hours request not found.');
+  if (request.settlement?.status !== E.SETTLEMENT_STATUS.AWAITING_PAYMENT_CHOICE) {
+    throw httpError(409, 'This extra-hours request is no longer awaiting a payment choice.');
+  }
+
+  request.set({
+    'settlement.option': option,
+    'settlement.chosenAt': new Date(),
+  });
+  await request.save();
+
+  res.json({
+    id: String(request._id),
+    settlement: settlementSummary(request),
   });
 }

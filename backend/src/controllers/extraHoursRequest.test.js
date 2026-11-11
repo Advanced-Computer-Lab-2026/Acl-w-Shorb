@@ -23,7 +23,7 @@ const ownRequest = {
     { _id: objectId(), courseCode: 'MATH 501', courseName: 'Numerical Analysis', creditHours: 3, pricePerHour: 1000, subtotal: 3000 },
   ],
   eligibility: { checks: [{ rule: 'internal-only' }] },
-  settlement: { activeRecord: objectId() }, history: [{ note: 'Internal history' }],
+  settlement: { status: E.SETTLEMENT_STATUS.AWAITING_PAYMENT_CHOICE, option: null, activeRecord: null }, history: [{ note: 'Internal history' }],
 };
 
 let server;
@@ -56,10 +56,23 @@ async function get(path, { authenticated = true } = {}) {
   return { status: response.status, body: await response.json(), cache: response.headers.get('cache-control') };
 }
 
+async function post(path, body, { authenticated = true } = {}) {
+  const token = jwt.sign({ id: String(student._id), tokenVersion: 0 }, process.env.JWT_SECRET);
+  const response = await fetch(`${base}${path}`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      ...(authenticated ? { cookie: `token=${token}` } : {}),
+    },
+    body: JSON.stringify(body),
+  });
+  return { status: response.status, body: await response.json() };
+}
+
 function queryResult(result, { list = false } = {}) {
   return {
     select(fields) {
-      assert.ok(!/eligibility|settlement|history|studentSnapshot|requestedBy/.test(fields));
+      assert.ok(!/eligibility|history|studentSnapshot|requestedBy/.test(fields));
       return this;
     },
     populate(path, fields) {
@@ -148,7 +161,52 @@ test('detail returns exact saved line items, both pricing rates and totals, with
   assert.deepEqual(result.body.courses, ownRequest.courses.map(({ _id, ...course }) => ({ ...course, id: String(_id) })));
   assert.equal(result.body.totalCost, 4600);
   assert.equal(result.body.requestedHours, 5);
-  assert.deepEqual(Object.keys(result.body).sort(), ['approvedAt', 'courses', 'currency', 'id', 'requestedHours', 'term', 'totalCost']);
+  assert.deepEqual(Object.keys(result.body).sort(), ['approvedAt', 'courses', 'currency', 'id', 'requestedHours', 'settlement', 'term', 'totalCost']);
+});
+
+test('detail includes the current settlement choice without exposing internal payment records', async () => {
+  mock.method(ExtraHoursRequest, 'findOne', () => queryResult(ownRequest));
+  const result = await get(`/${ownRequest._id}`);
+  assert.deepEqual(result.body.settlement, {
+    option: null,
+    status: E.SETTLEMENT_STATUS.AWAITING_PAYMENT_CHOICE,
+    chosenAt: null,
+  });
+  assert.equal(Object.prototype.hasOwnProperty.call(result.body, 'activeRecord'), false);
+});
+
+test('advising students can save a settlement choice while the request awaits payment choice', async () => {
+  const request = {
+    ...ownRequest,
+    settlement: { status: E.SETTLEMENT_STATUS.AWAITING_PAYMENT_CHOICE, option: null },
+    set(update) {
+      this.settlement = {
+        ...this.settlement,
+        option: update['settlement.option'],
+        chosenAt: update['settlement.chosenAt'],
+      };
+    },
+    save: async () => {},
+  };
+  mock.method(ExtraHoursRequest, 'findOne', (filter) => {
+    assertOwnerFilter(filter);
+    assert.equal(filter._id, String(ownRequest._id));
+    return request;
+  });
+  const result = await post(`/${ownRequest._id}/settlement-choice`, { option: E.SETTLEMENT_OPTIONS.DEFER });
+  assert.equal(result.status, 200);
+  assert.equal(result.body.id, String(ownRequest._id));
+  assert.equal(result.body.settlement.option, E.SETTLEMENT_OPTIONS.DEFER);
+  assert.equal(result.body.settlement.status, E.SETTLEMENT_STATUS.AWAITING_PAYMENT_CHOICE);
+  assert.ok(result.body.settlement.chosenAt);
+});
+
+test('settlement choice validates the option and does not query for invalid input', async () => {
+  const findOne = mock.method(ExtraHoursRequest, 'findOne', () => assert.fail('Invalid choices must not reach the query'));
+  const result = await post(`/${ownRequest._id}/settlement-choice`, { option: 'wallet' });
+  assert.equal(result.status, 400);
+  assert.deepEqual(result.body, { message: 'Choose whether to pay now or add the amount to your next installment.' });
+  assert.equal(findOne.mock.callCount(), 0);
 });
 
 test('another student, unapproved requests and missing requests all have the same 404', async () => {

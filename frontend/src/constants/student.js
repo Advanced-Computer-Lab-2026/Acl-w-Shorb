@@ -2,6 +2,13 @@ export const STUDENT_TYPES = Object.freeze({ NORMAL: 'normal', ADVISING: 'advisi
 export const SWAP_STATUS_LABELS = Object.freeze({ open: 'Open', completed: 'Completed', withdrawn: 'Withdrawn', expired: 'Expired' });
 export const SCHEDULE_STATES = Object.freeze({ READY_FOR_REVIEW: 'ready_for_review', PROCESSED: 'processed' });
 export const COMPONENT_LABELS = Object.freeze({ lecture: 'Lecture', tutorial: 'Tutorial', lab: 'Lab' });
+export const EXTRA_HOURS_SETTLEMENT_OPTIONS = Object.freeze({
+  PAY_NOW: 'pay_now',
+  DEFER: 'defer_to_installment',
+});
+export const EXTRA_HOURS_SETTLEMENT_STATUS = Object.freeze({
+  AWAITING_PAYMENT_CHOICE: 'awaiting_payment_choice',
+});
 
 // Student directory labels (Req 50-52). Must match WORKFLOW_STATUS, BLOCKING_STEPS, ADVISING_REASONS and
 // PENDING_REQUEST_TYPES in backend/src/constants/index.js.
