@@ -1,6 +1,6 @@
 // Req 108 — an advisor requests an exit exam for an advising student with exactly one remaining failed
 // course that cannot be repeated before graduation. Req 109 — the Coordinator approves or rejects it.
-// The student's view is Req 115.
+// Req 115 — the student sees their own requests and the Coordinator's response.
 //
 // Rules (change them here):
 //   - Advisors only, advising students only.
@@ -128,4 +128,38 @@ export async function decideExitExamRequest(coordinator, requestId, body = {}) {
   );
   if (!decided) throw httpError(409, 'This request was already decided.');
   return decided;
+}
+
+/* ---------------- Req 115 — the student sees their own requests ---------------- */
+
+/**
+ * Req 115 — an advising student's own exit-exam requests, newest first: the course, the status and the
+ * Coordinator's response note once decided. Only the student's own requests; names are shown, e-mail
+ * addresses and staff ids are not.
+ */
+export async function listMyExitExamRequests(student) {
+  if (student?.role !== E.ROLES.STUDENT || student.studentType !== E.STUDENT_TYPES.ADVISING) {
+    throw httpError(403, 'Exit-exam requests are available to advising students only.');
+  }
+  const requests = await ExitExamRequest.find({ student: student._id })
+    .sort({ createdAt: -1 })
+    .populate({ path: 'course', select: 'name' })
+    .lean();
+
+  return requests.map((r) => {
+    const decided = r.decision?.status && r.decision.status !== E.DECISION_STATUS.PENDING;
+    return {
+      id: r._id,
+      courseCode: r.courseCode,
+      courseName: r.course?.name ?? null,
+      justification: r.justification,
+      explanation: r.explanation,
+      status: r.decision?.status ?? E.DECISION_STATUS.PENDING,
+      requestedAt: r.createdAt,
+      requestedBy: r.requestedBy?.fullName ?? null,
+      response: decided
+        ? { note: r.decision.note ?? null, decidedBy: r.decision.decidedBy?.fullName ?? null, decidedAt: r.decision.decidedAt ?? null }
+        : null,
+    };
+  });
 }
