@@ -31,8 +31,6 @@ const Sidebar = () => {
           setError(errorMessage(err, 'Failed to load registered courses'));
         })
         .finally(() => setLoading(false));
-    } else {
-      setLoading(false);
     }
   }, [currentUserId, canViewCourses]);
 

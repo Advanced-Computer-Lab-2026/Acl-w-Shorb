@@ -16,7 +16,6 @@ function RegisteredCoursesSection({ userId, collapsed, onNavigate }) {
 
   useEffect(() => {
     if (isOpen && userId) {
-      setLoading(true);
       courseApi.getCurrentCourses(userId)
         .then(res => {
           setData(res);

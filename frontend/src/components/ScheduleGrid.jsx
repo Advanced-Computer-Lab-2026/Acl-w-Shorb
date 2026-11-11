@@ -3,6 +3,7 @@ import Modal from './Modal';
 import CourseDetailModal from './CourseDetailModal';
 
 // Modular configuration for major period timings and breaks
+// eslint-disable-next-line react-refresh/only-export-components
 export const MAJOR_PERIOD_CONFIGS = {
   engineering: {
     id: 'engineering',
@@ -80,11 +81,12 @@ const ScheduleGrid = ({
 }) => {
   const [selectedEvent, setSelectedEvent] = useState(null);
   const periods = majorConfig.periods;
-  const breaks = majorConfig.breaks || [];
 
   // Build ordered list of columns (periods + breaks)
   const columns = useMemo(() => {
     const cols = [];
+    const periods = majorConfig.periods;
+    const breaks = majorConfig.breaks || [];
     periods.forEach((period, idx) => {
       cols.push({ ...period, isBreak: false });
       const breakAfter = breaks.find((b) => b.afterPeriodIndex === idx);
@@ -93,7 +95,7 @@ const ScheduleGrid = ({
       }
     });
     return cols;
-  }, [periods, breaks]);
+  }, [majorConfig]);
 
   const filteredEvents = events;
 
