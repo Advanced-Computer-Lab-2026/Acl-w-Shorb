@@ -1,4 +1,4 @@
-// Reqs 103, 104 — an advisor creates and updates (while a draft) a graduation plan for an advising student.
+// Reqs 103, 104, 105 — an advisor creates, updates and deletes (while a draft) a graduation plan for an advising student.
 // validatePlan() is pure (no database) so Reqs 104–107 can reuse it.
 //
 // Rules (change them here):
@@ -374,4 +374,28 @@ export async function updateGraduationPlan(advisor, planId, body) {
   );
   if (!updated) throw httpError(409, 'This plan is no longer a draft and cannot be updated.');
   return updated;
+}
+
+/**
+ * Req 105 — delete a graduation plan I created while it is still a draft.
+ * A submitted (or accepted) plan cannot be deleted. Deleting frees the student for a new plan.
+ */
+export async function deleteGraduationPlan(advisor, planId) {
+  if (!/^[0-9a-f]{24}$/i.test(String(planId || ''))) throw httpError(400, 'Invalid graduation plan ID.');
+
+  // Other advisors' plans are invisible: same 404 as a plan that does not exist.
+  const plan = await GraduationPlan.findOne({ _id: planId, 'createdBy.user': advisor._id }).select('status');
+  if (!plan) throw httpError(404, 'Graduation plan not found.');
+  if (plan.status !== E.GRADUATION_PLAN_STATUS.DRAFT) {
+    throw httpError(409, `A ${plan.status} plan cannot be deleted. Only a draft can be deleted.`);
+  }
+
+  // The status check is part of the write, so a submit that lands in between wins and this fails.
+  const result = await GraduationPlan.deleteOne({
+    _id: plan._id, 'createdBy.user': advisor._id, status: E.GRADUATION_PLAN_STATUS.DRAFT,
+  });
+  if (result.deletedCount !== 1) throw httpError(409, 'This plan is no longer a draft and cannot be deleted.');
+
+  // An exit-exam request that pointed at this plan no longer does.
+  await ExitExamRequest.updateMany({ graduationPlan: plan._id }, { $set: { graduationPlan: null } });
 }

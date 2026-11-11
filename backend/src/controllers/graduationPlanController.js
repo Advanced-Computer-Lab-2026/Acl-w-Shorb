@@ -1,5 +1,7 @@
-// Reqs 103, 104 — advisors create and update graduation plans for advising students.
-import { createGraduationPlan, getPlanningData, updateGraduationPlan } from '../services/graduationPlanService.js';
+// Reqs 103, 104, 105 — advisors create, update and delete graduation plans for advising students.
+import {
+  createGraduationPlan, deleteGraduationPlan, getPlanningData, updateGraduationPlan,
+} from '../services/graduationPlanService.js';
 
 // GET /api/graduation-plans/students/:studentId/planning — remaining courses, next terms and their limits.
 export async function planningData(req, res) {
@@ -14,4 +16,10 @@ export async function createPlan(req, res) {
 // PUT /api/graduation-plans/:id — Req 104: update my own draft; submitted plans return 409.
 export async function updatePlan(req, res) {
   res.json(await updateGraduationPlan(req.user, req.params.id, req.body));
+}
+
+// DELETE /api/graduation-plans/:id — Req 105: delete my own draft; submitted plans return 409.
+export async function deletePlan(req, res) {
+  await deleteGraduationPlan(req.user, req.params.id);
+  res.status(204).end();
 }
