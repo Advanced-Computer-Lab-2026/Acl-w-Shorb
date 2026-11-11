@@ -1,4 +1,4 @@
-// Reqs 103–106 — an advisor creates, updates and deletes (while a draft) a graduation plan for an advising
+// Reqs 103–107 — an advisor creates, updates, deletes (while a draft) and submits a graduation plan for an advising
 // student, and sees their own plans. Drafts may be saved unfinished and are private to their creator.
 // validatePlan() is pure (no database) so Reqs 104–107 can reuse it.
 //
@@ -448,4 +448,75 @@ export async function getMyGraduationPlan(advisor, planId) {
     .filter((c) => !assigned.has(c.id) && c.id !== exitId)
     .map((c) => ({ courseId: c.id, code: c.code, name: c.name, creditHours: c.creditHours }));
   return { ...plan, isComplete: unassignedCourses.length === 0, unassignedCourses };
+}
+
+/**
+ * Req 107 — submit a finalized plan. Allowed only when every remaining course is assigned to one of the
+ * next terms, or the only unassigned failed course has an approved exit-exam request. The plan is checked
+ * again against the student's current record. Once submitted it is read-only (update and delete return 409)
+ * until the Coordinator decides.
+ */
+export async function submitGraduationPlan(advisor, planId) {
+  if (!/^[0-9a-f]{24}$/i.test(String(planId || ''))) throw httpError(400, 'Invalid graduation plan ID.');
+
+  // Other advisors' plans are invisible: same 404 as a plan that does not exist.
+  const plan = await GraduationPlan.findOne({ _id: planId, 'createdBy.user': advisor._id });
+  if (!plan) throw httpError(404, 'Graduation plan not found.');
+  if (plan.status !== E.GRADUATION_PLAN_STATUS.DRAFT) {
+    throw httpError(409, `A ${plan.status} plan cannot be submitted. Only a draft can be submitted.`);
+  }
+
+  const student = await loadAdvisingStudent(advisor, plan.student);
+  const ctx = await loadContext(student);
+
+  // The exit exam must still be approved and still cover a remaining failed course.
+  let exitCourseId = null;
+  if (plan.exitExamRequest) {
+    const exit = await ExitExamRequest.findOne({
+      _id: plan.exitExamRequest, student: student._id, 'decision.status': E.DECISION_STATUS.APPROVED,
+    }).select('course');
+    if (!exit || !ctx.failedIds.has(String(exit.course))) {
+      throw httpError(409, 'The exit-exam request on this plan is no longer approved for a remaining failed course. Update the plan first.');
+    }
+    exitCourseId = String(exit.course);
+  }
+
+  const { issues } = validatePlan({
+    student,
+    terms: plan.terms.map((t) => ({
+      academicYear: t.academicYear,
+      season: t.season,
+      creditHourLimit: t.creditHourLimit,
+      courseIds: t.courses.map((c) => String(c.course)),
+    })),
+    remaining: ctx.remaining,
+    doneIds: ctx.doneIds,
+    exitCourseId,
+    allowedTerms: ctx.allowedTerms,
+    policy: ctx.policy,
+  });
+  if (issues.length) throw httpError(400, 'The graduation plan cannot be submitted yet.', issues);
+  if (!plan.terms.some((t) => t.courses.length) && !exitCourseId) {
+    throw httpError(400, 'The graduation plan is empty: assign the remaining courses to terms first.');
+  }
+
+  // The status check is part of the write, so two submits (or a submit and a delete) cannot both win.
+  const submitted = await GraduationPlan.findOneAndUpdate(
+    { _id: plan._id, 'createdBy.user': advisor._id, status: E.GRADUATION_PLAN_STATUS.DRAFT },
+    {
+      $set: { status: E.GRADUATION_PLAN_STATUS.SUBMITTED, submittedAt: new Date() },
+      $push: {
+        history: {
+          from: E.GRADUATION_PLAN_STATUS.DRAFT, to: E.GRADUATION_PLAN_STATUS.SUBMITTED, by: personOf(advisor), note: 'Plan submitted',
+        },
+      },
+    },
+    { returnDocument: 'after' },
+  );
+  if (!submitted) throw httpError(409, 'This plan is no longer a draft and cannot be submitted.');
+
+  if (submitted.exitExamRequest) {
+    await ExitExamRequest.updateOne({ _id: submitted.exitExamRequest }, { $set: { graduationPlan: submitted._id } });
+  }
+  return submitted;
 }

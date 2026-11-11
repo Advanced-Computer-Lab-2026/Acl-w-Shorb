@@ -1,7 +1,7 @@
-// Reqs 103–106 — advisors create, update, delete and view their graduation plans for advising students.
+// Reqs 103–107 — advisors create, update, delete, view and submit their graduation plans for advising students.
 import {
   createGraduationPlan, deleteGraduationPlan, getMyGraduationPlan, getPlanningData, listMyGraduationPlans,
-  updateGraduationPlan,
+  submitGraduationPlan, updateGraduationPlan,
 } from '../services/graduationPlanService.js';
 
 // GET /api/graduation-plans/students/:studentId/planning — remaining courses, next terms and their limits.
@@ -34,4 +34,9 @@ export async function updatePlan(req, res) {
 export async function deletePlan(req, res) {
   await deleteGraduationPlan(req.user, req.params.id);
   res.status(204).end();
+}
+
+// POST /api/graduation-plans/:id/submit — Req 107: submit my finalized draft; it becomes read-only.
+export async function submitPlan(req, res) {
+  res.json(await submitGraduationPlan(req.user, req.params.id));
 }
