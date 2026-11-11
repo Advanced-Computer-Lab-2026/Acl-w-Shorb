@@ -1,0 +1,331 @@
+// Req 103 — an advisor creates a graduation plan for an advising student.
+// validatePlan() is pure (no database) so Reqs 104–107 can reuse it.
+//
+// Rules (change them here):
+//   - Remaining courses: non-elective curriculum courses (placements for ALL or the student's major) never
+//     attempted, plus failed / unattended courses never passed. Approved mandatory removals are excluded;
+//     in-progress courses count as passed. Elective slots are not modelled as courses, so not required.
+//   - Plan terms: the next HORIZON terms after the current term (winter -> spring -> summer -> winter).
+//   - Credit limit per term: the standard allowance for that semester (creditHours.standardAllowance),
+//     25% less (rounded up) on probation; semesters without a band use creditHours.maxTotal. An advisor
+//     may give a higher, separately approved creditHourLimit, capped at maxTotal.
+//   - Summer terms do not advance the semester number.
+//   - Prerequisites: passed, in progress now, or planned in a strictly earlier term.
+//   - Exit exam: an approved request for a remaining failed course leaves that course out of the terms.
+//   - A new plan is a draft (submitted in Req 107).
+import * as E from '../constants/index.js';
+import {
+  AcademicTerm, Course, CourseAttempt, ExitExamRequest, GraduationPlan,
+  MandatoryCourseRemovalRequest, Student,
+} from '../models/index.js';
+import httpError from '../utils/httpError.js';
+import { getSetting } from './settingsService.js';
+
+const SEASON_ORDER = [E.SEASONS.WINTER, E.SEASONS.SPRING, E.SEASONS.SUMMER];
+const HORIZON = 12; // how many future terms the advisor may use
+const termKey = (t) => `${t.academicYear}|${t.season}`;
+const termName = (t) => `${t.season[0].toUpperCase()}${t.season.slice(1)} ${t.academicYear}`;
+
+/** The terms after `current`: winter -> spring -> summer -> winter of the next academic year. */
+export function nextTerms(current, count = HORIZON) {
+  let year = Number(current.academicYear.slice(0, 4));
+  let i = SEASON_ORDER.indexOf(current.season);
+  const out = [];
+  for (let k = 0; k < count; k += 1) {
+    i += 1;
+    if (i === SEASON_ORDER.length) { i = 0; year += 1; }
+    out.push({ academicYear: `${year}/${year + 1}`, season: SEASON_ORDER[i] });
+  }
+  return out;
+}
+
+/** Standard credit-hour allowance for a semester, reduced (rounded up) on probation. */
+export function standardLimit(semester, standing, { bands, probationPercent, maxTotal }) {
+  const band = bands.find((b) => semester >= b.fromSemester && semester <= b.toSemester);
+  const base = band?.hours ?? maxTotal;
+  return standing === E.ACADEMIC_STANDING.PROBATION
+    ? Math.ceil((base * (100 - probationPercent)) / 100)
+    : base;
+}
+
+/**
+ * Pure validation. Returns { issues, terms } where terms are the plan terms (in order) with their
+ * effective credit-hour limit and resolved courses.
+ *   remaining: Map(courseId -> { id, code, creditHours, offeringSeasons, prerequisites: [ids] })
+ *   doneIds:   Set of course ids already passed or in progress
+ */
+export function validatePlan({
+  student, terms, remaining, doneIds, exitCourseId = null, allowedTerms, policy,
+}) {
+  const issues = [];
+  const issue = (code, message, extra = {}) => issues.push({ code, message, ...extra });
+
+  const order = new Map(allowedTerms.map((t, i) => [termKey(t), i]));
+  const seenTerms = new Set();
+  const planned = new Map(); // courseId -> index of the term it is planned in
+  let semester = student.currentSemester;
+  let lastIdx = -1;
+  const resolved = [];
+
+  const sorted = [...terms].sort((a, b) => (order.get(termKey(a)) ?? Infinity) - (order.get(termKey(b)) ?? Infinity));
+
+  sorted.forEach((t) => {
+    const idx = order.get(termKey(t));
+    if (idx === undefined) {
+      issue('invalid_term', `${termName(t)} is not one of the next ${allowedTerms.length} terms.`, { term: termKey(t) });
+      return;
+    }
+    if (seenTerms.has(termKey(t))) {
+      issue('duplicate_term', `${termName(t)} appears twice.`, { term: termKey(t) });
+      return;
+    }
+    seenTerms.add(termKey(t));
+    // Skipped (unplanned) terms still pass: count the regular terms between this one and the last.
+    for (let k = lastIdx + 1; k <= idx; k += 1) {
+      if (allowedTerms[k].season !== E.SEASONS.SUMMER) semester += 1; // summer does not advance the semester
+    }
+    lastIdx = idx;
+
+    const standard = standardLimit(semester, student.academicStanding, policy);
+    const approved = Number(t.creditHourLimit);
+    const limit = approved > standard ? Math.min(approved, policy.maxTotal) : standard;
+
+    let hours = 0;
+    const courses = [];
+    (t.courseIds || []).forEach((id) => {
+      const course = remaining.get(String(id));
+      if (!course) {
+        issue('not_remaining', 'A selected course is not a remaining course for this student.', { course: String(id), term: termKey(t) });
+        return;
+      }
+      if (course.id === exitCourseId) {
+        issue('exit_exam_conflict', `${course.code} is covered by the exit exam and cannot also be assigned to a term.`, { course: course.code });
+        return;
+      }
+      if (planned.has(course.id)) {
+        issue('duplicate_course', `${course.code} is assigned more than once.`, { course: course.code });
+        return;
+      }
+      if (!(course.offeringSeasons || []).includes(t.season)) {
+        issue('season_not_offered', `${course.code} is not offered in ${t.season}.`, { course: course.code, term: termKey(t) });
+      }
+      planned.set(course.id, idx);
+      hours += course.creditHours;
+      courses.push(course);
+    });
+
+    if (hours > limit) {
+      issue('credit_limit', `${termName(t)} has ${hours} credit hours; the limit is ${limit}.`, { term: termKey(t), hours, limit });
+    }
+    resolved.push({ ...t, creditHourLimit: limit, courses, hours });
+  });
+
+  // Prerequisites must be done already, or planned in a strictly earlier term.
+  resolved.forEach((t) => t.courses.forEach((course) => {
+    (course.prerequisites || []).forEach((pre) => {
+      if (doneIds.has(pre)) return;
+      const preIdx = planned.get(pre);
+      if (preIdx === undefined || preIdx >= planned.get(course.id)) {
+        const preCode = remaining.get(pre)?.code ?? 'a prerequisite';
+        issue('prerequisite_order', `${course.code} needs ${preCode} to be completed in an earlier term.`, { course: course.code, prerequisite: preCode });
+      }
+    });
+  }));
+
+  // Every remaining course must be assigned (the exit-exam course is the only exception).
+  remaining.forEach((course) => {
+    if (!planned.has(course.id) && course.id !== exitCourseId) {
+      issue('unassigned', `${course.code} is not assigned to any term.`, { course: course.code });
+    }
+  });
+
+  return { issues, terms: resolved };
+}
+
+/* ---------------- data loading ---------------- */
+
+async function loadContext(student) {
+  const majors = student.major === E.MAJORS.UNDECLARED ? ['ALL'] : ['ALL', student.major];
+  const [attempts, removals, curriculum, currentTerm, bands, probationPercent, maxTotal] = await Promise.all([
+    CourseAttempt.find({ student: student._id }).select('course result').lean(),
+    MandatoryCourseRemovalRequest.distinct('course', { student: student._id, 'decision.status': E.DECISION_STATUS.APPROVED }),
+    Course.find({ isArchived: false, courseType: { $ne: E.COURSE_TYPES.ELECTIVE }, 'placements.major': { $in: majors } })
+      .select('_id').lean(),
+    AcademicTerm.findOne({ isCurrent: true }).lean(),
+    getSetting('creditHours.standardAllowance'),
+    getSetting('creditHours.probationReductionPercent'),
+    getSetting('creditHours.maxTotal'),
+  ]);
+  if (!currentTerm) throw httpError(409, 'There is no current academic term.');
+
+  const done = new Set();
+  const failed = new Set();
+  const seen = new Set();
+  attempts.forEach((a) => {
+    const id = String(a.course);
+    seen.add(id);
+    if (a.result === E.ATTEMPT_RESULTS.PASSED || a.result === E.ATTEMPT_RESULTS.IN_PROGRESS) done.add(id);
+    else failed.add(id); // failed or unattended
+  });
+  const removed = new Set(removals.map(String));
+  done.forEach((id) => failed.delete(id));
+  removed.forEach((id) => failed.delete(id));
+
+  const remainingIds = new Set([
+    ...failed,
+    ...curriculum.map((c) => String(c._id)).filter((id) => !seen.has(id) && !removed.has(id)),
+  ]);
+  const docs = await Course.find({ _id: { $in: [...remainingIds] } })
+    .select('code name creditHours offeringSeasons prerequisites').lean();
+
+  const remaining = new Map(docs.map((c) => [String(c._id), {
+    id: String(c._id),
+    code: c.code,
+    name: c.name,
+    creditHours: c.creditHours,
+    offeringSeasons: c.offeringSeasons || [],
+    prerequisites: (c.prerequisites || []).map(String),
+    isFailed: failed.has(String(c._id)),
+  }]));
+
+  return {
+    currentTerm,
+    remaining,
+    doneIds: done,
+    failedIds: failed,
+    allowedTerms: nextTerms(currentTerm),
+    policy: { bands, probationPercent, maxTotal },
+  };
+}
+
+/** Advisors plan for advising students only. */
+async function loadAdvisingStudent(advisor, studentId) {
+  if (!/^[0-9a-f]{24}$/i.test(String(studentId || ''))) throw httpError(400, 'Invalid student ID.');
+  const student = await Student.findById(studentId);
+  if (!student) throw httpError(404, 'Student not found.');
+  if (advisor.role !== E.ROLES.ADVISOR || student.studentType !== E.STUDENT_TYPES.ADVISING) {
+    throw httpError(403, 'Graduation plans are created by advisors for advising students.');
+  }
+  return student;
+}
+
+/** Everything the planning screen needs: remaining courses, next terms with standard limits, exit exams. */
+export async function getPlanningData(advisor, studentId) {
+  const student = await loadAdvisingStudent(advisor, studentId);
+  const ctx = await loadContext(student);
+
+  let semester = student.currentSemester;
+  const terms = ctx.allowedTerms.map((t) => {
+    if (t.season !== E.SEASONS.SUMMER) semester += 1;
+    return { ...t, standardCreditHourLimit: standardLimit(semester, student.academicStanding, ctx.policy) };
+  });
+
+  const approvedExitExams = await ExitExamRequest.find({
+    student: student._id, 'decision.status': E.DECISION_STATUS.APPROVED,
+  }).select('course courseCode').lean();
+
+  return {
+    student: {
+      id: student._id,
+      name: student.fullName,
+      studentId: student.studentId,
+      currentSemester: student.currentSemester,
+      standing: student.academicStanding,
+    },
+    currentTerm: { academicYear: ctx.currentTerm.academicYear, season: ctx.currentTerm.season },
+    remainingCourses: [...ctx.remaining.values()].map((c) => ({
+      courseId: c.id,
+      code: c.code,
+      name: c.name,
+      creditHours: c.creditHours,
+      offeringSeasons: c.offeringSeasons,
+      isFailed: c.isFailed,
+      prerequisites: c.prerequisites.map((p) => ctx.remaining.get(p)?.code).filter(Boolean),
+    })),
+    terms,
+    maxCreditHourLimit: ctx.policy.maxTotal,
+    approvedExitExams: approvedExitExams
+      .filter((e) => ctx.failedIds.has(String(e.course)))
+      .map((e) => ({ requestId: e._id, courseId: e.course, courseCode: e.courseCode })),
+  };
+}
+
+function checkBody(body) {
+  const { studentId, terms } = body || {};
+  if (!studentId) throw httpError(400, 'studentId is required.');
+  if (!Array.isArray(terms) || terms.length === 0) throw httpError(400, 'Assign courses to at least one term.');
+  terms.forEach((t) => {
+    if (!t || !SEASON_ORDER.includes(t.season) || !/^\d{4}\/\d{4}$/.test(t.academicYear || '') || !Array.isArray(t.courseIds)) {
+      throw httpError(400, 'Each term needs academicYear (e.g. 2027/2028), season and courseIds.');
+    }
+    if (t.creditHourLimit != null && !(Number.isFinite(t.creditHourLimit) && t.creditHourLimit > 0)) {
+      throw httpError(400, 'creditHourLimit must be a positive number.');
+    }
+  });
+}
+
+/**
+ * POST body: { studentId, terms: [{ academicYear, season, courseIds: [], creditHourLimit? }], exitExamRequestId? }
+ * Creates the plan as a draft. It must be valid and complete (Req 103); otherwise 400 with every issue.
+ */
+export async function createGraduationPlan(advisor, body) {
+  checkBody(body);
+  const { studentId, terms, exitExamRequestId } = body;
+
+  const student = await loadAdvisingStudent(advisor, studentId);
+  const ctx = await loadContext(student);
+
+  let exitRequest = null;
+  if (exitExamRequestId) {
+    if (!/^[0-9a-f]{24}$/i.test(String(exitExamRequestId))) throw httpError(400, 'Invalid exit-exam request ID.');
+    exitRequest = await ExitExamRequest.findOne({
+      _id: exitExamRequestId, student: student._id, 'decision.status': E.DECISION_STATUS.APPROVED,
+    });
+    if (!exitRequest) throw httpError(400, 'That exit-exam request is not approved for this student.');
+    if (!ctx.failedIds.has(String(exitRequest.course))) {
+      throw httpError(400, "The exit-exam course is not one of the student's remaining failed courses.");
+    }
+  }
+
+  const { issues, terms: resolved } = validatePlan({
+    student,
+    terms,
+    remaining: ctx.remaining,
+    doneIds: ctx.doneIds,
+    exitCourseId: exitRequest ? String(exitRequest.course) : null,
+    allowedTerms: ctx.allowedTerms,
+    policy: ctx.policy,
+  });
+  if (issues.length) throw httpError(400, 'The graduation plan is not valid.', issues);
+
+  // A future term may not exist yet; link the ones that do.
+  const existingTerms = await AcademicTerm.find({
+    $or: resolved.map((t) => ({ academicYear: t.academicYear, season: t.season })),
+  }).select('academicYear season').lean();
+  const termId = new Map(existingTerms.map((t) => [termKey(t), t._id]));
+
+  const by = { user: advisor._id, fullName: advisor.fullName, email: advisor.email, role: advisor.role };
+  try {
+    return await GraduationPlan.create({
+      student: student._id,
+      studentSnapshot: {
+        user: student._id, fullName: student.fullName, email: student.email, role: E.ROLES.STUDENT, studentId: student.studentId,
+      },
+      createdBy: by,
+      status: E.GRADUATION_PLAN_STATUS.DRAFT,
+      terms: resolved.map((t) => ({
+        academicYear: t.academicYear,
+        season: t.season,
+        term: termId.get(termKey(t)) ?? null,
+        creditHourLimit: t.creditHourLimit,
+        courses: t.courses.map((c) => ({ course: c.id, courseCode: c.code, creditHours: c.creditHours })),
+      })),
+      exitExamRequest: exitRequest?._id ?? null,
+      exitExamCourse: exitRequest?.course ?? null,
+      history: [{ to: E.GRADUATION_PLAN_STATUS.DRAFT, by }],
+    });
+  } catch (err) {
+    if (err?.code === 11000) throw httpError(409, 'This student already has an open graduation plan.');
+    throw err;
+  }
+}
