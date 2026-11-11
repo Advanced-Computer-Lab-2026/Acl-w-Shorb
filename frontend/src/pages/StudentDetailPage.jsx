@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, Outlet, useLocation, useOutletContext, useParams } from 'react-router-dom';
-import { ArrowUpRight, BookOpen, CalendarDays, CheckCircle2, ListOrdered, Loader2, UserCheck, UserRound } from 'lucide-react';
+import { ArrowUpRight, BookOpen, CalendarDays, CheckCircle2, GraduationCap, ListOrdered, Loader2, UserCheck, UserRound } from 'lucide-react';
 import { userApi } from '../api/userApi';
 import useAuth from '../context/useAuth';
 import { ROLES } from '../constants/roles';
@@ -175,20 +175,24 @@ function AdvisingSummary({ student, currentUserId }) {
 }
 
 export function StudentOverviewPage() {
+  const { user } = useAuth();
   const { basePath, navigationState, canViewAcademicHistory, canViewSchedulingPreferences } = useOutletContext();
+  // Req 103: the advisor's way into a graduation plan for this advising student.
+  const canPlanGraduation = canViewAcademicHistory && user?.role === ROLES.ADVISOR;
   const pages = [
     { path: 'profile', title: 'View profile', description: 'Academic information, advisor and workflow status', icon: UserRound },
     { path: 'schedule', title: 'View schedule', description: 'Weekly timetable and available schedule versions', icon: CalendarDays },
     ...(canViewAcademicHistory ? [{ path: 'academic-history', title: 'View academic history', description: 'Course results, current courses and remaining courses', icon: BookOpen }] : []),
     ...(canViewSchedulingPreferences ? [{ path: 'scheduling-preferences', title: 'View scheduling preferences', description: 'Latest submission, priority order and student notes', icon: ListOrdered }] : []),
+    ...(canPlanGraduation ? [{ to: `/advisor/graduation-plans/new/${basePath.split('/').pop()}`, title: 'Graduation plan', description: 'Plan the remaining courses term by term, or request an exit exam', icon: GraduationCap }] : []),
   ];
   return (
     <section aria-labelledby="student-pages-title" className="rounded-xl border border-gray-200 bg-white p-5 sm:p-8">
       <h2 id="student-pages-title" className="text-lg font-semibold text-gray-900">Student pages</h2>
       <p className="mt-1 text-sm text-gray-500">Choose what you would like to view for this student.</p>
       <div className="mt-6 grid gap-px overflow-hidden rounded-lg border border-gray-200 bg-gray-200 sm:grid-cols-2">
-        {pages.map(({ path, title, description, icon: Icon }, index) => (
-          <Link key={path} to={`${basePath}/${path}`} state={navigationState} className={`group relative flex min-h-48 flex-col items-center justify-center bg-white px-6 py-8 text-center transition-colors hover:bg-indigo-50 focus-visible:z-10 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-600 ${pages.length % 2 && index === pages.length - 1 ? 'sm:col-span-2' : ''}`}>
+        {pages.map(({ path, to, title, description, icon: Icon }, index) => (
+          <Link key={to ?? path} to={to ?? `${basePath}/${path}`} state={navigationState} className={`group relative flex min-h-48 flex-col items-center justify-center bg-white px-6 py-8 text-center transition-colors hover:bg-indigo-50 focus-visible:z-10 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-600 ${pages.length % 2 && index === pages.length - 1 ? 'sm:col-span-2' : ''}`}>
             <Icon aria-hidden="true" className="h-9 w-9 text-gray-400 transition-colors group-hover:text-indigo-600" strokeWidth={1.5} />
             <span className="mt-4 text-base font-semibold text-indigo-900">{title}</span>
             <span className="mt-2 max-w-sm text-sm text-gray-500">{description}</span>
