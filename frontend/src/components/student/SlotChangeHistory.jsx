@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, RefreshCw } from 'lucide-react';
 import Button from '../ui/Button';
+import Dialog from '../ui/Dialog';
 import Badge from '../ui/Badge';
 import AssignedSlot from './AssignedSlot';
 import { COMPONENT_LABELS, labelFor } from '../../constants/student';
@@ -11,6 +12,9 @@ import { formatRequestDate } from '../../utils/slotChanges';
 export default function SlotChangeHistory({ history, submitting, onWithdrawn, tab, onTabChange, feedback }) {
   const [confirmId, setConfirmId] = useState('');
   const titleRef = useRef(null);
+  const confirmationRequest = history.requests.find((request) => entityId(request) === confirmId);
+  const canWithdraw = confirmationRequest?.status === SLOT_CHANGE_STATUS.PENDING;
+  const closeConfirmation = () => { if (!history.withdrawingId) { setConfirmId(''); history.clearWithdrawError(); } };
   const rowRefs = useRef(new Map());
   const { requests, loading, error, refresh, withdraw, withdrawingId, withdrawError, clearWithdrawError } = history;
   const pendingRequests = requests.filter((request) => request.status === SLOT_CHANGE_STATUS.PENDING);
@@ -114,15 +118,9 @@ export default function SlotChangeHistory({ history, submitting, onWithdrawn, ta
                     <h4 className="font-semibold text-gray-900">{pending ? 'Review status' : reviewer?.role ? `${labelFor({}, reviewer.role)} response` : request.status === SLOT_CHANGE_STATUS.WITHDRAWN ? 'Request withdrawn' : 'Review outcome'}</h4>
                     {pending ? <>
                       <p className="text-gray-600">Awaiting an advisor or coordinator decision.</p>
-                      {confirmId === id ? <div className="space-y-3 pt-1">
-                        <p className="text-gray-900">Withdraw this {COMPONENT_LABELS[request.componentType]?.toLowerCase()} request? Your assigned slot will stay the same.</p>
-                        <div className="flex flex-wrap gap-2">
-                          <Button variant="secondary" autoFocus onClick={() => confirmWithdrawal(id)} loading={withdrawingId === id} loadingText="Withdrawing..." disabled={loading || submitting}>Confirm withdrawal</Button>
-                          <Button variant="secondary" onClick={() => setConfirmId('')} disabled={Boolean(withdrawingId)}>Keep request</Button>
-                        </div>
-                      </div> : <div className="pt-1">
+                      <div className="pt-1">
                         <Button variant="secondary" disabled={Boolean(withdrawingId) || loading || submitting} onClick={() => { clearWithdrawError(); setConfirmId(id); }}>Withdraw request<span className="sr-only"> for {request.course?.code} {COMPONENT_LABELS[request.componentType]}</span></Button>
-                      </div>}
+                      </div>
                     </> : <>
                       {response?.note && <p className="whitespace-pre-wrap break-words leading-6 text-gray-700">{response.note}</p>}
                       {(reviewer || response?.reviewedAt) && <p className="text-gray-500">{reviewer?.fullName || 'Reviewer'}{response.reviewedAt ? ` \u00b7 ${formatRequestDate(response.reviewedAt)}` : ''}</p>}
@@ -137,6 +135,18 @@ export default function SlotChangeHistory({ history, submitting, onWithdrawn, ta
         })}
       </ol>
       </div>
+      <Dialog open={Boolean(confirmId)} title="Withdraw slot-change request?" size="md" busy={Boolean(withdrawingId)} onClose={closeConfirmation}
+        footer={<>
+          <Button variant="secondary" onClick={closeConfirmation} disabled={Boolean(withdrawingId)}>Keep request</Button>
+          <Button variant="danger" onClick={() => confirmWithdrawal(confirmId)} disabled={!canWithdraw || loading || submitting} loading={Boolean(withdrawingId)} loadingText="Withdrawing...">Withdraw request</Button>
+        </>}>
+        <div className="space-y-3 text-sm leading-6 text-gray-600">
+          <p className="font-semibold text-gray-900">{confirmationRequest?.course?.code} {labelFor(COMPONENT_LABELS, confirmationRequest?.componentType)}</p>
+          <p>Your request will be withdrawn from advisor or coordinator review. Your assigned slot will stay the same.</p>
+          {!canWithdraw && <p role="status">This request is no longer pending and cannot be withdrawn. Close this dialog to view its current status.</p>}
+          {withdrawError?.id === confirmId && <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-red-700">{withdrawError.message}</p>}
+        </div>
+      </Dialog>
     </section>
   );
 }

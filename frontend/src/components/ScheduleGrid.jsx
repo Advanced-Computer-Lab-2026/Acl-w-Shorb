@@ -78,6 +78,7 @@ const generateCourseColor = (courseCode) => {
 const ScheduleGrid = ({
   events = [],
   highlightedCourseCode,
+  compact = false,
   majorConfig = MAJOR_PERIOD_CONFIGS.engineering
 }) => {
   const [selectedEvent, setSelectedEvent] = useState(null);
@@ -139,7 +140,7 @@ const ScheduleGrid = ({
           gridTemplateColumns: `100px ${columns
             .map((c) => (c.isBreak ? '50px' : 'minmax(0, 1fr)'))
             .join(' ')}`,
-          gridTemplateRows: `auto repeat(${DAYS_MAP.length}, minmax(80px, auto))`,
+          gridTemplateRows: `auto repeat(${DAYS_MAP.length}, minmax(${compact ? 56 : 80}px, auto))`,
         }}
       >
         {/* Header Corner */}
@@ -186,7 +187,7 @@ const ScheduleGrid = ({
             return (
               <div
                 key={`day-off-${dayIdx}`}
-                className="rounded-lg bg-gray-50 border-2 border-dashed border-gray-200 flex items-center justify-center min-h-[80px]"
+                className={`rounded-lg bg-gray-50 border-2 border-dashed border-gray-200 flex items-center justify-center ${compact ? 'min-h-14' : 'min-h-[80px]'}`}
                 style={{
                   gridRowStart: dayIdx + 2,
                   gridColumnStart: 2,

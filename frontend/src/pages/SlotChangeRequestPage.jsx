@@ -118,13 +118,14 @@ export default function SlotChangeRequestPage() {
   return (
     <PageShell title="Slot-change requests" description="Request a different lecture, tutorial, or lab and track your advisor or coordinator's response." backTo="/student" backLabel="Back to student home" actions={canRequest && !composerOpen ? <Button onClick={() => { setComposerOpen(true); setError(''); }} disabled={loading || busy}>Request a change</Button> : null}>
       <div className="min-w-0 space-y-6 [&_button]:shadow-none motion-reduce:[&_button]:transition-none">
-        <SlotChangeHistory history={history} submitting={submitting} tab={requestTab} onTabChange={setRequestTab} feedback={feedback} onWithdrawn={(id) => { setRequestTab('history'); setFeedback({ id, message: 'Request withdrawn. Your assigned slot has not changed.' }); }} />
+        {!(composerOpen && canRequest) && <SlotChangeHistory history={history} submitting={submitting} tab={requestTab} onTabChange={setRequestTab} feedback={feedback} onWithdrawn={(id) => { setRequestTab('history'); setFeedback({ id, message: 'Request withdrawn. Your assigned slot has not changed.' }); }} />}
         {loading && <p role="status" className="text-sm text-gray-600">Checking your schedule and advising deadline...</p>}
         {loadError && !composerOpen && <div className="space-y-3"><p role="alert" className="text-sm text-red-700">{loadError}</p><Button variant="secondary" onClick={retrySchedule}>Retry schedule and deadline</Button></div>}
         {!loading && !canRequest && !loadError && <p className="rounded-xl border border-gray-200 bg-white p-5 text-sm leading-6 text-gray-600">{!schedule ? 'New requests open once your advisor makes your schedule ready for review.' : !scheduleReady ? schedule.state === SCHEDULE_STATES.PROCESSED ? 'Your schedule has been processed. New slot-change requests are closed.' : 'New requests are available only while your schedule is Ready for Student Review.' : deadlineStatus.isPassed ? 'The advising deadline has passed. New requests are closed.' : 'The advising deadline is unavailable. New requests are paused.'} You can still view previous requests and withdraw pending requests.</p>}
         {composerOpen && canRequest && (
+        <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(20rem,0.8fr)_minmax(0,1.7fr)]">
         <section aria-labelledby="new-slot-request-title" className="overflow-hidden rounded-2xl border border-gray-200 bg-white">
-          <div className="flex flex-col justify-between gap-4 border-b border-gray-100 px-5 py-5 sm:flex-row sm:items-start sm:px-6">
+          <div className="flex flex-col justify-between gap-3 border-b border-gray-100 px-5 py-4">
             <div>
               <h2 id="new-slot-request-title" className="text-lg font-semibold text-gray-900">Request a slot change</h2>
               <p className="mt-1 max-w-prose text-sm leading-6 text-gray-600">Choose one assigned lecture, tutorial, or lab for review.</p>
@@ -136,35 +137,36 @@ export default function SlotChangeRequestPage() {
               </div>
             )}
           </div>
-          <div className="space-y-5 px-5 py-6 sm:px-6">
+          <div className="space-y-5 px-5 py-5 lg:max-h-[calc(100dvh-18rem)] lg:overflow-y-auto">
                 <form onSubmit={handleSubmit} className="min-w-0 space-y-6">
-                  <fieldset disabled={!canRequest || busy} className="grid min-w-0 gap-6 lg:grid-cols-2">
+                  <fieldset disabled={!canRequest || busy} className="grid min-w-0 gap-5">
                     <legend className="sr-only">Slot-change request details</legend>
                     <div className="min-w-0 space-y-5">
                       <SelectField label="Course" autoFocus value={scheduleItemId} required placeholder="Select a course" options={items.map((item) => ({ value: entityId(item), label: courseLabel(item) }))} onChange={(value) => { setScheduleItemId(value); setComponentType(''); setError(''); }} />
                       <SlotComponentChoices sections={availableSections} value={componentType} onChange={(value) => { setComponentType(value); setError(''); }} isPending={isPending} />
-                      {duplicate && <p role="status" className="rounded-xl bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-900">You already have a pending request for this component. View it in Pending requests above or withdraw it before sending another.</p>}
+                      {duplicate && <p role="status" className="rounded-xl bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-900">You already have a pending request for this component. Return to Pending requests to view it or withdraw it before sending another.</p>}
                     </div>
                     <div className="min-w-0 space-y-2">
                       <label htmlFor="slot-preference" className="block text-sm font-semibold text-gray-700">Preference note <span className="font-normal text-gray-500">(optional)</span></label>
-                      <textarea id="slot-preference" aria-describedby="slot-preference-hint slot-preference-count" value={preferenceNote} onChange={(event) => setPreferenceNote(event.target.value)} maxLength={PREFERENCE_NOTE_LIMIT} rows={6} placeholder="For example: I prefer a Tuesday group or a morning slot." className="block w-full resize-y rounded-xl border border-gray-200 bg-white px-3 py-3 text-base leading-6 text-gray-900 caret-indigo-600 placeholder:text-sm placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:bg-gray-100" />
+                      <textarea id="slot-preference" aria-describedby="slot-preference-hint slot-preference-count" value={preferenceNote} onChange={(event) => setPreferenceNote(event.target.value)} maxLength={PREFERENCE_NOTE_LIMIT} rows={3} placeholder="For example: I prefer a Tuesday group or a morning slot." className="block w-full resize-y rounded-xl border border-gray-200 bg-white px-3 py-3 text-base leading-6 text-gray-900 caret-indigo-600 placeholder:text-sm placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:bg-gray-100" />
                       <div className="flex flex-wrap justify-between gap-2 text-sm text-gray-500">
                         <p id="slot-preference-hint">Mention a preferred group or day.</p>
                         <p id="slot-preference-count" className="tabular-nums">{preferenceNote.length}/{PREFERENCE_NOTE_LIMIT}</p>
                       </div>
                     </div>
                   </fieldset>
-                  {history.error && canRequest && <p className="text-sm text-gray-600">Refresh your requests above before sending a new one, so existing pending requests can be checked.</p>}
+                  {history.error && canRequest && <div className="space-y-2"><Button variant="secondary" onClick={history.refresh} loading={history.loading}>Refresh requests</Button><p className="text-sm text-gray-600">Refresh your requests before sending a new one, so existing pending requests can be checked.</p></div>}
                   {error && <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
-                  <div className="flex flex-col gap-4 border-t border-gray-100 pt-5 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex flex-col gap-4 border-t border-gray-100 pt-5 ">
                     <p className="max-w-prose text-sm leading-6 text-gray-500">Your advisor or coordinator selects any replacement.<br className="hidden sm:block" /> Sending a request does not change your assigned slot.</p>
                     <div className="flex shrink-0 flex-wrap gap-3"><Button variant="secondary" disabled={busy} onClick={() => setComposerOpen(false)}>Cancel</Button><Button type="submit" loading={submitting} loadingText="Sending request…" disabled={!canRequest || !currentSection || duplicate || busy || history.loading || Boolean(history.error)}>Send slot-change request</Button></div>
                   </div>
                 </form>
           </div>
         </section>
+        <SlotChangeSchedule schedule={schedule} highlightedCourseCode={selectedItem?.courseCode || selectedItem?.course?.code} />
+        </div>
         )}
-        {!loading && schedule && <SlotChangeSchedule schedule={schedule} highlightedCourseCode={composerOpen ? selectedItem?.courseCode || selectedItem?.course?.code : undefined} />}
 
       </div>
     </PageShell>
