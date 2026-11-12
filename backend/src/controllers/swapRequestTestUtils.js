@@ -7,7 +7,7 @@ import mongoose from 'mongoose';
 import jwt from 'jsonwebtoken';
 import * as E from '../constants/index.js';
 import {
-  AcademicTerm, Course, CourseOffering, Schedule, ScheduleGroup, Section, SlotChangeRequest,
+  AcademicTerm, Course, CourseOffering, Schedule, ScheduleActivity, ScheduleGroup, Section, SlotChangeRequest,
   Staff, Student, SwapRequest, User,
 } from '../models/index.js';
 
@@ -124,6 +124,7 @@ export async function cleanupFixtures() {
   if (mongoose.connection.readyState !== 1) return; // never connected: nothing was created
   await SwapRequest.deleteMany({ _id: { $in: created.requests } });
   await SlotChangeRequest.deleteMany({ _id: { $in: created.slotChangeRequests } });
+  await ScheduleActivity.deleteMany({ schedule: { $in: created.schedules } }).setOptions({ allowMutation: true });
   await Schedule.deleteMany({ _id: { $in: created.schedules } });
   await Section.deleteMany({ _id: { $in: created.sections } });
   await CourseOffering.deleteMany({ _id: { $in: created.offerings } });

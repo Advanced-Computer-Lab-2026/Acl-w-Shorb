@@ -1,9 +1,12 @@
 import Schedule from '../models/Schedule.js';
 import mongoose from 'mongoose';
 import { Student } from '../models/User.js'; // Adjust path
+import ScheduleActivity from '../models/ScheduleActivity.js';
 import httpError from '../utils/httpError.js';
 import * as E from '../constants/index.js';
 import { getCurrentTerm } from './termService.js';
+import { WorkflowService } from './workflowService.js';
+import personSnapshot from '../utils/personSnapshot.js';
 
 // One assigned section with its meetings, so a page can name the exact slot (Req 40).
 const sectionView = (section) => (section ? {
@@ -93,7 +96,9 @@ export async function fetchAndFormatSchedule(studentId, userRole, scheduleId) {
     scheduleId: schedule._id,
     studentId, 
     term: activeTermId,
+    kind: schedule.kind,
     state: schedule.state,
+    revision: schedule.revision,
     events: mapToGridEvents(schedule.items),
     // Per-course items with their ids, used by the slot-change request form (Req 40).
     items: schedule.items.map((item) => ({
@@ -150,9 +155,70 @@ export async function fetchScheduleVersions(studentId, userRole) {
   }
   
   return Schedule.find(query)
-    .select('_id state kind createdAt updatedAt processedAt readyForReviewAt')
+    .select('_id state kind revision createdAt updatedAt processedAt readyForReviewAt lastReopenedAt')
     .sort({ processedAt: -1, createdAt: -1 })
     .lean();
+}
+
+/**
+ * Req 82: return a processed advising schedule to a hidden, unvalidated draft.
+ * The schedule, append-only activity entry and derived student workflow move together.
+ */
+export async function reopenSchedule(scheduleId, rawReason, actor) {
+  if (!mongoose.isValidObjectId(scheduleId)) throw httpError(400, 'Invalid schedule ID.');
+
+  const reason = typeof rawReason === 'string' ? rawReason.trim() : '';
+  if (!reason) throw httpError(400, 'A reason is required to reopen the schedule.');
+  if (reason.length > 1000) throw httpError(400, 'The reopening reason must be 1,000 characters or fewer.');
+
+  return mongoose.connection.transaction(async (session) => {
+    const schedule = await Schedule.findById(scheduleId).session(session);
+    if (!schedule) throw httpError(404, 'Schedule not found.');
+    if (schedule.kind !== E.SCHEDULE_KINDS.ADVISING) {
+      throw httpError(409, 'Only advising schedules can be reopened.');
+    }
+    if (schedule.state !== E.SCHEDULE_STATES.PROCESSED) {
+      throw httpError(409, 'Only a processed advising schedule can be reopened.');
+    }
+
+    const student = await Student.findById(schedule.student).select('fullName studentType').session(session);
+    if (!student) throw httpError(404, 'Student not found.');
+    if (student.studentType !== E.STUDENT_TYPES.ADVISING) {
+      throw httpError(409, 'Only an advising student schedule can be reopened.');
+    }
+
+    const at = new Date();
+    schedule.state = E.SCHEDULE_STATES.DRAFT;
+    schedule.revision += 1;
+    schedule.validation = { isComplete: false, issues: [] };
+    schedule.lastReopenedAt = at;
+    schedule.lastReopenedBy = personSnapshot(actor);
+    schedule.lastReopenReason = reason;
+    await schedule.save({ session });
+
+    await ScheduleActivity.create([{
+      student: schedule.student,
+      studentId: schedule.studentId,
+      studentName: student.fullName,
+      schedule: schedule._id,
+      term: schedule.term,
+      scheduleRevision: schedule.revision,
+      action: E.SCHEDULE_ACTIVITY_ACTIONS.REOPENED,
+      actor: personSnapshot(actor),
+      reason,
+      at,
+    }], { session });
+
+    await WorkflowService.recomputeForTerm([schedule.student], schedule.term, session);
+
+    return {
+      scheduleId: schedule._id,
+      state: schedule.state,
+      revision: schedule.revision,
+      lastReopenedAt: schedule.lastReopenedAt,
+      lastReopenReason: schedule.lastReopenReason,
+    };
+  });
 }
 
 export async function fetchStudentCourseSchedule(studentId, courseId) {

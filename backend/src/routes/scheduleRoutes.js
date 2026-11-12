@@ -1,6 +1,9 @@
 import express from 'express';
-import { getStudentSchedule , getStudentScheduleVersions , getCourseScheduleForStudent } from '../controllers/scheduleController.js';
-import { requireAuth } from '../middleware/auth.js';
+import {
+  getStudentSchedule, getStudentScheduleVersions, getCourseScheduleForStudent, reopenAdvisingSchedule,
+} from '../controllers/scheduleController.js';
+import { requireAuth, requireRole } from '../middleware/auth.js';
+import * as E from '../constants/index.js';
 
 const router = express.Router();
 
@@ -16,6 +19,14 @@ router.get('/', requireAuth, getStudentSchedule);
  * Must be defined BEFORE /:studentId so it isn't captured by the param.
  */
 router.get('/:studentId/versions', requireAuth, getStudentScheduleVersions);
+
+// Req 82: Advisors and Coordinators may return a processed advising schedule to Draft.
+router.patch(
+  '/:scheduleId/reopen',
+  requireAuth,
+  requireRole(E.ROLES.ADVISOR, E.ROLES.COORDINATOR),
+  reopenAdvisingSchedule,
+);
 
 // Get specific course timings for a student
 router.get('/:studentId/course/:courseId', requireAuth, getCourseScheduleForStudent);

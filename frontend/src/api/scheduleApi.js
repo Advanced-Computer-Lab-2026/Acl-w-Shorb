@@ -20,6 +20,12 @@ export const scheduleApi = {
     return response.data;
   },
 
+  /** Return a processed advising schedule to Draft. Req 82. */
+  async reopenSchedule(scheduleId, reason) {
+    const response = await api.patch(`/schedule/${scheduleId}/reopen`, { reason });
+    return response.data;
+  },
+
   async getStudentCourseSchedule(studentId, courseId) {
     const response = await api.get(`/schedule/${studentId}/course/${courseId}`);
     return response.data;
