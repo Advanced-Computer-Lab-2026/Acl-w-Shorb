@@ -1,17 +1,21 @@
 import * as E from '../constants/index.js';
 import { Student } from '../models/User.js';
 import {
-  AcademicTerm, Schedule, SlotChangeRequest, SwapRequest,
+  AcademicTerm, MandatoryCourseRemovalRequest, Schedule, SlotChangeRequest, SwapRequest,
 } from '../models/index.js';
 
 /**
  * A student's workflow for one term, derived from what exists in that term (Req 6, same rules as the seed):
  *   normal:   open swap request > latest completed / withdrawn / expired swap > schedule assigned > no schedule yet
- *   advising: pending slot change > schedule state (draft, reopened draft, ready for review, processed) > not started
+ *   advising: pending slot change > pending mandatory-course removal (Req 64: Pending Approval) >
+ *             schedule state (draft, reopened draft, ready for review, processed) > not started
  *   schedule = the student's latest schedule in the term (or null); swaps = the term's swap requests they
- *   submitted or completed; pendingSlotChange = true when they have a pending slot-change request.
+ *   submitted or completed; pendingSlotChange = true when they have a pending slot-change request;
+ *   pendingRemoval = true when a mandatory-course removal request for the term awaits the Coordinator.
  */
-export function deriveWorkflow(student, termId, { schedule = null, swaps = [], pendingSlotChange = false } = {}, now = new Date()) {
+export function deriveWorkflow(student, termId, {
+  schedule = null, swaps = [], pendingSlotChange = false, pendingRemoval = false,
+} = {}, now = new Date()) {
   const workflow = (status, blockingStep = null, pendingRequestTypes = []) => ({
     term: termId, status, blockingStep, pendingRequestTypes, updatedAt: now,
   });
@@ -31,11 +35,17 @@ export function deriveWorkflow(student, termId, { schedule = null, swaps = [], p
     return schedule ? workflow(E.WORKFLOW_STATUS.SCHEDULE_ASSIGNED) : workflow(null);
   }
 
-  if (!schedule) return workflow(E.WORKFLOW_STATUS.NOT_STARTED, E.BLOCKING_STEPS.BUILD_DRAFT);
+  // Req 64, 69: a removal awaiting the Coordinator is a required approval (same rule as the R122
+  // dashboard). It can be requested before the draft exists, but never on a processed schedule.
+  const removalPending = () => workflow(
+    E.WORKFLOW_STATUS.PENDING_APPROVAL, E.BLOCKING_STEPS.MANDATORY_REMOVAL_DECISION, [E.PENDING_REQUEST_TYPES.MANDATORY_REMOVAL],
+  );
+  if (!schedule) return pendingRemoval ? removalPending() : workflow(E.WORKFLOW_STATUS.NOT_STARTED, E.BLOCKING_STEPS.BUILD_DRAFT);
   if (pendingSlotChange) {
     return workflow(E.WORKFLOW_STATUS.CHANGE_REQUEST_PENDING, E.BLOCKING_STEPS.SLOT_CHANGE_DECISION, [E.PENDING_REQUEST_TYPES.SLOT_CHANGE]);
   }
   if (schedule.state === E.SCHEDULE_STATES.PROCESSED) return workflow(E.WORKFLOW_STATUS.PROCESSED);
+  if (pendingRemoval) return removalPending();
   if (schedule.state === E.SCHEDULE_STATES.READY_FOR_REVIEW) {
     return workflow(E.WORKFLOW_STATUS.READY_FOR_STUDENT_REVIEW, E.BLOCKING_STEPS.STUDENT_REVIEW);
   }
@@ -154,17 +164,20 @@ export const WorkflowService = {
   /** Derives and saves the workflow of each student for the term from its schedules, swaps and slot changes. */
   async _writeDerived(students, termId, session) {
     const ids = students.map((s) => s._id);
-    const [schedules, swaps, slotChanges] = await Promise.all([
+    const [schedules, swaps, slotChanges, removals] = await Promise.all([
       Schedule.find({ term: termId, student: { $in: ids } }).select('student state lastReopenedAt updatedAt')
         .sort({ updatedAt: -1 }).session(session).lean(),
       SwapRequest.find({ term: termId, $or: [{ requester: { $in: ids } }, { completedBy: { $in: ids } }] })
         .select('requester completedBy status createdAt completedAt withdrawnAt expiredAt').session(session).lean(),
       SlotChangeRequest.find({ term: termId, student: { $in: ids }, status: E.SLOT_CHANGE_STATUS.PENDING })
         .select('student').session(session).lean(),
+      MandatoryCourseRemovalRequest.find({ term: termId, student: { $in: ids }, 'decision.status': E.DECISION_STATUS.PENDING })
+        .select('student').session(session).lean(),
     ]);
     const latestSchedule = new Map();
     schedules.forEach((s) => { if (!latestSchedule.has(String(s.student))) latestSchedule.set(String(s.student), s); });
     const pending = new Set(slotChanges.map((r) => String(r.student)));
+    const pendingRemovals = new Set(removals.map((r) => String(r.student)));
 
     const now = new Date();
     await Student.bulkWrite(students.map((student) => {
@@ -173,6 +186,7 @@ export const WorkflowService = {
         schedule: latestSchedule.get(id) || null,
         swaps: swaps.filter((s) => String(s.requester) === id || String(s.completedBy) === id),
         pendingSlotChange: pending.has(id),
+        pendingRemoval: pendingRemovals.has(id),
       }, now);
       return { updateOne: { filter: { _id: student._id }, update: { $set: { workflow } } } };
     }), { session });
