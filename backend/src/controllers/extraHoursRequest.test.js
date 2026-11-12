@@ -209,6 +209,21 @@ test('settlement choice validates the option and does not query for invalid inpu
   assert.equal(findOne.mock.callCount(), 0);
 });
 
+test('deferred confirmation requires the defer option before starting a transaction', async () => {
+  const request = {
+    ...ownRequest,
+    settlement: { status: E.SETTLEMENT_STATUS.AWAITING_PAYMENT_CHOICE, option: E.SETTLEMENT_OPTIONS.PAY_NOW },
+  };
+  mock.method(ExtraHoursRequest, 'findOne', (filter) => {
+    assertOwnerFilter(filter);
+    assert.equal(filter._id, String(ownRequest._id));
+    return request;
+  });
+  const result = await post(`/${ownRequest._id}/deferred-confirmation`);
+  assert.equal(result.status, 409);
+  assert.deepEqual(result.body, { message: 'Choose add to next installment before confirming the deferred charge.' });
+});
+
 test('another student, unapproved requests and missing requests all have the same 404', async () => {
   for (const id of [objectId(), objectId(), objectId()]) {
     const find = mock.method(ExtraHoursRequest, 'findOne', (filter) => {
