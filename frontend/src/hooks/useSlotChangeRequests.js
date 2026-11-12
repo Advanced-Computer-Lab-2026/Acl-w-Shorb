@@ -8,7 +8,7 @@ export default function useSlotChangeRequests() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [withdrawingId, setWithdrawingId] = useState('');
-  const [withdrawError, setWithdrawError] = useState('');
+  const [withdrawError, setWithdrawError] = useState(null);
 
   useEffect(() => {
     let ignore = false;
@@ -35,13 +35,13 @@ export default function useSlotChangeRequests() {
 
   const withdraw = async (id) => {
     setWithdrawingId(id);
-    setWithdrawError('');
+    setWithdrawError(null);
     try {
       const updated = await withdrawSlotChangeRequest(id);
       setRequests((current) => current.map((request) => entityId(request) === id ? updated : request));
       return true;
     } catch (err) {
-      setWithdrawError(errorMessage(err, 'Could not withdraw this request. Try again.'));
+      setWithdrawError({ id, message: errorMessage(err, 'Could not withdraw this request. Try again.') });
       // Another reviewer may have decided the request while this page was open.
       if ([404, 409].includes(err.response?.status)) await refresh();
       return false;
@@ -50,5 +50,5 @@ export default function useSlotChangeRequests() {
     }
   };
 
-  return { requests, loading, error, refresh, addRequest, withdraw, withdrawingId, withdrawError, clearWithdrawError: () => setWithdrawError('') };
+  return { requests, loading, error, refresh, addRequest, withdraw, withdrawingId, withdrawError, clearWithdrawError: () => setWithdrawError(null) };
 }
