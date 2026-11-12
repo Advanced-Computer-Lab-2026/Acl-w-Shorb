@@ -142,7 +142,7 @@ function StudentDetails({ studentId }) {
               onAssigned={(message) => { setAssigning(false); refresh(`${message}.`); }}
             />
           )}
-          <Outlet context={{ student, basePath, navigationState, canViewAcademicHistory, canViewSchedulingPreferences }} />
+          <Outlet context={{ student, basePath, navigationState, canViewAcademicHistory, canViewSchedulingPreferences, refreshStudent: refresh }} />
         </>
       ) : <p role="status">Student not found.</p>}
     </div>

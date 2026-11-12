@@ -93,7 +93,9 @@ export async function fetchAndFormatSchedule(studentId, userRole, scheduleId) {
     scheduleId: schedule._id,
     studentId, 
     term: activeTermId,
+    kind: schedule.kind,
     state: schedule.state,
+    readyForReviewAt: schedule.readyForReviewAt,
     events: mapToGridEvents(schedule.items),
     // Per-course items with their ids, used by the slot-change request form (Req 40).
     items: schedule.items.map((item) => ({

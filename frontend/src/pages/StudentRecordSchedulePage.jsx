@@ -1,16 +1,30 @@
 import { useEffect, useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
-import { CalendarDays, Loader2 } from 'lucide-react';
+import { CalendarDays, CheckCircle2, Eye, Loader2 } from 'lucide-react';
 import { scheduleApi } from '../api/scheduleApi';
 import ScheduleGrid from '../components/ScheduleGrid';
 import errorMessage from '../utils/errorMessage';
 import StudentSchedulingPreferences from '../components/student/StudentSchedulingPreferences';
+import ConfirmDialog from '../components/ui/ConfirmDialog';
+import Button from '../components/ui/Button';
+import Alert from '../components/ui/Alert';
+import useAuth from '../context/useAuth';
+import { ROLES } from '../constants/roles';
+
+const STATE_LABELS = {
+  draft: 'Draft',
+  ready_for_review: 'Ready for Student Review',
+  processed: 'Processed',
+};
 
 export default function StudentRecordSchedulePage() {
-  const { student, canViewSchedulingPreferences } = useOutletContext();
+  const { user } = useAuth();
+  const { student, canViewSchedulingPreferences, refreshStudent } = useOutletContext();
   const [scheduleId, setScheduleId] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState({ loading: true, schedules: [], schedule: null, error: '' });
+  const [readyDialog, setReadyDialog] = useState({ open: false, loading: false, error: '' });
+  const [success, setSuccess] = useState('');
 
   useEffect(() => {
     const controller = new AbortController();
@@ -31,6 +45,30 @@ export default function StudentRecordSchedulePage() {
   }, [student._id, scheduleId, attempt]);
 
   const { loading, schedules, schedule, error } = result;
+  const canMarkReady = student.studentType === 'advising'
+    && schedule?.kind === 'advising'
+    && schedule?.state === 'draft'
+    && [ROLES.ADVISOR, ROLES.COORDINATOR].includes(user?.role);
+
+  const markReady = async () => {
+    setReadyDialog((value) => ({ ...value, loading: true, error: '' }));
+    try {
+      const response = await scheduleApi.markReadyForStudentReview(schedule.scheduleId);
+      setResult((value) => ({
+        ...value,
+        schedule: { ...value.schedule, ...response.schedule },
+        schedules: value.schedules.map((item) => String(item._id) === String(response.schedule.scheduleId)
+          ? { ...item, state: response.schedule.state, readyForReviewAt: response.schedule.readyForReviewAt }
+          : item),
+      }));
+      setReadyDialog({ open: false, loading: false, error: '' });
+      setSuccess(response.message);
+      await refreshStudent?.();
+    } catch (requestError) {
+      setReadyDialog({ open: true, loading: false, error: errorMessage(requestError, 'The schedule could not be marked ready for student review.') });
+    }
+  };
+
   return (
     <div className={`grid items-start gap-6 ${canViewSchedulingPreferences ? '2xl:grid-cols-[minmax(0,1fr)_22rem]' : ''}`}>
     <section aria-labelledby="student-schedule-title" className="min-w-0 space-y-5">
@@ -51,6 +89,7 @@ export default function StudentRecordSchedulePage() {
           </div>
         )}
       </div>
+      <Alert variant="success" icon={CheckCircle2}>{success}</Alert>
       {loading ? (
         <div role="status" className="flex min-h-64 items-center justify-center gap-3 text-gray-500"><Loader2 aria-hidden="true" className="h-5 w-5 animate-spin" />Loading schedule…</div>
       ) : error ? (
@@ -66,12 +105,28 @@ export default function StudentRecordSchedulePage() {
         </div>
       ) : (
         <div className="overflow-hidden rounded-xl border border-gray-200 bg-white">
-          <div className="border-b border-gray-200 px-5 py-4 text-sm text-gray-600">Status: <span className="font-semibold capitalize text-gray-900">{schedule.state.replace(/_/g, ' ')}</span>{schedule.groupNumber != null && <span className="ml-4">Group {schedule.groupNumber}</span>}</div>
+          <div className="flex flex-col gap-3 border-b border-gray-200 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="text-sm text-gray-600">Status: <span className="font-semibold text-gray-900">{STATE_LABELS[schedule.state] || schedule.state.replace(/_/g, ' ')}</span>{schedule.groupNumber != null && <span className="ml-4">Group {schedule.groupNumber}</span>}</div>
+            {canMarkReady && <Button icon={Eye} onClick={() => { setSuccess(''); setReadyDialog({ open: true, loading: false, error: '' }); }}>Mark ready for student review</Button>}
+          </div>
           <div className="overflow-x-auto p-4"><ScheduleGrid events={schedule.events || []} /></div>
         </div>
       )}
     </section>
     {canViewSchedulingPreferences && <StudentSchedulingPreferences key={student._id} studentId={student._id} />}
+    <ConfirmDialog
+      open={readyDialog.open}
+      title="Mark this schedule ready for student review?"
+      confirmLabel="Mark ready"
+      confirmVariant="primary"
+      icon={Eye}
+      loading={readyDialog.loading}
+      error={readyDialog.error}
+      onCancel={() => setReadyDialog({ open: false, loading: false, error: '' })}
+      onConfirm={markReady}
+    >
+      {student.fullName} will get read-only access to this completed schedule and can submit pre-processing slot-change requests. The server will verify the latest schedule validation before changing its status.
+    </ConfirmDialog>
     </div>
   );
 }
