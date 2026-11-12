@@ -9,6 +9,11 @@ export const scheduleApi = {
     return response.data;
   },
 
+  async getEligibleAdvisingCourses(studentId, scheduleId, config = {}) {
+    const response = await api.get(`/schedule/${studentId}/${scheduleId}/eligible-courses`, config);
+    return response.data;
+  },
+
   /**
    * Fetch the aggregated schedule for a student.
    * @param {string} [studentId] - Optional ID to fetch a specific student's schedule.

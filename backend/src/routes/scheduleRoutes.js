@@ -1,6 +1,7 @@
 import express from 'express';
 import {
-  createAdvisingDraft, getStudentSchedule, getStudentScheduleVersions, getCourseScheduleForStudent,
+  createAdvisingDraft, getEligibleCoursesForAdvisingDraft,
+  getStudentSchedule, getStudentScheduleVersions, getCourseScheduleForStudent,
 } from '../controllers/scheduleController.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { ROLES } from '../constants/index.js';
@@ -12,6 +13,13 @@ router.post(
   requireAuth,
   requireRole(ROLES.ADVISOR, ROLES.COORDINATOR),
   createAdvisingDraft,
+);
+
+router.get(
+  '/:studentId/:scheduleId/eligible-courses',
+  requireAuth,
+  requireRole(ROLES.ADVISOR, ROLES.COORDINATOR),
+  getEligibleCoursesForAdvisingDraft,
 );
 
 /**

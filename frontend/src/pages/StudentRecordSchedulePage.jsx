@@ -5,6 +5,7 @@ import { scheduleApi } from '../api/scheduleApi';
 import ScheduleGrid from '../components/ScheduleGrid';
 import errorMessage from '../utils/errorMessage';
 import StudentSchedulingPreferences from '../components/student/StudentSchedulingPreferences';
+import EligibleCoursesPanel from '../components/student/EligibleCoursesPanel';
 import Button from '../components/ui/Button';
 import Alert from '../components/ui/Alert';
 
@@ -99,6 +100,9 @@ export default function StudentRecordSchedulePage() {
           {schedule.state === 'draft' && <p className="border-b border-gray-200 bg-indigo-50 px-5 py-3 text-sm text-indigo-900">This draft is saved automatically and will be available to continue later.</p>}
           <div className="overflow-x-auto p-4"><ScheduleGrid events={schedule.events || []} /></div>
         </div>
+      )}
+      {canBuildAdvisingSchedule && schedule?.state === 'draft' && (
+        <EligibleCoursesPanel studentId={student._id} scheduleId={schedule.scheduleId} />
       )}
     </section>
     {canViewSchedulingPreferences && <StudentSchedulingPreferences key={student._id} studentId={student._id} />}

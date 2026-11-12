@@ -1,11 +1,16 @@
 import * as scheduleService from '../services/scheduleService.js';
 import { createOrResumeAdvisingDraft } from '../services/advisingScheduleDraftService.js';
+import { getEligibleAdvisingCourses } from '../services/advisingCourseEligibilityService.js';
 import httpError from '../utils/httpError.js';
 import * as E from '../constants/index.js';
 
 export async function createAdvisingDraft(req, res) {
   const result = await createOrResumeAdvisingDraft(req.params.studentId, req.user);
   res.status(result.created ? 201 : 200).json(result);
+}
+
+export async function getEligibleCoursesForAdvisingDraft(req, res) {
+  res.json(await getEligibleAdvisingCourses(req.params.studentId, req.params.scheduleId));
 }
 
 export async function getStudentSchedule(req, res, next) {
