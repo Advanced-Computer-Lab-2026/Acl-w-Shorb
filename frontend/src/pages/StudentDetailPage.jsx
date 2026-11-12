@@ -67,6 +67,8 @@ function StudentDetails({ studentId }) {
     && [ROLES.ADVISOR, ROLES.COORDINATOR].includes(user?.role);
   const canViewSchedulingPreferences = student?.studentType === 'advising'
     && [ROLES.ADVISOR, ROLES.COORDINATOR].includes(user?.role);
+  const canBuildAdvisingSchedule = student?.studentType === 'advising'
+    && [ROLES.ADVISOR, ROLES.COORDINATOR].includes(user?.role);
 
   return (
     <div className="min-w-0 space-y-6">
@@ -142,7 +144,7 @@ function StudentDetails({ studentId }) {
               onAssigned={(message) => { setAssigning(false); refresh(`${message}.`); }}
             />
           )}
-          <Outlet context={{ student, basePath, navigationState, canViewAcademicHistory, canViewSchedulingPreferences }} />
+          <Outlet context={{ student, basePath, navigationState, canViewAcademicHistory, canViewSchedulingPreferences, canBuildAdvisingSchedule }} />
         </>
       ) : <p role="status">Student not found.</p>}
     </div>

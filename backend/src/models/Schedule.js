@@ -108,6 +108,14 @@ scheduleSchema.index(
   { student: 1, term: 1 },
   { unique: true, partialFilterExpression: { kind: E.SCHEDULE_KINDS.STANDARD }, name: 'one_standard_schedule_per_term' },
 );
+scheduleSchema.index(
+  { student: 1, term: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { kind: E.SCHEDULE_KINDS.ADVISING, state: E.SCHEDULE_STATES.DRAFT },
+    name: 'one_advising_draft_per_term',
+  },
+);
 scheduleSchema.index({ term: 1, kind: 1, state: 1 });
 scheduleSchema.index({ term: 1, standardGroup: 1 });
 scheduleSchema.index({ term: 1, courseSignature: 1, state: 1 });
