@@ -60,6 +60,10 @@ export function assertAdvisingStudent(student) {
   }
 }
 
+export function submissionMetadata(student) {
+  return { studentSnapshot: personSnapshot(student), advisor: student.assignedAdvisor ?? undefined };
+}
+
 export function validateStatus(status) {
   if (status !== undefined && !E.values(E.SLOT_CHANGE_STATUS).includes(status)) {
     throw httpError(400, 'Invalid slot-change request status.');

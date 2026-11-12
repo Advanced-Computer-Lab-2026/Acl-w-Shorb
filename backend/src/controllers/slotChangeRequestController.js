@@ -1,14 +1,55 @@
 // HTTP input/output and persistence for student slot-change requests.
 import mongoose from 'mongoose';
 import * as E from '../constants/index.js';
-import { AcademicTerm, Schedule, SlotChangeRequest } from '../models/index.js';
+import { AcademicTerm, Course, Schedule, SlotChangeRequest, Student } from '../models/index.js';
 import * as slotChanges from '../services/slotChangeRequestService.js';
+import * as review from '../services/slotChangeRequestReviewService.js';
 import { WorkflowService } from '../services/workflowService.js';
 
 function populateRequest(query) {
   return query.populate('course', 'code name')
     .populate('currentSection approvedSection', 'type label groupNumber meetings')
     .populate('term', 'name academicYear season');
+}
+
+function populateStaffRequest(query) {
+  return populateRequest(query).populate({
+    path: 'student', select: 'studentId fullName studentType assignedAdvisor',
+    populate: { path: 'assignedAdvisor', select: 'fullName' },
+  });
+}
+
+export async function getSlotChangeCourseOptions(req, res) {
+  const scope = review.slotChangeStudentScope(req.user);
+  const students = await Student.distinct('_id', scope);
+  const courses = await SlotChangeRequest.distinct('course', { student: { $in: students } });
+  const options = await Course.find({ _id: { $in: courses } }).select('code name').sort({ code: 1 }).lean();
+  res.json({ courses: options.map((course) => ({ id: course._id, code: course.code, name: course.name })) });
+}
+
+export async function getSlotChangeRequests(req, res) {
+  review.assertSlotChangeReader(req.user);
+  const input = review.parseSlotChangeReviewQuery(req.query);
+  const scope = review.slotChangeStudentScope(req.user, input.advisor);
+  const pattern = input.search ? review.slotChangeSearchPattern(input.search) : null;
+  const [studentIds, matchingStudentIds] = await Promise.all([
+    Student.distinct('_id', scope),
+    pattern ? Student.distinct('_id', { ...scope, $or: [{ studentId: pattern }, { fullName: pattern }] }) : [],
+  ]);
+  const filter = review.buildSlotChangeReviewFilter(input, studentIds, matchingStudentIds);
+  const [requests, total] = await Promise.all([
+    populateStaffRequest(SlotChangeRequest.find(filter).sort({ createdAt: -1, _id: -1 }).skip(input.skip).limit(input.pageSize)),
+    SlotChangeRequest.countDocuments(filter),
+  ]);
+  res.json({ requests: requests.map((request) => review.staffSlotChangeView(request)), total, page: input.page, pageSize: input.pageSize, totalPages: Math.ceil(total / input.pageSize) });
+}
+
+export async function getSlotChangeRequestDetails(req, res) {
+  review.assertSlotChangeReader(req.user);
+  slotChanges.validateRequestId(req.params.id);
+  const request = await populateStaffRequest(SlotChangeRequest.findById(req.params.id));
+  review.assertSlotChangeDetailAccess(req.user, request);
+  res.json(review.staffSlotChangeView(request, { details: true }));
 }
 
 export function requireAdvisingStudent(req, res, next) {
@@ -63,7 +104,7 @@ export async function createMySlotChangeRequest(req, res) {
     });
   const schedule = slotChanges.newestTermSchedule(schedules);
   const term = schedule ? await AcademicTerm.findById(schedule.term._id) : null;
-  const data = slotChanges.buildRequestData(req.user._id, schedule, term, input);
+  const data = { ...slotChanges.buildRequestData(req.user._id, schedule, term, input), ...slotChanges.submissionMetadata(req.user) };
   const duplicate = await SlotChangeRequest.findOne({
     schedule: data.schedule, scheduleItem: data.scheduleItem,
     componentType: data.componentType, status: E.SLOT_CHANGE_STATUS.PENDING,

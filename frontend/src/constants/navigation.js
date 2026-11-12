@@ -47,11 +47,13 @@ export const NAV_LINKS = Object.freeze({
     ...COMMON_LINKS,
   ],
   [ROLES.ADVISOR]: [
+    { to: '/slot-change-requests', label: 'Slot-change Requests', icon: CalendarClock, end: false },
     { to: '/advisor', label: 'Dashboard', icon: LayoutDashboard, end: true },
     { to: '/students', label: 'Advising Students', icon: UsersRound, end: false },
     ...COMMON_LINKS,
   ],
   [ROLES.COORDINATOR]: [
+    { to: '/slot-change-requests', label: 'Slot-change Requests', icon: CalendarClock, end: false },
     { to: '/coordinator', label: 'Pending Work', icon: LayoutDashboard, end: true },
     { to: '/students', label: 'Student Management', icon: UsersRound, end: false },
     { to: '/coordinator/advisors', label: 'Advisor Management', icon: UserCheck, end: true },

@@ -68,7 +68,7 @@ function DashboardRow({ student }) {
           <div className="space-y-2">
             {requests.map((request) => (
               <div key={`${request.type}-${request.id}`} className="flex items-start gap-2">
-                <Badge color="amber">{labelFor(PENDING_REQUEST_LABELS, request.type)}</Badge>
+                {request.type === 'slot_change' ? <Link to={`/slot-change-requests/${request.id}`} className="rounded font-semibold text-indigo-700 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500">{labelFor(PENDING_REQUEST_LABELS, request.type)}<span className="sr-only"> for {student.fullName}</span></Link> : <Badge color="amber">{labelFor(PENDING_REQUEST_LABELS, request.type)}</Badge>}
                 <span className="text-xs leading-5 text-gray-700">
                   Awaiting {request.awaitingRole === 'student' ? 'student' : request.awaitingRole === 'coordinator' ? 'Coordinator' : 'Advisor action'}
                 </span>
