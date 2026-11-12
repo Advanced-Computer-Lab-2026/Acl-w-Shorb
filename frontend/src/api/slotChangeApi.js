@@ -1,4 +1,5 @@
 import api from './axios';
+import { SLOT_CHANGE_STATUS } from '../constants/slotChanges';
 
 export const createSlotChangeRequest = (payload) => api.post('/slot-change-requests', payload).then((res) => res.data);
 
@@ -9,3 +10,14 @@ export const withdrawSlotChangeRequest = (id) => api.patch(`/slot-change-request
 export const listStaffSlotChangeRequests = (params, config = {}) => api.get('/slot-change-requests', { ...config, params }).then((res) => res.data);
 export const getStaffSlotChangeRequest = (id, config = {}) => api.get(`/slot-change-requests/${encodeURIComponent(id)}`, config).then((res) => res.data);
 export const getSlotChangeCourseOptions = (config = {}) => api.get('/slot-change-requests/course-options', config).then((res) => res.data);
+
+export async function getPendingSlotChangeRequestsForStudent(studentId, config = {}) {
+  const params = { student: studentId, status: SLOT_CHANGE_STATUS.PENDING, pageSize: 100 };
+  const first = await listStaffSlotChangeRequests({ ...params, page: 1 }, config);
+  const requests = [...first.requests];
+  for (let page = 2; page <= first.totalPages; page += 1) {
+    const result = await listStaffSlotChangeRequests({ ...params, page }, config);
+    requests.push(...result.requests);
+  }
+  return [...new Map(requests.map((request) => [request.id, request])).values()];
+}

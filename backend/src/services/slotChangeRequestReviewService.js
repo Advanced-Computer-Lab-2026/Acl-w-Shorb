@@ -48,6 +48,7 @@ export function parseSlotChangeReviewQuery(query = {}) {
   const advisor = read('advisor');
   if (advisor !== 'unassigned') objectId(advisor, 'advisor');
   const course = objectId(read('course'), 'course');
+  const student = objectId(read('student'), 'student');
   const from = date(read('submittedFrom'), 'submittedFrom');
   const to = date(read('submittedTo'), 'submittedTo');
   if (from && to && from > to) throw httpError(400, 'submittedFrom must not be after submittedTo.');
@@ -55,15 +56,15 @@ export function parseSlotChangeReviewQuery(query = {}) {
   const pageSize = positiveInteger(read('pageSize'), E.SLOT_CHANGE_LIMITS.PAGE_SIZE, E.SLOT_CHANGE_LIMITS.MAX_PAGE_SIZE, 'pageSize');
   const skip = (page - 1) * pageSize;
   if (!Number.isSafeInteger(skip)) throw httpError(400, 'Page is too large.');
-  return { search, status, advisor, course, from, to, page, pageSize, skip };
+  return { search, status, advisor, course, student, from, to, page, pageSize, skip };
 }
 
-export function slotChangeStudentScope(user, advisor) {
+export function slotChangeStudentScope(user, advisor, studentId) {
   assertSlotChangeReader(user);
   const assignments = [];
   if (user.role === E.ROLES.ADVISOR) assignments.push({ assignedAdvisor: user._id });
   if (advisor) assignments.push({ assignedAdvisor: advisor === 'unassigned' ? null : advisor });
-  return { studentType: E.STUDENT_TYPES.ADVISING, ...(assignments.length ? { $and: assignments } : {}) };
+  return { studentType: E.STUDENT_TYPES.ADVISING, ...(studentId ? { _id: studentId } : {}), ...(assignments.length ? { $and: assignments } : {}) };
 }
 
 export function slotChangeSearchPattern(search) {

@@ -74,6 +74,7 @@ export default function SlotChangeReviewDetailsPage() {
         {result.studentLoading && <p role="status" className="text-sm text-gray-500">Loading additional student information...</p>}
         {result.studentError && <p role="status" className="text-sm text-gray-600">{result.studentError} Use Refresh to try again.</p>}
 
+        <div className="min-w-0 space-y-6 rounded-2xl border border-gray-200 bg-white p-5 sm:p-6">
         <section aria-labelledby="request-title" className="space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="min-w-0">
@@ -127,6 +128,7 @@ export default function SlotChangeReviewDetailsPage() {
             </li>
           ))}</ol> : <p className="mt-3 text-sm text-gray-500">No status history recorded.</p>}
         </section>
+        </div>
       </>}
     </div>
   );

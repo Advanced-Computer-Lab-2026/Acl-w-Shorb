@@ -30,7 +30,7 @@ export async function getSlotChangeCourseOptions(req, res) {
 export async function getSlotChangeRequests(req, res) {
   review.assertSlotChangeReader(req.user);
   const input = review.parseSlotChangeReviewQuery(req.query);
-  const scope = review.slotChangeStudentScope(req.user, input.advisor);
+  const scope = review.slotChangeStudentScope(req.user, input.advisor, input.student);
   const pattern = input.search ? review.slotChangeSearchPattern(input.search) : null;
   const [studentIds, matchingStudentIds] = await Promise.all([
     Student.distinct('_id', scope),
