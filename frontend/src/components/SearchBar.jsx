@@ -1,28 +1,24 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { Search } from 'lucide-react';
 import { userApi } from '../api/userApi'; // 👈 Import your user API
 
 export default function StudentSearchBar({ onSelectStudent, placeholder = "Search by name, ID (e.g. 58-1234), or email..." }) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState([]);
-  const [isSearching, setIsSearching] = useState(false);
 
   useEffect(() => {
     if (!query.trim()) {
-      setResults([]);
-      return;
+      const timer = setTimeout(() => setResults([]), 0);
+      return () => clearTimeout(timer);
     }
 
     const timer = setTimeout(async () => {
-      setIsSearching(true);
       try {
         const data = await userApi.searchStudents(query);
         setResults(data.students || []);
       } catch (err) {
         console.error('Failed to search students:', err);
         setResults([]);
-      } finally {
-        setIsSearching(false);
       }
     }, 300);
 

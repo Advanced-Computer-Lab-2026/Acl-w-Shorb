@@ -4,6 +4,7 @@ import { Router } from 'express';
 import * as E from '../constants/index.js';
 import {
   listTerms, listInstructors, listOfferings, getOffering, createOffering, updateOffering, deleteOffering,
+  previewDuplicate, duplicate,
   addSection, updateSection, deleteSection,
   publishOffering, unpublishOffering, publishForTerm, unpublishForTerm,
 } from '../controllers/courseOfferingController.js';
@@ -17,6 +18,8 @@ router.get('/terms', listTerms);
 router.get('/instructors', listInstructors);
 router.get('/', listOfferings);
 router.post('/', createOffering);
+router.post('/duplicate/preview', previewDuplicate);
+router.post('/duplicate', duplicate);
 router.post('/publish', publishForTerm);
 router.post('/unpublish', unpublishForTerm);
 
