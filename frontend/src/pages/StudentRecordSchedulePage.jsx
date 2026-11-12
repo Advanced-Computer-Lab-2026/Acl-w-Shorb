@@ -1,16 +1,30 @@
 import { useEffect, useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
-import { CalendarDays, Loader2 } from 'lucide-react';
+import { CalendarDays, CheckCircle2, Loader2 } from 'lucide-react';
 import { scheduleApi } from '../api/scheduleApi';
 import ScheduleGrid from '../components/ScheduleGrid';
-import errorMessage from '../utils/errorMessage';
+import errorMessage, { errorDetails } from '../utils/errorMessage';
 import StudentSchedulingPreferences from '../components/student/StudentSchedulingPreferences';
+import ConfirmDialog from '../components/ui/ConfirmDialog';
+import Button from '../components/ui/Button';
+import Alert from '../components/ui/Alert';
+import useAuth from '../context/useAuth';
+import { ROLES } from '../constants/roles';
+
+const STATE_LABELS = {
+  draft: 'Draft',
+  ready_for_review: 'Ready for Student Review',
+  processed: 'Processed',
+};
 
 export default function StudentRecordSchedulePage() {
-  const { student, canViewSchedulingPreferences } = useOutletContext();
+  const { user } = useAuth();
+  const { student, canViewSchedulingPreferences, refreshStudent } = useOutletContext();
   const [scheduleId, setScheduleId] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState({ loading: true, schedules: [], schedule: null, error: '' });
+  const [processDialog, setProcessDialog] = useState({ open: false, loading: false, error: '' });
+  const [success, setSuccess] = useState('');
 
   useEffect(() => {
     const controller = new AbortController();
@@ -31,6 +45,32 @@ export default function StudentRecordSchedulePage() {
   }, [student._id, scheduleId, attempt]);
 
   const { loading, schedules, schedule, error } = result;
+  const canProcess = student.studentType === 'advising'
+    && schedule?.kind === 'advising'
+    && schedule?.state === 'ready_for_review'
+    && [ROLES.ADVISOR, ROLES.COORDINATOR].includes(user?.role);
+
+  const processSelectedSchedule = async () => {
+    setProcessDialog((value) => ({ ...value, loading: true, error: '' }));
+    try {
+      const response = await scheduleApi.processSchedule(schedule.scheduleId);
+      setResult((value) => ({
+        ...value,
+        schedule: { ...value.schedule, ...response.schedule },
+        schedules: value.schedules.map((item) => String(item._id) === String(response.schedule.scheduleId)
+          ? { ...item, state: response.schedule.state, processedAt: response.schedule.processedAt }
+          : item),
+      }));
+      setProcessDialog({ open: false, loading: false, error: '' });
+      setSuccess(response.message);
+      await refreshStudent?.();
+    } catch (requestError) {
+      const message = errorMessage(requestError, 'The schedule could not be processed.');
+      const details = errorDetails(requestError);
+      setProcessDialog({ open: true, loading: false, error: details.length ? `${message} ${details.join(' ')}` : message });
+    }
+  };
+
   return (
     <div className={`grid items-start gap-6 ${canViewSchedulingPreferences ? '2xl:grid-cols-[minmax(0,1fr)_22rem]' : ''}`}>
     <section aria-labelledby="student-schedule-title" className="min-w-0 space-y-5">
@@ -51,6 +91,7 @@ export default function StudentRecordSchedulePage() {
           </div>
         )}
       </div>
+      <Alert variant="success" icon={CheckCircle2}>{success}</Alert>
       {loading ? (
         <div role="status" className="flex min-h-64 items-center justify-center gap-3 text-gray-500"><Loader2 aria-hidden="true" className="h-5 w-5 animate-spin" />Loading schedule…</div>
       ) : error ? (
@@ -66,12 +107,28 @@ export default function StudentRecordSchedulePage() {
         </div>
       ) : (
         <div className="overflow-hidden rounded-xl border border-gray-200 bg-white">
-          <div className="border-b border-gray-200 px-5 py-4 text-sm text-gray-600">Status: <span className="font-semibold capitalize text-gray-900">{schedule.state.replace(/_/g, ' ')}</span>{schedule.groupNumber != null && <span className="ml-4">Group {schedule.groupNumber}</span>}</div>
+          <div className="flex flex-col gap-3 border-b border-gray-200 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="text-sm text-gray-600">Status: <span className="font-semibold text-gray-900">{STATE_LABELS[schedule.state] || schedule.state.replace(/_/g, ' ')}</span>{schedule.groupNumber != null && <span className="ml-4">Group {schedule.groupNumber}</span>}</div>
+            {canProcess && <Button icon={CheckCircle2} onClick={() => { setSuccess(''); setProcessDialog({ open: true, loading: false, error: '' }); }}>Process schedule</Button>}
+          </div>
           <div className="overflow-x-auto p-4"><ScheduleGrid events={schedule.events || []} /></div>
         </div>
       )}
     </section>
     {canViewSchedulingPreferences && <StudentSchedulingPreferences key={student._id} studentId={student._id} />}
+    <ConfirmDialog
+      open={processDialog.open}
+      title="Process this advising schedule?"
+      confirmLabel="Process schedule"
+      confirmVariant="primary"
+      icon={CheckCircle2}
+      loading={processDialog.loading}
+      error={processDialog.error}
+      onCancel={() => setProcessDialog({ open: false, loading: false, error: '' })}
+      onConfirm={processSelectedSchedule}
+    >
+      This finalizes {student.fullName}&apos;s schedule. They will keep read-only access and can print or save it as a PDF, but can no longer submit a pre-processing slot-change request.
+    </ConfirmDialog>
     </div>
   );
 }

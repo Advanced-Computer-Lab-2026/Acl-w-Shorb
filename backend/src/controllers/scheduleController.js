@@ -1,6 +1,7 @@
 import * as scheduleService from '../services/scheduleService.js';
 import httpError from '../utils/httpError.js';
 import * as E from '../constants/index.js';
+import { processAdvisingSchedule } from '../services/scheduleProcessingService.js';
 
 export async function getStudentSchedule(req, res, next) {
   try {
@@ -44,6 +45,11 @@ export async function getStudentScheduleVersions(req, res, next) {
     console.error(`[getStudentScheduleVersions] Error: ${error.message}`);
     next(httpError(500, 'Failed to fetch student schedule versions.'));
   }
+}
+
+export async function processSchedule(req, res) {
+  const schedule = await processAdvisingSchedule(req.params.scheduleId, req.user);
+  res.status(200).json({ message: 'Schedule processed successfully.', schedule });
 }
 
 // Renamed to getCourseScheduleForStudent

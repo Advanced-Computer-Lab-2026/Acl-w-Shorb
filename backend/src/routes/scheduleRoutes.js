@@ -1,6 +1,7 @@
 import express from 'express';
-import { getStudentSchedule , getStudentScheduleVersions , getCourseScheduleForStudent } from '../controllers/scheduleController.js';
-import { requireAuth } from '../middleware/auth.js';
+import { getStudentSchedule, getStudentScheduleVersions, getCourseScheduleForStudent, processSchedule } from '../controllers/scheduleController.js';
+import { requireAuth, requireRole } from '../middleware/auth.js';
+import * as E from '../constants/index.js';
 
 const router = express.Router();
 
@@ -10,6 +11,14 @@ const router = express.Router();
  * - Staff can view a specific student's schedule at `/:studentId`
  */
 router.get('/', requireAuth, getStudentSchedule);
+
+// Req 81: processing finalizes a valid advising schedule.
+router.patch(
+  '/:scheduleId/process',
+  requireAuth,
+  requireRole(E.ROLES.ADVISOR, E.ROLES.COORDINATOR),
+  processSchedule,
+);
 
 /**
  * Get all available schedule versions for an advising student.
