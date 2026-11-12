@@ -4,6 +4,7 @@ import { Student } from '../models/User.js'; // Adjust path
 import httpError from '../utils/httpError.js';
 import * as E from '../constants/index.js';
 import { getCurrentTerm } from './termService.js';
+import { validateAdvisingSchedule } from './scheduleValidationService.js';
 
 // One assigned section with its meetings, so a page can name the exact slot (Req 40).
 const sectionView = (section) => (section ? {
@@ -79,8 +80,8 @@ export async function fetchAndFormatSchedule(studentId, userRole, scheduleId) {
 
   const schedule = await Schedule.findOne(query)
     .sort({ processedAt: -1, readyForReviewAt: -1 })
-    .populate({ path: 'items.course', select: 'code name creditHours' })
-    .populate({ path: 'items.offering', select: 'instructors' })
+    .populate({ path: 'items.course', select: 'code name creditHours contactHours prerequisites', populate: { path: 'prerequisites', select: 'code name' } })
+    .populate({ path: 'items.offering', select: 'instructors status term' })
     .populate('items.sections.lecture')
     .populate('items.sections.tutorial')
     .populate('items.sections.lab')
@@ -89,11 +90,33 @@ export async function fetchAndFormatSchedule(studentId, userRole, scheduleId) {
 
   if (!schedule) throw httpError(404, 'No schedule found for this student in the active term.');
 
+  const liveValidation = schedule.kind === E.SCHEDULE_KINDS.ADVISING
+    && schedule.state === E.SCHEDULE_STATES.DRAFT
+    && schedule.student && schedule.term
+    ? await validateAdvisingSchedule(schedule)
+    : schedule.validation;
+
   const scheduleResponseData = { 
     scheduleId: schedule._id,
     studentId, 
     term: activeTermId,
     state: schedule.state,
+    kind: schedule.kind,
+    revision: schedule.revision,
+    credit: {
+      standardAllowance: schedule.credit?.standardAllowance ?? null,
+      approvedExtraHours: schedule.credit?.approvedExtraHours || 0,
+      selectedHours: schedule.credit?.selectedHours || 0,
+    },
+    validation: liveValidation ? {
+      checkedAt: liveValidation.checkedAt,
+      isComplete: liveValidation.isComplete,
+      issues: (liveValidation.issues || []).map((validationIssue) => ({
+        code: validationIssue.code,
+        blocking: validationIssue.blocking,
+        message: validationIssue.message,
+      })),
+    } : null,
     events: mapToGridEvents(schedule.items),
     // Per-course items with their ids, used by the slot-change request form (Req 40).
     items: schedule.items.map((item) => ({

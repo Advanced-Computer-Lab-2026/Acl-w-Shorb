@@ -5,6 +5,7 @@ import { scheduleApi } from '../api/scheduleApi';
 import ScheduleGrid from '../components/ScheduleGrid';
 import errorMessage from '../utils/errorMessage';
 import StudentSchedulingPreferences from '../components/student/StudentSchedulingPreferences';
+import ScheduleValidationPanel from '../components/student/ScheduleValidationPanel';
 
 export default function StudentRecordSchedulePage() {
   const { student, canViewSchedulingPreferences } = useOutletContext();
@@ -65,9 +66,14 @@ export default function StudentRecordSchedulePage() {
           <p className="mt-2 text-sm text-gray-500">This student has no schedule recorded for their active term.</p>
         </div>
       ) : (
-        <div className="overflow-hidden rounded-xl border border-gray-200 bg-white">
-          <div className="border-b border-gray-200 px-5 py-4 text-sm text-gray-600">Status: <span className="font-semibold capitalize text-gray-900">{schedule.state.replace(/_/g, ' ')}</span>{schedule.groupNumber != null && <span className="ml-4">Group {schedule.groupNumber}</span>}</div>
-          <div className="overflow-x-auto p-4"><ScheduleGrid events={schedule.events || []} /></div>
+        <div className="space-y-5">
+          {schedule.kind === 'advising' && schedule.state === 'draft' && (
+            <ScheduleValidationPanel validation={schedule.validation} credit={schedule.credit} />
+          )}
+          <div className="overflow-hidden rounded-xl border border-gray-200 bg-white">
+            <div className="border-b border-gray-200 px-5 py-4 text-sm text-gray-600">Status: <span className="font-semibold capitalize text-gray-900">{schedule.state.replace(/_/g, ' ')}</span>{schedule.groupNumber != null && <span className="ml-4">Group {schedule.groupNumber}</span>}</div>
+            <div className="overflow-x-auto p-4"><ScheduleGrid events={schedule.events || []} /></div>
+          </div>
         </div>
       )}
     </section>
