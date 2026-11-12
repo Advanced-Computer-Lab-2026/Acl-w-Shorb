@@ -45,6 +45,134 @@ function paymentSummary(record, request) {
   };
 }
 
+// Req 92/94: confirm adding the approved amount to the next installment.
+export async function confirmMyExtraHoursDeferral(req, res) {
+  const filter = approvedRequestsFor(req.user);
+  if (!mongoose.isObjectIdOrHexString(req.params.id)) throw httpError(400, 'Invalid extra-hours request ID.');
+
+  const request = await ExtraHoursRequest.findOne({ ...filter, _id: req.params.id });
+  if (!request) throw httpError(404, 'Approved extra-hours request not found.');
+  if (request.settlement?.option !== E.SETTLEMENT_OPTIONS.DEFER) {
+    throw httpError(409, 'Choose add to next installment before confirming the deferred charge.');
+  }
+  if (request.settlement?.status !== E.SETTLEMENT_STATUS.AWAITING_PAYMENT_CHOICE) {
+    throw httpError(409, 'This extra-hours request is no longer awaiting installment confirmation.');
+  }
+
+  const student = await Student.findById(req.user._id).select('studentId fullName email role studentType').lean();
+  if (!student) throw httpError(404, 'Student profile not found.');
+  const now = new Date();
+  const reference = `DEF-${now.getUTCFullYear()}-${randomUUID().slice(0, 12).toUpperCase()}`;
+
+  await mongoose.connection.transaction(async (session) => {
+    const record = new FinancialRecord({
+      kind: E.FINANCIAL_RECORD_KINDS.DEFERRED_CHARGE,
+      reference,
+      student: student._id,
+      studentSnapshot: personSnapshot(student),
+      extraHoursRequest: request._id,
+      term: request.term,
+      amount: request.totalCost,
+      currency: request.currency,
+      status: E.FINANCIAL_RECORD_STATUS.OUTSTANDING,
+      deferral: {
+        installmentTerm: request.term,
+        installmentLabel: 'Next university installment',
+        confirmedAt: now,
+      },
+      document: { number: `DEF-CNF-${now.getUTCFullYear()}-${randomUUID().slice(0, 10).toUpperCase()}`, issuedAt: now },
+      idempotencyKey: `extra-hours:${request._id}:deferred`,
+      history: [{
+        from: E.SETTLEMENT_STATUS.AWAITING_PAYMENT_CHOICE,
+        to: E.SETTLEMENT_STATUS.DEFERRED,
+        by: personSnapshot(student),
+        at: now,
+      }],
+    });
+    await record.save({ session });
+
+    const schedule = await activateExtraHours(request, student, session);
+    request.set({
+      schedule: schedule._id,
+      activatedAt: now,
+      settlement: {
+        ...request.settlement.toObject(),
+        status: E.SETTLEMENT_STATUS.DEFERRED,
+        settledAt: now,
+        activeRecord: record._id,
+      },
+    });
+    request.history.push({
+      from: E.SETTLEMENT_STATUS.AWAITING_PAYMENT_CHOICE,
+      to: E.SETTLEMENT_STATUS.DEFERRED,
+      by: personSnapshot(student),
+      at: now,
+      note: 'Extra-hours amount added to the next university installment.',
+    });
+    await request.save({ session });
+    res.locals.confirmation = {
+      ...paymentSummary(record, request),
+      recordStatus: record.status,
+    };
+  });
+
+  res.json({ id: String(request._id), settlement: settlementSummary(request), confirmation: res.locals.confirmation });
+}
+
+function settlementOptionFor(record) {
+  if (record.kind === E.FINANCIAL_RECORD_KINDS.PAYMENT) return E.SETTLEMENT_OPTIONS.PAY_NOW;
+  if (record.kind === E.FINANCIAL_RECORD_KINDS.DEFERRED_CHARGE) return E.SETTLEMENT_OPTIONS.DEFER;
+  return null;
+}
+
+function financialSummary(record, request) {
+  return {
+    id: String(record._id),
+    requestId: String(record.extraHoursRequest),
+    kind: record.kind,
+    reference: record.reference,
+    amount: record.amount,
+    currency: record.currency,
+    status: record.status,
+    option: settlementOptionFor(record),
+    settlementStatus: request?.settlement?.status ?? null,
+    method: record.payment?.method ?? null,
+    attempt: record.payment?.attempt ?? null,
+    transactionReference: record.payment?.gatewayTransactionId ?? null,
+    createdAt: record.createdAt,
+    paidAt: record.payment?.paidAt ?? null,
+    installment: record.deferral?.installmentLabel ? {
+      label: record.deferral.installmentLabel,
+      dueDate: record.deferral.installmentDueDate ?? null,
+    } : null,
+    confirmedAt: record.deferral?.confirmedAt ?? null,
+  };
+}
+
+function documentSummary(record) {
+  const isDeferred = record.kind === E.FINANCIAL_RECORD_KINDS.DEFERRED_CHARGE;
+  return {
+    type: isDeferred ? 'deferred_payment_confirmation' : 'payment_receipt',
+    title: isDeferred ? 'Deferred-payment confirmation' : 'Payment receipt',
+    reference: record.reference,
+    amount: record.amount,
+    currency: record.currency,
+    status: record.status,
+    settlementOption: settlementOptionFor(record),
+    ...(isDeferred ? {
+      installment: {
+        label: record.deferral?.installmentLabel ?? null,
+        dueDate: record.deferral?.installmentDueDate ?? null,
+      },
+      confirmationDate: record.deferral?.confirmedAt ?? null,
+    } : {
+      paymentMethod: record.payment?.method ?? null,
+      transactionReference: record.payment?.gatewayTransactionId ?? record.reference,
+      paidAt: record.payment?.paidAt ?? null,
+    }),
+  };
+}
+
 function sectionFor(sections, type, student) {
   return sections
     .filter((section) => section.type === type)
@@ -204,9 +332,18 @@ export async function payMyExtraHoursRequest(req, res) {
   if (request.settlement?.option !== E.SETTLEMENT_OPTIONS.PAY_NOW) {
     throw httpError(409, 'Choose pay now before selecting a payment method.');
   }
+  const retryingGateway = [E.SETTLEMENT_STATUS.FAILED, E.SETTLEMENT_STATUS.CANCELLED]
+    .includes(request.settlement?.status);
   if (![E.SETTLEMENT_STATUS.AWAITING_PAYMENT_CHOICE, E.SETTLEMENT_STATUS.FAILED, E.SETTLEMENT_STATUS.CANCELLED]
     .includes(request.settlement?.status)) {
     throw httpError(409, 'This extra-hours request is not available for payment.');
+  }
+  if (retryingGateway && method !== E.PAYMENT_METHODS.GATEWAY) {
+    throw httpError(409, 'Only a third-party gateway payment can be retried.');
+  }
+  const gatewayOutcome = req.body?.gatewayOutcome ?? 'success';
+  if (!['success', E.SETTLEMENT_STATUS.FAILED, E.SETTLEMENT_STATUS.CANCELLED].includes(gatewayOutcome)) {
+    throw httpError(400, 'Invalid sandbox gateway outcome.');
   }
 
   const student = await Student.findById(req.user._id).select('studentId fullName email role studentType walletBalance').lean();
@@ -214,11 +351,17 @@ export async function payMyExtraHoursRequest(req, res) {
   const now = new Date();
   const reference = `TXN-${now.getUTCFullYear()}-${randomUUID().slice(0, 12).toUpperCase()}`;
   const gatewayTransactionId = method === E.PAYMENT_METHODS.GATEWAY ? `SANDBOX-${randomUUID()}` : undefined;
+  const previousRecord = await FinancialRecord.findOne({ extraHoursRequest: request._id })
+    .sort({ 'payment.attempt': -1, createdAt: -1 }).select('payment.attempt').lean();
+  const attempt = (previousRecord?.payment?.attempt || 0) + 1;
+  const outcomeStatus = gatewayOutcome === 'success' ? E.FINANCIAL_RECORD_STATUS.SUCCEEDED : gatewayOutcome;
+  const settlementStatus = gatewayOutcome === 'success' ? E.SETTLEMENT_STATUS.PAID : gatewayOutcome;
 
   await mongoose.connection.transaction(async (session) => {
     const previousStatus = request.settlement.status;
+    const shouldActivate = gatewayOutcome === 'success';
     let walletTransaction;
-    if (method === E.PAYMENT_METHODS.WALLET) {
+    if (method === E.PAYMENT_METHODS.WALLET && shouldActivate) {
       const updatedStudent = await Student.findOneAndUpdate(
         { _id: student._id, walletBalance: { $gte: request.totalCost } },
         { $inc: { walletBalance: -request.totalCost } },
@@ -249,15 +392,20 @@ export async function payMyExtraHoursRequest(req, res) {
       status: E.FINANCIAL_RECORD_STATUS.SUCCEEDED,
       payment: {
         method,
-        attempt: 1,
+        attempt,
         ...(method === E.PAYMENT_METHODS.GATEWAY
           ? { gatewayProvider: 'sandbox', gatewayTransactionId } : {}),
         ...(walletTransaction ? { walletTransaction: walletTransaction._id } : {}),
-        paidAt: now,
+        ...(shouldActivate ? { paidAt: now } : {}),
+        ...(method === E.PAYMENT_METHODS.GATEWAY && !shouldActivate
+          ? { failureReason: gatewayOutcome } : {}),
       },
-      document: { number: `RCPT-${now.getUTCFullYear()}-${randomUUID().slice(0, 10).toUpperCase()}`, issuedAt: now },
-      idempotencyKey: `extra-hours:${request._id}:${method}`,
-      history: [{ from: previousStatus, to: E.SETTLEMENT_STATUS.PAID, by: personSnapshot(student), at: now }],
+      ...(shouldActivate ? {
+        document: { number: `RCPT-${now.getUTCFullYear()}-${randomUUID().slice(0, 10).toUpperCase()}`, issuedAt: now },
+      } : {}),
+      idempotencyKey: `extra-hours:${request._id}:${method}:${attempt}`,
+      status: outcomeStatus,
+      history: [{ from: previousStatus, to: settlementStatus, by: personSnapshot(student), at: now }],
     });
     await record.save({ session });
     if (walletTransaction) {
@@ -265,29 +413,67 @@ export async function payMyExtraHoursRequest(req, res) {
       await walletTransaction.save({ session });
     }
 
-    const schedule = await activateExtraHours(request, student, session);
+    const schedule = shouldActivate ? await activateExtraHours(request, student, session) : null;
     request.set({
-      schedule: schedule._id,
+      ...(schedule ? { schedule: schedule._id, activatedAt: now } : {}),
       settlement: {
         ...request.settlement.toObject(),
         option: E.SETTLEMENT_OPTIONS.PAY_NOW,
-        status: E.SETTLEMENT_STATUS.PAID,
+        status: settlementStatus,
         chosenAt: request.settlement.chosenAt || now,
-        settledAt: now,
-        activeRecord: record._id,
+        ...(shouldActivate ? { settledAt: now, activeRecord: record._id } : { settledAt: null, activeRecord: null }),
       },
-      activatedAt: now,
     });
     request.history.push({
       from: previousStatus,
-      to: E.SETTLEMENT_STATUS.PAID,
+      to: settlementStatus,
       by: personSnapshot(student),
       at: now,
-      note: method === E.PAYMENT_METHODS.GATEWAY ? 'Sandbox gateway payment succeeded.' : 'Wallet payment succeeded.',
+      note: shouldActivate
+        ? (method === E.PAYMENT_METHODS.GATEWAY ? 'Sandbox gateway payment succeeded.' : 'Wallet payment succeeded.')
+        : `Sandbox gateway payment ${gatewayOutcome}.`,
     });
     await request.save({ session });
-    res.locals.payment = paymentSummary(record, request);
+    res.locals.payment = {
+      ...paymentSummary(record, request),
+      recordStatus: record.status,
+      retryable: !shouldActivate,
+    };
   });
 
   res.json({ id: String(request._id), payment: res.locals.payment });
+}
+
+// Req 97: return all payment and deferred-charge attempts owned by the student.
+export async function listMyExtraHoursFinancialHistory(req, res) {
+  const filter = approvedRequestsFor(req.user);
+  if (!mongoose.isObjectIdOrHexString(req.params.id)) throw httpError(400, 'Invalid extra-hours request ID.');
+  const request = await ExtraHoursRequest.findOne({ ...filter, _id: req.params.id }).select('_id settlement').lean();
+  if (!request) throw httpError(404, 'Approved extra-hours request not found.');
+  const records = await FinancialRecord.find({ student: req.user._id, extraHoursRequest: request._id })
+    .select('kind reference amount currency status payment.method payment.attempt payment.gatewayTransactionId payment.paidAt deferral document createdAt extraHoursRequest')
+    .sort({ createdAt: -1, _id: -1 }).lean();
+  res.set('Cache-Control', 'private, no-store');
+  res.json(records.map((record) => financialSummary(record, request)));
+}
+
+// Req 94: paid receipts and deferred confirmations are different document types.
+export async function getMyExtraHoursSettlementDocument(req, res) {
+  const filter = approvedRequestsFor(req.user);
+  if (!mongoose.isObjectIdOrHexString(req.params.id)) throw httpError(400, 'Invalid extra-hours request ID.');
+  const request = await ExtraHoursRequest.findOne({ ...filter, _id: req.params.id }).select('_id settlement').lean();
+  if (!request) throw httpError(404, 'Approved extra-hours request not found.');
+  const record = await FinancialRecord.findOne({
+    _id: req.params.recordId,
+    student: req.user._id,
+    extraHoursRequest: request._id,
+    status: { $in: [E.FINANCIAL_RECORD_STATUS.SUCCEEDED, E.FINANCIAL_RECORD_STATUS.OUTSTANDING] },
+  }).lean();
+  if (!record) throw httpError(404, 'Settlement document not found.');
+  const document = documentSummary(record);
+  if (req.query.download === 'true') {
+    res.set('Content-Disposition', `attachment; filename="${document.type}-${record.reference}.json"`);
+  }
+  res.set('Cache-Control', 'private, no-store');
+  res.json(document);
 }

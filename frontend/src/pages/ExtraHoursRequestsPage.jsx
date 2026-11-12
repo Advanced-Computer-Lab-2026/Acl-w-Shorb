@@ -5,8 +5,11 @@ import PageShell from '../components/PageShell';
 import Button from '../components/ui/Button';
 import EmptyState from '../components/ui/EmptyState';
 import {
+  EXTRA_HOURS_FINANCIAL_STATUS_LABELS,
   EXTRA_HOURS_PAYMENT_METHODS,
+  EXTRA_HOURS_RECORD_STATUS,
   EXTRA_HOURS_SETTLEMENT_OPTIONS,
+  EXTRA_HOURS_SETTLEMENT_OPTION_LABELS,
   EXTRA_HOURS_SETTLEMENT_STATUS,
 } from '../constants/student';
 import errorMessage from '../utils/errorMessage';
@@ -21,6 +24,100 @@ function formatDate(value) {
 
 function money(value, currency) {
   return new Intl.NumberFormat('en-EG', { style: 'currency', currency }).format(value);
+}
+
+function financialStatus(value) {
+  return EXTRA_HOURS_FINANCIAL_STATUS_LABELS[value] || value;
+}
+
+function SettlementHistory({ request }) {
+  const [records, setRecords] = useState([]);
+  const [error, setError] = useState('');
+  const [document, setDocument] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    extraHoursApi.financialHistory(request.id)
+      .then((data) => { if (active) setRecords(data); })
+      .catch((requestError) => { if (active) setError(errorMessage(requestError, 'Settlement history could not be loaded.')); });
+    return () => { active = false; };
+  }, [request.id, request.settlement?.status]);
+
+  async function showDocument(record) {
+    try {
+      setDocument(await extraHoursApi.settlementDocument(request.id, record.id));
+    } catch (requestError) {
+      setError(errorMessage(requestError, 'The settlement document could not be loaded.'));
+    }
+  }
+
+  async function downloadDocument(record) {
+    try {
+      const data = await extraHoursApi.settlementDocument(request.id, record.id, true);
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = window.document.createElement('a');
+      link.href = url;
+      link.download = `${data.type}-${record.reference}.json`;
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch (requestError) {
+      setError(errorMessage(requestError, 'The settlement document could not be downloaded.'));
+    }
+  }
+
+  return (
+    <section aria-labelledby="settlement-history-title" className="space-y-5 border-t border-gray-200 pt-8">
+      <div>
+        <h2 id="settlement-history-title" className="text-xl font-semibold text-gray-900">Payment and deferred-charge history</h2>
+        <p className="mt-1 text-gray-600">Every attempt is kept here, including failed and cancelled gateway attempts.</p>
+      </div>
+      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+      {!records.length ? (
+        <p className="text-sm text-gray-600">No settlement records yet.</p>
+      ) : (
+        <ul className="divide-y divide-gray-200 rounded-xl border border-gray-200 bg-white">
+          {records.map((record) => (
+            <li key={record.id} className="space-y-3 p-5">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                <div>
+                  <p className="font-semibold text-gray-900">
+                    {record.kind === 'deferred_charge' ? 'Deferred charge' : 'Payment attempt'} {record.attempt ? `· Attempt ${record.attempt}` : ''}
+                  </p>
+                  <p className="mt-1 text-sm text-gray-600">{record.method || '—'} · {record.reference}</p>
+                </div>
+                <p className="font-semibold tabular-nums text-gray-900">{money(record.amount, record.currency)}</p>
+              </div>
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-gray-600">
+                <span>Status: <strong className="text-gray-900">{financialStatus(record.status)}</strong></span>
+                <span>Settlement option: <strong className="text-gray-900">
+                  {EXTRA_HOURS_SETTLEMENT_OPTION_LABELS[record.option] || 'Not recorded'}
+                </strong></span>
+                {record.transactionReference && <span>Transaction: {record.transactionReference}</span>}
+              </div>
+              {[EXTRA_HOURS_RECORD_STATUS.SUCCEEDED, EXTRA_HOURS_RECORD_STATUS.OUTSTANDING].includes(record.status) && (
+                <div className="flex flex-wrap gap-3">
+                  <Button type="button" variant="secondary" onClick={() => showDocument(record)}>View document</Button>
+                  <Button type="button" variant="secondary" onClick={() => downloadDocument(record)}>Download document</Button>
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {document && (
+        <div role="dialog" aria-labelledby="settlement-document-title" className="space-y-3 rounded-xl border border-indigo-200 bg-indigo-50 p-5">
+          <h3 id="settlement-document-title" className="font-semibold text-gray-900">{document.title}</h3>
+          <p className="text-sm text-gray-700">Reference: {document.reference}</p>
+          <p className="text-sm text-gray-700">Amount: {money(document.amount, document.currency)}</p>
+          {document.paymentMethod && <p className="text-sm text-gray-700">Payment method: {document.paymentMethod}</p>}
+          {document.transactionReference && <p className="text-sm text-gray-700">Transaction reference: {document.transactionReference}</p>}
+          {document.installment?.label && <p className="text-sm text-gray-700">Installment: {document.installment.label}</p>}
+          <Button type="button" variant="secondary" onClick={() => setDocument(null)}>Close document</Button>
+        </div>
+      )}
+    </section>
+  );
 }
 
 function RequestList({ requests }) {
@@ -136,12 +233,49 @@ function SettlementChoice({ request, onSaved }) {
   );
 }
 
+function DeferredConfirmation({ request, onConfirmed }) {
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  if (
+    request.settlement?.option !== EXTRA_HOURS_SETTLEMENT_OPTIONS.DEFER
+    || request.settlement?.status !== EXTRA_HOURS_SETTLEMENT_STATUS.AWAITING_PAYMENT_CHOICE
+  ) return null;
+
+  async function confirm() {
+    setSaving(true);
+    setError('');
+    try {
+      const result = await extraHoursApi.confirmDeferral(request.id);
+      onConfirmed(result);
+    } catch (requestError) {
+      setError(errorMessage(requestError, 'The installment confirmation could not be saved.'));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <section aria-labelledby="deferred-confirmation-title" className="space-y-4 border-t border-gray-200 pt-8">
+      <div>
+        <h2 id="deferred-confirmation-title" className="text-xl font-semibold text-gray-900">Confirm next installment</h2>
+        <p className="mt-1 text-gray-600">Confirm that {money(request.totalCost, request.currency)} should be added to your next university installment.</p>
+      </div>
+      <Button type="button" onClick={confirm} loading={saving} loadingText="Saving confirmation">Confirm and add to installment</Button>
+      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+    </section>
+  );
+}
+
 function PaymentActions({ request, onPaid }) {
   const [saving, setSaving] = useState('');
   const [error, setError] = useState('');
   if (
     request.settlement?.option !== EXTRA_HOURS_SETTLEMENT_OPTIONS.PAY_NOW
-    || request.settlement?.status !== EXTRA_HOURS_SETTLEMENT_STATUS.AWAITING_PAYMENT_CHOICE
+    || ![
+      EXTRA_HOURS_SETTLEMENT_STATUS.AWAITING_PAYMENT_CHOICE,
+      EXTRA_HOURS_SETTLEMENT_STATUS.FAILED,
+      EXTRA_HOURS_SETTLEMENT_STATUS.CANCELLED,
+    ].includes(request.settlement?.status)
   ) return null;
 
   async function pay(method) {
@@ -161,10 +295,14 @@ function PaymentActions({ request, onPaid }) {
     <section aria-labelledby="payment-title" className="space-y-5 border-t border-gray-200 pt-8">
       <div>
         <h2 id="payment-title" className="text-xl font-semibold text-gray-900">Pay approved amount</h2>
-        <p className="mt-1 max-w-2xl text-gray-600">Choose one payment method. The approved courses activate only after payment succeeds.</p>
+        <p className="mt-1 max-w-2xl text-gray-600">
+          {request.settlement?.status === EXTRA_HOURS_SETTLEMENT_STATUS.AWAITING_PAYMENT_CHOICE
+            ? 'Choose one payment method. The approved courses activate only after payment succeeds.'
+            : 'The previous gateway attempt did not complete. Try the sandbox gateway again.'}
+        </p>
       </div>
       <div className="flex flex-wrap gap-3">
-        <Button
+        {request.settlement?.status === EXTRA_HOURS_SETTLEMENT_STATUS.AWAITING_PAYMENT_CHOICE && <Button
           type="button"
           onClick={() => pay(EXTRA_HOURS_PAYMENT_METHODS.WALLET)}
           loading={saving === EXTRA_HOURS_PAYMENT_METHODS.WALLET}
@@ -172,7 +310,7 @@ function PaymentActions({ request, onPaid }) {
           disabled={Boolean(saving)}
         >
           Pay from wallet
-        </Button>
+        </Button>}
         <Button
           type="button"
           variant="secondary"
@@ -279,6 +417,10 @@ function RequestDetail({ request: initialRequest }) {
         request={request}
         onSaved={(settlement) => setRequest((current) => ({ ...current, settlement }))}
       />
+      <DeferredConfirmation
+        request={request}
+        onConfirmed={(result) => setRequest((current) => ({ ...current, settlement: result.settlement }))}
+      />
       <PaymentActions
         request={request}
         onPaid={(result) => {
@@ -295,6 +437,7 @@ function RequestDetail({ request: initialRequest }) {
         </section>
       )}
       <p className="break-all text-sm text-gray-500">Request reference: {request.id}</p>
+      <SettlementHistory request={request} />
     </div>
   );
 }

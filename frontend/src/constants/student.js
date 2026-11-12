@@ -6,12 +6,32 @@ export const EXTRA_HOURS_SETTLEMENT_OPTIONS = Object.freeze({
   PAY_NOW: 'pay_now',
   DEFER: 'defer_to_installment',
 });
+export const EXTRA_HOURS_SETTLEMENT_OPTION_LABELS = Object.freeze({
+  pay_now: 'Pay now',
+  defer_to_installment: 'Add to next installment',
+});
 export const EXTRA_HOURS_SETTLEMENT_STATUS = Object.freeze({
   AWAITING_PAYMENT_CHOICE: 'awaiting_payment_choice',
+  FAILED: 'failed',
+  CANCELLED: 'cancelled',
+});
+export const EXTRA_HOURS_RECORD_STATUS = Object.freeze({
+  SUCCEEDED: 'succeeded',
+  OUTSTANDING: 'outstanding',
 });
 export const EXTRA_HOURS_PAYMENT_METHODS = Object.freeze({
   WALLET: 'wallet',
   GATEWAY: 'gateway',
+});
+export const EXTRA_HOURS_FINANCIAL_STATUS_LABELS = Object.freeze({
+  initiated: 'Initiated',
+  succeeded: 'Succeeded',
+  failed: 'Failed',
+  cancelled: 'Cancelled',
+  refunded: 'Refunded',
+  outstanding: 'Outstanding',
+  settled: 'Settled',
+  voided: 'Voided',
 });
 
 // Student directory labels (Req 50-52). Must match WORKFLOW_STATUS, BLOCKING_STEPS, ADVISING_REASONS and
