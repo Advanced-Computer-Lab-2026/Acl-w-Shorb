@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { scheduleApi } from '../api/scheduleApi';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import ScheduleGrid from '../components/ScheduleGrid';
 import FullPageLoader from '../components/FullPageLoader';
 import PrintButton from '../components/PrintButton';

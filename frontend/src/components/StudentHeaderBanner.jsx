@@ -1,4 +1,3 @@
-import React from 'react';
 import { User, FileText, CheckCircle2, Clock, AlertTriangle, PlusCircle } from 'lucide-react';
 import useAuth from '../context/useAuth'; // Import the auth context to check roles
 

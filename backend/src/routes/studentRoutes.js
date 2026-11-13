@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { getStudents, getStudentById } from '../controllers/userController.js';
+import { getStudents, getStudentById, getWorkflowDashboard } from '../controllers/userController.js';
 import { assignAdvisor, getAdvisorFilterOptions, getMyAdvisor } from '../controllers/studentController.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { ROLES } from '../constants/index.js';
@@ -21,6 +21,8 @@ router.get('/me/advisor', requireAuth, requireRole(ROLES.STUDENT), getMyAdvisor)
  * @access  Advisor, Coordinator, Administrator
  */
 router.get('/advisor-options', requireAuth, requireRole(ROLES.ADVISOR, ROLES.COORDINATOR, ROLES.ADMINISTRATOR), getAdvisorFilterOptions);
+
+router.get('/workflow-dashboard', requireAuth, requireRole(ROLES.COORDINATOR, ROLES.ADMINISTRATOR), getWorkflowDashboard);
 
 /**
  * @route   GET /api/students

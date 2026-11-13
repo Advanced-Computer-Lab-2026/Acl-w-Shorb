@@ -1,42 +1,46 @@
+import { lazy, Suspense } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, Outlet } from 'react-router-dom';
-import LoginPage from './pages/LoginPage';
-import ForgotPasswordPage from './pages/ForgotPasswordPage';
-import PlaceholderHome from './pages/PlaceholderHome';
-import ProfilePage from './pages/ProfilePage';
-import NotificationsPage from './pages/NotificationsPage';
-import StudentSwapsPage from './pages/StudentSwapsPage';
-import SlotChangeRequestPage from './pages/SlotChangeRequestPage';
-import StudentSchedulePage from './pages/StudentSchedulePage';
-import StudentScheduleLookup from './pages/StudentScheduleLookup';
-import SwapDestinationsPage from './pages/SwapDestinationsPage';
-import StudentManagementPage from './pages/StudentManagementPage';
-import StudentDetailPage, { StudentOverviewPage, StudentProfilePage, StudentAcademicHistoryPage, StudentSchedulingPreferencesPage } from './pages/StudentDetailPage';
-import StudentRecordSchedulePage from './pages/StudentRecordSchedulePage';
-import TransactionHistoryPage from './pages/TransactionHistoryPage';
-import FinancialRecordsPage from './pages/FinancialRecordsPage';
-import FinancialRecordDetailPage from './pages/FinancialRecordDetailPage';
-import AcademicHistoryPage from './pages/AcademicHistoryPage';
-import SchedulingPreferencesPage from './pages/SchedulingPreferencesPage';
+const LoginPage = lazy(() => import('./pages/LoginPage'));
+const ForgotPasswordPage = lazy(() => import('./pages/ForgotPasswordPage'));
+const PlaceholderHome = lazy(() => import('./pages/PlaceholderHome'));
+const ProfilePage = lazy(() => import('./pages/ProfilePage'));
+const NotificationsPage = lazy(() => import('./pages/NotificationsPage'));
+const StudentSwapsPage = lazy(() => import('./pages/StudentSwapsPage'));
+const SlotChangeRequestPage = lazy(() => import('./pages/SlotChangeRequestPage'));
+const StudentSchedulePage = lazy(() => import('./pages/StudentSchedulePage'));
+const StudentScheduleLookup = lazy(() => import('./pages/StudentScheduleLookup'));
+const SwapDestinationsPage = lazy(() => import('./pages/SwapDestinationsPage'));
+const StudentManagementPage = lazy(() => import('./pages/StudentManagementPage'));
+const StudentDetailPage = lazy(() => import('./pages/StudentDetailPage'));
+const StudentOverviewPage = lazy(() => import('./pages/StudentDetailPage').then((module) => ({ default: module.StudentOverviewPage })));
+const StudentProfilePage = lazy(() => import('./pages/StudentDetailPage').then((module) => ({ default: module.StudentProfilePage })));
+const StudentAcademicHistoryPage = lazy(() => import('./pages/StudentDetailPage').then((module) => ({ default: module.StudentAcademicHistoryPage })));
+const StudentSchedulingPreferencesPage = lazy(() => import('./pages/StudentDetailPage').then((module) => ({ default: module.StudentSchedulingPreferencesPage })));
+const StudentRecordSchedulePage = lazy(() => import('./pages/StudentRecordSchedulePage'));
+const TransactionHistoryPage = lazy(() => import('./pages/TransactionHistoryPage'));
+const AcademicHistoryPage = lazy(() => import('./pages/AcademicHistoryPage'));
+const SchedulingPreferencesPage = lazy(() => import('./pages/SchedulingPreferencesPage'));
 import AuthProvider from './context/AuthProvider';
 import ProtectedRoute from './components/ProtectedRoute';
 import StudentTypeRoute from './components/StudentTypeRoute';
 import GuestRoute from './components/GuestRoute';
 import RedirectHome from './components/RedirectHome';
 
-import CourseDetails from './pages/CourseDetailPage'
+const CourseDetails = lazy(() => import('./pages/CourseDetailPage'));
 
 import AppLayout from './components/layout/AppLayout';
-import CourseCataloguePage from './pages/admin/CourseCataloguePage';
-import CourseDetailsPage from './pages/admin/CourseDetailsPage';
-import CourseFormPage from './pages/admin/CourseFormPage';
-import CourseOfferingsPage from './pages/admin/CourseOfferingsPage';
-import CourseOfferingDetailPage from './pages/admin/CourseOfferingDetailPage';
-import AcademicTermsPage from './pages/admin/AcademicTermsPage';
-import UserAccountsPage from './pages/admin/UserAccountsPage';
-import AdvisorManagementPage from './pages/AdvisorManagementPage';
-import ScheduleTemplatesPage from './pages/coordinator/ScheduleTemplatesPage';
-import TemplateBuilderPage from './pages/coordinator/TemplateBuilderPage';
-import TemplateDetailPage from './pages/coordinator/TemplateDetailPage';
+const CourseCataloguePage = lazy(() => import('./pages/admin/CourseCataloguePage'));
+const CourseDetailsPage = lazy(() => import('./pages/admin/CourseDetailsPage'));
+const CourseFormPage = lazy(() => import('./pages/admin/CourseFormPage'));
+const CourseOfferingsPage = lazy(() => import('./pages/admin/CourseOfferingsPage'));
+const CourseOfferingDetailPage = lazy(() => import('./pages/admin/CourseOfferingDetailPage'));
+const AcademicTermsPage = lazy(() => import('./pages/admin/AcademicTermsPage'));
+const UserAccountsPage = lazy(() => import('./pages/admin/UserAccountsPage'));
+const AdvisorManagementPage = lazy(() => import('./pages/AdvisorManagementPage'));
+const ScheduleTemplatesPage = lazy(() => import('./pages/coordinator/ScheduleTemplatesPage'));
+const TemplateBuilderPage = lazy(() => import('./pages/coordinator/TemplateBuilderPage'));
+const TemplateDetailPage = lazy(() => import('./pages/coordinator/TemplateDetailPage'));
+const WorkflowDashboardPage = lazy(() => import('./pages/coordinator/WorkflowDashboardPage'));
 
 import { ROLES } from './constants/roles';
 import { STUDENT_TYPES } from './constants/student';
@@ -46,7 +50,8 @@ function App() {
   return (
     <AuthProvider>
       <Router>
-        <Routes>
+        <Suspense fallback={<div className="flex min-h-screen items-center justify-center bg-gray-50 text-sm text-gray-600">Loading page...</div>}>
+          <Routes>
           <Route path="/login" element={<GuestRoute><LoginPage /></GuestRoute>} />
           <Route path="/forgot-password" element={<GuestRoute><ForgotPasswordPage /></GuestRoute>} />
 
@@ -84,7 +89,11 @@ function App() {
               <Route path=":id/edit" element={<TemplateBuilderPage />} />
             </Route>
             <Route path="/coordinator/advisors" element={<ProtectedRoute roles={[ROLES.COORDINATOR]}><AdvisorManagementPage /></ProtectedRoute>} />
-            <Route path="/coordinator/*" element={<ProtectedRoute roles={[ROLES.COORDINATOR]}><PlaceholderHome /></ProtectedRoute>} />
+            <Route path="/coordinator" element={<ProtectedRoute roles={[ROLES.COORDINATOR]}><Outlet /></ProtectedRoute>}>
+              <Route index element={<WorkflowDashboardPage />} />
+              <Route path="dashboard" element={<WorkflowDashboardPage />} />
+              <Route path="*" element={<PlaceholderHome />} />
+            </Route>
             <Route path="/courses/:termId/:courseId" element={<ProtectedRoute roles={[ROLES.STUDENT]}><CourseDetails /></ProtectedRoute>} />
             <Route path="/admin" element={<ProtectedRoute roles={[ROLES.ADMINISTRATOR]}><Outlet /></ProtectedRoute>}>
               <Route index element={<PlaceholderHome />} />
@@ -103,7 +112,8 @@ function App() {
           {/* /login itself sends logged-in users to their home */}
           <Route path="/" element={<Navigate to="/login" replace />} />
           <Route path="*" element={<RedirectHome message={LOGIN_REQUIRED_MESSAGE} />} />
-        </Routes>
+          </Routes>
+        </Suspense>
       </Router>
     </AuthProvider>
   );

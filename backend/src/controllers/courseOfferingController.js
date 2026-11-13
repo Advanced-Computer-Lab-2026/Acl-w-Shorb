@@ -20,6 +20,16 @@ export async function listOfferings(req, res) {
   res.json(await offerings.listOfferings(req.query));
 }
 
+// POST /api/course-offerings/duplicate/preview  { sourceTerm, targetTerm } (Req 24)
+export async function previewDuplicate(req, res) {
+  res.json(await offerings.previewDuplicateOfferings(req.body ?? {}));
+}
+
+// POST /api/course-offerings/duplicate  { sourceTerm, targetTerm } (Req 24)
+export async function duplicate(req, res) {
+  res.json(await offerings.duplicateOfferings(req.body ?? {}, req.user));
+}
+
 // GET /api/course-offerings/:id  → offering with every slot and its remaining capacity (Req 23)
 export async function getOffering(req, res) {
   res.json({ offering: await offerings.getOfferingDetails(req.params.id) });

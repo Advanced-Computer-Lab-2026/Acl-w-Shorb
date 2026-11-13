@@ -54,7 +54,7 @@ export const NAV_LINKS = Object.freeze({
     ...COMMON_LINKS,
   ],
   [ROLES.COORDINATOR]: [
-    { to: '/coordinator', label: 'Dashboard', icon: LayoutDashboard, end: true },
+    { to: '/coordinator', label: 'Pending Work', icon: LayoutDashboard, end: true },
     { to: '/students', label: 'Student Management', icon: UsersRound, end: false },
     { to: '/coordinator/advisors', label: 'Advisor Management', icon: UserCheck, end: true },
     { to: '/coordinator/templates', label: 'Schedule Templates', icon: LayoutTemplate, end: false },
