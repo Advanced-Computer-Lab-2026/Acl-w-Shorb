@@ -84,6 +84,10 @@ financialRecordSchema.index({ kind: 1, status: 1, createdAt: -1 });
 financialRecordSchema.index({ student: 1, createdAt: -1 });
 financialRecordSchema.index({ extraHoursRequest: 1, createdAt: -1 });
 financialRecordSchema.index({ 'studentSnapshot.studentId': 1 });
+// R100 date filter: the relevant date is paidAt, else deferral.confirmedAt, else createdAt.
+financialRecordSchema.index({ 'payment.paidAt': 1 });
+financialRecordSchema.index({ 'deferral.confirmedAt': 1 });
+financialRecordSchema.index({ createdAt: -1 });
 // A request can be successfully paid / deferred only once at a time.
 financialRecordSchema.index(
   { extraHoursRequest: 1 },

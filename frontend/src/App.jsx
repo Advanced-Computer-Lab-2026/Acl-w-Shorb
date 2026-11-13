@@ -19,6 +19,8 @@ const StudentAcademicHistoryPage = lazy(() => import('./pages/StudentDetailPage'
 const StudentSchedulingPreferencesPage = lazy(() => import('./pages/StudentDetailPage').then((module) => ({ default: module.StudentSchedulingPreferencesPage })));
 const StudentRecordSchedulePage = lazy(() => import('./pages/StudentRecordSchedulePage'));
 const TransactionHistoryPage = lazy(() => import('./pages/TransactionHistoryPage'));
+const FinancialRecordsPage = lazy(() => import('./pages/FinancialRecordsPage'));
+const FinancialRecordDetailPage = lazy(() => import('./pages/FinancialRecordDetailPage'));
 const AcademicHistoryPage = lazy(() => import('./pages/AcademicHistoryPage'));
 const SchedulingPreferencesPage = lazy(() => import('./pages/SchedulingPreferencesPage'));
 import AuthProvider from './context/AuthProvider';
@@ -66,6 +68,8 @@ function App() {
 
           <Route element={<ProtectedRoute><AppLayout /></ProtectedRoute>}>
             <Route path="/profile" element={<ProfilePage />} />
+            <Route path="/financial-records" element={<ProtectedRoute roles={[ROLES.ADMINISTRATOR, ROLES.COORDINATOR]}><FinancialRecordsPage /></ProtectedRoute>} />
+            <Route path="/financial-records/:id" element={<ProtectedRoute roles={[ROLES.ADMINISTRATOR, ROLES.COORDINATOR]}><FinancialRecordDetailPage /></ProtectedRoute>} />
             <Route path="/notifications" element={<NotificationsPage />} />
             <Route path="/extra-hours" element={<ProtectedRoute roles={[ROLES.ADVISOR, ROLES.COORDINATOR, ROLES.STUDENT]}><Outlet /></ProtectedRoute>}>
               <Route index element={<ExtraHoursListPage />} />
