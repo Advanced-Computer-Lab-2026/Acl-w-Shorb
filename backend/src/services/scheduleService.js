@@ -49,7 +49,8 @@ export const mapToGridEvents = (list = []) => {
 };
 
 // The student's workflow term, or the current term for a student who has no schedule yet.
-async function activeTermFor(student) {
+/** The term My Schedule shows: the student's workflow term, else the current term. Also used by calendar sync (R116). */
+export async function activeTermFor(student) {
   return student.workflow?.term ?? (await getCurrentTerm())._id;
 }
 
