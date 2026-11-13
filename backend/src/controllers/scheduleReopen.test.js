@@ -5,13 +5,14 @@ import assert from 'node:assert/strict';
 
 import app from '../app.js';
 import * as E from '../constants/index.js';
-import { Schedule, ScheduleActivity, Student } from '../models/index.js';
+import { Schedule, ScheduleActivity, Staff, Student } from '../models/index.js';
 import {
   RUN, api, tokenFor, connectDb, disconnectDb, cleanupFixtures,
   startTestServer, stopTestServer, makeStudent, makeStaff, ensureCurrentTerm, makeSchedule,
 } from './swapRequestTestUtils.js';
 
 let advisor;
+let removedAdvisor;
 let coordinator;
 let administrator;
 let term;
@@ -21,6 +22,10 @@ before(async () => {
   await connectDb();
   await startTestServer(app);
   advisor = await makeStaff({ name: `Reopen Advisor ${RUN}`, email: `reopen-advisor-${RUN}@guc.edu.eg`, role: E.ROLES.ADVISOR });
+  // Req 11/12: only Advisors in the advising system may reopen.
+  await Staff.updateOne({ _id: advisor._id }, { $set: { 'advising.isMember': true } });
+  advisor.advising = { isMember: true };
+  removedAdvisor = await makeStaff({ name: `Removed Advisor ${RUN}`, email: `reopen-removed-${RUN}@guc.edu.eg`, role: E.ROLES.ADVISOR });
   coordinator = await makeStaff({ name: `Reopen Coordinator ${RUN}`, email: `reopen-coordinator-${RUN}@guc.edu.eg`, role: E.ROLES.COORDINATOR });
   administrator = await makeStaff({ name: `Reopen Admin ${RUN}`, email: `reopen-admin-${RUN}@guc.edu.eg`, role: E.ROLES.ADMINISTRATOR });
   term = await ensureCurrentTerm();
@@ -43,6 +48,8 @@ async function processedAdvisingSchedule() {
   await Schedule.updateOne({ _id: schedule._id }, {
     $set: {
       processedAt: new Date(),
+      processedBy: { fullName: 'Earlier Advisor', email: 'earlier.advisor@guc.edu.eg' },
+      readyForReviewAt: new Date(),
       validation: { checkedAt: new Date(), isComplete: true, issues: [] },
     },
   });
@@ -67,6 +74,9 @@ test('Advisor reopens a processed advising schedule with a required reason', asy
   assert.equal(updated.validation.checkedAt, undefined);
   assert.equal(updated.lastReopenReason, 'The tutorial assignment needs correction.');
   assert.equal(String(updated.lastReopenedBy.user), String(advisor._id));
+  assert.equal(updated.processedAt, undefined, 'a reopened draft is no longer processed');
+  assert.equal(updated.processedBy, undefined);
+  assert.equal(updated.readyForReviewAt, undefined);
 
   const activity = await ScheduleActivity.findOne({ schedule: schedule._id, action: E.SCHEDULE_ACTIVITY_ACTIONS.REOPENED }).lean();
   assert.equal(activity.reason, 'The tutorial assignment needs correction.');
@@ -120,4 +130,10 @@ test('Administrators and unauthenticated users cannot reopen schedules', async (
   assert.equal((await api(`/schedule/${schedule._id}/reopen`, {
     method: 'PATCH', json: { reason: 'Anonymous attempt.' },
   })).status, 401);
+});
+
+test('an Advisor removed from the advising system cannot reopen schedules', async () => {
+  const { schedule } = await processedAdvisingSchedule();
+  assert.equal((await reopen(schedule, removedAdvisor, 'Removed advisor attempt.')).status, 403);
+  assert.equal((await Schedule.findById(schedule._id).lean()).state, E.SCHEDULE_STATES.PROCESSED);
 });

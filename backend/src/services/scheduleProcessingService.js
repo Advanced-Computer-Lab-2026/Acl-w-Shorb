@@ -11,40 +11,12 @@ import {
 import httpError from '../utils/httpError.js';
 import personSnapshot from '../utils/personSnapshot.js';
 import { WorkflowService } from './workflowService.js';
+import { assertCanBuildDrafts } from './advisingDraftService.js';
+import { checkCompleteness, populateForValidation } from './scheduleValidationService.js';
 
 const idOf = (value) => value?._id || value;
-const issueMessage = (issue) => issue?.message || 'A blocking schedule validation issue remains.';
 
-/** Rechecks the completion facts available on the schedule itself. */
-export function processingProblems(schedule) {
-  const validation = schedule?.validation;
-  const problems = [];
-
-  if (!validation?.checkedAt) {
-    problems.push('Validate the schedule before processing it.');
-  }
-
-  const blockingIssues = (validation?.issues || []).filter((issue) => issue.blocking !== false);
-  problems.push(...blockingIssues.map(issueMessage));
-
-  if (validation?.checkedAt && !validation?.isComplete && blockingIssues.length === 0) {
-    problems.push('The latest validation does not mark this schedule as complete.');
-  }
-
-  const items = (schedule?.items || []).filter((item) => item.state !== E.SCHEDULE_ITEM_STATES.REVOKED);
-  if (!items.length) problems.push('Assign the required courses before processing this schedule.');
-
-  for (const item of items) {
-    const required = item.course?.requiredComponents || [];
-    for (const component of required) {
-      if (!item.sections?.[component]) {
-        problems.push(`${item.courseCode || item.course?.code || 'A course'} is missing its required ${component} slot.`);
-      }
-    }
-  }
-
-  return [...new Set(problems)];
-}
+export const EMPTY_PROCESS_MESSAGE = 'Assign the required courses before processing this schedule.';
 
 export function liveProcessingProblems({ pendingSlotChange, pendingApproval, unresolvedPaymentChoice }) {
   return [
@@ -55,6 +27,8 @@ export function liveProcessingProblems({ pendingSlotChange, pendingApproval, unr
 }
 
 export async function processAdvisingSchedule(scheduleId, staff) {
+  // Advisors must still be in the advising system (Req 11, 12); Coordinators always may.
+  assertCanBuildDrafts(staff);
   if (!mongoose.isValidObjectId(scheduleId)) throw httpError(400, 'Invalid schedule ID.');
 
   const session = await mongoose.startSession();
@@ -62,9 +36,8 @@ export async function processAdvisingSchedule(scheduleId, staff) {
 
   try {
     await session.withTransaction(async () => {
-      const schedule = await Schedule.findById(scheduleId, null, { session })
-        .populate({ path: 'student', select: 'fullName studentId studentType', options: { session } })
-        .populate({ path: 'items.course', select: 'code contactHours', options: { session } });
+      const schedule = await populateForValidation(Schedule.findById(scheduleId, null, { session }), session)
+        .populate({ path: 'student', select: 'fullName studentId studentType', options: { session } });
 
       if (!schedule) throw httpError(404, 'Schedule not found.');
       if (schedule.kind !== E.SCHEDULE_KINDS.ADVISING || schedule.student?.studentType !== E.STUDENT_TYPES.ADVISING) {
@@ -77,27 +50,23 @@ export async function processAdvisingSchedule(scheduleId, staff) {
       }
 
       const student = idOf(schedule.student);
-      const [pendingSlotChange, pendingMandatoryRemoval, pendingExtraHours, unresolvedPaymentChoice] = await Promise.all([
-        SlotChangeRequest.exists({ schedule: schedule._id, status: E.SLOT_CHANGE_STATUS.PENDING }).session(session),
-        MandatoryCourseRemovalRequest.exists({
-          student,
-          term: schedule.term,
-          'decision.status': E.DECISION_STATUS.PENDING,
-        }).session(session),
-        ExtraHoursRequest.exists({
-          student,
-          term: schedule.term,
-          'decision.status': E.DECISION_STATUS.PENDING,
-        }).session(session),
-        ExtraHoursRequest.exists({
-          student,
-          term: schedule.term,
-          'settlement.status': E.SETTLEMENT_STATUS.AWAITING_PAYMENT_CHOICE,
-        }).session(session),
-      ]);
+      // One query at a time: a transaction's session does not support concurrent operations.
+      const pendingSlotChange = await SlotChangeRequest.exists({
+        schedule: schedule._id, status: E.SLOT_CHANGE_STATUS.PENDING,
+      }).session(session);
+      const pendingMandatoryRemoval = await MandatoryCourseRemovalRequest.exists({
+        student, term: schedule.term, 'decision.status': E.DECISION_STATUS.PENDING,
+      }).session(session);
+      const pendingExtraHours = await ExtraHoursRequest.exists({
+        student, term: schedule.term, 'decision.status': E.DECISION_STATUS.PENDING,
+      }).session(session);
+      const unresolvedPaymentChoice = await ExtraHoursRequest.exists({
+        student, term: schedule.term, 'settlement.status': E.SETTLEMENT_STATUS.AWAITING_PAYMENT_CHOICE,
+      }).session(session);
 
+      // Req 79/81: validate now; a stored result can be stale.
       const problems = [
-        ...processingProblems(schedule),
+        ...await checkCompleteness(schedule, { session, emptyMessage: EMPTY_PROCESS_MESSAGE }),
         ...liveProcessingProblems({
           pendingSlotChange: Boolean(pendingSlotChange),
           pendingApproval: Boolean(pendingMandatoryRemoval || pendingExtraHours),

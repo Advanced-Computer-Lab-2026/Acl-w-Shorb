@@ -1,5 +1,6 @@
 /**
- * Live validation for an advising student's draft schedule (Req 79).
+ * Live validation for an advising student's draft schedule (Req 79), and the completeness gate
+ * that Ready for Student Review (Req 80) and Processing (Req 81) run before changing state.
  *
  * The collector is deliberately pure so the complete rule set can be tested without a database.
  * validateAdvisingSchedule() only loads the academic facts the collector needs.
@@ -9,81 +10,65 @@ import {
   CourseAttempt, CourseOffering, MandatoryCourseRemovalRequest,
 } from '../models/index.js';
 import { findClashes, describeMeeting } from '../utils/timetable.js';
+import { liveItems, mandatoryCandidates } from './advisingRules.js';
 
 const COMPONENTS = E.values(E.COMPONENT_TYPES);
 const TYPE_LABELS = { lecture: 'lecture', tutorial: 'tutorial', lab: 'lab' };
-const SEASON_ORDER = { winter: 0, spring: 1, summer: 2 };
-const ATTEMPT_TYPE_ORDER = {
-  [E.ATTEMPT_TYPES.REGULAR]: 0,
-  [E.ATTEMPT_TYPES.FIRST_MAKEUP]: 1,
-  [E.ATTEMPT_TYPES.SECOND_MAKEUP]: 2,
-  [E.ATTEMPT_TYPES.EXIT_EXAM]: 3,
-};
 
 const idOf = (value) => String(value?._id || value || '');
-const activeItems = (schedule) => (schedule.items || [])
-  .filter((item) => item.state !== E.SCHEDULE_ITEM_STATES.REVOKED);
+const studentIdOf = (schedule) => schedule.student?._id || schedule.student;
 const issue = (code, message, extra = {}) => ({ code, blocking: true, message, ...extra });
 
-function attemptOrder(attempt) {
-  return [
-    Number(attempt.academicYear?.slice(0, 4)) || 0,
-    SEASON_ORDER[attempt.season] ?? -1,
-    attempt.semesterNumber || 0,
-    ATTEMPT_TYPE_ORDER[attempt.attemptType] ?? -1,
-    new Date(attempt.createdAt || 0).getTime(),
-  ];
-}
-
-function isLaterAttempt(left, right) {
-  const a = attemptOrder(left);
-  const b = attemptOrder(right);
-  for (let index = 0; index < a.length; index += 1) {
-    if (a[index] !== b[index]) return a[index] > b[index];
-  }
-  return false;
-}
-
-function latestAttempts(attempts) {
-  const latest = new Map();
-  attempts.forEach((attempt) => {
-    const courseId = idOf(attempt.course);
-    if (courseId && (!latest.has(courseId) || isLaterAttempt(attempt, latest.get(courseId)))) {
-      latest.set(courseId, attempt);
-    }
-  });
-  return latest;
+/**
+ * What validateAdvisingSchedule() needs populated on a Schedule query. The schedule view, Req 80 and
+ * Req 81 all use this, so no caller can leave out a field a rule depends on (e.g. contactHours).
+ */
+export function populateForValidation(query, session) {
+  const options = session ? { session } : undefined;
+  return query
+    .populate({
+      path: 'items.course',
+      select: 'code name creditHours contactHours prerequisites',
+      populate: { path: 'prerequisites', select: 'code name', options },
+      options,
+    })
+    .populate({ path: 'items.offering', select: 'instructors status term', options })
+    .populate({ path: 'items.sections.lecture', options })
+    .populate({ path: 'items.sections.tutorial', options })
+    .populate({ path: 'items.sections.lab', options });
 }
 
 function sectionLabel(item, type, section) {
   return `${item.courseCode} ${section.label || `${TYPE_LABELS[type]} ${section.groupNumber}`}`;
 }
 
-/** Returns every issue; no rule short-circuits another rule. */
+/**
+ * Returns every issue; no rule short-circuits another rule.
+ * `mandatory` is advisingRules.mandatoryCandidates() (Req 61, approved removals already left out).
+ * When omitted it is derived from `attempts` + `approvedRemovalCourseIds`, so the draft-building
+ * screen and this panel always agree on which courses are mandatory.
+ */
 export function collectScheduleValidationIssues({
   schedule,
   attempts = [],
   publishedMandatoryCourseIds = [],
   approvedRemovalCourseIds = [],
+  mandatory = mandatoryCandidates(attempts, approvedRemovalCourseIds),
 }) {
   const issues = [];
-  const items = activeItems(schedule);
+  const items = liveItems(schedule);
   const scheduledCourseIds = new Set(items.map((item) => idOf(item.course)));
-  const approvedRemovals = new Set(approvedRemovalCourseIds.map(String));
   const publishedMandatory = new Set(publishedMandatoryCourseIds.map(String));
-  const latest = latestAttempts(attempts.filter((attempt) => attempt.result !== E.ATTEMPT_RESULTS.IN_PROGRESS));
   const passed = new Set(attempts
     .filter((attempt) => attempt.result === E.ATTEMPT_RESULTS.PASSED)
     .map((attempt) => idOf(attempt.course)));
 
-  latest.forEach((attempt, courseId) => {
-    const isMandatory = [E.ATTEMPT_RESULTS.FAILED, E.ATTEMPT_RESULTS.UNATTENDED].includes(attempt.result);
-    if (isMandatory && publishedMandatory.has(courseId)
-      && !approvedRemovals.has(courseId) && !scheduledCourseIds.has(courseId)) {
+  mandatory.forEach(({ courseId, courseCode }) => {
+    if (publishedMandatory.has(String(courseId)) && !scheduledCourseIds.has(String(courseId))) {
       issues.push(issue(
         E.VALIDATION_ISSUE_CODES.MISSING_MANDATORY_COURSE,
-        `${attempt.courseCode} is mandatory after the student's latest result and is offered this term. Add it before processing.`,
-        { course: attempt.course?._id || attempt.course },
+        `${courseCode} is mandatory after the student's latest result and is offered this term. Add it before processing.`,
+        { course: courseId },
       ));
     }
   });
@@ -105,10 +90,12 @@ export function collectScheduleValidationIssues({
       if (!section) return;
       const label = sectionLabel(item, type, section);
       blocks.push({ label, meetings: section.meetings || [], course: course?._id || item.course, section: section._id });
-      if (Number(section.assignedCount || 0) >= Number(section.capacity || 0)) {
+      // Every schedule already holds one seat in each of its own sections (Req 22, 76), so this
+      // schedule's seat is part of assignedCount: the section is only a problem when it is above capacity.
+      if (Number(section.assignedCount || 0) > Number(section.capacity || 0)) {
         issues.push(issue(
           E.VALIDATION_ISSUE_CODES.CAPACITY_EXCEEDED,
-          `${label} has no remaining seats (${section.assignedCount || 0}/${section.capacity || 0}). Choose another slot.`,
+          `${label} is over capacity (${section.assignedCount || 0}/${section.capacity || 0}). Choose another slot.`,
           { course: course?._id || item.course, section: section._id },
         ));
       }
@@ -164,31 +151,58 @@ export function collectScheduleValidationIssues({
   return issues;
 }
 
-/** Loads the student's academic facts and returns a fresh validation result for one schedule. */
-export async function validateAdvisingSchedule(schedule) {
-  const attempts = await CourseAttempt.find({ student: schedule.student })
-    .select('course courseCode academicYear season semesterNumber attemptType result createdAt').lean();
-  const latest = latestAttempts(attempts.filter((attempt) => attempt.result !== E.ATTEMPT_RESULTS.IN_PROGRESS));
-  const mandatoryCourseIds = [...latest.entries()]
-    .filter(([, attempt]) => [E.ATTEMPT_RESULTS.FAILED, E.ATTEMPT_RESULTS.UNATTENDED].includes(attempt.result))
-    .map(([courseId]) => courseId);
-  const [publishedOfferings, approvedRemovals] = await Promise.all([
-    CourseOffering.find({
+/**
+ * Loads the student's academic facts and returns a fresh validation result for one schedule.
+ * The schedule must be populated with populateForValidation(). Queries run one after another, so this
+ * is safe inside a transaction (a MongoDB session does not support concurrent operations).
+ */
+export async function validateAdvisingSchedule(schedule, { session = null } = {}) {
+  const student = studentIdOf(schedule);
+  const attempts = await CourseAttempt.find({ student })
+    .select('course courseCode courseName creditHours academicYear season attemptType result createdAt')
+    .session(session)
+    .lean();
+  // Removal requests belong to one term (Req 64, 69): an approval from another term does not apply.
+  const approvedRemovals = await MandatoryCourseRemovalRequest.find({
+    student,
+    term: schedule.term,
+    'decision.status': E.DECISION_STATUS.APPROVED,
+  }).select('course').session(session).lean();
+  const mandatory = mandatoryCandidates(attempts, approvedRemovals.map((request) => idOf(request.course)));
+  const publishedOfferings = mandatory.length
+    ? await CourseOffering.find({
       term: schedule.term,
-      course: { $in: mandatoryCourseIds },
+      course: { $in: mandatory.map((candidate) => candidate.courseId) },
       status: E.PUBLICATION_STATUS.PUBLISHED,
-    }).select('course').lean(),
-    MandatoryCourseRemovalRequest.find({
-      student: schedule.student,
-      'decision.status': E.DECISION_STATUS.APPROVED,
-    }).select('course').lean(),
-  ]);
+    }).select('course').session(session).lean()
+    : [];
+
   const issues = collectScheduleValidationIssues({
     schedule,
     attempts,
+    mandatory,
     publishedMandatoryCourseIds: publishedOfferings.map((offering) => idOf(offering.course)),
-    approvedRemovalCourseIds: approvedRemovals.map((request) => idOf(request.course)),
   });
   return { checkedAt: new Date(), isComplete: issues.length === 0, issues };
 }
 
+/**
+ * The completeness gate shared by Req 80 and Req 81. `validation` must be a FRESH result from
+ * validateAdvisingSchedule(), never the one stored on the schedule (that can be stale, or reset by a
+ * reopen, Req 82). MISSING_REQUIRED_SLOT already covers every lecture/tutorial/lab the course's
+ * contact hours require. An empty list means the schedule may move on.
+ */
+export function completenessProblems(schedule, validation, { emptyMessage }) {
+  const problems = (validation?.issues || [])
+    .filter((entry) => entry.blocking !== false)
+    .map((entry) => entry.message || 'A blocking schedule validation issue remains.');
+  if (!liveItems(schedule).length) problems.unshift(emptyMessage);
+  return [...new Set(problems)];
+}
+
+/** Validates now, stores the result on the (unsaved) schedule so the saved copy is current, and returns the gate's problems. */
+export async function checkCompleteness(schedule, { session = null, emptyMessage }) {
+  const validation = await validateAdvisingSchedule(schedule, { session });
+  schedule.validation = validation;
+  return completenessProblems(schedule, validation, { emptyMessage });
+}

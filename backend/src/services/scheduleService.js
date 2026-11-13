@@ -5,7 +5,8 @@ import ScheduleActivity from '../models/ScheduleActivity.js';
 import httpError from '../utils/httpError.js';
 import * as E from '../constants/index.js';
 import { getCurrentTerm } from './termService.js';
-import { validateAdvisingSchedule } from './scheduleValidationService.js';
+import { populateForValidation, validateAdvisingSchedule } from './scheduleValidationService.js';
+import { assertCanBuildDrafts } from './advisingDraftService.js';
 import { WorkflowService } from './workflowService.js';
 import personSnapshot from '../utils/personSnapshot.js';
 
@@ -82,13 +83,8 @@ export async function fetchAndFormatSchedule(studentId, userRole, scheduleId) {
     };
   }
 
-  const schedule = await Schedule.findOne(query)
-    .sort({ processedAt: -1, readyForReviewAt: -1 })
-    .populate({ path: 'items.course', select: 'code name creditHours contactHours prerequisites', populate: { path: 'prerequisites', select: 'code name' } })
-    .populate({ path: 'items.offering', select: 'instructors status term' })
-    .populate('items.sections.lecture')
-    .populate('items.sections.tutorial')
-    .populate('items.sections.lab')
+  const schedule = await populateForValidation(Schedule.findOne(query)
+    .sort({ processedAt: -1, readyForReviewAt: -1 }))
     .populate('standardGroup', 'groupNumber label major semester status courseSignature')
     .exec();
 
@@ -189,6 +185,8 @@ export async function fetchScheduleVersions(studentId, userRole) {
  * The schedule, append-only activity entry and derived student workflow move together.
  */
 export async function reopenSchedule(scheduleId, rawReason, actor) {
+  // Advisors must still be in the advising system (Req 11, 12); Coordinators always may.
+  assertCanBuildDrafts(actor);
   if (!mongoose.isValidObjectId(scheduleId)) throw httpError(400, 'Invalid schedule ID.');
 
   const reason = typeof rawReason === 'string' ? rawReason.trim() : '';
@@ -218,6 +216,12 @@ export async function reopenSchedule(scheduleId, rawReason, actor) {
     schedule.lastReopenedAt = at;
     schedule.lastReopenedBy = personSnapshot(actor);
     schedule.lastReopenReason = reason;
+    // The draft is no longer ready or processed; the history stays in ScheduleActivity. Clearing these
+    // also stops the reopened draft sorting as the latest processed version.
+    schedule.readyForReviewAt = undefined;
+    schedule.readyForReviewBy = undefined;
+    schedule.processedAt = undefined;
+    schedule.processedBy = undefined;
     await schedule.save({ session });
 
     await ScheduleActivity.create([{

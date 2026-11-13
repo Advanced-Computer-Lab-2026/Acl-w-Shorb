@@ -5,47 +5,16 @@ import { Schedule, ScheduleActivity } from '../models/index.js';
 import httpError from '../utils/httpError.js';
 import personSnapshot from '../utils/personSnapshot.js';
 import { WorkflowService } from './workflowService.js';
+import { assertCanBuildDrafts } from './advisingDraftService.js';
+import { checkCompleteness, populateForValidation } from './scheduleValidationService.js';
 
 const idOf = (value) => value?._id || value;
 
-const issueMessage = (issue) => issue?.message || 'A blocking schedule validation issue remains.';
-
-/**
- * Re-checks the completion facts Req 80 can verify from the current Schedule document.
- * Broader rules (mandatory courses, prerequisites, capacity, clashes, and credit hours) come from
- * the last Req 79 validation result stored on the schedule.
- */
-export function readinessProblems(schedule) {
-  const validation = schedule?.validation;
-  const problems = [];
-
-  if (!validation?.checkedAt) {
-    problems.push('Validate the schedule before marking it ready for student review.');
-  }
-
-  const blockingIssues = (validation?.issues || []).filter((issue) => issue.blocking !== false);
-  problems.push(...blockingIssues.map(issueMessage));
-
-  if (validation?.checkedAt && !validation?.isComplete && blockingIssues.length === 0) {
-    problems.push('The latest validation does not mark this schedule as complete.');
-  }
-
-  const items = (schedule?.items || []).filter((item) => item.state !== E.SCHEDULE_ITEM_STATES.REVOKED);
-  if (!items.length) problems.push('Assign the required courses before marking this schedule ready.');
-
-  for (const item of items) {
-    const required = item.course?.requiredComponents || [];
-    for (const component of required) {
-      if (!item.sections?.[component]) {
-        problems.push(`${item.courseCode || item.course?.code || 'A course'} is missing its required ${component} slot.`);
-      }
-    }
-  }
-
-  return [...new Set(problems)];
-}
+export const EMPTY_READY_MESSAGE = 'Assign the required courses before marking this schedule ready.';
 
 export async function markReadyForStudentReview(scheduleId, staff) {
+  // Advisors must still be in the advising system (Req 11, 12); Coordinators always may.
+  assertCanBuildDrafts(staff);
   if (!mongoose.isValidObjectId(scheduleId)) throw httpError(400, 'Invalid schedule ID.');
 
   const session = await mongoose.startSession();
@@ -53,9 +22,8 @@ export async function markReadyForStudentReview(scheduleId, staff) {
 
   try {
     await session.withTransaction(async () => {
-      const schedule = await Schedule.findById(scheduleId, null, { session })
-        .populate({ path: 'student', select: 'fullName studentId studentType', options: { session } })
-        .populate({ path: 'items.course', select: 'code requiredComponents', options: { session } });
+      const schedule = await populateForValidation(Schedule.findById(scheduleId, null, { session }), session)
+        .populate({ path: 'student', select: 'fullName studentId studentType', options: { session } });
 
       if (!schedule) throw httpError(404, 'Schedule not found.');
       if (schedule.kind !== E.SCHEDULE_KINDS.ADVISING || schedule.student?.studentType !== E.STUDENT_TYPES.ADVISING) {
@@ -67,7 +35,8 @@ export async function markReadyForStudentReview(scheduleId, staff) {
           : 'Only a draft schedule can be marked ready for student review.');
       }
 
-      const problems = readinessProblems(schedule);
+      // Req 79/80: validate now; a stored result can be stale or reset by a reopen (Req 82).
+      const problems = await checkCompleteness(schedule, { session, emptyMessage: EMPTY_READY_MESSAGE });
       if (problems.length) {
         throw httpError(409, 'Complete and validate the schedule before marking it ready for student review.', problems);
       }

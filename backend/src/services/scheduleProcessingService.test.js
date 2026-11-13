@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import mongoose from 'mongoose';
 import * as E from '../constants/index.js';
 import {
+  CourseAttempt,
+  CourseOffering,
   ExtraHoursRequest,
   MandatoryCourseRemovalRequest,
   Schedule,
@@ -10,31 +12,26 @@ import {
   SlotChangeRequest,
 } from '../models/index.js';
 import { WorkflowService } from './workflowService.js';
-import {
-  liveProcessingProblems,
-  processAdvisingSchedule,
-  processingProblems,
-} from './scheduleProcessingService.js';
+import { liveProcessingProblems, processAdvisingSchedule } from './scheduleProcessingService.js';
 
-const course = { code: 'CSEN 501', requiredComponents: ['lecture', 'tutorial', 'lab'] };
+const termIdForItems = '000000000000000000000083';
+const meeting = (day) => ({ day, startMinute: 510, endMinute: 600, room: 'C7.01' });
+const section = (id, type, day) => ({ _id: id, type, groupNumber: 1, label: `${type} 1`, meetings: [meeting(day)], capacity: 30, assignedCount: 30 });
+const course = { _id: 'course-1', code: 'CSEN 501', contactHours: { lecture: 2, tutorial: 2, lab: 2 }, prerequisites: [] };
 const complete = {
-  validation: { checkedAt: new Date(), isComplete: true, issues: [] },
-  items: [{ course, courseCode: course.code, state: E.SCHEDULE_ITEM_STATES.ACTIVE, sections: { lecture: 'l1', tutorial: 't1', lab: 'b1' } }],
+  validation: { isComplete: false, issues: [] },
+  credit: { standardAllowance: 20, approvedExtraHours: 0 },
+  // Full sections (30/30) that include this student's own seat are not over capacity.
+  items: [{
+    course,
+    courseCode: course.code,
+    creditHours: 6,
+    state: E.SCHEDULE_ITEM_STATES.ACTIVE,
+    offering: { _id: 'offering-1', term: termIdForItems, status: E.PUBLICATION_STATUS.PUBLISHED },
+    sections: { lecture: section('l1', 'lecture', 'SUN'), tutorial: section('t1', 'tutorial', 'MON'), lab: section('b1', 'lab', 'TUE') },
+  }],
 };
-
-test('Req 81 accepts a complete schedule with a clean validation result', () => {
-  assert.deepEqual(processingProblems(complete), []);
-});
-
-test('Req 81 requires validation, completion, and every required component', () => {
-  const problems = processingProblems({
-    ...complete,
-    validation: { isComplete: false, issues: [] },
-    items: [{ ...complete.items[0], sections: { lecture: 'l1', tutorial: null, lab: 'b1' } }],
-  });
-  assert.match(problems.join(' '), /Validate the schedule/);
-  assert.match(problems.join(' '), /required tutorial slot/);
-});
+const emptyFind = () => ({ select() { return this; }, session() { return this; }, lean: async () => [] });
 
 test('Req 81 reports every live processing blocker', () => {
   assert.deepEqual(liveProcessingProblems({
@@ -62,12 +59,24 @@ test('Req 81 records processing and recomputes the workflow in one transaction',
     kind: E.SCHEDULE_KINDS.ADVISING,
     state: E.SCHEDULE_STATES.READY_FOR_REVIEW,
     revision: 1,
+    credit: complete.credit,
     validation: complete.validation,
     items: complete.items,
     async save(options) { assert.equal(options.session, session); },
   };
   const scheduleQuery = { populate() { return this; }, then(resolve, reject) { return Promise.resolve(schedule).then(resolve, reject); } };
-  const noMatch = { session: async (activeSession) => { assert.equal(activeSession, session); return null; } };
+  // Each exists() resolves only after the previous one has finished; a parallel call fails the test.
+  let inFlight = 0;
+  const noMatch = {
+    session: async (activeSession) => {
+      assert.equal(activeSession, session);
+      inFlight += 1;
+      assert.equal(inFlight, 1, 'transaction queries must not run concurrently');
+      await new Promise((resolve) => { setImmediate(resolve); });
+      inFlight -= 1;
+      return null;
+    },
+  };
   let activity;
   let recomputed;
   let slotFilter;
@@ -76,6 +85,9 @@ test('Req 81 records processing and recomputes the workflow in one transaction',
 
   t.mock.method(mongoose, 'startSession', async () => session);
   t.mock.method(Schedule, 'findById', () => scheduleQuery);
+  t.mock.method(CourseAttempt, 'find', emptyFind);
+  t.mock.method(MandatoryCourseRemovalRequest, 'find', emptyFind);
+  t.mock.method(CourseOffering, 'find', emptyFind);
   t.mock.method(SlotChangeRequest, 'exists', (filter) => { slotFilter = filter; return noMatch; });
   t.mock.method(MandatoryCourseRemovalRequest, 'exists', (filter) => { mandatoryFilter = filter; return noMatch; });
   t.mock.method(ExtraHoursRequest, 'exists', (filter) => { extraHoursFilters.push(filter); return noMatch; });
@@ -92,9 +104,11 @@ test('Req 81 records processing and recomputes the workflow in one transaction',
     fullName: 'Omar Advisor',
     email: 'omar.advisor@guc.edu.eg',
     role: E.ROLES.ADVISOR,
+    advising: { isMember: true },
   });
 
   assert.equal(schedule.state, E.SCHEDULE_STATES.PROCESSED);
+  assert.equal(schedule.validation.isComplete, true, 'processing stores the fresh validation result');
   assert.ok(schedule.processedAt instanceof Date);
   assert.equal(activity.action, E.SCHEDULE_ACTIVITY_ACTIONS.PROCESSED);
   assert.equal(String(activity.student), studentId);
@@ -107,4 +121,11 @@ test('Req 81 records processing and recomputes the workflow in one transaction',
   });
   assert.deepEqual(extraHoursFilters.map((filter) => Object.keys(filter)[2]), ['decision.status', 'settlement.status']);
   assert.equal(response.state, E.SCHEDULE_STATES.PROCESSED);
+});
+
+test('Req 11/12: an Advisor removed from the advising system cannot process a schedule', async () => {
+  await assert.rejects(
+    processAdvisingSchedule('000000000000000000000081', { _id: 'x', role: E.ROLES.ADVISOR, advising: { isMember: false } }),
+    (error) => error.status === 403,
+  );
 });
