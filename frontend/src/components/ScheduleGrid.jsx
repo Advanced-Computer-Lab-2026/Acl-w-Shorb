@@ -78,6 +78,10 @@ const generateCourseColor = (courseCode) => {
 const ScheduleGrid = ({
   events = [],
   highlightedCourseCode,
+  highlightedEvent,
+  onEventClick,
+  isEventDisabled,
+  fitToWidth = false,
   compact = false,
   majorConfig = MAJOR_PERIOD_CONFIGS.engineering
 }) => {
@@ -127,20 +131,23 @@ const ScheduleGrid = ({
   };
 
   const handleCardClick = (event) => {
+    if (onEventClick) {
+      onEventClick(event);
+      return;
+    }
     setSelectedEvent(event);
-    // if (onEventClick) onEventClick(event); // Optional: add if passed via props
   };
 
   return (
-    <div className="flex flex-col gap-4 w-full overflow-x-auto pb-4">
+    <div className={`flex flex-col gap-4 w-full pb-4 ${fitToWidth ? 'min-w-0' : 'overflow-x-auto'}`}>
       {/* Grid Container */}
       <div
-        className="schedule-grid grid gap-1 bg-gray-100 p-1.5 rounded-xl border border-gray-200 w-full"
+        className={`schedule-grid grid gap-1 bg-gray-100 p-1.5 rounded-xl border border-gray-200 w-full ${fitToWidth ? '[&>*]:min-w-0 [&>*]:break-words' : ''}`}
         style={{
-          gridTemplateColumns: `100px ${columns
-            .map((c) => (c.isBreak ? 'var(--schedule-break-width, 48px)' : 'minmax(var(--schedule-period-min, 150px), 1fr)'))
+          gridTemplateColumns: `${fitToWidth ? '72px' : '100px'} ${columns
+            .map((c) => (c.isBreak ? (fitToWidth ? '40px' : 'var(--schedule-break-width, 48px)') : (fitToWidth ? 'minmax(0, 1fr)' : 'minmax(var(--schedule-period-min, 150px), 1fr)')))
             .join(' ')}`,
-          minWidth: 'var(--schedule-min-width, 960px)',
+          minWidth: fitToWidth ? 0 : 'var(--schedule-min-width, 960px)',
           gridTemplateRows: `auto repeat(${DAYS_MAP.length}, minmax(${compact ? 56 : 80}px, auto))`,
         }}
       >
@@ -153,7 +160,7 @@ const ScheduleGrid = ({
         {columns.map((col, idx) => (
           <div
             key={idx}
-            className={`rounded-lg p-2 text-center flex flex-col justify-center border shadow-2xs ${
+            className={`rounded-lg ${fitToWidth && col.isBreak ? 'p-0.5' : 'p-2'} text-center flex flex-col justify-center border shadow-2xs ${
               col.isBreak
                 ? 'bg-gray-50 border-dashed border-gray-200 text-gray-400'
                 : 'bg-white border-gray-100 text-gray-700'
@@ -228,38 +235,42 @@ const ScheduleGrid = ({
 
           const rowIndex = dayIndex + 2;
           const color = generateCourseColor(event.courseCode);
+          const highlighted = onEventClick ? event === highlightedEvent : Boolean(highlightedCourseCode && event.courseCode === highlightedCourseCode);
+          const dimmed = onEventClick ? Boolean(highlightedEvent && !highlighted) : Boolean(highlightedCourseCode && event.courseCode !== highlightedCourseCode);
 
           return (
             <button
               type="button"
               key={`${event.courseCode}-${index}`}
               onClick={() => handleCardClick(event)}
-              aria-label={`${event.courseCode}, ${event.type || 'class'}, ${event.day}, ${event.startTime} to ${event.endTime}. View course details`}
+              disabled={isEventDisabled?.(event)}
+              aria-pressed={onEventClick ? highlighted : undefined}
+              aria-label={`${event.courseCode}, ${event.type || 'class'}, ${event.day}, ${event.startTime} to ${event.endTime}. ${onEventClick ? 'Select for slot-change request' : 'View course details'}`}
               style={{
                 gridRowStart: rowIndex,
                 gridRowEnd: rowIndex + 1,
                 gridColumnStart: colIndex + 2,
                 gridColumnEnd: colIndex + 3,
               }}
-              className={`z-10 m-0.5 p-2 rounded-lg text-left text-white shadow-xs cursor-pointer transition-all duration-150 hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-900 motion-reduce:transition-none flex flex-col justify-between ${color.bg} ${color.hover} ${highlightedCourseCode && event.courseCode === highlightedCourseCode ? 'ring-2 ring-indigo-950 ring-offset-2' : ''} ${highlightedCourseCode && event.courseCode !== highlightedCourseCode ? 'opacity-50 hover:opacity-100 focus:opacity-100' : ''}`}
+              className={`z-10 m-0.5 p-2 rounded-lg text-left text-white shadow-xs cursor-pointer transition-all duration-150 hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-900 motion-reduce:transition-none flex flex-col justify-between disabled:cursor-not-allowed disabled:saturate-50 ${color.bg} ${color.hover} ${highlighted ? 'ring-2 ring-indigo-950 ring-offset-2' : ''} ${dimmed ? 'opacity-50 hover:opacity-100 focus:opacity-100' : ''}`}
             >
               <div>
-                <div className="flex justify-between items-start gap-1">
-                  <span className="min-w-0 truncate font-bold text-[11px] uppercase tracking-wide">
+                <div className={`flex justify-between items-start gap-1 ${fitToWidth ? 'flex-wrap' : ''}`}>
+                  <span className={`min-w-0 font-bold text-[11px] uppercase tracking-wide ${fitToWidth ? '' : 'truncate'}`}>
                     {event.courseCode}
                   </span>
                   <span className={`shrink-0 text-[9px] px-1 py-0.5 rounded font-semibold ${color.badge}`}>
                     {event.type ? event.type.toUpperCase() : event.slotLabel}
                   </span>
                 </div>
-                <p className="text-[11px] font-medium line-clamp-1 opacity-90 mt-0.5">
+                <p className={`text-[11px] font-medium opacity-90 mt-0.5 ${fitToWidth ? '' : 'line-clamp-1'}`}>
                   {event.courseName}
                 </p>
               </div>
 
               <div className="text-[10px] opacity-80 flex flex-wrap justify-between items-center gap-x-2 mt-1.5 pt-1 border-t border-white/20 font-medium">
-                <span className="min-w-0 truncate">{event.room}</span>
-                <span className="whitespace-nowrap">
+                <span className={`min-w-0 ${fitToWidth ? '' : 'truncate'}`}>{event.room}</span>
+                <span className={fitToWidth ? '' : 'whitespace-nowrap'}>
                   {event.startTime} - {event.endTime}
                 </span>
               </div>
