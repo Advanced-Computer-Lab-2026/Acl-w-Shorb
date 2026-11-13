@@ -58,9 +58,12 @@ const weightedGpa = (attempts) => {
  */
 export function buildHistory({ spec, student, courses, current, probationThreshold }) {
   const majors = spec.major === E.MAJORS.UNDECLARED ? ['ALL'] : ['ALL', spec.major];
+  // The bachelor project (semester 8) is never generated: no seeded student has taken it yet (Req 59, 60),
+  // and semester 8 stays out of the generated past semesters, so existing transcripts do not change.
   const coursesIn = (semester) => courses.filter((c) => c.courseType !== E.COURSE_TYPES.ELECTIVE
+    && !c.isBachelorProject
     && c.placements.some((p) => majors.includes(p.major) && p.semester === semester));
-  // Past semesters that have catalogue courses (semester 8 = bachelor project, not in the catalogue).
+  // Past semesters that have catalogue courses (semester 8 = bachelor project only, so it is skipped).
   const pastSemesters = Array.from({ length: spec.currentSemester - 1 }, (_, i) => i + 1)
     .filter((semester) => coursesIn(semester).length);
   const lastSemester = pastSemesters[pastSemesters.length - 1];

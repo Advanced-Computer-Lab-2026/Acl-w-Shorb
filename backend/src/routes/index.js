@@ -20,6 +20,7 @@ import courseRoutes from './courseRoutes.js';
 import calendarRoutes from './calendarRoutes.js';
 import graduationPlanRoutes from './graduationPlanRoutes.js';
 import exitExamRequestRoutes from './exitExamRequestRoutes.js';
+import mandatoryRemovalRoutes from './mandatoryRemovalRoutes.js';
 const router = Router();
 
 const DB_STATES = ['disconnected', 'connected', 'connecting', 'disconnecting'];
@@ -48,4 +49,5 @@ router.use('/courses', courseRoutes);
 router.use('/calendar', calendarRoutes);
 router.use('/graduation-plans', graduationPlanRoutes);
 router.use('/exit-exam-requests', exitExamRequestRoutes);
+router.use('/mandatory-course-removal-requests', mandatoryRemovalRoutes);
 export default router;

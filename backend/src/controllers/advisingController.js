@@ -1,0 +1,35 @@
+// Advising profile and draft building: Reqs 59, 60, 63. Rules live in services/advising*.js.
+import { getAdvisingProfile } from '../services/advisingProfileService.js';
+import { addBachelorProject, addMandatoryCourses, listMandatoryCourses } from '../services/advisingDraftService.js';
+
+// GET /api/students/:id/advising-profile?termId=  (Req 59)
+export async function getStudentAdvisingProfile(req, res) {
+  res.json(await getAdvisingProfile(req.user, req.params.id, req.query.termId));
+}
+
+// GET /api/students/:id/advising-schedule/mandatory-courses?termId=  (Req 61, 63)
+export async function getMandatoryCourses(req, res) {
+  res.json(await listMandatoryCourses(req.user, req.params.id, req.query.termId));
+}
+
+// POST /api/students/:id/advising-schedule/mandatory-courses  { courseIds: [], termId? }  (Req 63)
+export async function postMandatoryCourses(req, res) {
+  const result = await addMandatoryCourses(req.user, req.params.id, {
+    termId: req.body?.termId, courseIds: req.body?.courseIds,
+  });
+  res.status(result.created ? 201 : 200).json({
+    message: `Added ${result.added.join(', ')} as mandatory course${result.added.length === 1 ? '' : 's'}.`,
+    ...result,
+  });
+}
+
+// POST /api/students/:id/advising-schedule/bachelor-project  { season: 'winter' | 'spring', termId? }  (Req 60)
+export async function postBachelorProject(req, res) {
+  const result = await addBachelorProject(req.user, req.params.id, {
+    termId: req.body?.termId, season: req.body?.season,
+  });
+  res.status(result.created ? 201 : 200).json({
+    message: `Added ${result.added[0]} for ${result.season[0].toUpperCase()}${result.season.slice(1)}.`,
+    ...result,
+  });
+}

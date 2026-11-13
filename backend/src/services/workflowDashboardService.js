@@ -34,7 +34,7 @@ const addRequest = (requests, request) => {
   });
 };
 
-function requestContext(studentId, data) {
+export function requestContext(studentId, data) {
   const requests = [];
   const pendingRequestTypes = [];
   let blockingStep = null;
