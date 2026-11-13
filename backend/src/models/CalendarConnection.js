@@ -26,6 +26,10 @@ const calendarConnectionSchema = new Schema(
     lastSyncedScheduleRevision: Number,
     lastError: String,
 
+    // Set while a sync or disconnect runs, so two never overlap (claimed with a conditional update).
+    syncLock: { type: String, default: null },
+    syncLockedAt: { type: Date, default: null },
+
     // Provider event id per section meeting, so re-sync updates instead of duplicating.
     events: [
       {
