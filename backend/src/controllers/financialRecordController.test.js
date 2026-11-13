@@ -59,3 +59,53 @@ test('financial records list is limited to coordinators and administrators', asy
     assert.equal((await fetch(`${url}?${query}`, { headers: { cookie } })).status, 400, query);
   }
 });
+
+test('record details require staff access and load directly by ID', async (t) => {
+  const previousSecret = process.env.JWT_SECRET;
+  process.env.JWT_SECRET = 'financial-record-detail-tests-only';
+  const user = { _id: '000000000000000000000001', role: 'student', isActive: true, tokenVersion: 0 };
+  t.mock.method(User, 'findById', () => ({ select: async () => user }));
+  const id = '000000000000000000000123';
+  let queried = 0;
+  t.mock.method(FinancialRecord, 'findById', (requestedId) => {
+    queried += 1;
+    return {
+      select() { return this; }, populate() { return this; },
+      lean: async () => requestedId === id ? {
+        _id: id, kind: 'deferred_charge', reference: 'DEF-2026-000001',
+        student: null, studentSnapshot: { fullName: 'Omar', studentId: '58-1' },
+        extraHoursRequest: { _id: 'request-1', courses: [{ courseCode: 'CSEN 301', creditHours: 3 }], requestedHours: 3 },
+        term: { name: 'Winter 2026/2027' }, amount: 2400, currency: 'EGP', status: 'outstanding',
+        deferral: { installmentLabel: 'Next installment', confirmedAt: new Date('2026-11-10') },
+        history: [{ to: 'outstanding', at: new Date('2026-11-10') }], createdAt: new Date('2026-11-10'),
+      } : null,
+    };
+  });
+  const server = app.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(async () => {
+    await new Promise((resolve) => server.close(resolve));
+    if (previousSecret === undefined) delete process.env.JWT_SECRET;
+    else process.env.JWT_SECRET = previousSecret;
+  });
+  const url = `http://127.0.0.1:${server.address().port}/api/financial-records`;
+  assert.equal((await fetch(`${url}/${id}`)).status, 401);
+  let cookie;
+  setAuthCookie({ cookie: (name, value) => { cookie = `${name}=${value}`; } }, user);
+  assert.equal((await fetch(`${url}/${id}`, { headers: { cookie } })).status, 403);
+  assert.equal(queried, 0);
+
+  for (const role of ['coordinator', 'administrator']) {
+    user.role = role;
+    const response = await fetch(`${url}/${id}`, { headers: { cookie } });
+    assert.equal(response.status, 200);
+    const { financialRecord } = await response.json();
+    assert.equal(financialRecord.id, id);
+    assert.equal(financialRecord.student.fullName, 'Omar');
+    assert.equal(financialRecord.extraHoursRequest.courses[0].courseCode, 'CSEN 301');
+    assert.equal(financialRecord.settlementOption, 'defer_to_installment');
+    assert.equal(financialRecord.history[0].to, 'outstanding');
+  }
+  assert.equal((await fetch(`${url}/bad-id`, { headers: { cookie } })).status, 400);
+  assert.equal((await fetch(`${url}/000000000000000000000999`, { headers: { cookie } })).status, 404);
+});

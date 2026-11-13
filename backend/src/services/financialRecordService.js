@@ -90,3 +90,36 @@ export async function getFinancialRecords(query = {}) {
     installmentDueDate: record.deferral?.installmentDueDate || null,
   }));
 }
+
+export async function getFinancialRecord(id) {
+  if (!mongoose.isValidObjectId(id)) throw httpError(400, 'Invalid financial record ID');
+
+  const record = await FinancialRecord.findById(id)
+    .select('kind reference student studentSnapshot extraHoursRequest term amount currency status payment.method payment.attempt payment.gatewayProvider payment.gatewayTransactionId payment.failureReason payment.paidAt deferral.installmentLabel deferral.installmentDueDate deferral.confirmedAt document.number document.issuedAt reversal.kind reversal.reversedAt reversal.reversedBy reversal.reason history createdAt')
+    .populate('student', 'fullName studentId email')
+    .populate('extraHoursRequest', 'courses requestedHours totalCost decision.status settlement.status')
+    .populate('term', 'name academicYear season')
+    .lean();
+
+  if (!record) throw httpError(404, 'Financial record not found');
+
+  return {
+    id: record._id,
+    kind: record.kind,
+    reference: record.reference,
+    student: record.student || record.studentSnapshot || null,
+    extraHoursRequest: record.extraHoursRequest,
+    term: record.term,
+    amount: record.amount,
+    currency: record.currency,
+    settlementOption: record.kind === E.FINANCIAL_RECORD_KINDS.PAYMENT
+      ? E.SETTLEMENT_OPTIONS.PAY_NOW : E.SETTLEMENT_OPTIONS.DEFER,
+    status: record.status,
+    payment: record.payment || null,
+    deferral: record.deferral || null,
+    document: record.document || null,
+    reversal: record.reversal || null,
+    history: record.history || [],
+    createdAt: record.createdAt,
+  };
+}

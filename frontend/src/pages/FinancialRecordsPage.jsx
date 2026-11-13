@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Loader2, RotateCw } from 'lucide-react';
 import { getFinancialRecords } from '../api/financialRecordApi';
 import Badge from '../components/ui/Badge';
@@ -67,10 +67,10 @@ function Settlement({ record }) {
   );
 }
 
-function Reference({ record }) {
+function Reference({ record, filters }) {
   return (
     <div className="break-all">
-      <p className="font-medium text-gray-900">{record.reference || 'Unavailable'}</p>
+      <Link to={`/financial-records/${record.id}`} state={{ filters }} aria-label={`Open financial record ${record.reference || record.id}`} className="font-medium text-indigo-700 underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500">{record.reference || 'Unavailable'}</Link>
       {record.gatewayTransactionId && <p className="mt-1 text-xs text-gray-600">Gateway: {record.gatewayTransactionId}</p>}
     </div>
   );
@@ -89,10 +89,12 @@ function RecordDate({ record }) {
 }
 
 export default function FinancialRecordsPage() {
+  const location = useLocation();
+  const navigate = useNavigate();
   const [result, setResult] = useState({ records: [], loading: true, error: '' });
   const [attempt, setAttempt] = useState(0);
-  const [filters, setFilters] = useState(EMPTY_FILTERS);
-  const [query, setQuery] = useState(EMPTY_FILTERS);
+  const [filters, setFilters] = useState(() => location.state?.filters || EMPTY_FILTERS);
+  const [query, setQuery] = useState(() => location.state?.filters || EMPTY_FILTERS);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -123,6 +125,10 @@ export default function FinancialRecordsPage() {
     setFilters(EMPTY_FILTERS);
     setQuery(EMPTY_FILTERS);
     reload();
+  };
+  const openRecord = (record, event) => {
+    if (event.target.closest('a, button')) return;
+    navigate(`/financial-records/${record.id}`, { state: { filters: query } });
   };
 
   return (
@@ -177,12 +183,12 @@ export default function FinancialRecordsPage() {
                   <th scope="col" className="px-4 py-3 font-semibold">Status</th>
                 </tr></thead>
                 <tbody className="divide-y divide-gray-100">{records.map((record) => (
-                  <tr key={record.id} className="align-top hover:bg-gray-50">
+                  <tr key={record.id} onClick={(event) => openRecord(record, event)} className="cursor-pointer align-top hover:bg-gray-50">
                     <td className="px-4 py-5"><Student student={record.student} /></td>
                     <td className="px-4 py-5"><Request request={record.extraHoursRequest} /></td>
                     <td className="px-4 py-5 text-right font-semibold tabular-nums text-gray-900">{amountLabel(record)}</td>
                     <td className="px-4 py-5"><Settlement record={record} /></td>
-                    <td className="px-4 py-5"><Reference record={record} /></td>
+                    <td className="px-4 py-5"><Reference record={record} filters={query} /></td>
                     <td className="px-4 py-5"><RecordDate record={record} /></td>
                     <td className="px-4 py-5"><RecordStatus status={record.status} /></td>
                   </tr>
@@ -190,13 +196,13 @@ export default function FinancialRecordsPage() {
               </table>
             </div>
             <ul className="divide-y divide-gray-200 lg:hidden">{records.map((record) => (
-              <li key={record.id} className="space-y-5 p-5">
+              <li key={record.id} onClick={(event) => openRecord(record, event)} className="cursor-pointer space-y-5 p-5 hover:bg-gray-50">
                 <div className="flex flex-wrap items-start justify-between gap-3"><Student student={record.student} /><RecordStatus status={record.status} /></div>
                 <dl className="grid grid-cols-2 gap-x-4 gap-y-5 text-sm text-gray-700">
                   <div><dt className="mb-1 text-gray-600">Amount</dt><dd className="font-semibold tabular-nums text-gray-900">{amountLabel(record)}</dd></div>
                   <div><dt className="mb-1 text-gray-600">Settlement</dt><dd><Settlement record={record} /></dd></div>
                   <div className="col-span-2"><dt className="mb-1 text-gray-600">Request</dt><dd><Request request={record.extraHoursRequest} /></dd></div>
-                  <div className="min-w-0"><dt className="mb-1 text-gray-600">Reference</dt><dd><Reference record={record} /></dd></div>
+                  <div className="min-w-0"><dt className="mb-1 text-gray-600">Reference</dt><dd><Reference record={record} filters={query} /></dd></div>
                   <div><dt className="mb-1 text-gray-600">Date</dt><dd><RecordDate record={record} /></dd></div>
                 </dl>
               </li>
