@@ -45,7 +45,7 @@ export const NAV_LINKS = Object.freeze({
     { to: '/student/schedule', label: 'My Schedule', icon: CalendarDays, end: true },
     { to: '/student/calendar', label: 'Calendar Sync', icon: CalendarCheck, end: true },
     { to: '/student/scheduling-preferences', label: 'Scheduling Preferences', icon: CalendarRange, end: true, studentType: STUDENT_TYPES.ADVISING },
-    { to: '/student/slot-changes/new', label: 'Request Slot Change', icon: CalendarClock, end: true, studentType: STUDENT_TYPES.ADVISING },
+    { to: '/student/slot-changes/new', label: 'Slot-change Requests', icon: CalendarClock, end: true, studentType: STUDENT_TYPES.ADVISING },
     { to: '/student/schedule/swap', label: 'Schedule Swap', icon: ArrowLeftRight, end: true, studentType: STUDENT_TYPES.NORMAL },
     { to: '/student/swaps', label: 'Swap Requests', icon: Repeat, end: true, studentType: STUDENT_TYPES.NORMAL },
     { to: '/student/academic-history', label: 'Academic History', icon: BookOpen, end: true },
@@ -55,6 +55,7 @@ export const NAV_LINKS = Object.freeze({
     ...COMMON_LINKS,
   ],
   [ROLES.ADVISOR]: [
+    { to: '/slot-change-requests', label: 'Slot-change Requests', icon: CalendarClock, end: false },
     { to: '/advisor', label: 'Dashboard', icon: LayoutDashboard, end: true },
     { to: '/extra-hours', label: 'Extra-hours Requests', icon: BookOpen, end: false },
     { to: '/students', label: 'Advising Students', icon: UsersRound, end: false },
@@ -62,6 +63,7 @@ export const NAV_LINKS = Object.freeze({
     ...COMMON_LINKS,
   ],
   [ROLES.COORDINATOR]: [
+    { to: '/slot-change-requests', label: 'Slot-change Requests', icon: CalendarClock, end: false },
     { to: '/coordinator', label: 'Pending Work', icon: LayoutDashboard, end: true },
     { to: '/students', label: 'Student Management', icon: UsersRound, end: false },
     { to: '/coordinator/advisors', label: 'Advisor Management', icon: UserCheck, end: true },

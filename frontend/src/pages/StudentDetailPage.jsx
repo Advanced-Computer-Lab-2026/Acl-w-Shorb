@@ -10,6 +10,7 @@ import AcademicHistoryPage from './AcademicHistoryPage';
 import {
   ADVISING_REASON_LABELS, BLOCKING_STEP_LABELS, PENDING_REQUEST_LABELS, WORKFLOW_STATUS_LABELS, labelFor,
 } from '../constants/student';
+import StudentIdentityBanner from '../components/student/StudentIdentityBanner';
 import StudentSchedulingPreferences from '../components/student/StudentSchedulingPreferences';
 import AccountStatusToggle from '../components/AccountStatusToggle';
 import AssignAdvisorModal from '../components/AssignAdvisorModal';
@@ -86,22 +87,9 @@ function StudentDetails({ studentId }) {
         </div>
       ) : student ? (
         <>
-          <header className="overflow-hidden rounded-xl bg-indigo-900 text-white">
-            <div className="flex flex-col gap-5 px-6 py-8 sm:flex-row sm:items-center sm:px-8">
-              <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl border border-white/20 bg-white/10"><UserRound aria-hidden="true" className="h-8 w-8" /></div>
-              <div className="min-w-0 flex-1">
-                <p className="text-xs font-semibold uppercase tracking-widest text-indigo-200">Student overview</p>
-                <h1 className="mt-2 break-words text-2xl font-semibold sm:text-3xl">{student.fullName}</h1>
-                <p className="mt-2 break-all text-sm text-indigo-100">{student.email}</p>
-              </div>
-              <div className="text-sm text-indigo-100 sm:border-l sm:border-white/20 sm:pl-6">
-                <p className="font-semibold text-white">{student.studentId}</p>
-                <p className="mt-1">{label(student.major)} · Semester {student.currentSemester ?? '—'}</p>
-                <p className="mt-1 capitalize">{label(student.studentType)} student</p>
-              </div>
-            </div>
+          <StudentIdentityBanner student={student} contextLabel="Student overview">
             {student.studentType === 'advising' && <AdvisingSummary student={student} currentUserId={user?._id} />}
-          </header>
+          </StudentIdentityBanner>
           <Alert variant="success" icon={CheckCircle2}>{success}</Alert>
           {isOverview && (canChangeAccount || canAssignAdvisor) && (
             <section aria-labelledby="student-actions-title" className="rounded-xl border border-gray-200 bg-white p-5 sm:p-6">
@@ -178,7 +166,8 @@ function AdvisingSummary({ student, currentUserId }) {
 
 export function StudentOverviewPage() {
   const { user } = useAuth();
-  const { basePath, navigationState, canViewAcademicHistory, canViewSchedulingPreferences } = useOutletContext();
+  const { student, basePath, navigationState, canViewAcademicHistory, canViewSchedulingPreferences } = useOutletContext();
+  const canViewSlotChanges = student.studentType === 'advising' && (user.role === ROLES.COORDINATOR || (user.role === ROLES.ADVISOR && String(student.assignedAdvisor?._id || student.assignedAdvisor) === String(user._id)));
   // Req 103: the advisor's way into a graduation plan for this advising student.
   const canPlanGraduation = canViewAcademicHistory && user?.role === ROLES.ADVISOR;
   const pages = [
@@ -190,6 +179,7 @@ export function StudentOverviewPage() {
   ];
   return (
     <section aria-labelledby="student-pages-title" className="rounded-xl border border-gray-200 bg-white p-5 sm:p-8">
+      {canViewSlotChanges && <Link to={`/slot-change-requests?search=${encodeURIComponent(student.studentId)}`} className="mb-5 inline-flex rounded font-semibold text-indigo-700 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500">Find slot-change requests</Link>}
       <h2 id="student-pages-title" className="text-lg font-semibold text-gray-900">Student pages</h2>
       <p className="mt-1 text-sm text-gray-500">Choose what you would like to view for this student.</p>
       <div className="mt-6 grid gap-px overflow-hidden rounded-lg border border-gray-200 bg-gray-200 sm:grid-cols-2">

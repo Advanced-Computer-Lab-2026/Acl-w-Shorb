@@ -77,6 +77,8 @@ const generateCourseColor = (courseCode) => {
 
 const ScheduleGrid = ({
   events = [],
+  highlightedCourseCode,
+  compact = false,
   majorConfig = MAJOR_PERIOD_CONFIGS.engineering
 }) => {
   const [selectedEvent, setSelectedEvent] = useState(null);
@@ -139,7 +141,7 @@ const ScheduleGrid = ({
             .map((c) => (c.isBreak ? 'var(--schedule-break-width, 48px)' : 'minmax(var(--schedule-period-min, 150px), 1fr)'))
             .join(' ')}`,
           minWidth: 'var(--schedule-min-width, 960px)',
-          gridTemplateRows: `auto repeat(${DAYS_MAP.length}, minmax(80px, auto))`,
+          gridTemplateRows: `auto repeat(${DAYS_MAP.length}, minmax(${compact ? 56 : 80}px, auto))`,
         }}
       >
         {/* Header Corner */}
@@ -186,7 +188,7 @@ const ScheduleGrid = ({
             return (
               <div
                 key={`day-off-${dayIdx}`}
-                className="rounded-lg bg-gray-50 border-2 border-dashed border-gray-200 flex items-center justify-center min-h-[80px]"
+                className={`rounded-lg bg-gray-50 border-2 border-dashed border-gray-200 flex items-center justify-center ${compact ? 'min-h-14' : 'min-h-[80px]'}`}
                 style={{
                   gridRowStart: dayIdx + 2,
                   gridColumnStart: 2,
@@ -228,16 +230,18 @@ const ScheduleGrid = ({
           const color = generateCourseColor(event.courseCode);
 
           return (
-            <div
+            <button
+              type="button"
               key={`${event.courseCode}-${index}`}
               onClick={() => handleCardClick(event)}
+              aria-label={`${event.courseCode}, ${event.type || 'class'}, ${event.day}, ${event.startTime} to ${event.endTime}. View course details`}
               style={{
                 gridRowStart: rowIndex,
                 gridRowEnd: rowIndex + 1,
                 gridColumnStart: colIndex + 2,
                 gridColumnEnd: colIndex + 3,
               }}
-              className={`z-10 m-0.5 p-2 rounded-lg text-white shadow-xs cursor-pointer transition-all duration-150 hover:scale-[1.02] hover:shadow-md flex flex-col justify-between ${color.bg} ${color.hover}`}
+              className={`z-10 m-0.5 p-2 rounded-lg text-left text-white shadow-xs cursor-pointer transition-all duration-150 hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-900 motion-reduce:transition-none flex flex-col justify-between ${color.bg} ${color.hover} ${highlightedCourseCode && event.courseCode === highlightedCourseCode ? 'ring-2 ring-indigo-950 ring-offset-2' : ''} ${highlightedCourseCode && event.courseCode !== highlightedCourseCode ? 'opacity-50 hover:opacity-100 focus:opacity-100' : ''}`}
             >
               <div>
                 <div className="flex justify-between items-start gap-1">
@@ -259,7 +263,7 @@ const ScheduleGrid = ({
                   {event.startTime} - {event.endTime}
                 </span>
               </div>
-            </div>
+            </button>
           );
         })}
       </div>

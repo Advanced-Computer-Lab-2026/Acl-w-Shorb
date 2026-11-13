@@ -13,6 +13,8 @@ import Button from '../components/ui/Button';
 import Alert from '../components/ui/Alert';
 import useAuth from '../context/useAuth';
 import { ROLES } from '../constants/roles';
+import { STUDENT_TYPES } from '../constants/student';
+import StudentPendingSlotChanges from '../components/student/StudentPendingSlotChanges';
 
 const STATE_LABELS = {
   draft: 'Draft',
@@ -33,6 +35,9 @@ function describeFailure(requestError, fallback) {
 export default function StudentRecordSchedulePage() {
   const { user } = useAuth();
   const { student, canViewSchedulingPreferences, canBuildAdvisingSchedule, refreshStudent } = useOutletContext();
+  const canViewSlotChanges = student.studentType === STUDENT_TYPES.ADVISING && (
+    user.role === ROLES.COORDINATOR || (user.role === ROLES.ADVISOR && String(student.assignedAdvisor?._id || student.assignedAdvisor) === String(user._id))
+  );
   const [scheduleId, setScheduleId] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState({ loading: true, schedules: [], schedule: null, error: '' });
@@ -206,7 +211,10 @@ export default function StudentRecordSchedulePage() {
           <EligibleCoursesPanel studentId={student._id} scheduleId={schedule.scheduleId} />
         )}
       </section>
-      {canViewSchedulingPreferences && <StudentSchedulingPreferences key={student._id} studentId={student._id} />}
+      {canViewSchedulingPreferences && <aside className="min-w-0 space-y-6" aria-label="Student schedule requests and preferences">
+        <StudentSchedulingPreferences key={student._id} studentId={student._id} />
+        {canViewSlotChanges && <StudentPendingSlotChanges key={`slot-changes-${student._id}`} studentId={student._id} />}
+      </aside>}
       <ConfirmDialog
         open={readyDialog.open}
         title="Mark this schedule ready for student review?"
