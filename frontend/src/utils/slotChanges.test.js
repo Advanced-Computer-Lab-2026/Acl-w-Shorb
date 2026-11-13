@@ -13,6 +13,14 @@ test('pending requests block only the same schedule, item, and component', () =>
   }
 });
 
+test('meeting-specific pending requests leave sibling meetings available; legacy requests block all', () => {
+  const request = { scheduleId: 's', scheduleItemId: 'i', componentType: 'tutorial', status: 'pending', meetingId: 'meeting-1' };
+  assert.equal(hasPendingSlotRequest([request], 's', 'i', 'tutorial', 'meeting-1'), true);
+  assert.equal(hasPendingSlotRequest([request], 's', 'i', 'tutorial', 'meeting-2'), false);
+  assert.equal(hasPendingSlotRequest([{ ...request, meetingId: null }], 's', 'i', 'tutorial', 'meeting-2'), true);
+  assert.equal(hasPendingSlotRequest([{ ...request, status: 'withdrawn' }], 's', 'i', 'tutorial', 'meeting-1'), false);
+});
+
 test('meeting labels include actual day, time, and room for both API time formats', () => {
   assert.equal(meetingLabel({ day: 'SUN', startMinute: 495, endMinute: 585, room: 'C7.201' }), 'Sunday · 08:15–09:45 · C7.201');
   assert.equal(meetingLabel({ day: 'TUE', startTime: '10:00', endTime: '11:30' }), 'Tuesday · 10:00–11:30');

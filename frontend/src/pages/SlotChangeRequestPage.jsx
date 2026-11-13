@@ -72,8 +72,8 @@ export default function SlotChangeRequestPage() {
   const componentType = currentSection?.type || '';
   const events = useMemo(() => selectableEvents(schedule?.events || [], items), [schedule, items]);
   const highlightedEvent = events.find((event) => event.slotChoice?.itemId === scheduleItemId && event.slotChoice?.value === meetingValue);
-  const isPending = (type) => hasPendingSlotRequest(history.requests, schedule?.scheduleId, scheduleItemId, type);
-  const duplicate = componentType && isPending(componentType);
+  const isPending = (type, meetingId) => hasPendingSlotRequest(history.requests, schedule?.scheduleId, scheduleItemId, type, meetingId);
+  const duplicate = componentType && isPending(componentType, currentSection?.meetingId);
   const scheduleReady = schedule?.state === SCHEDULE_STATES.READY_FOR_REVIEW;
   const canRequest = scheduleReady && deadlineStatus.isKnown && !deadlineStatus.isPassed;
   const busy = submitting || Boolean(history.withdrawingId);
@@ -104,7 +104,7 @@ export default function SlotChangeRequestPage() {
     setFeedback(null);
     try {
       const request = await createSlotChangeRequest({
-        scheduleItemId, componentType, preferenceNote: preferenceNote.trim() || undefined,
+        scheduleItemId, componentType, meetingId: currentSection.meetingId || undefined, preferenceNote: preferenceNote.trim() || undefined,
       });
       history.addRequest({
         ...request,
@@ -142,39 +142,33 @@ export default function SlotChangeRequestPage() {
         {loading && <p role="status" className="text-sm text-gray-600">Checking your schedule and advising deadline...</p>}
         {loadError && !composerOpen && <div className="space-y-3"><p role="alert" className="text-sm text-red-700">{loadError}</p><Button variant="secondary" onClick={retrySchedule}>Retry schedule and deadline</Button></div>}
         {composerOpen && canRequest && (
-        <div className="grid min-w-0 items-start gap-5">
-        <SlotChangeSchedule events={events} highlightedEvent={highlightedEvent} isEventDisabled={(event) => busy || !event.slotChoice || hasPendingSlotRequest(history.requests, schedule?.scheduleId, event.slotChoice.itemId, event.slotChoice.type)} onEventClick={(event) => {
-          if (busy || !event.slotChoice || hasPendingSlotRequest(history.requests, schedule?.scheduleId, event.slotChoice.itemId, event.slotChoice.type)) return;
-          setScheduleItemId(event.slotChoice.itemId);
-          setMeetingValue(event.slotChoice.value);
-          setError('');
-        }} />
+        <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[20rem_minmax(0,1fr)]">
         <section aria-labelledby="new-slot-request-title" className="overflow-hidden rounded-2xl border border-gray-200 bg-white">
-          <div className="flex flex-col justify-between gap-3 border-b border-gray-100 px-5 py-4">
+          <div className="flex flex-col justify-between gap-2 border-b border-gray-100 px-4 py-3">
             <div>
               <h2 id="new-slot-request-title" className="text-lg font-semibold text-gray-900">Request a slot change</h2>
-              <p className="mt-1 max-w-prose text-sm leading-6 text-gray-600">Choose one assigned lecture, tutorial, or lab for review.</p>
+              <p className="mt-1 max-w-prose text-sm leading-5 text-gray-600">Choose one assigned lecture, tutorial, or lab for review.</p>
             </div>
             {!loading && schedule && (
-              <div className="shrink-0 text-sm sm:text-right">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-2 text-xs leading-5">
                 <p className="font-medium text-gray-600">Advising deadline</p>
-                <p className="mt-1 font-semibold tabular-nums text-gray-900">{deadline ? formatRequestDate(deadline) : 'Unavailable'}</p>
+                <p className="font-semibold tabular-nums text-gray-900">{deadline ? formatRequestDate(deadline) : 'Unavailable'}</p>
               </div>
             )}
           </div>
-          <div className="space-y-5 px-5 py-5">
-                <form onSubmit={handleSubmit} className="min-w-0 space-y-6">
-                  <fieldset disabled={!canRequest || busy} className="grid min-w-0 gap-5">
+          <div className="px-4 py-4">
+                <form onSubmit={handleSubmit} className="min-w-0 space-y-4 [&_select]:py-2 [&_button]:py-2 [&_button]:text-sm">
+                  <fieldset disabled={!canRequest || busy} className="grid min-w-0 gap-4">
                     <legend className="sr-only">Slot-change request details</legend>
-                    <div className="min-w-0 space-y-5">
+                    <div className="min-w-0 space-y-3">
                       <SelectField label="Course" autoFocus value={scheduleItemId} required placeholder="Select a course" options={items.map((item) => ({ value: entityId(item), label: courseLabel(item) }))} onChange={(value) => { setScheduleItemId(value); setMeetingValue(''); setError(''); }} />
                       <SlotComponentChoices sections={availableSections} value={meetingValue} onChange={(value) => { setMeetingValue(value); setError(''); }} isPending={isPending} />
-                      {duplicate && <p role="status" className="rounded-xl bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-900">You already have a pending request for this component. Return to Pending requests to view it or withdraw it before sending another.</p>}
+                      {duplicate && <p role="status" className="rounded-xl bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-900">You already have a pending request covering this meeting. Return to Pending requests to view it or withdraw it before sending another.</p>}
                     </div>
                     <div className="min-w-0 space-y-2">
                       <label htmlFor="slot-preference" className="block text-sm font-semibold text-gray-700">Preference note <span className="font-normal text-gray-500">(optional)</span></label>
-                      <textarea id="slot-preference" aria-describedby="slot-preference-hint slot-preference-count" value={preferenceNote} onChange={(event) => setPreferenceNote(event.target.value)} maxLength={PREFERENCE_NOTE_LIMIT} rows={3} placeholder="For example: I prefer a Tuesday group or a morning slot." className="block w-full resize-y rounded-xl border border-gray-200 bg-white px-3 py-3 text-base leading-6 text-gray-900 caret-indigo-600 placeholder:text-sm placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:bg-gray-100" />
-                      <div className="flex flex-wrap justify-between gap-2 text-sm text-gray-500">
+                      <textarea id="slot-preference" aria-describedby="slot-preference-hint slot-preference-count" value={preferenceNote} onChange={(event) => setPreferenceNote(event.target.value)} maxLength={PREFERENCE_NOTE_LIMIT} rows={2} placeholder="For example: I prefer a Tuesday group or a morning slot." className="block w-full resize-y rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm leading-5 text-gray-900 caret-indigo-600 placeholder:text-sm placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:bg-gray-100" />
+                      <div className="flex flex-wrap justify-between gap-1 text-xs leading-5 text-gray-500">
                         <p id="slot-preference-hint">Mention a preferred group or day.</p>
                         <p id="slot-preference-count" className="tabular-nums">{preferenceNote.length}/{PREFERENCE_NOTE_LIMIT}</p>
                       </div>
@@ -182,13 +176,19 @@ export default function SlotChangeRequestPage() {
                   </fieldset>
                   {history.error && canRequest && <div className="space-y-2"><Button variant="secondary" onClick={history.refresh} loading={history.loading}>Refresh requests</Button><p className="text-sm text-gray-600">Refresh your requests before sending a new one, so existing pending requests can be checked.</p></div>}
                   {error && <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
-                  <div className="flex flex-col gap-4 border-t border-gray-100 pt-5 ">
-                    <p className="max-w-prose text-sm leading-6 text-gray-500">Your advisor or coordinator selects any replacement.<br className="hidden sm:block" /> Sending a request does not change your assigned slot.</p>
-                    <div className="flex shrink-0 flex-wrap gap-3"><Button variant="secondary" disabled={busy} onClick={() => setComposerOpen(false)}>Cancel</Button><Button type="submit" loading={submitting} loadingText="Sending request…" disabled={!canRequest || !currentSection || duplicate || busy || history.loading || Boolean(history.error)}>Send slot-change request</Button></div>
+                  <div className="flex flex-col gap-3 border-t border-gray-100 pt-3">
+                    <p className="max-w-prose text-xs leading-5 text-gray-500">Your advisor or coordinator selects any replacement.<br className="hidden sm:block" /> Sending a request does not change your assigned slot.</p>
+                    <div className="flex w-full shrink-0 flex-wrap items-center justify-between gap-3"><Button variant="secondary" disabled={busy} onClick={() => setComposerOpen(false)}>Cancel</Button><Button type="submit" loading={submitting} loadingText="Sending request…" disabled={!canRequest || !currentSection || duplicate || busy || history.loading || Boolean(history.error)}>Submit</Button></div>
                   </div>
                 </form>
           </div>
         </section>
+        <SlotChangeSchedule events={events} highlightedEvent={highlightedEvent} isEventDisabled={(event) => busy || !event.slotChoice || hasPendingSlotRequest(history.requests, schedule?.scheduleId, event.slotChoice.itemId, event.slotChoice.type, event.slotChoice.meetingId)} onEventClick={(event) => {
+          if (busy || !event.slotChoice || hasPendingSlotRequest(history.requests, schedule?.scheduleId, event.slotChoice.itemId, event.slotChoice.type, event.slotChoice.meetingId)) return;
+          setScheduleItemId(event.slotChoice.itemId);
+          setMeetingValue(event.slotChoice.value);
+          setError('');
+        }} />
         </div>
         )}
 

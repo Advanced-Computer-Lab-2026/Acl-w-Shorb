@@ -15,6 +15,7 @@ export function meetingChoices(item) {
       ...section,
       value: `${section.type}:${index}`,
       number: meetings.length > 1 ? index + 1 : null,
+      meetingId: String(meeting._id || meeting.id || ''),
       meetings: [meeting],
     }));
   });
@@ -37,6 +38,6 @@ export function selectableEvents(events, items) {
     });
     if (!match) return { ...event, slotChoice: null };
     used.add(match.choice);
-    return { ...event, slotChoice: { itemId: match.itemId, value: match.choice.value, type: match.choice.type } };
+    return { ...event, slotChoice: { itemId: match.itemId, value: match.choice.value, type: match.choice.type, meetingId: match.choice.meetingId } };
   });
 }

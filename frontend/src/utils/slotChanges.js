@@ -1,11 +1,12 @@
 import { SLOT_CHANGE_STATUS, DAY_LABELS } from '../constants/slotChanges.js';
 import { entityId } from './schedule.js';
 
-export function hasPendingSlotRequest(requests, scheduleId, itemId, componentType) {
+export function hasPendingSlotRequest(requests, scheduleId, itemId, componentType, meetingId) {
   return requests.some((request) => request.status === SLOT_CHANGE_STATUS.PENDING
     && entityId(request.scheduleId) === entityId(scheduleId)
     && entityId(request.scheduleItemId) === entityId(itemId)
-    && request.componentType === componentType);
+    && request.componentType === componentType
+    && (!meetingId || !request.meetingId || entityId(request.meetingId) === entityId(meetingId)));
 }
 
 export function sectionLabel(section) {
