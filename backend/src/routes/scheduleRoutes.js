@@ -2,6 +2,7 @@ import express from 'express';
 import {
   createAdvisingDraft, getEligibleCoursesForAdvisingDraft,
   getStudentSchedule, getStudentScheduleVersions, getCourseScheduleForStudent,
+  markScheduleReadyForReview,
 } from '../controllers/scheduleController.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { ROLES } from '../constants/index.js';
@@ -28,6 +29,14 @@ router.get(
  * - Staff can view a specific student's schedule at `/:studentId`
  */
 router.get('/', requireAuth, getStudentSchedule);
+
+// Req 80: only Advisors and Coordinators can expose a completed advising draft to its student.
+router.patch(
+  '/:scheduleId/ready-for-review',
+  requireAuth,
+  requireRole(ROLES.ADVISOR, ROLES.COORDINATOR),
+  markScheduleReadyForReview,
+);
 
 /**
  * Get all available schedule versions for an advising student.

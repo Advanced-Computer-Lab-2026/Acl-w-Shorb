@@ -33,8 +33,13 @@ export const scheduleApi = {
     return response.data;
   },
 
+  async markReadyForStudentReview(scheduleId) {
+    const response = await api.patch(`/schedule/${scheduleId}/ready-for-review`);
+    return response.data;
+  },
+
   async getStudentCourseSchedule(studentId, courseId) {
     const response = await api.get(`/schedule/${studentId}/course/${courseId}`);
     return response.data;
-  }
+  },
 };

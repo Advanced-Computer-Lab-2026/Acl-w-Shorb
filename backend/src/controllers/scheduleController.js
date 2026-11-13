@@ -3,6 +3,7 @@ import { createOrResumeAdvisingDraft } from '../services/advisingScheduleDraftSe
 import { getEligibleAdvisingCourses } from '../services/advisingCourseEligibilityService.js';
 import httpError from '../utils/httpError.js';
 import * as E from '../constants/index.js';
+import { markReadyForStudentReview } from '../services/scheduleReadinessService.js';
 
 export async function createAdvisingDraft(req, res) {
   const result = await createOrResumeAdvisingDraft(req.params.studentId, req.user);
@@ -55,6 +56,14 @@ export async function getStudentScheduleVersions(req, res, next) {
     console.error(`[getStudentScheduleVersions] Error: ${error.message}`);
     next(httpError(500, 'Failed to fetch student schedule versions.'));
   }
+}
+
+export async function markScheduleReadyForReview(req, res) {
+  const schedule = await markReadyForStudentReview(req.params.scheduleId, req.user);
+  res.status(200).json({
+    message: 'Schedule marked Ready for Student Review.',
+    schedule,
+  });
 }
 
 // Renamed to getCourseScheduleForStudent
