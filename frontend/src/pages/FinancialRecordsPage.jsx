@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Loader2, RotateCw } from 'lucide-react';
+import { Download, Loader2, RotateCw } from 'lucide-react';
 import { getFinancialRecords } from '../api/financialRecordApi';
 import Badge from '../components/ui/Badge';
 import Button from '../components/ui/Button';
 import { inputClass, labelClass, linkButtonClass } from '../components/offerings/fieldStyles';
 import errorMessage from '../utils/errorMessage';
+import { financialRecordsCsv } from '../utils/financialRecordsCsv';
 
 const STATUS = {
   initiated: { label: 'Initiated', color: 'indigo' },
@@ -130,6 +131,16 @@ export default function FinancialRecordsPage() {
     if (event.target.closest('a, button')) return;
     navigate(`/financial-records/${record.id}`, { state: { filters: query } });
   };
+  const exportRecords = () => {
+    const url = URL.createObjectURL(new Blob([financialRecordsCsv(records)], { type: 'text/csv;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `extra-hours-financial-records-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 0);
+  };
 
   return (
     <div className="space-y-6">
@@ -138,7 +149,10 @@ export default function FinancialRecordsPage() {
           <h1 className="text-3xl font-bold text-gray-900">Financial Records</h1>
           <p className="mt-2 max-w-2xl text-gray-600">Extra-hours payments and deferred charges across all students. Each payment attempt is listed separately.</p>
         </div>
-        <div className="shrink-0 self-start"><Button variant="secondary" icon={RotateCw} onClick={reload} disabled={loading}>{error ? 'Try again' : 'Refresh records'}</Button></div>
+        <div className="flex flex-wrap gap-3 self-start">
+          <Button variant="secondary" icon={Download} onClick={exportRecords} disabled={loading || Boolean(error) || records.length === 0}>Export CSV</Button>
+          <Button variant="secondary" icon={RotateCw} onClick={reload} disabled={loading}>{error ? 'Try again' : 'Refresh records'}</Button>
+        </div>
       </header>
 
       <section aria-label="Extra-hours financial records" aria-busy={loading} className="overflow-hidden rounded-2xl border border-gray-200 bg-white">
@@ -155,7 +169,7 @@ export default function FinancialRecordsPage() {
             <div><label htmlFor="financial-status" className={labelClass}>Status</label><select id="financial-status" className={`${inputClass()} mt-2`} value={filters.status} onChange={(event) => updateFilter('status', event.target.value)}><option value="">All statuses</option>{Object.entries(STATUS).map(([value, { label }]) => <option key={value} value={value}>{label}</option>)}</select></div>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-4">
-            <p className="max-w-xl text-sm text-gray-600">Dates include the full day in Cairo time, using the paid, confirmed or creation date shown below.</p>
+            <p className="max-w-xl text-sm text-gray-600">Dates include the full day in Cairo time, using the paid, confirmed or creation date shown below. Export CSV downloads the records matching your applied filters.</p>
             <div className="flex items-center gap-3"><button type="button" className={linkButtonClass} disabled={loading || (!hasFilters && !hasDraftFilters)} onClick={clearFilters}>Clear filters</button><Button type="submit" disabled={loading}>Apply filters</Button></div>
           </div>
         </form>
