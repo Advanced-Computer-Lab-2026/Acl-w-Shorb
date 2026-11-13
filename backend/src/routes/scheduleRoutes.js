@@ -2,6 +2,7 @@ import express from 'express';
 import {
   createAdvisingDraft, getEligibleCoursesForAdvisingDraft,
   getStudentSchedule, getStudentScheduleVersions, getCourseScheduleForStudent,
+  markScheduleReadyForReview, processSchedule, reopenAdvisingSchedule,
 } from '../controllers/scheduleController.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { ROLES } from '../constants/index.js';
@@ -29,11 +30,35 @@ router.get(
  */
 router.get('/', requireAuth, getStudentSchedule);
 
+// Req 80: only Advisors and Coordinators can expose a completed advising draft to its student.
+router.patch(
+  '/:scheduleId/ready-for-review',
+  requireAuth,
+  requireRole(ROLES.ADVISOR, ROLES.COORDINATOR),
+  markScheduleReadyForReview,
+);
+
+// Req 81: processing finalizes a valid advising schedule.
+router.patch(
+  '/:scheduleId/process',
+  requireAuth,
+  requireRole(ROLES.ADVISOR, ROLES.COORDINATOR),
+  processSchedule,
+);
+
 /**
  * Get all available schedule versions for an advising student.
  * Must be defined BEFORE /:studentId so it isn't captured by the param.
  */
 router.get('/:studentId/versions', requireAuth, getStudentScheduleVersions);
+
+// Req 82: Advisors and Coordinators may return a processed advising schedule to Draft.
+router.patch(
+  '/:scheduleId/reopen',
+  requireAuth,
+  requireRole(ROLES.ADVISOR, ROLES.COORDINATOR),
+  reopenAdvisingSchedule,
+);
 
 // Get specific course timings for a student
 router.get('/:studentId/course/:courseId', requireAuth, getCourseScheduleForStudent);

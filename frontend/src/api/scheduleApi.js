@@ -33,8 +33,24 @@ export const scheduleApi = {
     return response.data;
   },
 
+  async markReadyForStudentReview(scheduleId) {
+    const response = await api.patch(`/schedule/${scheduleId}/ready-for-review`);
+    return response.data;
+  },
+
+  async processSchedule(scheduleId) {
+    const response = await api.patch(`/schedule/${scheduleId}/process`);
+    return response.data;
+  },
+
+  /** Return a processed advising schedule to Draft. Req 82. */
+  async reopenSchedule(scheduleId, reason) {
+    const response = await api.patch(`/schedule/${scheduleId}/reopen`, { reason });
+    return response.data;
+  },
+
   async getStudentCourseSchedule(studentId, courseId) {
     const response = await api.get(`/schedule/${studentId}/course/${courseId}`);
     return response.data;
-  }
+  },
 };
