@@ -73,6 +73,20 @@ export async function processSchedule(req, res) {
   res.status(200).json({ message: 'Schedule processed successfully.', schedule });
 }
 
+export async function reopenAdvisingSchedule(req, res, next) {
+  try {
+    const schedule = await scheduleService.reopenSchedule(req.params.scheduleId, req.body?.reason, req.user);
+    res.status(200).json({
+      message: 'Schedule reopened as a draft. It is now hidden from the student.',
+      schedule,
+    });
+  } catch (error) {
+    if (error.expose) return next(error);
+    console.error(`[reopenAdvisingSchedule] Error: ${error.message}`);
+    next(httpError(500, 'The schedule could not be reopened.'));
+  }
+}
+
 // Renamed to getCourseScheduleForStudent
 export async function getCourseScheduleForStudent(req, res, next) {
   try {
