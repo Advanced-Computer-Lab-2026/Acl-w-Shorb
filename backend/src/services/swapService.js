@@ -1,4 +1,5 @@
 import ScheduleGroup from '../models/ScheduleGroup.js';
+import AcademicTerm from '../models/AcademicTerm.js';
 import * as scheduleService from './scheduleService.js';
 import * as E from '../constants/index.js';
 import httpError from '../utils/httpError.js';
@@ -57,10 +58,13 @@ export async function getSwapScheduleData(studentId) {
       }));
   });
 
+  const term = await AcademicTerm.findById(currentScheduleData.term).select('swapDeadline').lean();
+
   // 3. Return pre-formatted data for the React ScheduleGrid
   return {
     currentGroupNumber: currentScheduleData.groupNumber,
     currentTutorialNumber: myTutorial,
+    swapDeadline: term?.swapDeadline ?? null, // Req 35: submitting is blocked after it
     currentScheduleEvents: currentScheduleData.events,
     destinations,
   };
