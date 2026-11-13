@@ -15,7 +15,8 @@ export const calendarApi = {
     return (await api.post('/calendar/sync')).data;
   },
 
+  // { removed, leftBehind }: leftBehind events could not be removed because access was already revoked.
   async disconnect() {
-    await api.delete('/calendar/google');
+    return (await api.delete('/calendar/google')).data;
   },
 };

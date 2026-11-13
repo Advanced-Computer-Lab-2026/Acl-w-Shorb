@@ -66,10 +66,12 @@ export default function CalendarSyncPage() {
     setDisconnecting(true);
     setDisconnectError(null);
     try {
-      await calendarApi.disconnect();
+      const { leftBehind = 0 } = (await calendarApi.disconnect()) || {};
       setInfo({ connected: false, status: null });
       setConfirmOpen(false);
-      setMessage(['success', 'Disconnected. The events this app added were removed from Google Calendar.']);
+      setMessage(leftBehind > 0
+        ? ['warning', `Disconnected. Access was already revoked, so ${leftBehind} event${leftBehind === 1 ? '' : 's'} this app added could not be removed. Delete them in Google Calendar.`]
+        : ['success', 'Disconnected. The events this app added were removed from Google Calendar.']);
     } catch (err) {
       setDisconnectError(errorMessage(err, 'Could not disconnect. Please try again.'));
     } finally {

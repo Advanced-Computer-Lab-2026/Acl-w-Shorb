@@ -2,9 +2,14 @@
 // Output is "iv.tag.data" in base64; a tampered value fails to decrypt instead of returning garbage.
 import crypto from 'crypto';
 
+const KEY_PATTERN = /^[0-9a-fA-F]{64}$/;
+
+/** True when CALENDAR_TOKEN_KEY is set and well formed. */
+export const isTokenKeyConfigured = () => KEY_PATTERN.test(process.env.CALENDAR_TOKEN_KEY || '');
+
 function key() {
   const hex = process.env.CALENDAR_TOKEN_KEY;
-  if (!hex || !/^[0-9a-fA-F]{64}$/.test(hex)) throw new Error('CALENDAR_TOKEN_KEY must be 64 hex characters.');
+  if (!hex || !KEY_PATTERN.test(hex)) throw new Error('CALENDAR_TOKEN_KEY must be 64 hex characters.');
   return Buffer.from(hex, 'hex');
 }
 

@@ -8,7 +8,8 @@ import {
 
 const router = Router();
 
-// Reached by Google's redirect, so it has no login check; the signed, expiring state identifies the user.
+// Reached by Google's redirect, so it has no login check. The signed, expiring state names the user and
+// must match the nonce cookie set by /google/connect in the same browser (see calendarController).
 router.get('/google/callback', googleCallback);
 
 router.use(requireAuth, requireRole(E.ROLES.STUDENT));
