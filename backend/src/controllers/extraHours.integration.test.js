@@ -38,7 +38,7 @@ test('Sprint 2 package 17 extra-hours HTTP and persistence', { skip: process.env
   const year = Math.max(2026, new Date().getUTCFullYear());
   const term = await AcademicTerm.create({ academicYear: `${year}/${year + 1}`, season: 'winter', termStart: `${year}-08-25`, termEnd: `${year + 1}-02-01`, teachingStart: `${year}-09-01`, teachingEnd: `${year + 1}-01-15`, advisingDeadline: `${year}-09-10`, swapDeadline: `${year}-09-10`, isCurrent: true });
   const courses = await Course.create([30, 1, 2, 4, 2].map((creditHours, i) => ({ code: `CSEN ${500 + i}`, name: `Extra-hours test course ${i}`, creditHours, courseType: 'core', placements: [{ major: 'CS', semester: 5 }], offeringSeasons: ['winter'] })));
-  const offerings = await CourseOffering.create(courses.map((course) => ({ course: course._id, courseCode: course.code, term: term._id, status: 'published' })));
+  const offerings = await CourseOffering.create(courses.map((course) => ({ course: course._id, courseCode: course.code, term: term._id, status: 'published', eligibleGroups: [{ major: 'CS', semester: 5 }] })));
   const createStudent = async (number, extra = {}) => {
     const student = await Student.create({ fullName: `Advising Student ${number}`, email: `extra.student${number}@student.guc.edu.eg`, studentId: `64-${10000 + number}`, studentType: 'advising', major: 'CS', currentSemester: 5, assignedAdvisor: advisor._id, passwordHash: 'test-only', ...extra });
     const schedule = await Schedule.create({ student: student._id, studentId: student.studentId, term: term._id, kind: 'advising', state: 'draft', credit: { standardAllowance: 30 },
@@ -52,6 +52,19 @@ test('Sprint 2 package 17 extra-hours HTTP and persistence', { skip: process.env
   await CourseAttempt.create({ student: main.student._id, course: courses[2]._id, courseCode: courses[2].code, creditHours: 2, academicYear: `${year - 1}/${year}`, season: 'winter', result: 'failed' });
   const bodyFor = (student, indices = [1, 2]) => ({ student: String(student._id), courses: indices.map((i) => String(courses[i]._id)), requestedHours: indices.reduce((sum, i) => sum + courses[i].creditHours, 0) });
   let request;
+  await t.test('published offerings must permit the student major and semester', async () => {
+    await CourseOffering.updateOne({ _id: offerings[1]._id }, { $set: { eligibleGroups: [{ major: 'DMET', semester: 5 }, { major: 'CS', semester: 6 }] } });
+    try {
+      const options = await api(advisor, 'GET', `/options/${main.student._id}`);
+      assert.equal(options.status, 200);
+      assert.ok(!options.body.courses.some((course) => course.id === String(courses[1]._id)));
+      assert.equal((await api(advisor, 'POST', '/preview', bodyFor(main.student, [1]))).status, 400);
+      assert.equal((await api(advisor, 'POST', '', bodyFor(main.student, [1]))).status, 400);
+    } finally {
+      await CourseOffering.updateOne({ _id: offerings[1]._id }, { $set: { eligibleGroups: [{ major: 'ALL', semester: 5 }] } });
+    }
+    assert.equal((await api(advisor, 'POST', '/preview', bodyFor(main.student, [1]))).status, 200);
+  });
   await t.test('permissions reject anonymous, normal student, Administrator and non-Advisor writes', async () => {
     assert.equal((await api(null, 'GET')).status, 401);
     for (const user of [normal, admin]) assert.equal((await api(user, 'GET')).status, 403);

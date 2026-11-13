@@ -30,7 +30,11 @@ export async function extraHoursContext(studentId, session = null, scheduleId = 
 }
 
 async function eligibleCourses(context, session) {
-  const offerings = await CourseOffering.find({ term: context.term._id, status: E.PUBLICATION_STATUS.PUBLISHED }).select('course').session(session).lean();
+  const offerings = await CourseOffering.find({
+    term: context.term._id,
+    status: E.PUBLICATION_STATUS.PUBLISHED,
+    eligibleGroups: { $elemMatch: { major: { $in: [context.student.major, 'ALL'] }, semester: context.student.currentSemester } },
+  }).select('course').session(session).lean();
   return Course.find({ _id: { $in: offerings.map((o) => o.course) }, isArchived: { $ne: true }, 'placements.major': { $in: [context.student.major, 'ALL'] } })
     .sort({ code: 1 }).session(session).lean();
 }
