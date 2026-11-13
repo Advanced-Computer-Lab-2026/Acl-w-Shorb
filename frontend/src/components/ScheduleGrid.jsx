@@ -133,12 +133,12 @@ const ScheduleGrid = ({
     <div className="flex flex-col gap-4 w-full overflow-x-auto pb-4">
       {/* Grid Container */}
       <div
-        className="grid gap-1 bg-gray-100 p-1.5 rounded-xl border border-gray-200 w-full"
+        className="schedule-grid grid gap-1 bg-gray-100 p-1.5 rounded-xl border border-gray-200 w-full"
         style={{
           gridTemplateColumns: `100px ${columns
-            .map((c) => (c.isBreak ? '48px' : 'minmax(150px, 1fr)'))
+            .map((c) => (c.isBreak ? 'var(--schedule-break-width, 48px)' : 'minmax(var(--schedule-period-min, 150px), 1fr)'))
             .join(' ')}`,
-          minWidth: '960px',
+          minWidth: 'var(--schedule-min-width, 960px)',
           gridTemplateRows: `auto repeat(${DAYS_MAP.length}, minmax(80px, auto))`,
         }}
       >

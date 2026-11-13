@@ -23,6 +23,12 @@ export default function SwapDestinationsPage() {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState(null);
   const [submitted, setSubmitted] = useState(false);
+  const [now, setNow] = useState(Date.now);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const toggleChosen = (group) => {
     setChosen((prev) => {
@@ -34,6 +40,11 @@ export default function SwapDestinationsPage() {
   };
 
   const submitRequest = async () => {
+    if (!data?.swapDeadline || new Date(data.swapDeadline).getTime() <= Date.now()) {
+      setNow(Date.now());
+      setSubmitError('The swap deadline has passed. You can no longer submit a request.');
+      return;
+    }
     setSubmitting(true);
     setSubmitError(null);
     try {
@@ -93,7 +104,7 @@ export default function SwapDestinationsPage() {
   }
 
   // Req 35: no submitting after the deadline (the server rejects it too).
-  const deadlinePassed = data.swapDeadline ? new Date(data.swapDeadline) <= new Date() : false;
+  const deadlinePassed = !data.swapDeadline || !(new Date(data.swapDeadline).getTime() > now);
 
   return (
     <div className="max-w-7xl mx-auto p-6 animate-fade-in">
@@ -212,7 +223,8 @@ export default function SwapDestinationsPage() {
         confirmVariant="primary"
         icon={ArrowLeftRight}
         loading={submitting}
-        error={submitError}
+        confirmDisabled={deadlinePassed}
+        error={submitError || (deadlinePassed ? 'The swap deadline has passed. You can no longer submit a request.' : null)}
         onConfirm={submitRequest}
         onCancel={() => setConfirmOpen(false)}
       >

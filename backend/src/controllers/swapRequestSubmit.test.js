@@ -80,6 +80,10 @@ before(async () => {
 
 after(async () => {
   if (fx.T1) await AcademicTerm.updateOne({ _id: fx.T1._id }, { $set: { swapDeadline: fx.originalDeadline } });
+  // API-created requests bypass makeRequest's fixture tracking.
+  const requesterIds = [fx.s1, fx.s2, fx.s3, fx.s4, fx.s5, fx.s6, fx.s7]
+    .filter(Boolean).map((student) => student._id);
+  if (requesterIds.length) await SwapRequest.deleteMany({ requester: { $in: requesterIds } });
   await cleanupFixtures();
   await stopTestServer();
   await disconnectDb();
