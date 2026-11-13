@@ -6,6 +6,7 @@ import ScheduleGrid from '../components/ScheduleGrid';
 import errorMessage, { errorDetails } from '../utils/errorMessage';
 import StudentSchedulingPreferences from '../components/student/StudentSchedulingPreferences';
 import EligibleCoursesPanel from '../components/student/EligibleCoursesPanel';
+import DraftCoursesPanel from '../components/slots/DraftCoursesPanel';
 import ScheduleValidationPanel from '../components/student/ScheduleValidationPanel';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
 import Dialog from '../components/ui/Dialog';
@@ -206,6 +207,10 @@ export default function StudentRecordSchedulePage() {
               <div className="overflow-x-auto p-4"><ScheduleGrid events={schedule.events || []} /></div>
             </div>
           </div>
+        )}
+        {canBuildAdvisingSchedule && schedule?.kind === 'advising' && schedule.state === 'draft' && (
+          // Req 75-78. A slot change reloads the schedule in place, so the grid and validation update.
+          <DraftCoursesPanel schedule={schedule} onChanged={() => setAttempt((value) => value + 1)} />
         )}
         {canBuildAdvisingSchedule && schedule?.state === 'draft' && (
           <EligibleCoursesPanel studentId={student._id} scheduleId={schedule.scheduleId} />

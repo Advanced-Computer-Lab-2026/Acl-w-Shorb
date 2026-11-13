@@ -20,7 +20,10 @@ import {
 } from '../models/index.js';
 import httpError from '../utils/httpError.js';
 import personSnapshot from '../utils/personSnapshot.js';
-import { describeMeeting, meetingsOverlap } from '../utils/timetable.js';
+import { describeMeeting } from '../utils/timetable.js';
+import {
+  SLOT_FIELDS, clashesFor, comparisonSlot, otherScheduleBlocks, slotName,
+} from './slotComparison.js';
 import { addSeatDeltas, adjustSeats } from './seatService.js';
 import { assertCanBuildDrafts } from './advisingDraftService.js';
 import { assertSlotChangeDetailAccess } from './slotChangeRequestReviewService.js';
@@ -28,68 +31,8 @@ import { validateRequestId } from './slotChangeRequestService.js';
 import { WorkflowService } from './workflowService.js';
 
 const COMPONENTS = E.values(E.COMPONENT_TYPES);
-const TYPE_LABELS = { lecture: 'Lecture', tutorial: 'Tutorial', lab: 'Lab' };
-const SECTION_FIELDS = 'offering type label groupNumber meetings capacity assignedCount major semester studyGroup instructor.fullName';
+const SECTION_FIELDS = SLOT_FIELDS;
 const idOf = (value) => String(value?._id ?? value ?? '');
-
-// ---------- pure helpers (no database) ----------
-
-/** "CSEN 401 Tutorial 3" (or the section's own label, e.g. "CSEN 401 T03"). */
-export function slotName(courseCode, section) {
-  return `${courseCode} ${section.label || `${TYPE_LABELS[section.type] || section.type} ${section.groupNumber}`}`;
-}
-
-/**
- * Every other slot in the student's schedule, as clash-check blocks: all live courses and components
- * except the one being replaced. Section fields must be populated (meetings).
- */
-export function otherScheduleBlocks(schedule, itemId, componentType) {
-  const blocks = [];
-  (schedule.items || []).forEach((item) => {
-    if (item.state === E.SCHEDULE_ITEM_STATES.REVOKED) return;
-    COMPONENTS.forEach((type) => {
-      const section = item.sections?.[type];
-      if (!section?.meetings) return;
-      if (idOf(item._id) === idOf(itemId) && type === componentType) return;
-      blocks.push({ label: slotName(item.courseCode, section), meetings: section.meetings });
-    });
-  });
-  return blocks;
-}
-
-/** The clashes a slot would cause: [{ with: 'MATH 401 Lecture 1', when: 'Sat 08:15-09:45' }]. */
-export function clashesFor(section, blocks) {
-  const clashes = [];
-  blocks.forEach((block) => {
-    const hit = (section.meetings || []).find((a) => block.meetings.some((b) => meetingsOverlap(a, b)));
-    if (hit) clashes.push({ with: block.label, when: describeMeeting(hit) });
-  });
-  return clashes;
-}
-
-/** One slot as the comparison shows it: meetings, seats and clashes. */
-export function comparisonSlot(section, blocks) {
-  const capacity = Number(section.capacity || 0);
-  const assignedCount = Number(section.assignedCount || 0);
-  const remainingSeats = Math.max(0, capacity - assignedCount);
-  const clashes = clashesFor(section, blocks);
-  return {
-    id: section._id,
-    type: section.type,
-    label: section.label || null,
-    groupNumber: section.groupNumber,
-    cohort: section.major ? { major: section.major, semester: section.semester, studyGroup: section.studyGroup } : null,
-    instructor: section.instructor?.fullName || null,
-    meetings: (section.meetings || []).map((m) => ({
-      day: m.day, startMinute: m.startMinute, endMinute: m.endMinute, room: m.room,
-    })),
-    capacity,
-    assignedCount,
-    remainingSeats,
-    clashes,
-    available: remainingSeats > 0 && clashes.length === 0,
-  };
-}
 
 /**
  * Why this request cannot be APPROVED right now (null when it can). Rejecting only needs a pending request.

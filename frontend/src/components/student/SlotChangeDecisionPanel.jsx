@@ -4,79 +4,16 @@
 import { useEffect, useState } from 'react';
 import { Check, X } from 'lucide-react';
 import Alert from '../ui/Alert';
-import Badge from '../ui/Badge';
 import Button from '../ui/Button';
 import ConfirmDialog from '../ui/ConfirmDialog';
 import { TextAreaField } from '../ui/FormFields';
-import CapacityBar from '../offerings/CapacityBar';
+import SlotOptionsTable from '../slots/SlotOptionsTable';
 import { approveSlotChangeRequest, getSlotChangeAlternatives, rejectSlotChangeRequest } from '../../api/slotChangeApi';
 import { COMPONENT_LABELS, labelFor } from '../../constants/student';
-import { meetingLabel } from '../../utils/slotChanges';
+import { fullSlotTitle } from '../../utils/slotOptions';
 import errorMessage from '../../utils/errorMessage';
 
 const NOTE_LIMIT = 2000; // E.SLOT_CHANGE_LIMITS.RESPONSE_NOTE on the backend
-
-function slotTitle(courseCode, slot) {
-  return `${courseCode} ${slot.label || `${labelFor(COMPONENT_LABELS, slot.type)} ${slot.groupNumber}`}`;
-}
-
-function cohortLabel(cohort) {
-  return cohort ? `${cohort.major} ${cohort.semester} · Group ${cohort.studyGroup}` : null;
-}
-
-// Two cohorts can both have a "Tut 3", so confirmations name the cohort and first meeting too.
-function fullSlotTitle(courseCode, slot) {
-  const extra = [cohortLabel(slot.cohort), slot.meetings[0] && meetingLabel(slot.meetings[0])].filter(Boolean).join(', ');
-  return `${slotTitle(courseCode, slot)}${extra ? ` (${extra})` : ''}`;
-}
-
-// Why an alternative cannot be chosen, or null when it can.
-function unavailableReason(slot) {
-  if (slot.remainingSeats <= 0) return 'Full';
-  if (slot.clashes.length) return 'Clashes';
-  return null;
-}
-
-function SlotRow({ courseCode, slot, current = false, selected, onSelect }) {
-  const reason = current ? null : unavailableReason(slot);
-  const title = slotTitle(courseCode, slot);
-  return (
-    <tr className={current ? 'bg-indigo-50/60' : selected ? 'bg-green-50' : undefined}>
-      <td className="px-4 py-3 align-top">
-        {current ? <Badge color="indigo">Current</Badge> : (
-          <input
-            type="radio"
-            name="replacement-slot"
-            className="h-4 w-4 accent-indigo-600 disabled:cursor-not-allowed"
-            aria-label={`Select ${title}`}
-            checked={selected}
-            disabled={Boolean(reason)}
-            onChange={() => onSelect(slot.id)}
-          />
-        )}
-      </td>
-      <td className="px-4 py-3 align-top">
-        <p className="font-medium text-gray-900">{title}</p>
-        {cohortLabel(slot.cohort) && <p className="text-xs text-gray-500">{cohortLabel(slot.cohort)}</p>}
-        {slot.instructor && <p className="text-xs text-gray-500">{slot.instructor}</p>}
-      </td>
-      <td className="px-4 py-3 align-top text-sm text-gray-700">
-        {slot.meetings.map((meeting, index) => <p key={index} className="whitespace-nowrap">{meetingLabel(meeting)}</p>)}
-      </td>
-      <td className="px-4 py-3 align-top">
-        <CapacityBar assigned={slot.assignedCount} capacity={slot.capacity} remaining={slot.remainingSeats} />
-      </td>
-      <td className="px-4 py-3 align-top text-sm">
-        {slot.clashes.length ? (
-          <ul className="space-y-1 text-red-700">
-            {slot.clashes.map((clash) => <li key={`${clash.with}-${clash.when}`}>{clash.with} · {clash.when}</li>)}
-          </ul>
-        ) : <span className="text-green-700">No clashes</span>}
-        {reason === 'Full' && <p className="mt-1 font-medium text-red-700">No seats left</p>}
-      </td>
-    </tr>
-  );
-}
 
 export default function SlotChangeDecisionPanel({ request, onDecided }) {
   const [state, setState] = useState({ loading: true, error: '', data: null });
@@ -139,32 +76,24 @@ export default function SlotChangeDecisionPanel({ request, onDecided }) {
 
       {data && <>
         {data.problem && <Alert variant="warning">{data.problem} You can still reject this request.</Alert>}
-        <div className="overflow-x-auto rounded-lg border border-gray-200">
-          <table className="min-w-full divide-y divide-gray-200 text-left">
-            <caption className="sr-only">Current slot and alternatives</caption>
-            <thead className="bg-gray-50 text-xs font-semibold uppercase tracking-wide text-gray-500">
-              <tr>
-                <th scope="col" className="w-20 px-4 py-3">Select</th>
-                <th scope="col" className="px-4 py-3">Slot</th>
-                <th scope="col" className="px-4 py-3">Meets</th>
-                <th scope="col" className="px-4 py-3">Seats</th>
-                <th scope="col" className="px-4 py-3">Clashes</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100">
-              {data.current && <SlotRow courseCode={data.courseCode} slot={data.current} current />}
-              {data.alternatives.map((slot) => (
-                <SlotRow
-                  key={slot.id}
-                  courseCode={data.courseCode}
-                  slot={slot}
-                  selected={String(slot.id) === String(selectedId)}
-                  onSelect={setSelectedId}
-                />
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <SlotOptionsTable
+          courseCode={data.courseCode}
+          current={data.current}
+          alternatives={data.alternatives}
+          caption="Current slot and alternatives"
+          isHighlighted={(slot) => String(slot.id) === String(selectedId)}
+          renderAction={(slot, { current, reason }) => (current ? null : (
+            <input
+              type="radio"
+              name="replacement-slot"
+              className="h-4 w-4 accent-indigo-600 disabled:cursor-not-allowed"
+              aria-label={`Select ${fullSlotTitle(data.courseCode, slot)}`}
+              checked={String(slot.id) === String(selectedId)}
+              disabled={Boolean(reason)}
+              onChange={() => setSelectedId(slot.id)}
+            />
+          ))}
+        />
         {!data.alternatives.length && (
           <p className="text-sm text-gray-600">There is no other {component} slot for {data.courseCode}, so this request can only be rejected.</p>
         )}
