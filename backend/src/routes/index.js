@@ -1,6 +1,7 @@
 // Main /api router. Mount each feature router here, e.g. router.use('/auth', authRoutes).
 import { Router } from 'express';
 import mongoose from 'mongoose';
+import extraHoursRoutes from './extraHoursRoutes.js';
 import authRoutes from './authRoutes.js';
 import notificationRoutes from './notificationRoutes.js';
 import userRoutes from './userRoutes.js';
@@ -17,6 +18,8 @@ import studentRoutes from './studentRoutes.js';
 import courseOfferingRoutes from './courseOfferingRoutes.js';
 import courseRoutes from './courseRoutes.js';
 import calendarRoutes from './calendarRoutes.js';
+import graduationPlanRoutes from './graduationPlanRoutes.js';
+import exitExamRequestRoutes from './exitExamRequestRoutes.js';
 const router = Router();
 
 const DB_STATES = ['disconnected', 'connected', 'connecting', 'disconnecting'];
@@ -27,6 +30,7 @@ router.get('/health', (req, res) => {
 });
 
 router.use('/auth', authRoutes);
+router.use('/extra-hours-requests', extraHoursRoutes);
 router.use('/notifications', notificationRoutes);
 router.use('/users', userRoutes);
 router.use('/schedule', scheduleRoutes);
@@ -42,4 +46,6 @@ router.use('/students', studentRoutes);
 router.use('/course-offerings', courseOfferingRoutes);
 router.use('/courses', courseRoutes);
 router.use('/calendar', calendarRoutes);
+router.use('/graduation-plans', graduationPlanRoutes);
+router.use('/exit-exam-requests', exitExamRequestRoutes);
 export default router;
