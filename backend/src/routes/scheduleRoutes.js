@@ -1,8 +1,26 @@
 import express from 'express';
-import { getStudentSchedule , getStudentScheduleVersions , getCourseScheduleForStudent } from '../controllers/scheduleController.js';
-import { requireAuth } from '../middleware/auth.js';
+import {
+  createAdvisingDraft, getEligibleCoursesForAdvisingDraft,
+  getStudentSchedule, getStudentScheduleVersions, getCourseScheduleForStudent,
+} from '../controllers/scheduleController.js';
+import { requireAuth, requireRole } from '../middleware/auth.js';
+import { ROLES } from '../constants/index.js';
 
 const router = express.Router();
+
+router.post(
+  '/:studentId/drafts',
+  requireAuth,
+  requireRole(ROLES.ADVISOR, ROLES.COORDINATOR),
+  createAdvisingDraft,
+);
+
+router.get(
+  '/:studentId/:scheduleId/eligible-courses',
+  requireAuth,
+  requireRole(ROLES.ADVISOR, ROLES.COORDINATOR),
+  getEligibleCoursesForAdvisingDraft,
+);
 
 /**
  * Get a student's schedule.

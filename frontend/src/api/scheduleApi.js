@@ -2,6 +2,19 @@ import api from './axios';
 
 export const scheduleApi = {
   /**
+   * Create the advising student's open draft, or return the existing draft to resume.
+   */
+  async createOrResumeAdvisingDraft(studentId) {
+    const response = await api.post(`/schedule/${studentId}/drafts`);
+    return response.data;
+  },
+
+  async getEligibleAdvisingCourses(studentId, scheduleId, config = {}) {
+    const response = await api.get(`/schedule/${studentId}/${scheduleId}/eligible-courses`, config);
+    return response.data;
+  },
+
+  /**
    * Fetch the aggregated schedule for a student.
    * @param {string} [studentId] - Optional ID to fetch a specific student's schedule.
    */
