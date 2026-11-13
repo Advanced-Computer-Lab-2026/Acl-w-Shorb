@@ -68,9 +68,13 @@ async function buildDocuments() {
   const passwordHash = await bcrypt.hash(PASSWORD, 10);
   const hashFor = async (password) => (password ? bcrypt.hash(password, 10) : passwordHash);
   const now = new Date();
-  // These actions happened during advising; preserve their chronology on later seed runs.
-  const activityClock = Math.min(now.getTime(), data.currentTerm.advisingDeadline.getTime(), data.currentTerm.swapDeadline.getTime());
-  const hoursAgo = (h) => new Date(activityClock - h * HOUR);
+  const hoursAgo = (h) => new Date(now.getTime() - h * HOUR);
+  // ... except swaps and slot changes, which can only happen while their deadline is open (Req 16).
+  // Once the deadline has passed, their sample times count back from the deadline instead of from now.
+  const hoursBefore = (deadline) => (h) => new Date(Math.min(now.getTime(), deadline.getTime()) - h * HOUR);
+  /** Problem text if `at` is outside the term's open window for an action (term start to its deadline). */
+  const outsideWindow = (at, termDoc, deadline, what) => (
+    at < termDoc.termStart || at > deadline ? `${what} must fall between the term start and the deadline (Req 16)` : null);
 
   const settings = DEFAULT_SETTINGS.map((s) => new Setting(s));
   const programs = data.programs.map((p) => new Program(p));
@@ -253,6 +257,7 @@ async function buildDocuments() {
   const extraHoursRequests = [];
   const financialRecords = [];
   const walletEvents = []; // { at, student, type, reason, amount, record, request, reference }
+  const extraHoursSemester = new Map(); // request -> the student's semester in that term
   (data.extraHoursHistory || []).forEach((spec, i) => {
     const student = studentOf(spec.studentId);
     const fail = (message) => walletProblems.push(`${spec.studentId} ${spec.course}: ${message}`);
@@ -303,6 +308,7 @@ async function buildDocuments() {
       decision: { status: E.DECISION_STATUS.APPROVED, decidedBy: coordinatorSnap, decidedAt: spec.approvedAt },
       createdAt: spec.requestedAt,
     });
+    extraHoursSemester.set(request, spec.semester);
     if (spec.deferral) {
       const voided = spec.deferral.status === E.FINANCIAL_RECORD_STATUS.VOIDED;
       const record = new FinancialRecord({
@@ -319,11 +325,16 @@ async function buildDocuments() {
           installmentDueDate: termDoc.installment.dueDate,
           confirmedAt: spec.deferral.at,
         },
-        document: { number: `CONF-2025-${ref}`, issuedAt: spec.deferral.at },
+        document: { number: `CONF-${spec.deferral.at.getUTCFullYear()}-${ref}`, issuedAt: spec.deferral.at },
         ...(voided ? { reversal: {
           kind: E.REVERSAL_TYPES.CANCEL_DEFERRED, reversedAt: spec.reversal.at,
           reversedBy: coordinatorSnap, reason: spec.reversal.reason,
         } } : {}),
+        // The record's own status history (R101 detail page), alongside the request's settlement history.
+        history: [
+          { to: E.FINANCIAL_RECORD_STATUS.OUTSTANDING, by: studentSnap(student), at: spec.deferral.at },
+          ...(voided ? [{ from: E.FINANCIAL_RECORD_STATUS.OUTSTANDING, to: E.FINANCIAL_RECORD_STATUS.VOIDED, by: coordinatorSnap, at: spec.reversal.at, note: spec.reversal.reason }] : []),
+        ],
         createdAt: spec.deferral.at,
       });
       request.set({
@@ -370,10 +381,18 @@ async function buildDocuments() {
         ...(paid ? { paidAt: spec.payment.at } : {}),
         failureReason: spec.payment.failureReason,
       },
-      ...(paid ? { document: { number: `RCPT-2025-${ref}`, issuedAt: spec.payment.at } } : {}),
+      ...(paid ? { document: { number: `RCPT-${spec.payment.at.getUTCFullYear()}-${ref}`, issuedAt: spec.payment.at } } : {}),
       ...(refunded ? { reversal: {
         kind: E.REVERSAL_TYPES.REFUND, reversedAt: spec.reversal.at, reversedBy: coordinatorSnap, reason: spec.reversal.reason,
       } } : {}),
+      // The record's own status history (R101 detail page). A gateway attempt starts as initiated and
+      // the gateway (system, no "by") settles it; a wallet payment succeeds at once.
+      history: spec.payment.method === E.PAYMENT_METHODS.GATEWAY
+        ? [
+          { to: E.FINANCIAL_RECORD_STATUS.INITIATED, by: studentSnap(student), at: spec.payment.at },
+          { from: E.FINANCIAL_RECORD_STATUS.INITIATED, to: paid ? E.FINANCIAL_RECORD_STATUS.SUCCEEDED : status, at: spec.payment.at, note: spec.payment.failureReason },
+        ]
+        : [{ to: E.FINANCIAL_RECORD_STATUS.SUCCEEDED, by: studentSnap(student), at: spec.payment.at }],
       createdAt: spec.payment.at,
     });
     request.set({
@@ -392,6 +411,9 @@ async function buildDocuments() {
         ...(refunded ? [{ from: E.SETTLEMENT_STATUS.PAID, to: E.SETTLEMENT_STATUS.REFUNDED, by: coordinatorSnap, at: spec.reversal.at, note: spec.reversal.reason }] : []),
       ],
     });
+    if (refunded) {
+      record.history.push({ from: E.FINANCIAL_RECORD_STATUS.SUCCEEDED, to: E.FINANCIAL_RECORD_STATUS.REFUNDED, by: coordinatorSnap, at: spec.reversal.at, note: spec.reversal.reason });
+    }
     extraHoursRequests.push(request);
     financialRecords.push(record);
     const event = { student, amount, record, request };
@@ -399,6 +421,28 @@ async function buildDocuments() {
       walletEvents.push({ ...event, at: spec.payment.at, type: E.WALLET_TX_TYPES.DEBIT, reason: E.WALLET_TX_REASONS.PAYMENT, reference: `WAL-2025-${ref}P` });
     }
     if (refunded) walletEvents.push({ ...event, at: spec.reversal.at, type: E.WALLET_TX_TYPES.CREDIT, reason: E.WALLET_TX_REASONS.REFUND, reference: `WAL-2025-${ref}R` });
+  });
+
+  // Each request is checked alone above, so also check them together (Req 83, 91): a student never has
+  // two charges active at once in a term (each already uses the +3 allowance), and hours that stayed
+  // active in a finished term must have reached the transcript.
+  const activeWindows = new Map(); // student|term -> [{ code, from, to }]
+  extraHoursRequests.forEach((request) => {
+    if (!request.activatedAt) return;
+    const code = request.courses[0].courseCode;
+    const key = `${request.student}|${request.term}`;
+    const window = { code, from: request.activatedAt, to: request.revokedAt || new Date(8.64e15) };
+    const clash = (activeWindows.get(key) || []).find((w) => w.from < window.to && window.from < w.to);
+    if (clash) walletProblems.push(`${request.studentSnapshot.studentId} ${code}: active at the same time as ${clash.code} in that term (Req 83)`);
+    activeWindows.set(key, [...(activeWindows.get(key) || []), window]);
+
+    const termDoc = testTerms.find((t) => String(t._id) === String(request.term));
+    if (!request.revokedAt && termDoc.teachingEnd < now) {
+      const semester = extraHoursSemester.get(request);
+      const onTranscript = (attemptsByStudent.get(String(request.student)) || [])
+        .some((a) => a.courseCode === code && a.semesterNumber === semester);
+      if (!onTranscript) walletProblems.push(`${request.studentSnapshot.studentId} ${code}: paid or deferred hours stayed active, so semester ${semester} of the transcript needs the course`);
+    }
   });
 
   // Each balanceAfter follows from the previous one; a wallet payment needs the full amount (no split payments).
@@ -669,9 +713,7 @@ async function buildDocuments() {
   /* Whole-schedule swap requests (Req 34-39), applied oldest first    */
   /* ---------------------------------------------------------------- */
   const swapProblems = [];
-  // Keep sample swap actions inside the term's window even when reseeding later.
-  const swapClock = Math.min(now.getTime(), term.swapDeadline.getTime());
-  const swapHoursAgo = (h) => new Date(swapClock - h * HOUR);
+  const swapHoursAgo = hoursBefore(term.swapDeadline);
   const swaps = [...(data.swapRequests || [])].sort((a, b) => b.hoursAgo - a.hoursAgo).map((spec) => {
     const requester = studentOf(spec.requester);
     const fail = (message) => swapProblems.push(`swap by ${spec.requester}: ${message}`);
@@ -685,7 +727,12 @@ async function buildDocuments() {
     if (desired.some((g) => !g) || spec.desiredTutorials.includes(spec.fromTutorial)) fail('desired tutorials must be other tutorials of the same cohort (Req 34)');
     const signature = buildCourseSignature(schedule.items.map((i) => i.courseCode));
     if (desired.some((g) => g && g.courseSignature !== signature)) fail('desired groups must have exactly the same courses (Req 34)');
-    if (term.swapDeadline < swapHoursAgo(spec.hoursAgo)) fail('requests are blocked after the swap deadline (Req 16)');
+    const windowProblem = outsideWindow(swapHoursAgo(spec.hoursAgo), term, term.swapDeadline, 'the request');
+    if (windowProblem) fail(windowProblem);
+    // Completing or withdrawing comes after the request (and, being before the deadline, inside the window).
+    if ([spec.completedHoursAgo, spec.withdrawnHoursAgo].some((h) => h != null && h > spec.hoursAgo)) {
+      fail('a request is completed or withdrawn after it was made');
+    }
 
     const request = new SwapRequest({
       term: term._id,
@@ -872,6 +919,7 @@ async function buildDocuments() {
   /* Slot-change requests (Req 40-48)                                  */
   /* ---------------------------------------------------------------- */
   const slotChangeProblems = [];
+  const slotChangeHoursAgo = hoursBefore(term.advisingDeadline);
   const slotChanges = (data.slotChangeRequests || []).map(({
     studentId, courseCode, componentType, preferenceNote, hoursAgo: h,
   }) => {
@@ -880,12 +928,13 @@ async function buildDocuments() {
     const item = schedule?.items.find((i) => i.courseCode === courseOf(courseCode).code);
     // Same checks as slotChangeRequestService.createSlotChangeRequest (Req 40).
     if (schedule?.state !== E.SCHEDULE_STATES.READY_FOR_REVIEW) slotChangeProblems.push(`${studentId}: requests need a schedule that is Ready for Student Review`);
-    if (term.advisingDeadline < hoursAgo(h)) slotChangeProblems.push(`${studentId}: requests are blocked after the advising deadline`);
+    const windowProblem = outsideWindow(slotChangeHoursAgo(h), term, term.advisingDeadline, 'the request');
+    if (windowProblem) slotChangeProblems.push(`${studentId}: ${windowProblem}`);
     if (!item?.sections?.[componentType]) slotChangeProblems.push(`${studentId}: ${courseCode} has no ${componentType} in the schedule`);
     student.workflow = workflowFor(
       E.WORKFLOW_STATUS.CHANGE_REQUEST_PENDING,
       E.BLOCKING_STEPS.SLOT_CHANGE_DECISION,
-      hoursAgo(h),
+      slotChangeHoursAgo(h),
       [E.PENDING_REQUEST_TYPES.SLOT_CHANGE],
     );
     return new SlotChangeRequest({
@@ -901,7 +950,7 @@ async function buildDocuments() {
       currentSection: item?.sections?.[componentType],
       preferenceNote,
       status: E.SLOT_CHANGE_STATUS.PENDING,
-      createdAt: hoursAgo(h),
+      createdAt: slotChangeHoursAgo(h),
     });
   });
   assertNone(slotChangeProblems, 'slot-change requests');

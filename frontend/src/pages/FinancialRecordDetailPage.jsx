@@ -6,32 +6,10 @@ import BackLink from '../components/ui/BackLink';
 import Badge from '../components/ui/Badge';
 import Button from '../components/ui/Button';
 import Alert from '../components/ui/Alert';
+import {
+  formatAmount, formatDateTime, historyLabel, paymentMethodLabel, recordStatus, reversalLabel, settlementLabel,
+} from '../constants/financialRecords';
 import errorMessage from '../utils/errorMessage';
-
-const STATUS = {
-  initiated: { label: 'Initiated', color: 'indigo' },
-  succeeded: { label: 'Paid', color: 'green' },
-  failed: { label: 'Failed', color: 'red' },
-  cancelled: { label: 'Cancelled', color: 'gray' },
-  refunded: { label: 'Refunded', color: 'gray' },
-  outstanding: { label: 'Outstanding', color: 'amber' },
-  settled: { label: 'Settled', color: 'green' },
-  voided: { label: 'Voided', color: 'gray' },
-};
-const dateFormatter = new Intl.DateTimeFormat('en-GB', {
-  day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Cairo',
-});
-
-function dateLabel(value) {
-  if (!value) return 'Unavailable';
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? 'Unavailable' : dateFormatter.format(date);
-}
-
-function amountLabel(amount, currency = 'EGP') {
-  if (amount == null || !Number.isFinite(Number(amount))) return 'Unavailable';
-  return new Intl.NumberFormat('en-EG', { style: 'currency', currency }).format(amount);
-}
 
 function Detail({ label, children }) {
   if (children == null || children === '') return null;
@@ -46,7 +24,8 @@ export default function FinancialRecordDetailPage() {
   const location = useLocation();
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState({ record: null, loading: true, error: '', notFound: false });
-  const backState = location.state?.filters ? { filters: location.state.filters } : undefined;
+  // Return to the same filters and page the list was showing.
+  const backState = location.state?.filters ? { filters: location.state.filters, page: location.state.page } : undefined;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -75,7 +54,7 @@ export default function FinancialRecordDetailPage() {
   if (loading) return <div className="space-y-6">{back}<p role="status" className="flex items-center gap-2 py-16 text-gray-600"><Loader2 aria-hidden="true" className="h-5 w-5 animate-spin motion-reduce:animate-none" />Loading financial record...</p></div>;
   if (!record) return <div className="space-y-6">{back}<div className="max-w-2xl space-y-4"><h1 className="text-3xl font-bold text-gray-900">{notFound ? 'Financial record not found' : 'Financial record unavailable'}</h1><Alert>{notFound ? 'This record may have been removed. Return to the list to choose another.' : error}</Alert>{!notFound && <Button variant="secondary" icon={RotateCw} onClick={retry}>Try again</Button>}</div></div>;
 
-  const status = STATUS[record.status] || { label: record.status || 'Unavailable', color: 'gray' };
+  const status = recordStatus(record.status);
   const student = record.student;
   const request = record.extraHoursRequest;
   const isPayment = record.kind === 'payment';
@@ -85,7 +64,7 @@ export default function FinancialRecordDetailPage() {
     <header className="space-y-3 border-b border-gray-200 pb-6">
       <div className="flex flex-wrap items-center gap-3"><h1 className="text-3xl font-bold text-gray-900">Financial record</h1><Badge color={status.color}>{status.label}</Badge></div>
       <p className="break-all text-lg font-semibold text-gray-800">{record.reference || 'Reference unavailable'}</p>
-      <p className="text-2xl font-bold tabular-nums text-gray-900">{amountLabel(record.amount, record.currency)}</p>
+      <p className="text-2xl font-bold tabular-nums text-gray-900">{formatAmount(record.amount, record.currency)}</p>
       <p className="text-sm text-gray-600">{isPayment ? 'Extra-hours payment attempt' : 'Deferred extra-hours charge'} · Dates shown in Cairo time</p>
     </header>
 
@@ -105,30 +84,30 @@ export default function FinancialRecordDetailPage() {
       <section aria-labelledby="record-settlement-heading">
         <h2 id="record-settlement-heading" className="text-lg font-semibold text-gray-900">Settlement</h2>
         <dl className="mt-3 border-t border-gray-200">
-          <Detail label="Option">{isPayment ? 'Pay now' : 'Next installment'}</Detail>
+          <Detail label="Option">{settlementLabel(record.settlementOption)}</Detail>
           <Detail label="Status">{status.label}</Detail>
-          <Detail label="Created">{dateLabel(record.createdAt)}</Detail>
+          <Detail label="Created">{formatDateTime(record.createdAt)}</Detail>
           {isPayment ? <>
-            <Detail label="Payment method">{record.payment?.method === 'wallet' ? 'Wallet' : record.payment?.method === 'gateway' ? 'Payment gateway' : 'Unavailable'}</Detail>
+            <Detail label="Payment method">{paymentMethodLabel(record.payment?.method) || 'Unavailable'}</Detail>
             <Detail label="Attempt">{record.payment?.attempt ?? 'Unavailable'}</Detail>
             {record.payment?.gatewayProvider && <Detail label="Gateway provider">{record.payment.gatewayProvider}</Detail>}
             {record.payment?.gatewayTransactionId && <Detail label="Transaction reference"><span className="break-all">{record.payment.gatewayTransactionId}</span></Detail>}
-            {record.payment?.paidAt && <Detail label="Paid">{dateLabel(record.payment.paidAt)}</Detail>}
+            {record.payment?.paidAt && <Detail label="Paid">{formatDateTime(record.payment.paidAt)}</Detail>}
             {record.payment?.failureReason && <Detail label="Failure reason">{record.payment.failureReason}</Detail>}
           </> : <>
-            {record.deferral?.confirmedAt && <Detail label="Confirmed">{dateLabel(record.deferral.confirmedAt)}</Detail>}
+            {record.deferral?.confirmedAt && <Detail label="Confirmed">{formatDateTime(record.deferral.confirmedAt)}</Detail>}
             {record.deferral?.installmentLabel && <Detail label="Installment">{record.deferral.installmentLabel}</Detail>}
-            {record.deferral?.installmentDueDate && <Detail label="Due date">{dateLabel(record.deferral.installmentDueDate)}</Detail>}
+            {record.deferral?.installmentDueDate && <Detail label="Due date">{formatDateTime(record.deferral.installmentDueDate)}</Detail>}
           </>}
           {record.document?.number && <Detail label="Document number">{record.document.number}</Detail>}
-          {record.document?.issuedAt && <Detail label="Document issued">{dateLabel(record.document.issuedAt)}</Detail>}
-          {record.reversal?.kind && <Detail label="Reversal">{record.reversal.kind}</Detail>}
-          {record.reversal?.reversedAt && <Detail label="Reversed">{dateLabel(record.reversal.reversedAt)}</Detail>}
+          {record.document?.issuedAt && <Detail label="Document issued">{formatDateTime(record.document.issuedAt)}</Detail>}
+          {record.reversal?.kind && <Detail label="Reversal">{reversalLabel(record.reversal.kind)}</Detail>}
+          {record.reversal?.reversedAt && <Detail label="Reversed">{formatDateTime(record.reversal.reversedAt)}</Detail>}
           {record.reversal?.reason && <Detail label="Reversal reason">{record.reversal.reason}</Detail>}
         </dl>
       </section>
     </div>
 
-    {record.history?.length > 0 && <section aria-labelledby="record-history-heading" className="max-w-3xl"><h2 id="record-history-heading" className="text-lg font-semibold text-gray-900">Status history</h2><ol className="mt-3 divide-y divide-gray-100 border-t border-gray-200">{record.history.map((entry, index) => <li key={entry._id || index} className="flex flex-wrap justify-between gap-x-5 gap-y-1 py-3 text-sm"><span className="font-medium text-gray-900">{entry.from ? `${entry.from} → ${entry.to}` : entry.to}</span><time className="tabular-nums text-gray-600" dateTime={entry.at || undefined}>{dateLabel(entry.at)}</time></li>)}</ol></section>}
+    {record.history?.length > 0 && <section aria-labelledby="record-history-heading" className="max-w-3xl"><h2 id="record-history-heading" className="text-lg font-semibold text-gray-900">Status history</h2><ol className="mt-3 divide-y divide-gray-100 border-t border-gray-200">{record.history.map((entry, index) => <li key={entry._id || index} className="flex flex-wrap justify-between gap-x-5 gap-y-1 py-3 text-sm"><span className="font-medium text-gray-900">{historyLabel(entry)}{entry.note ? <span className="mt-1 block font-normal text-gray-600">{entry.note}</span> : null}</span><time className="tabular-nums text-gray-600" dateTime={entry.at || undefined}>{formatDateTime(entry.at)}</time></li>)}</ol></section>}
   </div>;
 }

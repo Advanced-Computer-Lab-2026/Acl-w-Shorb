@@ -19,8 +19,9 @@ test('financial records list is limited to coordinators and administrators', asy
   t.mock.method(FinancialRecord, 'find', (filter) => {
     lastFilter = filter;
     queried += 1;
-    return { select() { return this; }, populate() { return this; }, sort() { return this; }, lean: async () => records };
+    return { select() { return this; }, populate() { return this; }, sort() { return this; }, skip() { return this; }, limit() { return this; }, lean: async () => records };
   });
+  t.mock.method(FinancialRecord, 'countDocuments', async () => records.length);
   const server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   t.after(async () => {
@@ -39,8 +40,9 @@ test('financial records list is limited to coordinators and administrators', asy
     user.role = role;
     const response = await fetch(url, { headers: { cookie } });
     assert.equal(response.status, 200);
-    const { financialRecords } = await response.json();
+    const { financialRecords, total, page, pageSize } = await response.json();
     assert.equal(financialRecords.length, 2);
+    assert.deepEqual([total, page, pageSize], [2, 1, 50]);
     assert.equal(financialRecords[0].settlementOption, 'pay_now');
     assert.equal(financialRecords[0].gatewayTransactionId, 'gw-1');
     assert.equal(financialRecords[0].extraHoursRequest.courses[0].courseCode, 'CS1');
@@ -48,14 +50,15 @@ test('financial records list is limited to coordinators and administrators', asy
     assert.equal(financialRecords[1].student.fullName, 'Omar');
     assert.equal(financialRecords[1].status, 'outstanding');
   }
-  t.mock.method(Student, 'distinct', async () => []);
+  t.mock.method(Student, 'findOne', () => ({ select: () => ({ lean: async () => null }) }));
   const filtered = await fetch(`${url}?search=DEF-1&settlementOption=defer_to_installment&status=outstanding&dateFrom=2026-02-01&dateTo=2026-02-01`, { headers: { cookie } });
   assert.equal(filtered.status, 200);
   assert.equal(lastFilter.kind, 'deferred_charge');
   assert.equal(lastFilter.status, 'outstanding');
-  assert.equal(lastFilter.$or[2].reference.source, 'DEF-1');
-  assert.ok(lastFilter.$expr);
-  for (const query of ['status=unknown', 'settlementOption=wallet', 'dateFrom=2026-02-30', 'dateFrom=2026-02-02&dateTo=2026-02-01', 'search=one&search=two']) {
+  const [dates, search] = lastFilter.$and;
+  assert.deepEqual(search.$or.find((c) => c.reference).reference, { $in: ['DEF-1'] });
+  assert.equal(dates.$or.length, 3);
+  for (const query of ['status=unknown', 'settlementOption=wallet', 'dateFrom=2026-02-30', 'dateFrom=2026-02-02&dateTo=2026-02-01', 'search=one&search=two', 'page=0', 'pageSize=1000']) {
     assert.equal((await fetch(`${url}?${query}`, { headers: { cookie } })).status, 400, query);
   }
 });

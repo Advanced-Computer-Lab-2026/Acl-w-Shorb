@@ -1,12 +1,16 @@
+// R127: CSV export of the filtered extra-hours financial records.
+import {
+  formatNumericDay, paymentMethodLabel, recordStatus, relevantDate, settlementLabel,
+} from '../constants/financialRecords';
+
+// Byte-order mark so Excel opens the UTF-8 file with Arabic names intact.
+const BOM = String.fromCharCode(0xfeff);
+
 const columns = [
   'Student name', 'Student ID', 'Request ID', 'Courses', 'Amount', 'Currency',
   'Settlement option', 'Payment method', 'Financial reference',
   'Gateway transaction reference', 'Relevant date (Cairo)', 'Status',
 ];
-
-const cairoDate = new Intl.DateTimeFormat('en-GB', {
-  day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Africa/Cairo',
-});
 
 function cell(value) {
   const text = String(value ?? '');
@@ -19,13 +23,6 @@ function requestId(request) {
   return typeof request === 'string' ? request : request?._id || '';
 }
 
-function relevantDate(record) {
-  const raw = record.paidAt || record.confirmedAt || record.createdAt;
-  if (!raw) return '';
-  const date = new Date(raw);
-  return Number.isNaN(date.getTime()) ? '' : cairoDate.format(date);
-}
-
 export function financialRecordsCsv(records) {
   const rows = records.map((record) => [
     record.student?.fullName,
@@ -34,13 +31,13 @@ export function financialRecordsCsv(records) {
     record.extraHoursRequest?.courses?.map((course) => course.courseCode).filter(Boolean).join(', '),
     record.amount,
     record.currency,
-    record.settlementOption === 'defer_to_installment' ? 'Next installment' : 'Pay now',
-    record.paymentMethod === 'wallet' ? 'Wallet' : record.paymentMethod === 'gateway' ? 'Payment gateway' : '',
+    settlementLabel(record.settlementOption),
+    paymentMethodLabel(record.paymentMethod),
     record.reference,
     record.gatewayTransactionId,
-    relevantDate(record),
-    record.status,
+    formatNumericDay(relevantDate(record)),
+    recordStatus(record.status).label,
   ]);
 
-  return `\uFEFF${[columns, ...rows].map((row) => row.map(cell).join(',')).join('\r\n')}\r\n`;
+  return `${BOM}${[columns, ...rows].map((row) => row.map(cell).join(',')).join('\r\n')}\r\n`;
 }

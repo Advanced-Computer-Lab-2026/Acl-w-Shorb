@@ -1,8 +1,12 @@
+// R98-R101, R127: list, search, filter and open extra-hours financial records (Coordinator/Admin).
 import mongoose from 'mongoose';
 import { FinancialRecord, Student } from '../models/index.js';
 import * as E from '../constants/index.js';
 import httpError from '../utils/httpError.js';
-import { escapeRegex } from './studentDirectory.js';
+
+const TIMEZONE = 'Africa/Cairo';
+export const DEFAULT_PAGE_SIZE = 50;
+export const MAX_PAGE_SIZE = 200;
 
 function queryText(query, name) {
   if (query[name] === undefined) return '';
@@ -17,6 +21,68 @@ function calendarDate(value, name) {
     throw httpError(400, `${name} must be a valid date in YYYY-MM-DD format`);
   }
   return value;
+}
+
+function positiveInt(query, name, fallback, max) {
+  const raw = queryText(query, name);
+  if (!raw) return fallback;
+  if (!/^\d+$/.test(raw) || Number(raw) < 1 || (max && Number(raw) > max)) {
+    throw httpError(400, `${name} must be a whole number from 1${max ? ` to ${max}` : ''}`);
+  }
+  return Number(raw);
+}
+
+/** How far `tz` is ahead of UTC at instant `date`, in ms. */
+function tzOffsetMs(date, tz) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', {
+    timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit',
+  }).formatToParts(date).map((x) => [x.type, Number(x.value)]));
+  return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - Math.floor(date.getTime() / 1000) * 1000;
+}
+
+/** The UTC instant at which calendar day `ymd` starts in Cairo (handles DST). */
+export function cairoDayStart(ymd) {
+  const naive = Date.parse(`${ymd}T00:00:00Z`);
+  const guess = naive - tzOffsetMs(new Date(naive), TIMEZONE);
+  return new Date(naive - tzOffsetMs(new Date(guess), TIMEZONE));
+}
+
+const nextDay = (ymd) => new Date(Date.parse(`${ymd}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+
+/**
+ * R100: the record's relevant date is paidAt, else deferral.confirmedAt, else createdAt (the date the
+ * page shows). Expressed as three plain range branches so each can use an index, instead of formatting
+ * every document's date in an $expr.
+ */
+function relevantDateFilter(dateFrom, dateTo) {
+  const range = {
+    ...(dateFrom ? { $gte: cairoDayStart(dateFrom) } : {}),
+    ...(dateTo ? { $lt: cairoDayStart(nextDay(dateTo)) } : {}), // includes all of dateTo
+  };
+  return { $or: [
+    { 'payment.paidAt': range },
+    { 'payment.paidAt': null, 'deferral.confirmedAt': range },
+    { 'payment.paidAt': null, 'deferral.confirmedAt': null, createdAt: range },
+  ] };
+}
+
+/**
+ * R99: exact lookups by student ID, request ID, transaction reference (ours or the gateway's) or
+ * deferred-charge reference. Exact matches keep "58-1" from returning 58-1106 and can use indexes.
+ * References are stored upper case, so a lower-case search is also tried upper case.
+ */
+async function searchFilter(search) {
+  const candidates = [...new Set([search, search.toUpperCase()])];
+  // Records keep a student snapshot; this indexed lookup also covers a record saved without one.
+  const student = await Student.findOne({ studentId: search }).select('_id').lean();
+  return { $or: [
+    { 'studentSnapshot.studentId': search },
+    ...(student ? [{ student: student._id }] : []),
+    { reference: { $in: candidates } },
+    { 'payment.gatewayTransactionId': { $in: candidates } },
+    ...(/^[a-f\d]{24}$/i.test(search) ? [{ extraHoursRequest: new mongoose.Types.ObjectId(search) }] : []),
+  ] };
 }
 
 export async function buildFinancialRecordFilter(query = {}) {
@@ -37,58 +103,53 @@ export async function buildFinancialRecordFilter(query = {}) {
     if (!E.values(E.FINANCIAL_RECORD_STATUS).includes(status)) throw httpError(400, 'Invalid financial record status');
     filter.status = status;
   }
-  if (dateFrom || dateTo) {
-    // Compare calendar days in Cairo, including both ends of the range and DST.
-    const date = { $dateToString: {
-      format: '%Y-%m-%d', timezone: 'Africa/Cairo',
-      date: { $ifNull: ['$payment.paidAt', { $ifNull: ['$deferral.confirmedAt', '$createdAt'] }] },
-    } };
-    filter.$expr = { $and: [
-      ...(dateFrom ? [{ $gte: [date, dateFrom] }] : []),
-      ...(dateTo ? [{ $lte: [date, dateTo] }] : []),
-    ] };
-  }
-  if (search) {
-    const pattern = new RegExp(escapeRegex(search), 'i');
-    // Student snapshots are optional; also match the current student document.
-    const studentIds = await Student.distinct('_id', { studentId: pattern });
-    filter.$or = [
-      { 'studentSnapshot.studentId': pattern },
-      { student: { $in: studentIds } },
-      { reference: pattern },
-      { 'payment.gatewayTransactionId': pattern },
-      ...(/^[a-f\d]{24}$/i.test(search) ? [{ extraHoursRequest: new mongoose.Types.ObjectId(search) }] : []),
-    ];
-  }
+  const and = [];
+  if (dateFrom || dateTo) and.push(relevantDateFilter(dateFrom, dateTo));
+  if (search) and.push(await searchFilter(search));
+  if (and.length) filter.$and = and;
   return filter;
 }
 
+/** One page of matching records, newest first: { financialRecords, total, page, pageSize }. */
 export async function getFinancialRecords(query = {}) {
-  const records = await FinancialRecord.find(await buildFinancialRecordFilter(query))
-    .select('kind reference student studentSnapshot extraHoursRequest amount currency status payment.method payment.gatewayTransactionId payment.paidAt deferral.confirmedAt deferral.installmentDueDate createdAt')
-    .populate('student', 'fullName studentId email')
-    .populate('extraHoursRequest', 'courses requestedHours')
-    .sort({ createdAt: -1, _id: -1 })
-    .lean();
+  const page = positiveInt(query, 'page', 1);
+  const pageSize = positiveInt(query, 'pageSize', DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE);
+  const filter = await buildFinancialRecordFilter(query);
+  const [records, total] = await Promise.all([
+    FinancialRecord.find(filter)
+      .select('kind reference student studentSnapshot extraHoursRequest amount currency status payment.method payment.gatewayTransactionId payment.paidAt deferral.confirmedAt deferral.installmentDueDate createdAt')
+      .populate('student', 'fullName studentId email')
+      .populate('extraHoursRequest', 'courses requestedHours')
+      .sort({ createdAt: -1, _id: -1 })
+      .skip((page - 1) * pageSize)
+      .limit(pageSize)
+      .lean(),
+    FinancialRecord.countDocuments(filter),
+  ]);
 
-  return records.map((record) => ({
-    id: record._id,
-    student: record.student || record.studentSnapshot || null,
-    extraHoursRequest: record.extraHoursRequest,
-    amount: record.amount,
-    currency: record.currency,
-    settlementOption: record.kind === E.FINANCIAL_RECORD_KINDS.PAYMENT
-      ? E.SETTLEMENT_OPTIONS.PAY_NOW : E.SETTLEMENT_OPTIONS.DEFER,
-    kind: record.kind,
-    reference: record.reference,
-    paymentMethod: record.payment?.method || null,
-    gatewayTransactionId: record.payment?.gatewayTransactionId || null,
-    status: record.status,
-    createdAt: record.createdAt,
-    paidAt: record.payment?.paidAt || null,
-    confirmedAt: record.deferral?.confirmedAt || null,
-    installmentDueDate: record.deferral?.installmentDueDate || null,
-  }));
+  return {
+    total,
+    page,
+    pageSize,
+    financialRecords: records.map((record) => ({
+      id: record._id,
+      student: record.student || record.studentSnapshot || null,
+      extraHoursRequest: record.extraHoursRequest,
+      amount: record.amount,
+      currency: record.currency,
+      settlementOption: record.kind === E.FINANCIAL_RECORD_KINDS.PAYMENT
+        ? E.SETTLEMENT_OPTIONS.PAY_NOW : E.SETTLEMENT_OPTIONS.DEFER,
+      kind: record.kind,
+      reference: record.reference,
+      paymentMethod: record.payment?.method || null,
+      gatewayTransactionId: record.payment?.gatewayTransactionId || null,
+      status: record.status,
+      createdAt: record.createdAt,
+      paidAt: record.payment?.paidAt || null,
+      confirmedAt: record.deferral?.confirmedAt || null,
+      installmentDueDate: record.deferral?.installmentDueDate || null,
+    })),
+  };
 }
 
 export async function getFinancialRecord(id) {
