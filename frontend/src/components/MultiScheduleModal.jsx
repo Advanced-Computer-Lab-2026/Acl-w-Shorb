@@ -1,5 +1,4 @@
 // Modal pop-up to pick among multiple draft/processed schedules for advising students.
-import React from 'react';
 import { X, ChevronRight } from 'lucide-react';
 
 export default function ScheduleVersionModal({

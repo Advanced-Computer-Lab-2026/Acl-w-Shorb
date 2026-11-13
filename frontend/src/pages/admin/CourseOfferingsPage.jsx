@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
-  Plus, Search, CalendarRange, Layers, Loader2, RotateCw, Send, EyeOff, X, CheckCircle2, AlertTriangle, AlertCircle, Lock, FilterX,
+  Plus, Search, CalendarRange, Layers, Loader2, RotateCw, Send, EyeOff, X, CheckCircle2, AlertTriangle, AlertCircle, Lock, FilterX, Copy,
 } from 'lucide-react';
 import Button from '../../components/ui/Button';
 import Alert from '../../components/ui/Alert';
@@ -12,6 +12,7 @@ import EmptyState from '../../components/ui/EmptyState';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
 import OfferingsTable from '../../components/offerings/OfferingsTable';
 import CreateOfferingDialog from '../../components/offerings/CreateOfferingDialog';
+import DuplicateOfferingsDialog from '../../components/offerings/DuplicateOfferingsDialog';
 import { inputClass } from '../../components/offerings/fieldStyles';
 import useCourseOfferings from '../../hooks/useCourseOfferings';
 import { courseOfferingApi } from '../../api/courseOfferingApi';
@@ -73,6 +74,7 @@ export default function CourseOfferingsPage() {
   const [running, setRunning] = useState(null); // 'publish' | 'unpublish' | 'publishAll'
   const [confirmAll, setConfirmAll] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [duplicating, setDuplicating] = useState(false);
   const [selection, setSelection] = useState({ termId: null, ids: new Set() });
 
   // The flash message (e.g. "CSEN 401 offering was deleted") is shown once, not again on refresh.
@@ -121,7 +123,12 @@ export default function CourseOfferingsPage() {
               </select>
             </span>
           </label>
-          {!readOnly && <div className="shrink-0 whitespace-nowrap"><Button icon={Plus} onClick={() => setCreating(true)}>New offering</Button></div>}
+          {!readOnly && (
+            <div className="flex shrink-0 flex-wrap gap-2 sm:justify-end">
+              <Button variant="secondary" icon={Copy} onClick={() => { clearFeedback(); setDuplicating(true); }}>Duplicate offerings</Button>
+              <Button icon={Plus} onClick={() => setCreating(true)}>New offering</Button>
+            </div>
+          )}
         </div>
       )}
     </div>
@@ -327,6 +334,16 @@ export default function CourseOfferingsPage() {
           })}
         />
       )}
+
+      {duplicating && selectedTerm && (
+        <DuplicateOfferingsDialog
+          targetTerm={selectedTerm}
+          terms={terms}
+          onClose={() => setDuplicating(false)}
+          onCompleted={(result) => { setBulkResult(result); list.reload(); }}
+        />
+      )}
+
     </div>
   );
 }
