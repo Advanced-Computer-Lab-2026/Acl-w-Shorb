@@ -1,6 +1,7 @@
 // Main /api router. Mount each feature router here, e.g. router.use('/auth', authRoutes).
 import { Router } from 'express';
 import mongoose from 'mongoose';
+import extraHoursRoutes from './extraHoursRoutes.js';
 import authRoutes from './authRoutes.js';
 import notificationRoutes from './notificationRoutes.js';
 import userRoutes from './userRoutes.js';
@@ -26,6 +27,7 @@ router.get('/health', (req, res) => {
 });
 
 router.use('/auth', authRoutes);
+router.use('/extra-hours-requests', extraHoursRoutes);
 router.use('/notifications', notificationRoutes);
 router.use('/users', userRoutes);
 router.use('/schedule', scheduleRoutes);
