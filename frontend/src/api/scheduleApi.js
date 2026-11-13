@@ -38,6 +38,11 @@ export const scheduleApi = {
     return response.data;
   },
 
+  async processSchedule(scheduleId) {
+    const response = await api.patch(`/schedule/${scheduleId}/process`);
+    return response.data;
+  },
+
   async getStudentCourseSchedule(studentId, courseId) {
     const response = await api.get(`/schedule/${studentId}/course/${courseId}`);
     return response.data;

@@ -119,6 +119,7 @@ export async function fetchAndFormatSchedule(studentId, userRole, scheduleId) {
       })),
     } : null,
     readyForReviewAt: schedule.readyForReviewAt,
+    processedAt: schedule.processedAt,
     events: mapToGridEvents(schedule.items),
     // Per-course items with their ids, used by the slot-change request form (Req 40).
     items: schedule.items.map((item) => ({

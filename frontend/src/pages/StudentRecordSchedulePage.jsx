@@ -3,7 +3,7 @@ import { useOutletContext } from 'react-router-dom';
 import { CalendarDays, CheckCircle2, Eye, Loader2, Plus, RotateCw } from 'lucide-react';
 import { scheduleApi } from '../api/scheduleApi';
 import ScheduleGrid from '../components/ScheduleGrid';
-import errorMessage from '../utils/errorMessage';
+import errorMessage, { errorDetails } from '../utils/errorMessage';
 import StudentSchedulingPreferences from '../components/student/StudentSchedulingPreferences';
 import EligibleCoursesPanel from '../components/student/EligibleCoursesPanel';
 import ScheduleValidationPanel from '../components/student/ScheduleValidationPanel';
@@ -27,6 +27,7 @@ export default function StudentRecordSchedulePage() {
   const [result, setResult] = useState({ loading: true, schedules: [], schedule: null, error: '' });
   const [action, setAction] = useState({ loading: false, error: '', message: '' });
   const [readyDialog, setReadyDialog] = useState({ open: false, loading: false, error: '' });
+  const [processDialog, setProcessDialog] = useState({ open: false, loading: false, error: '' });
   const [success, setSuccess] = useState('');
 
   useEffect(() => {
@@ -65,27 +66,53 @@ export default function StudentRecordSchedulePage() {
 
   const { loading, schedules, schedule, error } = result;
   const hasDraft = schedules.some((item) => item.state === 'draft');
-  const canMarkReady = student.studentType === 'advising'
+  const isAdvisingStaff = student.studentType === 'advising'
     && schedule?.kind === 'advising'
-    && schedule?.state === 'draft'
     && [ROLES.ADVISOR, ROLES.COORDINATOR].includes(user?.role);
+  const canMarkReady = isAdvisingStaff && schedule?.state === 'draft';
+  const canProcess = isAdvisingStaff && schedule?.state === 'ready_for_review';
+
+  // Shows the server's message plus the list of problems it sent in `details` (R80/R81).
+  const describeFailure = (requestError, fallback) => {
+    const message = errorMessage(requestError, fallback);
+    const details = errorDetails(requestError);
+    return details.length ? `${message} ${details.join(' ')}` : message;
+  };
+
+  // Applies an action's returned schedule to the selected schedule and the version list.
+  const applyScheduleUpdate = (updated) => {
+    setResult((value) => ({
+      ...value,
+      schedule: { ...value.schedule, ...updated },
+      schedules: value.schedules.map((item) => String(item._id) === String(updated.scheduleId)
+        ? { ...item, state: updated.state, readyForReviewAt: updated.readyForReviewAt, processedAt: updated.processedAt }
+        : item),
+    }));
+  };
 
   const markReady = async () => {
     setReadyDialog((value) => ({ ...value, loading: true, error: '' }));
     try {
       const response = await scheduleApi.markReadyForStudentReview(schedule.scheduleId);
-      setResult((value) => ({
-        ...value,
-        schedule: { ...value.schedule, ...response.schedule },
-        schedules: value.schedules.map((item) => String(item._id) === String(response.schedule.scheduleId)
-          ? { ...item, state: response.schedule.state, readyForReviewAt: response.schedule.readyForReviewAt }
-          : item),
-      }));
+      applyScheduleUpdate(response.schedule);
       setReadyDialog({ open: false, loading: false, error: '' });
       setSuccess(response.message);
       await refreshStudent?.();
     } catch (requestError) {
-      setReadyDialog({ open: true, loading: false, error: errorMessage(requestError, 'The schedule could not be marked ready for student review.') });
+      setReadyDialog({ open: true, loading: false, error: describeFailure(requestError, 'The schedule could not be marked ready for student review.') });
+    }
+  };
+
+  const processSelectedSchedule = async () => {
+    setProcessDialog((value) => ({ ...value, loading: true, error: '' }));
+    try {
+      const response = await scheduleApi.processSchedule(schedule.scheduleId);
+      applyScheduleUpdate(response.schedule);
+      setProcessDialog({ open: false, loading: false, error: '' });
+      setSuccess(response.message);
+      await refreshStudent?.();
+    } catch (requestError) {
+      setProcessDialog({ open: true, loading: false, error: describeFailure(requestError, 'The schedule could not be processed.') });
     }
   };
 
@@ -141,6 +168,7 @@ export default function StudentRecordSchedulePage() {
             <div className="flex flex-col gap-3 border-b border-gray-200 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
               <div className="text-sm text-gray-600">Status: <span className="font-semibold text-gray-900">{STATE_LABELS[schedule.state] || schedule.state.replace(/_/g, ' ')}</span>{schedule.groupNumber != null && <span className="ml-4">Group {schedule.groupNumber}</span>}</div>
               {canMarkReady && <Button icon={Eye} onClick={() => { setSuccess(''); setReadyDialog({ open: true, loading: false, error: '' }); }}>Mark ready for student review</Button>}
+              {canProcess && <Button icon={CheckCircle2} onClick={() => { setSuccess(''); setProcessDialog({ open: true, loading: false, error: '' }); }}>Process schedule</Button>}
             </div>
             {schedule.state === 'draft' && <p className="border-b border-gray-200 bg-indigo-50 px-5 py-3 text-sm text-indigo-900">This draft is saved automatically and will be available to continue later.</p>}
             <div className="overflow-x-auto p-4"><ScheduleGrid events={schedule.events || []} /></div>
@@ -163,7 +191,20 @@ export default function StudentRecordSchedulePage() {
       onCancel={() => setReadyDialog({ open: false, loading: false, error: '' })}
       onConfirm={markReady}
     >
-      {student.fullName} will get read-only access to this completed schedule and can submit pre-processing slot-change requests. The server will verify the latest schedule validation before changing its status.
+      {student.fullName} will get read-only access to this completed schedule and can submit pre-processing slot-change requests. The server re-validates the schedule before changing its status.
+    </ConfirmDialog>
+    <ConfirmDialog
+      open={processDialog.open}
+      title="Process this advising schedule?"
+      confirmLabel="Process schedule"
+      confirmVariant="primary"
+      icon={CheckCircle2}
+      loading={processDialog.loading}
+      error={processDialog.error}
+      onCancel={() => setProcessDialog({ open: false, loading: false, error: '' })}
+      onConfirm={processSelectedSchedule}
+    >
+      This finalizes {student.fullName}&apos;s schedule. They will keep read-only access and can print or save it as a PDF, but can no longer submit a pre-processing slot-change request.
     </ConfirmDialog>
     </div>
   );

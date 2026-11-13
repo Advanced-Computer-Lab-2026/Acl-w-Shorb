@@ -4,6 +4,7 @@ import { getEligibleAdvisingCourses } from '../services/advisingCourseEligibilit
 import httpError from '../utils/httpError.js';
 import * as E from '../constants/index.js';
 import { markReadyForStudentReview } from '../services/scheduleReadinessService.js';
+import { processAdvisingSchedule } from '../services/scheduleProcessingService.js';
 
 export async function createAdvisingDraft(req, res) {
   const result = await createOrResumeAdvisingDraft(req.params.studentId, req.user);
@@ -13,6 +14,7 @@ export async function createAdvisingDraft(req, res) {
 export async function getEligibleCoursesForAdvisingDraft(req, res) {
   res.json(await getEligibleAdvisingCourses(req.params.studentId, req.params.scheduleId));
 }
+
 
 export async function getStudentSchedule(req, res, next) {
   try {
@@ -64,6 +66,11 @@ export async function markScheduleReadyForReview(req, res) {
     message: 'Schedule marked Ready for Student Review.',
     schedule,
   });
+}
+
+export async function processSchedule(req, res) {
+  const schedule = await processAdvisingSchedule(req.params.scheduleId, req.user);
+  res.status(200).json({ message: 'Schedule processed successfully.', schedule });
 }
 
 // Renamed to getCourseScheduleForStudent

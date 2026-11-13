@@ -2,7 +2,7 @@ import express from 'express';
 import {
   createAdvisingDraft, getEligibleCoursesForAdvisingDraft,
   getStudentSchedule, getStudentScheduleVersions, getCourseScheduleForStudent,
-  markScheduleReadyForReview,
+  markScheduleReadyForReview, processSchedule,
 } from '../controllers/scheduleController.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { ROLES } from '../constants/index.js';
@@ -36,6 +36,14 @@ router.patch(
   requireAuth,
   requireRole(ROLES.ADVISOR, ROLES.COORDINATOR),
   markScheduleReadyForReview,
+);
+
+// Req 81: processing finalizes a valid advising schedule.
+router.patch(
+  '/:scheduleId/process',
+  requireAuth,
+  requireRole(ROLES.ADVISOR, ROLES.COORDINATOR),
+  processSchedule,
 );
 
 /**
