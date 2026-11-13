@@ -9,7 +9,8 @@
 //   - Plan terms: the next HORIZON terms after the current term (winter -> spring -> summer -> winter).
 //   - Credit limit per term: the standard allowance for that semester (creditHours.standardAllowance),
 //     25% less (rounded up) on probation; semesters without a band use creditHours.maxTotal. Increases
-//     require a settled, unrevoked extra-hours approval for the same term, within the eligibility caps.
+//     require an unrevoked extra-hours approval for the same term, within the eligibility caps.
+//     Planning does not activate hours or courses; settlement is required by the scheduling flow.
 //   - Summer terms do not advance the semester number.
 //   - Prerequisites: passed, in progress now, or planned in a strictly earlier term.
 //   - Exit exam: an approved request for a remaining failed course leaves that course out of the terms.
@@ -164,7 +165,7 @@ export async function loadContext(student) {
     getSetting('creditHours.probationReductionPercent'),
     getSetting('creditHours.maxTotal'),
     ExtraHoursRequest.find({ student: student._id, 'decision.status': E.DECISION_STATUS.APPROVED,
-      'settlement.status': { $in: [E.SETTLEMENT_STATUS.PAID, E.SETTLEMENT_STATUS.DEFERRED] },
+      'settlement.status': { $nin: [E.SETTLEMENT_STATUS.CANCELLED, E.SETTLEMENT_STATUS.REFUNDED] },
       revokedAt: null, 'cancellation.cancelledAt': null,
     }).populate({ path: 'term', select: 'academicYear season' }).lean(),
   ]);

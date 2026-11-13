@@ -3,7 +3,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as E from '../constants/index.js';
-import { nextTerms, standardLimit, validatePlan } from './graduationPlanService.js';
+import { nextTerms, standardLimit, validatePlan, loadContext } from './graduationPlanService.js';
+import { AcademicTerm, Course, CourseAttempt, ExtraHoursRequest, MandatoryCourseRemovalRequest, Setting } from '../models/index.js';
 
 const policy = {
   bands: [
@@ -36,6 +37,29 @@ const run = (terms, extra = {}) => validatePlan({
 });
 const codes = (r) => r.issues.map((i) => i.code);
 const term = (academicYear, season, courseIds, more = {}) => ({ academicYear, season, courseIds, ...more });
+
+test('103: a separately approved request supports planning before payment without activating courses', async (t) => {
+  const query = (value) => ({ select() { return this; }, populate() { return this; }, lean: async () => value });
+  t.mock.method(CourseAttempt, 'find', () => query([]));
+  t.mock.method(MandatoryCourseRemovalRequest, 'distinct', async () => []);
+  t.mock.method(Course, 'find', () => query([]));
+  t.mock.method(AcademicTerm, 'findOne', () => query({ academicYear: '2026/2027', season: W }));
+  t.mock.method(Setting, 'findOne', () => query(null));
+  t.mock.method(ExtraHoursRequest, 'find', (filter) => {
+    const request = { decision: { status: 'approved' }, settlement: { status: 'awaiting_payment_choice' },
+      term: { academicYear: '2026/2027', season: SP }, requestedHours: 3 };
+    const statusFilter = filter['settlement.status'];
+    const matches = filter['decision.status'] === request.decision.status
+      && (!statusFilter?.$in || statusFilter.$in.includes(request.settlement.status))
+      && (!statusFilter?.$nin || !statusFilter.$nin.includes(request.settlement.status));
+    return query(matches ? [request] : []);
+  });
+  const ctx = await loadContext({ ...student, _id: 'student', major: 'CS' });
+  const result = validatePlan({ student, remaining: new Map([['x', course('x', 'CSEN 501', 33, [SP])]]),
+    terms: [term('2026/2027', SP, ['x'])], doneIds: new Set(), allowedTerms: ctx.allowedTerms, policy: ctx.policy });
+  assert.deepEqual(result.issues, []);
+  assert.equal(result.terms[0].creditHourLimit, 33);
+});
 
 test('103: terms follow winter -> spring -> summer -> next winter', () => {
   assert.equal(nextTerms({ academicYear: '2026/2027', season: W }).length, 3);
