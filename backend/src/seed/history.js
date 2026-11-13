@@ -117,6 +117,25 @@ export function buildHistory({ spec, student, courses, current, probationThresho
         countsInGpa: true,
       }];
     });
+    // A past-semester case for a course outside that semester's catalogue (e.g. an elective taken as
+    // extra hours, Req 83) is added to the semester instead of replacing a generated line.
+    (spec.historyCases || [])
+      .filter((item) => item.semester === semester && !taken.some((c) => c.code.toUpperCase() === item.courseCode.toUpperCase()))
+      .forEach((historyCase) => {
+        const course = courses.find((item) => item.code.toUpperCase() === historyCase.courseCode.toUpperCase());
+        if (!course) throw new Error(`Unknown history-case course "${historyCase.courseCode}"`);
+        termAttempts.push(...historyCase.attempts.map((attempt) => ({
+          student: student._id,
+          course: course._id,
+          courseCode: course.code,
+          courseName: course.name,
+          creditHours: course.creditHours,
+          ...when,
+          semesterNumber: semester,
+          countsInGpa: true,
+          ...attempt,
+        })));
+      });
     attempts.push(...termAttempts);
 
     const cumulativeGpa = weightedGpa(attempts);

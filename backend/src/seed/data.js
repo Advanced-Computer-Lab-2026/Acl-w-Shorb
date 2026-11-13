@@ -265,7 +265,14 @@ export const tas = [
 /* ------------------------------------------------------------------ */
 export const advisingStudents = [
   { studentId: '58-1234', fullName: 'Ahmed Khaled', major: 'CS', currentSemester: 7, targetGpa: 3.85, advisingReasons: ['probation'], advisor: 0 },
-  { studentId: '58-2210', fullName: 'Mariam Youssef', major: 'DMET', currentSemester: 7, targetGpa: 2.9, advisingReasons: ['more_than_two_failed_in_season'], advisor: 2 },
+  {
+    studentId: '58-2210', fullName: 'Mariam Youssef', major: 'DMET', currentSemester: 7, targetGpa: 2.9, advisingReasons: ['more_than_two_failed_in_season'], advisor: 2,
+    // Extra-hours courses that stayed active (extraHoursHistory) appear on her transcript.
+    historyCases: [
+      { courseCode: 'CSEN 915', semester: 5, attempts: [{ attemptType: 'regular', result: 'passed', grade: { numeric: 2.0, letter: 'B' } }] },
+      { courseCode: 'DMET 909', semester: 6, attempts: [{ attemptType: 'regular', result: 'passed', grade: { numeric: 1.3, letter: 'A-' } }] },
+    ],
+  },
   { studentId: '59-4432', fullName: 'Youssef Tamer', major: 'CS', currentSemester: 5, targetGpa: 3.92, advisingReasons: ['probation', 'unattended_courses'], advisor: 1 },
   { studentId: '59-10877', fullName: 'Farida Ashraf', major: 'DMET', currentSemester: 5, targetGpa: 2.45, advisingReasons: ['transfer'], advisor: 3, transfer: { fromMajor: 'Engineering', fromUniversity: 'Cairo University' } },
   { studentId: '60-3321', fullName: 'Omar Hesham', major: 'UNDECLARED', currentSemester: 3, targetGpa: 2.1, advisingReasons: ['undeclared_major'], advisor: 4 },
@@ -358,11 +365,12 @@ export const normalStudents = [
 
 /* ------------------------------------------------------------------ */
 /* Extra-hours history and wallet (Req 83-102, 89)                     */
+/* Includes payment attempts and deferred charges for list filters.   */
 /* Only refunds credit a wallet, and each refund belongs to exactly    */
 /* one payment (Req 102), so the wallet history is built from real     */
 /* extra-hours requests: advisor request -> coordinator approval ->    */
-/* payment (gateway or wallet) -> reversal (refund to wallet, hours    */
-/* revoked, so the course never reached the transcript).               */
+/* payment (gateway or wallet) -> optional reversal (refund to wallet, */
+/* hours revoked). Deferred charges are confirmed or voided.           */
 /* seed.js creates the ExtraHoursRequest, FinancialRecord and          */
 /* WalletTransaction documents, computes each balance, and checks the  */
 /* final balance equals the student's walletBalance and the Req 83     */
@@ -395,6 +403,52 @@ export const extraHoursHistory = [
     approvedAt: new Date('2025-10-12T09:00:00Z'),
     payment: { method: 'wallet', at: new Date('2025-10-13T14:00:00Z'), reference: 'TXN-2025-000117' },
     reversal: { at: new Date('2025-11-02T10:00:00Z'), reason: 'Student dropped the course; refund approved by the coordinator.' },
+  },
+  // Financial-record search/filter examples (R98-R100): one per record status. Gateway attempts do
+  // not change wallets. A student never has two active charges in one term, and a charge that stays
+  // active in a finished term has the course on the transcript (seed.js checks both).
+  {
+    // Paid and active: the course is on Mariam's transcript (semester 6).
+    studentId: '58-2210',
+    term: { academicYear: '2025/2026', season: 'spring' },
+    semester: 6, advisor: 2, course: 'DMET 909', scheduledHours: 28,
+    requestedAt: new Date('2026-02-15T08:00:00Z'),
+    approvedAt: new Date('2026-02-17T08:00:00Z'),
+    payment: { method: 'gateway', status: 'succeeded', at: new Date('2026-02-18T12:00:00Z'), reference: 'TXN-2026-000201', gatewayTransactionId: 'SANDBOX-PAID-0201' },
+  },
+  {
+    // Failed card payment; the advisor re-requested DMET 909 and he paid by wallet (TXN-2025-000117).
+    studentId: '62-41925',
+    term: { academicYear: '2025/2026', season: 'winter' },
+    semester: 5, advisor: 4, course: 'DMET 909', scheduledHours: 28,
+    requestedAt: new Date('2025-10-01T08:00:00Z'),
+    approvedAt: new Date('2025-10-03T08:00:00Z'),
+    payment: { method: 'gateway', status: 'failed', at: new Date('2025-10-07T20:30:00Z'), reference: 'TXN-2025-000202', gatewayTransactionId: 'SANDBOX-FAILED-0202', failureReason: 'Sandbox gateway declined the payment.' },
+  },
+  {
+    studentId: '58-2210',
+    term: { academicYear: '2025/2026', season: 'winter' },
+    semester: 5, advisor: 2, course: 'CSEN 915', scheduledHours: 28,
+    requestedAt: new Date('2025-10-01T08:00:00Z'),
+    approvedAt: new Date('2025-10-03T08:00:00Z'),
+    payment: { method: 'gateway', status: 'cancelled', at: new Date('2025-10-08T09:00:00Z'), reference: 'TXN-2025-000203', gatewayTransactionId: 'SANDBOX-CANCELLED-0203' },
+  },
+  {
+    studentId: '58-2210',
+    term: { academicYear: '2025/2026', season: 'winter' },
+    semester: 5, advisor: 2, course: 'CSEN 915', scheduledHours: 28,
+    requestedAt: new Date('2025-10-01T08:00:00Z'),
+    approvedAt: new Date('2025-10-03T08:00:00Z'),
+    deferral: { status: 'outstanding', at: new Date('2025-10-09T21:30:00Z'), reference: 'DEF-2025-000301' },
+  },
+  {
+    studentId: '62-41925',
+    term: { academicYear: '2025/2026', season: 'winter' },
+    semester: 5, advisor: 4, course: 'DMET 909', scheduledHours: 28,
+    requestedAt: new Date('2025-11-02T12:00:00Z'), // after the wallet payment was refunded
+    approvedAt: new Date('2025-11-03T08:00:00Z'),
+    deferral: { status: 'voided', at: new Date('2025-11-03T10:00:00Z'), reference: 'DEF-2025-000302' },
+    reversal: { at: new Date('2025-11-05T10:00:00Z'), reason: 'Deferred extra-hours course was cancelled before the installment was paid.' },
   },
 ];
 
@@ -777,9 +831,11 @@ export const groupAssignments = {
 // One per normal-student workflow status (Req 6): open, completed, withdrawn. Swaps are between
 // tutorials of the requester's cohort, in any study group; fromTutorial = the requester's tutorial
 // when they asked. A completed swap exchanges both students' group, tutorial and slots (Req 37).
-// "Expired" cannot exist yet: the current term's swap deadline is still ahead.
+// Swap activity is dated before the swap deadline (Req 16). Once the deadline has passed, the app blocks
+// swaps and an open request expires, so seed.js stores the open example as Expired; it is Open (and
+// completable) only when seeding before the deadline.
 export const swapRequests = [
-  // Jana Wagdy (CS 9 Tut 1) sees this request and can complete it (Req 36, 37).
+  // Before the swap deadline, Jana Wagdy (CS 9 Tut 1) sees this request and can complete it (Req 36, 37).
   { requester: '60-1106', fromTutorial: 3, desiredTutorials: [1, 2], status: 'open', hoursAgo: 6 },
   // Across groups: Adham moved to DMET 5 Group 1 Tut 1 and Nour to Group 2 Tut 3.
   { requester: '62-2102', fromTutorial: 3, desiredTutorials: [1], status: 'completed', completedBy: '62-2101', hoursAgo: 50, completedHoursAgo: 26 },
