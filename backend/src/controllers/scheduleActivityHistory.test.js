@@ -147,3 +147,34 @@ test('Req 124 rejects invalid filters', async () => {
   assert.equal(invalidAction.status, 400, invalidAction.raw);
   assert.equal(invalidRange.status, 400, invalidRange.raw);
 });
+
+test('Req 125 searches by student ID or staff identity', async () => {
+  const byStudent = await api(`/schedule-activity?search=${encodeURIComponent(advisingStudent.studentId)}`, {
+    token: tokenFor(coordinator),
+  });
+  const byStaff = await api(`/schedule-activity?search=${encodeURIComponent(coordinator.email)}`, {
+    token: tokenFor(coordinator),
+  });
+
+  assert.equal(byStudent.status, 200, byStudent.raw);
+  assert.equal(byStaff.status, 200, byStaff.raw);
+  assert.ok(byStudent.body.activities.some((activity) => activity.studentId === advisingStudent.studentId));
+  assert.ok(byStaff.body.activities.some((activity) => activity.staff.email === coordinator.email));
+});
+
+test('Req 125 rejects an excessively long search', async () => {
+  const response = await api(`/schedule-activity?search=${'x'.repeat(101)}`, { token: tokenFor(coordinator) });
+  assert.equal(response.status, 400, response.raw);
+});
+
+test('Req 126 exports the filtered history as CSV', async () => {
+  const response = await api(`/schedule-activity/export?action=reopened&search=${encodeURIComponent(advisingStudent.studentId)}`, {
+    token: tokenFor(coordinator),
+  });
+
+  assert.equal(response.status, 200, response.raw);
+  assert.match(response.raw, /"Student ID","Action","Schedule Version"/);
+  assert.match(response.raw, new RegExp(advisingStudent.studentId));
+  assert.match(response.raw, /Correct the tutorial assignment\./);
+  assert.equal(response.raw.split('\r\n').length, 2);
+});

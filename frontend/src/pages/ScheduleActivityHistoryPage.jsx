@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Activity, AlertCircle, CheckCircle2, ChevronDown, Filter, Loader2, RotateCcw, UserRound, X } from 'lucide-react';
+import { Activity, AlertCircle, CheckCircle2, ChevronDown, Download, Filter, Loader2, RotateCcw, Search, UserRound, X } from 'lucide-react';
 import { scheduleActivityApi } from '../api/scheduleActivityApi';
 import Button from '../components/ui/Button';
 import EmptyState from '../components/ui/EmptyState';
@@ -69,23 +69,27 @@ export default function ScheduleActivityHistoryPage({ studentId = null, studentN
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
+  const [search, setSearch] = useState('');
   const [action, setAction] = useState('');
   const [dateRange, setDateRange] = useState('all');
   const [customDatesOpen, setCustomDatesOpen] = useState(false);
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState('');
 
   const filterParams = useMemo(() => {
-    if (dateRange === 'custom') return { action, from, to };
-    if (dateRange === 'all') return { action };
+    if (dateRange === 'custom') return { action, search: search.trim(), from, to };
+    if (dateRange === 'all') return { action, search: search.trim() };
     const start = new Date();
     start.setDate(start.getDate() - Number(dateRange));
     return {
       action,
+      search: search.trim(),
       from: start.toISOString().slice(0, 10),
       to: new Date().toISOString().slice(0, 10),
     };
-  }, [action, dateRange, from, to]);
+  }, [action, dateRange, from, search, to]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -109,6 +113,28 @@ export default function ScheduleActivityHistoryPage({ studentId = null, studentN
   // same filtered result that the table displays.
   }, [filterParams, studentId, attempt]);
 
+  async function exportHistory() {
+    setExporting(true);
+    setExportError('');
+    try {
+      const response = studentId
+        ? await scheduleActivityApi.exportForStudent(studentId, filterParams)
+        : await scheduleActivityApi.exportAll(filterParams);
+      const url = URL.createObjectURL(response.data);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = studentId ? 'student-schedule-activity-history.csv' : 'schedule-activity-history.csv';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    } catch (requestError) {
+      setExportError(errorMessage(requestError, 'The schedule history export could not be downloaded.'));
+    } finally {
+      setExporting(false);
+    }
+  }
+
   const title = studentId ? `${studentName || 'Student'} schedule history` : 'Schedule activity history';
   const description = studentId
     ? 'Automatically recorded processing and reopening actions for this advising student.'
@@ -121,7 +147,12 @@ export default function ScheduleActivityHistoryPage({ studentId = null, studentN
           <h1 className="text-2xl font-semibold tracking-tight text-gray-900">{title}</h1>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-gray-600">{description}</p>
         </div>
-        {!loading && !error && <p className="text-sm text-gray-500">{activities.length} {activities.length === 1 ? 'entry' : 'entries'}</p>}
+        {!loading && !error && (
+          <div className="flex items-center gap-4">
+            <p className="text-sm text-gray-500">{activities.length} {activities.length === 1 ? 'entry' : 'entries'}</p>
+            <Button variant="secondary" icon={Download} loading={exporting} loadingText="Exporting…" onClick={exportHistory}>Export CSV</Button>
+          </div>
+        )}
       </header>
 
       <section aria-labelledby="history-filters-title" className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm sm:p-5">
@@ -130,11 +161,12 @@ export default function ScheduleActivityHistoryPage({ studentId = null, studentN
             <Filter aria-hidden="true" className="h-4 w-4 text-indigo-600" />
             <h2 id="history-filters-title" className="text-sm font-semibold text-gray-900">Refine history</h2>
           </div>
-          {(action || dateRange !== 'all' || from || to) && (
+          {(search || action || dateRange !== 'all' || from || to) && (
             <button
               type="button"
               onClick={() => {
                 setAction('');
+                setSearch('');
                 setDateRange('all');
                 setFrom('');
                 setTo('');
@@ -146,7 +178,20 @@ export default function ScheduleActivityHistoryPage({ studentId = null, studentN
             </button>
           )}
         </div>
-        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+        <div className="mt-4 grid gap-4 sm:grid-cols-3">
+          <label className="block text-sm font-medium text-gray-700">
+            <span className="mb-1.5 block">Search</span>
+            <span className="relative block">
+              <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+              <input
+                type="search"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Student ID or staff"
+                className="block w-full rounded-lg border border-gray-300 bg-white py-2.5 pl-9 pr-3 text-sm text-gray-900 placeholder:text-gray-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+              />
+            </span>
+          </label>
           <label className="block text-sm font-medium text-gray-700">
             <span className="mb-1.5 block">Action</span>
             <select
@@ -203,6 +248,7 @@ export default function ScheduleActivityHistoryPage({ studentId = null, studentN
           </div>
         )}
       </section>
+      {exportError && <p role="alert" className="text-sm text-red-700">{exportError}</p>}
 
       {loading ? (
         <div role="status" className="flex min-h-64 items-center justify-center gap-3 rounded-2xl border border-gray-200 bg-white text-sm text-gray-600">

@@ -42,6 +42,25 @@ function activityFilters({ action, from, to } = {}) {
   return filter;
 }
 
+function escapeRegex(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function searchFilter(value) {
+  if (value == null || value === '') return {};
+  const search = String(value).trim();
+  if (!search) return {};
+  if (search.length > 100) throw httpError(400, 'Search must be 100 characters or fewer.');
+  const pattern = new RegExp(escapeRegex(search), 'i');
+  return {
+    $or: [
+      { studentId: pattern },
+      { 'actor.fullName': pattern },
+      { 'actor.email': pattern },
+    ],
+  };
+}
+
 function formatActivity(activity) {
   return {
     id: activity._id,
@@ -87,6 +106,7 @@ export async function getScheduleActivityHistory(studentId = null, options = {})
   const activities = await ScheduleActivity.find({
     student: studentFilter,
     ...activityFilters(options),
+    ...searchFilter(options.search),
   })
     .select('studentId action scheduleRevision actor at reason')
     .sort({ at: -1, _id: -1 })
