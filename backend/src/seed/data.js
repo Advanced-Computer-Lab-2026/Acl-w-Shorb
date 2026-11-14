@@ -905,6 +905,31 @@ export const slotChangeRequests = [
   { studentId: '59-4432', courseCode: 'CSEN 501', componentType: 'tutorial', preferenceNote: 'A Sunday tutorial would suit me better, if one has seats.', hoursAgo: 4 },
 ];
 
+// ---- Mandatory-course removal requests (Req 64-69) for the current term -----
+// Made by the student's assigned Advisor before the advising deadline (Req 64); hoursAgo counts back
+// from the deadline once it has passed. seed.js checks each reason against the transcript with the
+// R64 rules. decision (optional) = the Coordinator's answer (Req 69); none = still pending.
+// None of these courses is in a schedule, so no approval had a schedule to change.
+export const mandatoryRemovalRequests = [
+  // Pending: Malak Hossam's status becomes Pending Approval (Req 6).
+  {
+    studentId: '58-3456', courseCode: 'CSEN 501', reason: 'second_makeup_eligible', hoursAgo: 20,
+    details: 'She failed CSEN 501 in the regular exam and the first makeup, and it is her only failed course that season, so she is entitled to the second makeup instead of repeating it.',
+  },
+  // Approved: CSEN 602 is no longer mandatory for Mariam Youssef this term.
+  {
+    studentId: '58-2210', courseCode: 'CSEN 602', reason: 'deferral_over_157_hours', hoursAgo: 120,
+    details: 'She has completed more than 157 credit hours; she asks to defer CSEN 602 to a later term.',
+    decision: { status: 'approved', hoursAgo: 96, note: 'Approved: over 157 completed hours, deferral allowed. Plan CSEN 602 for Spring.' },
+  },
+  // Rejected: CSEN 102 stays mandatory for Hassan Walid.
+  {
+    studentId: '61-7788', courseCode: 'CSEN 102', reason: 'first_makeup_eligible', hoursAgo: 72,
+    details: 'He missed the regular exam and has not taken a makeup yet.',
+    decision: { status: 'rejected', note: 'Rejected: his absence from the exam was not excused, so CSEN 102 stays mandatory.', hoursAgo: 48 },
+  },
+];
+
 // ---- Scheduling preferences (Req 57, 58) for the current term ---------------
 // priority 1 = most important. Times are minutes since midnight. course = course code.
 export const schedulingPreferences = [
