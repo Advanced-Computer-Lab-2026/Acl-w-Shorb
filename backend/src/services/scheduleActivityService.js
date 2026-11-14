@@ -8,6 +8,40 @@ const HISTORY_ACTIONS = [
   E.SCHEDULE_ACTIVITY_ACTIONS.REOPENED,
 ];
 
+function parseDate(value, label) {
+  if (value == null || value === '') return null;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    throw httpError(400, `${label} must use YYYY-MM-DD format.`);
+  }
+  const date = new Date(`${value}T00:00:00.000Z`);
+  if (Number.isNaN(date.getTime())) throw httpError(400, `${label} is invalid.`);
+  return date;
+}
+
+function activityFilters({ action, from, to } = {}) {
+  const filter = { action: { $in: HISTORY_ACTIONS } };
+  if (action) {
+    if (!HISTORY_ACTIONS.includes(action)) throw httpError(400, 'Invalid schedule activity action.');
+    filter.action = action;
+  }
+
+  const fromDate = parseDate(from, 'The start date');
+  const toDate = parseDate(to, 'The end date');
+  if (fromDate && toDate && fromDate > toDate) {
+    throw httpError(400, 'The start date must be on or before the end date.');
+  }
+  if (fromDate || toDate) {
+    filter.at = {};
+    if (fromDate) filter.at.$gte = fromDate;
+    if (toDate) {
+      const exclusiveEnd = new Date(toDate);
+      exclusiveEnd.setUTCDate(exclusiveEnd.getUTCDate() + 1);
+      filter.at.$lt = exclusiveEnd;
+    }
+  }
+  return filter;
+}
+
 function formatActivity(activity) {
   return {
     id: activity._id,
@@ -32,7 +66,7 @@ async function advisingStudentIds() {
     .lean();
 }
 
-export async function getScheduleActivityHistory(studentId = null) {
+export async function getScheduleActivityHistory(studentId = null, options = {}) {
   let studentFilter;
 
   if (studentId) {
@@ -52,7 +86,7 @@ export async function getScheduleActivityHistory(studentId = null) {
 
   const activities = await ScheduleActivity.find({
     student: studentFilter,
-    action: { $in: HISTORY_ACTIONS },
+    ...activityFilters(options),
   })
     .select('studentId action scheduleRevision actor at reason')
     .sort({ at: -1, _id: -1 })

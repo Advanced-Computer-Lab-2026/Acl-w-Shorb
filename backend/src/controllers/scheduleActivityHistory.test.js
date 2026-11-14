@@ -129,3 +129,21 @@ test('Req 123 rejects a normal student history request', async () => {
   const response = await api(`/schedule-activity/${normalStudent._id}`, { token: tokenFor(coordinator) });
   assert.equal(response.status, 409, response.raw);
 });
+
+test('Req 124 filters history by action and inclusive date range', async () => {
+  const response = await api(`/schedule-activity/${advisingStudent._id}?action=reopened&from=2026-01-03&to=2026-01-03`, {
+    token: tokenFor(coordinator),
+  });
+
+  assert.equal(response.status, 200, response.raw);
+  assert.equal(response.body.activities.length, 1);
+  assert.equal(response.body.activities[0].action, E.SCHEDULE_ACTIVITY_ACTIONS.REOPENED);
+});
+
+test('Req 124 rejects invalid filters', async () => {
+  const invalidAction = await api('/schedule-activity?action=created', { token: tokenFor(coordinator) });
+  const invalidRange = await api('/schedule-activity?from=2026-02-01&to=2026-01-01', { token: tokenFor(coordinator) });
+
+  assert.equal(invalidAction.status, 400, invalidAction.raw);
+  assert.equal(invalidRange.status, 400, invalidRange.raw);
+});

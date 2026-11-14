@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Activity, AlertCircle, CheckCircle2, Loader2, RotateCcw, UserRound } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Activity, AlertCircle, CheckCircle2, ChevronDown, Filter, Loader2, RotateCcw, UserRound, X } from 'lucide-react';
 import { scheduleActivityApi } from '../api/scheduleActivityApi';
 import Button from '../components/ui/Button';
 import EmptyState from '../components/ui/EmptyState';
@@ -69,12 +69,29 @@ export default function ScheduleActivityHistoryPage({ studentId = null, studentN
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
+  const [action, setAction] = useState('');
+  const [dateRange, setDateRange] = useState('all');
+  const [customDatesOpen, setCustomDatesOpen] = useState(false);
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+
+  const filterParams = useMemo(() => {
+    if (dateRange === 'custom') return { action, from, to };
+    if (dateRange === 'all') return { action };
+    const start = new Date();
+    start.setDate(start.getDate() - Number(dateRange));
+    return {
+      action,
+      from: start.toISOString().slice(0, 10),
+      to: new Date().toISOString().slice(0, 10),
+    };
+  }, [action, dateRange, from, to]);
 
   useEffect(() => {
     const controller = new AbortController();
     const request = studentId
-      ? scheduleActivityApi.getForStudent(studentId)
-      : scheduleActivityApi.getAll();
+      ? scheduleActivityApi.getForStudent(studentId, filterParams)
+      : scheduleActivityApi.getAll(filterParams);
 
     request
       .then((result) => {
@@ -88,7 +105,9 @@ export default function ScheduleActivityHistoryPage({ studentId = null, studentN
       });
 
     return () => controller.abort();
-  }, [attempt, studentId]);
+  // Filter state is intentionally part of the request identity so the server returns the
+  // same filtered result that the table displays.
+  }, [filterParams, studentId, attempt]);
 
   const title = studentId ? `${studentName || 'Student'} schedule history` : 'Schedule activity history';
   const description = studentId
@@ -104,6 +123,86 @@ export default function ScheduleActivityHistoryPage({ studentId = null, studentN
         </div>
         {!loading && !error && <p className="text-sm text-gray-500">{activities.length} {activities.length === 1 ? 'entry' : 'entries'}</p>}
       </header>
+
+      <section aria-labelledby="history-filters-title" className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <Filter aria-hidden="true" className="h-4 w-4 text-indigo-600" />
+            <h2 id="history-filters-title" className="text-sm font-semibold text-gray-900">Refine history</h2>
+          </div>
+          {(action || dateRange !== 'all' || from || to) && (
+            <button
+              type="button"
+              onClick={() => {
+                setAction('');
+                setDateRange('all');
+                setFrom('');
+                setTo('');
+                setCustomDatesOpen(false);
+              }}
+              className="inline-flex items-center gap-1 rounded text-sm font-medium text-gray-600 hover:text-gray-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+            >
+              <X aria-hidden="true" className="h-4 w-4" />Clear filters
+            </button>
+          )}
+        </div>
+        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          <label className="block text-sm font-medium text-gray-700">
+            <span className="mb-1.5 block">Action</span>
+            <select
+              value={action}
+              onChange={(event) => setAction(event.target.value)}
+              className="block w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+            >
+              <option value="">All actions</option>
+              <option value="processed">Processed</option>
+              <option value="reopened">Reopened</option>
+            </select>
+          </label>
+          <label className="block text-sm font-medium text-gray-700">
+            <span className="mb-1.5 block">Date range</span>
+            <select
+              value={dateRange}
+              onChange={(event) => {
+                setDateRange(event.target.value);
+                if (event.target.value === 'custom') setCustomDatesOpen(true);
+              }}
+              className="block w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+            >
+              <option value="all">All time</option>
+              <option value="7">Last 7 days</option>
+              <option value="30">Last 30 days</option>
+              <option value="90">Last 90 days</option>
+              <option value="custom">Custom range</option>
+            </select>
+          </label>
+        </div>
+        {dateRange === 'custom' && (
+          <div className="mt-4 border-t border-gray-100 pt-4">
+            <button
+              type="button"
+              onClick={() => setCustomDatesOpen((open) => !open)}
+              className="inline-flex items-center gap-2 text-sm font-semibold text-indigo-700 hover:text-indigo-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+              aria-expanded={customDatesOpen}
+            >
+              <ChevronDown aria-hidden="true" className={`h-4 w-4 transition-transform ${customDatesOpen ? 'rotate-180' : ''}`} />
+              Choose custom dates
+            </button>
+            {customDatesOpen && (
+              <div className="mt-3 grid gap-4 sm:grid-cols-2">
+                <label className="block text-sm font-medium text-gray-700">
+                  <span className="mb-1.5 block">From</span>
+                  <input type="date" value={from} onChange={(event) => setFrom(event.target.value)} className="block w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200" />
+                </label>
+                <label className="block text-sm font-medium text-gray-700">
+                  <span className="mb-1.5 block">To</span>
+                  <input type="date" value={to} onChange={(event) => setTo(event.target.value)} className="block w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200" />
+                </label>
+              </div>
+            )}
+          </div>
+        )}
+      </section>
 
       {loading ? (
         <div role="status" className="flex min-h-64 items-center justify-center gap-3 rounded-2xl border border-gray-200 bg-white text-sm text-gray-600">
