@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, Outlet, useLocation, useOutletContext, useParams } from 'react-router-dom';
-import { ArrowUpRight, BookOpen, CalendarDays, CheckCircle2, GraduationCap, ListOrdered, Loader2, UserCheck, UserRound } from 'lucide-react';
+import { ArrowUpRight, BookOpen, CalendarDays, CheckCircle2, GraduationCap, History, ListOrdered, Loader2, UserCheck, UserRound } from 'lucide-react';
 import { userApi } from '../api/userApi';
 import useAuth from '../context/useAuth';
 import { ROLES } from '../constants/roles';
@@ -16,6 +16,7 @@ import AccountStatusToggle from '../components/AccountStatusToggle';
 import AssignAdvisorModal from '../components/AssignAdvisorModal';
 import Alert from '../components/ui/Alert';
 import Badge from '../components/ui/Badge';
+import ScheduleActivityHistoryPage from './ScheduleActivityHistoryPage';
 
 function label(value) {
   return value == null || value === '' ? 'Not available' : String(value).replace(/_/g, ' ');
@@ -66,6 +67,8 @@ function StudentDetails({ studentId }) {
   const canAssignAdvisor = user?.role === ROLES.COORDINATOR && student?.studentType === 'advising';
   const canViewAcademicHistory = student?.studentType === 'advising'
     && [ROLES.ADVISOR, ROLES.COORDINATOR].includes(user?.role);
+    const canViewScheduleHistory = student?.studentType === 'advising'
+      && [ROLES.COORDINATOR, ROLES.ADMINISTRATOR].includes(user?.role);
   const canViewSchedulingPreferences = student?.studentType === 'advising'
     && [ROLES.ADVISOR, ROLES.COORDINATOR].includes(user?.role);
   const canBuildAdvisingSchedule = student?.studentType === 'advising'
@@ -132,7 +135,7 @@ function StudentDetails({ studentId }) {
               onAssigned={(message) => { setAssigning(false); refresh(`${message}.`); }}
             />
           )}
-          <Outlet context={{ student, basePath, navigationState, canViewAcademicHistory, canViewSchedulingPreferences, canBuildAdvisingSchedule, refreshStudent: refresh }} />
+          <Outlet context={{ student, basePath, navigationState, canViewAcademicHistory, canViewScheduleHistory, canViewSchedulingPreferences, canBuildAdvisingSchedule, refreshStudent: refresh }} />
         </>
       ) : <p role="status">Student not found.</p>}
     </div>
@@ -166,7 +169,9 @@ function AdvisingSummary({ student, currentUserId }) {
 
 export function StudentOverviewPage() {
   const { user } = useAuth();
-  const { student, basePath, navigationState, canViewAcademicHistory, canViewSchedulingPreferences } = useOutletContext();
+  const {
+    student, basePath, navigationState, canViewAcademicHistory, canViewScheduleHistory, canViewSchedulingPreferences,
+  } = useOutletContext();
   const canViewSlotChanges = student.studentType === 'advising' && (user.role === ROLES.COORDINATOR || (user.role === ROLES.ADVISOR && String(student.assignedAdvisor?._id || student.assignedAdvisor) === String(user._id)));
   // Req 103: the advisor's way into a graduation plan for this advising student.
   const canPlanGraduation = canViewAcademicHistory && user?.role === ROLES.ADVISOR;
@@ -174,6 +179,7 @@ export function StudentOverviewPage() {
     { path: 'profile', title: 'View profile', description: 'Academic information, advisor and workflow status', icon: UserRound },
     { path: 'schedule', title: 'View schedule', description: 'Weekly timetable and available schedule versions', icon: CalendarDays },
     ...(canViewAcademicHistory ? [{ path: 'academic-history', title: 'View academic history', description: 'Course results, current courses and remaining courses', icon: BookOpen }] : []),
+    ...(canViewScheduleHistory ? [{ path: 'schedule-history', title: 'View schedule history', description: 'Processing and reopening actions for this student', icon: History }] : []),
     ...(canViewSchedulingPreferences ? [{ path: 'scheduling-preferences', title: 'View scheduling preferences', description: 'Latest submission, priority order and student notes', icon: ListOrdered }] : []),
     ...(canPlanGraduation ? [{ to: `/advisor/graduation-plans/new/${basePath.split('/').pop()}`, title: 'Graduation plan', description: 'Plan the remaining courses term by term, or request an exit exam', icon: GraduationCap }] : []),
   ];
@@ -242,6 +248,12 @@ export function StudentAcademicHistoryPage() {
   const { student, canViewAcademicHistory } = useOutletContext();
   if (!canViewAcademicHistory) return <p role="alert" className="rounded-lg border border-gray-200 bg-white p-6 text-gray-700">You do not have access to academic history for this student.</p>;
   return <AcademicHistoryPage key={student._id} studentId={student._id} embedded />;
+}
+
+export function ScheduleActivityHistoryPageForStudent() {
+  const { student, canViewScheduleHistory } = useOutletContext();
+  if (!canViewScheduleHistory) return <p role="alert" className="rounded-lg border border-gray-200 bg-white p-6 text-gray-700">You do not have access to schedule activity history for this student.</p>;
+  return <ScheduleActivityHistoryPage studentId={student._id} studentName={student.fullName} />;
 }
 
 export function StudentSchedulingPreferencesPage() {

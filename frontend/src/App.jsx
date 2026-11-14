@@ -18,6 +18,7 @@ const StudentDetailPage = lazy(() => import('./pages/StudentDetailPage'));
 const StudentOverviewPage = lazy(() => import('./pages/StudentDetailPage').then((module) => ({ default: module.StudentOverviewPage })));
 const StudentProfilePage = lazy(() => import('./pages/StudentDetailPage').then((module) => ({ default: module.StudentProfilePage })));
 const StudentAcademicHistoryPage = lazy(() => import('./pages/StudentDetailPage').then((module) => ({ default: module.StudentAcademicHistoryPage })));
+const ScheduleActivityHistoryPageForStudent = lazy(() => import('./pages/StudentDetailPage').then((module) => ({ default: module.ScheduleActivityHistoryPageForStudent })));
 const StudentSchedulingPreferencesPage = lazy(() => import('./pages/StudentDetailPage').then((module) => ({ default: module.StudentSchedulingPreferencesPage })));
 const StudentRecordSchedulePage = lazy(() => import('./pages/StudentRecordSchedulePage'));
 const TransactionHistoryPage = lazy(() => import('./pages/TransactionHistoryPage'));
@@ -46,6 +47,7 @@ const ScheduleTemplatesPage = lazy(() => import('./pages/coordinator/ScheduleTem
 const TemplateBuilderPage = lazy(() => import('./pages/coordinator/TemplateBuilderPage'));
 const TemplateDetailPage = lazy(() => import('./pages/coordinator/TemplateDetailPage'));
 const WorkflowDashboardPage = lazy(() => import('./pages/coordinator/WorkflowDashboardPage'));
+const ScheduleActivityHistoryPage = lazy(() => import('./pages/ScheduleActivityHistoryPage'));
 const GraduationPlansPage = lazy(() => import('./pages/advisor/GraduationPlansPage'));
 const GraduationPlanEditorPage = lazy(() => import('./pages/advisor/GraduationPlanEditorPage'));
 const CoordinatorExitExamRequestsPage = lazy(() => import('./pages/coordinator/ExitExamRequestsPage'));
@@ -89,8 +91,10 @@ function App() {
                 <Route path="profile" element={<StudentProfilePage />} />
                 <Route path="schedule" element={<StudentRecordSchedulePage />} />
                 <Route path="academic-history" element={<StudentAcademicHistoryPage />} />
+                <Route path="schedule-history" element={<ScheduleActivityHistoryPageForStudent />} />
                 <Route path="scheduling-preferences" element={<StudentSchedulingPreferencesPage />} />
               </Route>
+              <Route path="/schedule-activity" element={<ProtectedRoute roles={[ROLES.COORDINATOR, ROLES.ADMINISTRATOR]}><ScheduleActivityHistoryPage /></ProtectedRoute>} />
             </Route>
             <Route path="/student/schedule/swap" element={<ProtectedRoute roles={[ROLES.STUDENT]}><StudentTypeRoute type={STUDENT_TYPES.NORMAL}><SwapDestinationsPage /></StudentTypeRoute></ProtectedRoute>} />
             <Route path="/student/scheduling-preferences" element={<ProtectedRoute roles={[ROLES.STUDENT]}><SchedulingPreferencesPage /></ProtectedRoute>} />
