@@ -6,7 +6,7 @@ import * as E from '../constants/index.js';
 import { DEFAULT_SETTINGS } from '../models/Setting.js';
 import {
   bachelorCompanionProblems, bachelorEligibility, creditAllowance, creditSummary, deriveAdvisingReasons,
-  isHumanities, isOnProbation, mandatoryAdditionProblems, mandatoryCandidates, removalReasonProblems,
+  isHumanities, isOnProbation, mandatoryAdditionProblems, mandatoryCandidates, probationCompanionProblems, removalReasonProblems,
   unselectedMandatory,
 } from './advisingRules.js';
 
@@ -132,6 +132,7 @@ test('R63 credit summary: allowed = allowance + approved extra, remaining = allo
   const draft = { credit: { approvedExtraHours: 3 }, items: [{ course: 'a', creditHours: 8, isMandatory: true }] };
   assert.deepEqual(creditSummary(draft, 21), {
     standardAllowance: 21, approvedExtraHours: 3, allowedHours: 24, selectedHours: 8, mandatoryHours: 8, remainingHours: 16,
+    hasBachelorProject: false, extraHoursNeeded: 0, uncoveredHours: 0,
   });
   assert.equal(creditSummary(null, 21).selectedHours, 0);
 });
@@ -205,6 +206,43 @@ test('R60 with the project: at most 2 core + 2 humanities (4 courses)', () => {
   assert.match(bachelorCompanionProblems([huma(1), huma(2), huma(3)])[0], /2 humanities/);
   const five = bachelorCompanionProblems([core(1), core(2), huma(1), huma(2), huma(3)]);
   assert.equal(five.length, 2);
+});
+
+test('R60 companion limits follow the configured settings (bachelor.maxCompanionCore / Huma)', () => {
+  const core = (n) => ({ code: `CSEN ${n}`, courseType: 'core', discipline: 'cs' });
+  const huma = (n) => ({ code: `DE ${n}`, courseType: 'huma', discipline: 'german' });
+  assert.equal(setting('bachelor.maxCompanionCore'), 2);
+  assert.equal(setting('bachelor.maxCompanionHuma'), 2);
+  const oneCore = { maxCore: 1, maxHumanities: 2, maxTotal: 3 };
+  assert.match(bachelorCompanionProblems([core(1), core(2)], oneCore)[0], /1 core/);
+  assert.deepEqual(bachelorCompanionProblems([core(1), huma(1), huma(2)], oneCore), []);
+});
+
+test('R63 over-allowance message: probation students are not told to get extra hours (R59, R83)', () => {
+  const big = [{ course: 'x', courseCode: 'X', creditHours: 30 }];
+  const normal = mandatoryAdditionProblems({ items: [] }, big, 26);
+  assert.match(normal[0], /extra hours first/);
+  const probation = mandatoryAdditionProblems({ items: [] }, big, 26, { canReceiveExtraHours: false });
+  assert.match(probation[0], /probation students cannot receive extra hours/);
+  assert.doesNotMatch(probation[0], /or approved extra hours/);
+});
+
+test('R60 with the project every other course is extra hours; probation cannot have any', () => {
+  const draft = { items: [
+    { course: 'p', courseCode: 'CSEN 800', creditHours: 24, source: 'bachelor_project' },
+    { course: 'a', courseCode: 'A', creditHours: 6, source: 'mandatory', isMandatory: true },
+  ] };
+  const credit = creditSummary(draft, 24);
+  assert.equal(credit.hasBachelorProject, true);
+  assert.equal(credit.extraHoursNeeded, 6);
+  assert.equal(credit.uncoveredHours, 6);
+  assert.equal(creditSummary({ ...draft, credit: { approvedExtraHours: 6 } }, 24).uncoveredHours, 0);
+  // Mandatory additions are not refused for hours (they become extra), except on probation.
+  assert.deepEqual(mandatoryAdditionProblems(draft, [{ courseCode: 'B', creditHours: 4 }], 24), []);
+  assert.match(mandatoryAdditionProblems(draft, [{ courseCode: 'B', creditHours: 4 }], 18, { canReceiveExtraHours: false })[0], /Probation/);
+  assert.deepEqual(probationCompanionProblems([{ courseCode: 'A' }], false), []);
+  assert.match(probationCompanionProblems([{ courseCode: 'A' }], true)[0], /removal \(deferral\) of A/);
+  assert.deepEqual(probationCompanionProblems([], true), []);
 });
 
 /* ---------------- Req 64: removal reasons ---------------- */

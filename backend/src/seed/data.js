@@ -160,12 +160,13 @@ const toCourse = (courseType) => ([code, name, lecture, tutorial, lab, creditHou
   prerequisiteCodes: prerequisites, // resolved to ObjectIds by seed.js
 });
 
-// Semester 8 bachelor project (Req 59, 60). Not in the curriculum sheet: the credit hours are a guess
-// (confirm with the TA). No lectures, tutorials or labs, so its offering has no slots, and it can be taken
+// Semester 8 bachelor project (Req 59, 60). Not in the curriculum sheet. It is the whole semester-8 load
+// (24 hours); in a schedule it always takes the student's full allowance, so every course taken with it is
+// extra hours (Req 60, advisingDraftService). No lectures, tutorials or labs, so its offering has no slots, and it can be taken
 // in Winter or Spring (Req 60). Generated transcripts never include it (history.js), so no seeded
 // student has passed it.
 const bachelorProject = {
-  ...toCourse('core')(['CSEN 800', 'Bachelor Project', 0, 0, 0, 12, [...CS(8), ...DMET(8)], []]),
+  ...toCourse('core')(['CSEN 800', 'Bachelor Project', 0, 0, 0, 24, [...CS(8), ...DMET(8)], []]),
   offeringSeasons: ['winter', 'spring'],
   isBachelorProject: true,
 };
@@ -285,7 +286,8 @@ export const advisingStudents = [
   // and all English is passed except CSEN 501, failed in its regular exam and first makeup. One failed
   // course keeps her eligible (Req 59); CSEN 501 is mandatory and offered this Winter (Req 61, 63), and
   // with one failed course she qualifies for a second makeup (Req 64 removal reason).
-  // Build order: CSEN 501 (6 h, mandatory) first, then CSEN 800 (12 h) = 18 of 24 hours.
+  // Build order: CSEN 501 (6 h, mandatory) first, then CSEN 800, which takes all 24 hours, so CSEN 501
+  // becomes 6 extra hours that need an approved extra-hours request (Req 60, 63, 83).
   {
     studentId: '58-3456',
     fullName: 'Malak Hossam',

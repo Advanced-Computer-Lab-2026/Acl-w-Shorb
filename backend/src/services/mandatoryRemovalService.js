@@ -9,7 +9,7 @@
 import mongoose from 'mongoose';
 import * as E from '../constants/index.js';
 import {
-  Course, MandatoryCourseRemovalRequest, Notification, Staff,
+  Course, MandatoryCourseRemovalRequest, Notification, Schedule, Staff,
 } from '../models/index.js';
 import httpError from '../utils/httpError.js';
 import personSnapshot from '../utils/personSnapshot.js';
@@ -166,6 +166,19 @@ export async function createRemovalRequest(user, body) {
   let request;
   try {
     await session.withTransaction(async () => {
+      // Req 64, 81: processing refuses while a removal is pending, but it checks that inside its own
+      // transaction. Writing the schedule here makes the two transactions conflict, so a request can
+      // never be stored next to a schedule processed at the same moment (the retry sees "processed").
+      if (ctx.schedule) {
+        const locked = await Schedule.updateOne(
+          { _id: ctx.schedule._id, state: { $ne: E.SCHEDULE_STATES.PROCESSED } },
+          { $inc: { __v: 1 } },
+          { session, timestamps: false },
+        );
+        if (locked.matchedCount !== 1) {
+          throw httpError(409, `${student.fullName}'s ${term.name} schedule is processed. Reopen it before requesting a removal (Req 82).`);
+        }
+      }
       [request] = await MandatoryCourseRemovalRequest.create([{
         term: term._id,
         student: student._id,
