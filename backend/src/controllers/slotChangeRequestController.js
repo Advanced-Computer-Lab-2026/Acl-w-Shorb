@@ -108,6 +108,7 @@ export async function createMySlotChangeRequest(req, res) {
   const duplicate = await SlotChangeRequest.findOne({
     schedule: data.schedule, scheduleItem: data.scheduleItem,
     componentType: data.componentType, status: E.SLOT_CHANGE_STATUS.PENDING,
+    $or: [{ meetingId: data.meetingId }, { meetingId: null }],
   });
   slotChanges.assertNoPendingDuplicate(duplicate);
   let request;

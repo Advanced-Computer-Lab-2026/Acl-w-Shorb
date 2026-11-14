@@ -118,3 +118,31 @@ test('withdrawal rejects missing, foreign, and terminal requests without updatin
   assert.equal(recompute.mock.callCount(), 0);
 });
 
+test('submission passes exact meeting identity through duplicate lookup, persistence and response', async (t) => {
+  t.after(() => mock.restoreAll());
+  const meeting = { _id: id(), day: 'TUE', startMinute: 600, endMinute: 690, room: 'C2' };
+  const section = { _id: id(), type: 'tutorial', meetings: [
+    { _id: id(), day: 'MON', startMinute: 495, endMinute: 585, room: 'C1' }, meeting,
+  ] };
+  const item = { _id: id(), course: { _id: id(), name: 'Course' }, courseCode: 'CSEN 1', state: 'active', sections: { tutorial: section } };
+  const term = { _id: id(), isBeforeAdvisingDeadline: () => true };
+  const schedule = { _id: id(), term, state: 'ready_for_review', items: { id: () => item } };
+  mock.method(Schedule, 'find', () => query([schedule]));
+  mock.method(AcademicTerm, 'findById', async () => term);
+  mock.method(SlotChangeRequest, 'findOne', (filter) => {
+    assert.deepEqual(filter.$or, [{ meetingId: meeting._id }, { meetingId: null }]);
+    return query(null);
+  });
+  mock.method(SlotChangeRequest, 'create', async (data) => {
+    assert.equal(String(data.meetingId), String(meeting._id));
+    assert.equal(data.currentMeeting.day, 'TUE');
+    return { ...data, _id: id(), createdAt: new Date() };
+  });
+  mock.method(WorkflowService, 'markSlotChangePending', async () => {});
+  const result = await createSlotChangeRequest(student._id, {
+    scheduleItemId: item._id, componentType: 'tutorial', meetingId: String(meeting._id),
+  });
+  assert.equal(String(result.meetingId), String(meeting._id));
+  assert.equal(result.currentSlot.meetings.length, 1);
+});
+

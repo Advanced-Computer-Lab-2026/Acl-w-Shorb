@@ -82,4 +82,28 @@ test('R40–46 HTTP ownership, staff scopes, filtering and withdrawal persistenc
   assert.equal((await api(advisorA, `/${requestA.body.id}`)).status, 404);
   assert.equal((await api(advisorB, `/${requestA.body.id}`)).status, 200);
   assert.equal((await Section.findById(section._id)).assignedCount, 2);
+
+  // Repeated meetings are separate request targets, not an entire section.
+  const secondMeetingId = new mongoose.Types.ObjectId();
+  await Section.updateOne({ _id: section._id }, { $push: { meetings: {
+    _id: secondMeetingId, day: 'TUE', startMinute: 600, endMinute: 690, room: 'C2',
+  } } });
+  const submitMeeting = (fixture, meetingId) => api(fixture.student, '', 'POST', {
+    scheduleItemId: String(fixture.schedule.items[0]._id), componentType: 'tutorial', meetingId: String(meetingId),
+  });
+  assert.equal((await submit(a)).status, 400, 'Repeated meetings require an explicit selection');
+  const firstId = section.meetings[0]._id;
+  const [firstMeeting, secondMeeting] = await Promise.all([submitMeeting(a, firstId), submitMeeting(a, secondMeetingId)]);
+  assert.equal(firstMeeting.status, 201, JSON.stringify(firstMeeting.body));
+  assert.equal(secondMeeting.status, 201, JSON.stringify(secondMeeting.body));
+  assert.equal(secondMeeting.body.currentSlot.meetings.length, 1);
+  assert.equal(secondMeeting.body.currentSlot.meetings[0].day, 'TUE');
+  assert.equal((await api(coordinator, `/${secondMeeting.body.id}`)).body.currentSlot.meetings.length, 1);
+  await api(a.student, `/${secondMeeting.body.id}/withdraw`, 'PATCH');
+  const duplicates = await Promise.all([submitMeeting(a, secondMeetingId), submitMeeting(a, secondMeetingId)]);
+  assert.deepEqual(duplicates.map((result) => result.status).sort(), [201, 409]);
+  assert.equal((await submitMeeting(a, new mongoose.Types.ObjectId())).status, 400);
+  // A pre-migration pending request still covers the whole section.
+  await SlotChangeRequest.updateOne({ _id: requestB.body.id }, { $unset: { meetingId: '', currentMeeting: '' } });
+  assert.equal((await submitMeeting(b, secondMeetingId)).status, 409);
 });
