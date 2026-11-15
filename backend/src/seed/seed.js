@@ -1042,12 +1042,13 @@ async function buildDocuments() {
         createdAt: decidedAt,
       }));
     } else {
-      // Req 6: a removal awaiting the Coordinator makes the student Pending Approval (deriveWorkflow).
-      if (schedule) fail('the seeded workflow only covers a pending request for a student without a schedule');
+      // Req 6: a removal awaiting the Coordinator makes the student Pending Approval (deriveWorkflow), with
+      // or without an unprocessed schedule. The status dates from the later of the request and the schedule.
+      const since = schedule && student.workflow?.updatedAt > createdAt ? student.workflow.updatedAt : createdAt;
       student.workflow = workflowFor(
         E.WORKFLOW_STATUS.PENDING_APPROVAL,
         E.BLOCKING_STEPS.MANDATORY_REMOVAL_DECISION,
-        createdAt,
+        since,
         [E.PENDING_REQUEST_TYPES.MANDATORY_REMOVAL],
       );
     }
