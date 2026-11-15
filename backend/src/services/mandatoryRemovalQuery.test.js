@@ -50,12 +50,13 @@ test('buildRemovalFilter: status, advisor, term and Cairo-day date range (to is 
   assert.equal(summer.createdAt.$gte.toISOString(), '2026-06-30T21:00:00.000Z');
 });
 
-test('removalSearchClauses: student ID, normalised course code, Advisor name and email; regex-safe', () => {
+test('removalSearchClauses: student ID and email, normalised course code, Advisor name and email; regex-safe', () => {
   const match = (search, field, value) => {
     const clause = removalSearchClauses(search).find((c) => c[field]);
     return new RegExp(clause[field].$regex, clause[field].$options).test(value);
   };
   assert.ok(match('58-12', 'studentSnapshot.studentId', '58-1234'));
+  assert.ok(match('Malak.Hossam@student', 'studentSnapshot.email', 'malak.hossam@student.guc.edu.eg'));
   assert.ok(match('csen701', 'courseCode', 'CSEN 701'));
   assert.ok(match('CSEN  701', 'courseCode', 'CSEN 701'));
   assert.ok(match('csen 7', 'courseCode', 'CSEN 701'));

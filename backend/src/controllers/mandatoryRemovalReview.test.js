@@ -278,7 +278,7 @@ test('R65 list: newest first, R64 row shape with term name, pagination', async (
 /* ================================================================== */
 /* Req 66 search                                                       */
 /* ================================================================== */
-test('R66 search by student ID, course code (any spacing / case), Advisor name or email', async () => {
+test('R66 search by student ID or email, course code (any spacing / case), Advisor name or email', async () => {
   const s = await mandatoryStudent();
   const mine = await requestRemoval(s, C.A, { by: advisor2 });
   const ids = async (search) => {
@@ -288,6 +288,7 @@ test('R66 search by student ID, course code (any spacing / case), Advisor name o
   };
   assert.ok((await ids(s.studentId)).includes(mine.id), 'full student ID');
   assert.ok((await ids(s.studentId.slice(0, 6))).includes(mine.id), 'partial student ID');
+  assert.ok((await ids(s.email.toUpperCase())).includes(mine.id), 'student GUC email');
   assert.ok((await ids(C.A.code.replace(' ', '').toLowerCase())).includes(mine.id), 'course code without space');
   assert.ok((await ids(C.A.code)).includes(mine.id), 'course code as stored');
   assert.ok((await ids(`qa   second advisor ${RUN}`)).includes(mine.id), 'Advisor name, extra spaces');

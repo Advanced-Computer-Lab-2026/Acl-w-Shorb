@@ -265,7 +265,7 @@ const nextDay = (ymd) => new Date(Date.parse(`${ymd}T00:00:00Z`) + 86_400_000).t
 
 /**
  * GET query for Req 65-67. Every filter is optional and they combine (AND):
- *   search     Req 66: student ID, course code, Advisor name or GUC email (partial, case-insensitive)
+ *   search     Req 66: student ID or GUC email, course code, Advisor name or GUC email (partial, case-insensitive)
  *   advisor    Req 67: requesting Advisor's user id (see GET /advisor-options)
  *   status     Req 67: pending | approved | rejected | withdrawn
  *   from, to   Req 67: submission date range, YYYY-MM-DD in Cairo time; `to` includes the whole day
@@ -295,7 +295,7 @@ export function parseRemovalQuery(query = {}) {
 }
 
 /**
- * Req 66: one search box. Course codes are stored as "CSEN 701", so "csen701" / "CSEN  701" are normalised
+ * Req 66: one search box: student ID or GUC email, course code, Advisor name or GUC email. Course codes are stored as "CSEN 701", so "csen701" / "CSEN  701" are normalised
  * first and the space is optional; a name typed with several spaces still matches.
  */
 export function removalSearchClauses(search) {
@@ -305,6 +305,7 @@ export function removalSearchClauses(search) {
   const code = escapeRegex(normalizeCourseCode(search)).replace(/ /g, '\\s*');
   return [
     { 'studentSnapshot.studentId': contains(plain) },
+    { 'studentSnapshot.email': contains(plain) },
     { courseCode: contains(code) },
     { 'requestedBy.fullName': contains(words) },
     { 'requestedBy.email': contains(plain) },

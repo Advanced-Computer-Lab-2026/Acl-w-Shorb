@@ -1,4 +1,4 @@
-// Req 65 (list), Req 66 (search by student ID, course code, Advisor name or GUC email),
+// Req 65 (list), Req 66 (search by student ID or GUC email, course code, Advisor name or GUC email),
 // Req 67 (filter by Advisor, status and submission date). Dates are Cairo calendar days, as on the server.
 import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
@@ -61,7 +61,7 @@ export default function MandatoryRemovalRequestsPage() {
               <label htmlFor="removal-search" className={`${labelClass} mb-1 text-xs`}>Search</label>
               <div className="relative">
                 <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
-                <input id="removal-search" type="search" maxLength={100} value={list.search} onChange={(event) => list.setSearch(event.target.value)} placeholder="Student ID, course code, Advisor name or email" className={`${inputClass()} pl-9`} />
+                <input id="removal-search" type="search" maxLength={100} value={list.search} onChange={(event) => list.setSearch(event.target.value)} placeholder="Student ID or email, course code, Advisor name or email" className={`${inputClass()} pl-9`} />
               </div>
             </div>
             <div className="min-w-0">

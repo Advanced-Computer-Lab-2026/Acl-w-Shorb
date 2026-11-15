@@ -151,7 +151,7 @@ export default function MandatoryRemovalRequestDetailPage() {
                     {request.requestedBy?.fullName || 'Not recorded'}
                     {request.requestedBy?.email && <span className="block break-all text-gray-500">{request.requestedBy.email}</span>}
                   </Fact>
-                  <Fact label="Submitted"><span className="tabular-nums">{formatCairoDateTime(request.submittedAt)} (Cairo)</span></Fact>
+                  <Fact label="Submitted"><span className="tabular-nums">{formatCairoDateTime(request.submittedAt)}</span></Fact>
                 </dl>
                 <div className="mt-4 flex flex-wrap gap-5">
                   <Link className={linkClass} to={`/students/${request.student.id}/profile`}>Advising profile</Link>

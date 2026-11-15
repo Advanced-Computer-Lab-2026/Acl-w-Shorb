@@ -32,7 +32,7 @@ export default function RemovalRequestsTable({ list, listSearch, hasFilters }) {
       <EmptyState
         icon={SearchX}
         title={hasFilters ? 'No requests match' : 'No removal requests yet'}
-        description={hasFilters ? 'Check the student ID, course code or Advisor, or clear some filters.' : 'Advisors send requests from a student\'s schedule page when a failed or unattended course should not be mandatory.'}
+        description={hasFilters ? 'Check the student ID or email, course code or Advisor, or clear some filters.' : 'Advisors send requests from a student\'s schedule page when a failed or unattended course should not be mandatory.'}
         action={hasFilters ? <Button variant="secondary" icon={RotateCcw} onClick={list.reset}>Clear search and filters</Button> : null}
       />
     );
@@ -48,7 +48,7 @@ export default function RemovalRequestsTable({ list, listSearch, hasFilters }) {
             <th scope="col" className={th}>Course</th>
             <th scope="col" className={`${th} hidden md:table-cell`}>Requested by</th>
             <th scope="col" className={`${th} hidden sm:table-cell`}>Status</th>
-            <th scope="col" className={`${th} hidden lg:table-cell`}>Submitted (Cairo)</th>
+            <th scope="col" className={`${th} hidden lg:table-cell`}>Submitted</th>
             <th scope="col" className="w-10 px-2"><span className="sr-only">Open request</span></th>
           </tr>
         </thead>
