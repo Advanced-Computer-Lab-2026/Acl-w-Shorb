@@ -318,12 +318,14 @@ export async function addBachelorProject(user, studentId, { termId, season } = {
   if (hasBachelorProject(draft)) throw httpError(409, 'The bachelor project is already in this draft schedule.');
   assertMandatorySelectedFirst(ctx, draft);
 
-  const limitProblems = bachelorCompanionProblems(await companionCourses(draft), ctx.policy.companionLimits);
-  if (limitProblems.length) throw httpError(409, limitProblems.join(' '), limitProblems);
-
   // Req 60 + 59: the courses already in the draft become extra hours; probation students cannot have any.
+  // Checked before the companion limits: for a probation student no number of companions is allowed, so
+  // "at most 2 core courses" would wrongly suggest that removing one course is enough.
   const probationProblems = probationCompanionProblems(liveItems(draft), ctx.isProbation);
   if (probationProblems.length) throw httpError(409, probationProblems.join(' '), probationProblems);
+
+  const limitProblems = bachelorCompanionProblems(await companionCourses(draft), ctx.policy.companionLimits);
+  if (limitProblems.length) throw httpError(409, limitProblems.join(' '), limitProblems);
 
   draft.items.push({
     course: project._id,

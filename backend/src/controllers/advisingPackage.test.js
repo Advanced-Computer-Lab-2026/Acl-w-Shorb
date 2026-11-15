@@ -587,6 +587,15 @@ test('R60 + R59 probation: no course can be taken with the project (no extra hou
   assert.equal(refused.status, 409);
   assert.match(refused.body.message, /Probation students cannot receive extra hours/);
 
+  // Probation is the reason even when the companions would also break the 2-core limit: removing one
+  // course would not be enough, so the limit message must not be the one shown.
+  const p3 = await bachelorStudent({ gpa: 3.8 });
+  await makeSchedule(p3, T, 'draft', await Promise.all(['E1', 'E2', 'E3'].map(async (k) => item(C[k], T, { offering: await off(C[k]) }))));
+  const threeCore = await post(advisor, projectPath(p3), { termId: String(T._id), season: 'winter' });
+  assert.equal(threeCore.status, 409);
+  assert.match(threeCore.body.message, /Probation students cannot receive extra hours/);
+  assert.doesNotMatch(threeCore.body.message, /At most/);
+
   const p2 = await bachelorStudent({ gpa: 3.8 });
   const ok = await post(advisor, projectPath(p2), { termId: String(T._id), season: 'winter' });
   assert.equal(ok.status, 201, ok.body?.message);

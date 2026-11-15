@@ -6,6 +6,7 @@ import ScheduleGrid from '../components/ScheduleGrid';
 import errorMessage, { errorDetails } from '../utils/errorMessage';
 import StudentSchedulingPreferences from '../components/student/StudentSchedulingPreferences';
 import EligibleCoursesPanel from '../components/student/EligibleCoursesPanel';
+import AdvisingDraftTools from '../components/advising/AdvisingDraftTools';
 import ScheduleValidationPanel from '../components/student/ScheduleValidationPanel';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
 import Dialog from '../components/ui/Dialog';
@@ -96,6 +97,14 @@ export default function StudentRecordSchedulePage() {
     setResult((previous) => ({ ...previous, loading: true, error: '' }));
     setAttempt((value) => value + 1);
     await refreshStudent?.();
+  };
+
+  // Req 60, 63, 64: the panels show their own success message; this only re-reads the schedule and the banner status.
+  const reloadAfterDraftChange = () => {
+    setSuccess('');
+    setAction({ loading: false, error: '', message: '' });
+    setAttempt((value) => value + 1);
+    refreshStudent?.();
   };
 
   const markReady = async () => {
@@ -207,8 +216,18 @@ export default function StudentRecordSchedulePage() {
             </div>
           </div>
         )}
+        {/* Req 60, 63, 64: shown for the open draft, a schedule in student review, or before any schedule exists. */}
+        {canBuildAdvisingSchedule && !error && (schedule ? ['draft', 'ready_for_review'].includes(schedule.state) : !loading || attempt > 0) && (
+          <AdvisingDraftTools
+            key={student._id}
+            student={student}
+            termId={schedule?.term}
+            scheduleState={schedule?.state}
+            onScheduleChanged={reloadAfterDraftChange}
+          />
+        )}
         {canBuildAdvisingSchedule && schedule?.state === 'draft' && (
-          <EligibleCoursesPanel studentId={student._id} scheduleId={schedule.scheduleId} />
+          <EligibleCoursesPanel key={`eligible-${attempt}`} studentId={student._id} scheduleId={schedule.scheduleId} />
         )}
       </section>
       {canViewSchedulingPreferences && <aside className="min-w-0 space-y-6" aria-label="Student schedule requests and preferences">

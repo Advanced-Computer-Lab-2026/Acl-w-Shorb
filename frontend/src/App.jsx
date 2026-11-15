@@ -50,6 +50,8 @@ const GraduationPlansPage = lazy(() => import('./pages/advisor/GraduationPlansPa
 const GraduationPlanEditorPage = lazy(() => import('./pages/advisor/GraduationPlanEditorPage'));
 const CoordinatorExitExamRequestsPage = lazy(() => import('./pages/coordinator/ExitExamRequestsPage'));
 const MyExitExamRequestsPage = lazy(() => import('./pages/student/ExitExamRequestsPage'));
+const MandatoryRemovalRequestsPage = lazy(() => import('./pages/coordinator/MandatoryRemovalRequestsPage'));
+const MandatoryRemovalRequestDetailPage = lazy(() => import('./pages/coordinator/MandatoryRemovalRequestDetailPage'));
 
 import { ROLES } from './constants/roles';
 import { STUDENT_TYPES } from './constants/student';
@@ -120,6 +122,9 @@ function App() {
             <Route path="/coordinator" element={<ProtectedRoute roles={[ROLES.COORDINATOR]}><Outlet /></ProtectedRoute>}>
               <Route index element={<WorkflowDashboardPage />} />
               <Route path="dashboard" element={<WorkflowDashboardPage />} />
+              {/* Req 65-69 (the R64 notification links to the detail page) */}
+              <Route path="mandatory-removal-requests" element={<MandatoryRemovalRequestsPage />} />
+              <Route path="mandatory-removal-requests/:id" element={<MandatoryRemovalRequestDetailPage />} />
               <Route path="*" element={<PlaceholderHome />} />
             </Route>
             <Route path="/courses/:termId/:courseId" element={<ProtectedRoute roles={[ROLES.STUDENT]}><CourseDetails /></ProtectedRoute>} />
