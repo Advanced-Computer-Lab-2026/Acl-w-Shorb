@@ -3,7 +3,6 @@ import { AlertCircle, ClipboardList, Filter, Loader2, RefreshCw, UsersRound } fr
 import { Link } from 'react-router-dom';
 import { workflowDashboardApi } from '../../api/workflowDashboardApi';
 import StatusBadge from '../../components/student/StatusBadge';
-import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
 import EmptyState from '../../components/ui/EmptyState';
 import { BLOCKING_STEP_LABELS, PENDING_REQUEST_LABELS, labelFor } from '../../constants/student';

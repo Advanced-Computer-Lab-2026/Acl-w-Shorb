@@ -17,6 +17,7 @@ import swapRoutes from './swapRoutes.js';
 import studentRoutes from './studentRoutes.js';
 import courseOfferingRoutes from './courseOfferingRoutes.js';
 import courseRoutes from './courseRoutes.js';
+import extraHoursRequestRoutes from './extraHoursRequestRoutes.js';
 import financialRecordRoutes from './financialRecordRoutes.js';
 import calendarRoutes from './calendarRoutes.js';
 import graduationPlanRoutes from './graduationPlanRoutes.js';
@@ -33,7 +34,6 @@ router.get('/health', (req, res) => {
 });
 
 router.use('/auth', authRoutes);
-router.use('/extra-hours-requests', extraHoursRoutes);
 router.use('/notifications', notificationRoutes);
 router.use('/users', userRoutes);
 router.use('/schedule', scheduleRoutes);
@@ -49,6 +49,9 @@ router.use('/swaps', swapRoutes);
 router.use('/students', studentRoutes);
 router.use('/course-offerings', courseOfferingRoutes);
 router.use('/courses', courseRoutes);
+// Student settlement routes must precede package 17's generic /:id route.
+router.use('/extra-hours-requests', extraHoursRequestRoutes);
+router.use('/extra-hours-requests', extraHoursRoutes);
 router.use('/financial-records', financialRecordRoutes);
 router.use('/calendar', calendarRoutes);
 router.use('/graduation-plans', graduationPlanRoutes);

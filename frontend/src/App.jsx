@@ -26,6 +26,7 @@ const FinancialRecordsPage = lazy(() => import('./pages/FinancialRecordsPage'));
 const FinancialRecordDetailPage = lazy(() => import('./pages/FinancialRecordDetailPage'));
 const AcademicHistoryPage = lazy(() => import('./pages/AcademicHistoryPage'));
 const SchedulingPreferencesPage = lazy(() => import('./pages/SchedulingPreferencesPage'));
+const ExtraHoursRequestsPage = lazy(() => import('./pages/ExtraHoursRequestsPage'));
 import AuthProvider from './context/AuthProvider';
 import ProtectedRoute from './components/ProtectedRoute';
 import StudentTypeRoute from './components/StudentTypeRoute';
@@ -104,6 +105,8 @@ function App() {
             <Route path="/student/calendar" element={<ProtectedRoute roles={[ROLES.STUDENT]}><CalendarSyncPage /></ProtectedRoute>} />
             <Route path="/schedule/lookup" element={<ProtectedRoute roles={[ROLES.ADVISOR, ROLES.COORDINATOR, ROLES.ADMINISTRATOR]}><StudentScheduleLookup /></ProtectedRoute>} />
             <Route path="/student/transaction-history" element={<ProtectedRoute roles={[ROLES.STUDENT]}><StudentTypeRoute type={STUDENT_TYPES.ADVISING}><TransactionHistoryPage /></StudentTypeRoute></ProtectedRoute>} />
+            <Route path="/student/extra-hours" element={<ProtectedRoute roles={[ROLES.STUDENT]}><StudentTypeRoute type={STUDENT_TYPES.ADVISING}><ExtraHoursRequestsPage /></StudentTypeRoute></ProtectedRoute>} />
+            <Route path="/student/extra-hours/:requestId" element={<ProtectedRoute roles={[ROLES.STUDENT]}><StudentTypeRoute type={STUDENT_TYPES.ADVISING}><ExtraHoursRequestsPage /></StudentTypeRoute></ProtectedRoute>} />
             <Route path="/student/academic-history" element={<ProtectedRoute roles={[ROLES.STUDENT]}><AcademicHistoryPage /></ProtectedRoute>} />
             <Route path="/advisor/academic-history" element={<ProtectedRoute roles={[ROLES.ADVISOR]}><Navigate to="/students" replace /></ProtectedRoute>} />
             <Route path="/coordinator/academic-history" element={<ProtectedRoute roles={[ROLES.COORDINATOR]}><Navigate to="/students?studentType=advising" replace /></ProtectedRoute>} />

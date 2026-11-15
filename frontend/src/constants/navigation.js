@@ -53,6 +53,7 @@ export const NAV_LINKS = Object.freeze({
     { to: '/student/swaps', label: 'Swap Requests', icon: Repeat, end: true, studentType: STUDENT_TYPES.NORMAL },
     { to: '/student/academic-history', label: 'Academic History', icon: BookOpen, end: true },
     { to: '/student/transaction-history', label: 'Transaction History', icon: WalletCards, end: true, studentType: STUDENT_TYPES.ADVISING },
+    { to: '/student/extra-hours', label: 'Extra Hours', icon: ReceiptText, end: false, studentType: STUDENT_TYPES.ADVISING },
     { to: '/extra-hours', label: 'Extra-hours Requests', icon: BookOpen, end: false, studentType: STUDENT_TYPES.ADVISING },
     { to: '/student/exit-exams', label: 'Exit Exam Requests', icon: ClipboardCheck, end: true, studentType: STUDENT_TYPES.ADVISING },
     ...COMMON_LINKS,
