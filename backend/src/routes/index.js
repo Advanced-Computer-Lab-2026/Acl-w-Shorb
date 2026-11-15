@@ -22,6 +22,7 @@ import calendarRoutes from './calendarRoutes.js';
 import graduationPlanRoutes from './graduationPlanRoutes.js';
 import exitExamRequestRoutes from './exitExamRequestRoutes.js';
 import mandatoryRemovalRoutes from './mandatoryRemovalRoutes.js';
+import scheduleActivityRoutes from './scheduleActivityRoutes.js';
 const router = Router();
 
 const DB_STATES = ['disconnected', 'connected', 'connecting', 'disconnecting'];
@@ -36,6 +37,7 @@ router.use('/extra-hours-requests', extraHoursRoutes);
 router.use('/notifications', notificationRoutes);
 router.use('/users', userRoutes);
 router.use('/schedule', scheduleRoutes);
+router.use('/schedule-activity', scheduleActivityRoutes);
 router.use('/offerings', offeringRoutes);
 router.use('/academicRecord', academicRecordRoutes);
 router.use('/advisors', advisorRoutes);
