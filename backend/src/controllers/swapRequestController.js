@@ -1,9 +1,9 @@
-// Reqs 36, 38, 39 — normal students browse open swaps, track their own and withdraw them.
+// Reqs 35, 36, 38, 39 — normal students browse open swaps, track their own and withdraw them.
 import mongoose from 'mongoose';
 import * as E from '../constants/index.js';
 import httpError from '../utils/httpError.js';
 import {
-  completeMyRequest, listEligibleRequests, listMyRequests, withdrawMyRequest,
+  completeMyRequest, createMyRequest, listEligibleRequests, listMyRequests, withdrawMyRequest,
 } from '../services/swapRequestService.js';
 
 // Normal vs Advising is studentType on the Student document, not a role — no middleware exists.
@@ -11,6 +11,12 @@ function requireNormalStudent(req) {
   if (req.user.studentType !== E.STUDENT_TYPES.NORMAL) {
     throw httpError(403, 'Only normal students can view swap requests.');
   }
+}
+
+// POST /api/swap-requests { desiredGroups: [{ groupId, tutorialNumber }] } — Req 35.
+export async function createMySwapRequest(req, res) {
+  requireNormalStudent(req);
+  res.status(201).json(await createMyRequest(req.user._id, req.body));
 }
 
 // GET /api/swap-requests/eligible — Req 36.

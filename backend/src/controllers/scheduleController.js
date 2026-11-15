@@ -1,6 +1,20 @@
 import * as scheduleService from '../services/scheduleService.js';
+import { createOrResumeAdvisingDraft } from '../services/advisingScheduleDraftService.js';
+import { getEligibleAdvisingCourses } from '../services/advisingCourseEligibilityService.js';
 import httpError from '../utils/httpError.js';
 import * as E from '../constants/index.js';
+import { markReadyForStudentReview } from '../services/scheduleReadinessService.js';
+import { processAdvisingSchedule } from '../services/scheduleProcessingService.js';
+
+export async function createAdvisingDraft(req, res) {
+  const result = await createOrResumeAdvisingDraft(req.params.studentId, req.user);
+  res.status(result.created ? 201 : 200).json(result);
+}
+
+export async function getEligibleCoursesForAdvisingDraft(req, res) {
+  res.json(await getEligibleAdvisingCourses(req.params.studentId, req.params.scheduleId));
+}
+
 
 export async function getStudentSchedule(req, res, next) {
   try {
@@ -43,6 +57,33 @@ export async function getStudentScheduleVersions(req, res, next) {
     if (error.expose) return next(error); // errors made with httpError() keep their status and message
     console.error(`[getStudentScheduleVersions] Error: ${error.message}`);
     next(httpError(500, 'Failed to fetch student schedule versions.'));
+  }
+}
+
+export async function markScheduleReadyForReview(req, res) {
+  const schedule = await markReadyForStudentReview(req.params.scheduleId, req.user);
+  res.status(200).json({
+    message: 'Schedule marked Ready for Student Review.',
+    schedule,
+  });
+}
+
+export async function processSchedule(req, res) {
+  const schedule = await processAdvisingSchedule(req.params.scheduleId, req.user);
+  res.status(200).json({ message: 'Schedule processed successfully.', schedule });
+}
+
+export async function reopenAdvisingSchedule(req, res, next) {
+  try {
+    const schedule = await scheduleService.reopenSchedule(req.params.scheduleId, req.body?.reason, req.user);
+    res.status(200).json({
+      message: 'Schedule reopened as a draft. It is now hidden from the student.',
+      schedule,
+    });
+  } catch (error) {
+    if (error.expose) return next(error);
+    console.error(`[reopenAdvisingSchedule] Error: ${error.message}`);
+    next(httpError(500, 'The schedule could not be reopened.'));
   }
 }
 

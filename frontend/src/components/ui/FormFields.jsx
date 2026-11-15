@@ -39,6 +39,17 @@ export function TextField({ label, icon, error, hint, onChange, ...rest }) {
   );
 }
 
+// Multi-line text, e.g. an explanation or a response note.
+export function TextAreaField({ label, error, hint, onChange, rows = 4, ...rest }) {
+  return (
+    <Field label={label} error={error} hint={hint}>
+      {(a11y) => (
+        <textarea {...a11y} {...rest} rows={rows} onChange={(e) => onChange(e.target.value)} className={`${fieldClasses(error, false)} pr-3 resize-y`} />
+      )}
+    </Field>
+  );
+}
+
 // options: [{ value, label }]. placeholder adds an empty first option, e.g. "All types".
 export function SelectField({ label, icon, error, hint, onChange, options, placeholder, ...rest }) {
   return (

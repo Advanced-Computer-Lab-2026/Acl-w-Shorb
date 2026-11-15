@@ -2,6 +2,19 @@ import api from './axios';
 
 export const scheduleApi = {
   /**
+   * Create the advising student's open draft, or return the existing draft to resume.
+   */
+  async createOrResumeAdvisingDraft(studentId) {
+    const response = await api.post(`/schedule/${studentId}/drafts`);
+    return response.data;
+  },
+
+  async getEligibleAdvisingCourses(studentId, scheduleId, config = {}) {
+    const response = await api.get(`/schedule/${studentId}/${scheduleId}/eligible-courses`, config);
+    return response.data;
+  },
+
+  /**
    * Fetch the aggregated schedule for a student.
    * @param {string} [studentId] - Optional ID to fetch a specific student's schedule.
    */
@@ -20,8 +33,24 @@ export const scheduleApi = {
     return response.data;
   },
 
+  async markReadyForStudentReview(scheduleId) {
+    const response = await api.patch(`/schedule/${scheduleId}/ready-for-review`);
+    return response.data;
+  },
+
+  async processSchedule(scheduleId) {
+    const response = await api.patch(`/schedule/${scheduleId}/process`);
+    return response.data;
+  },
+
+  /** Return a processed advising schedule to Draft. Req 82. */
+  async reopenSchedule(scheduleId, reason) {
+    const response = await api.patch(`/schedule/${scheduleId}/reopen`, { reason });
+    return response.data;
+  },
+
   async getStudentCourseSchedule(studentId, courseId) {
     const response = await api.get(`/schedule/${studentId}/course/${courseId}`);
     return response.data;
-  }
+  },
 };

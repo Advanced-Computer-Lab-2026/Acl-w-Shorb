@@ -5,6 +5,9 @@ import { requireAuth, requireRole } from '../middleware/auth.js';
 import { ROLES } from '../constants/index.js';
 import { getAcademicHistoryForStudent } from '../controllers/academicHistoryController.js';
 import { getSchedulingPreferencesForStudent } from '../controllers/schedulingPreferenceController.js';
+import {
+  getMandatoryCourses, getStudentAdvisingProfile, postBachelorProject, postMandatoryCourses,
+} from '../controllers/advisingController.js';
 
 const router = Router();
 
@@ -39,6 +42,28 @@ router.get('/', requireAuth, requireRole(ROLES.ADVISOR, ROLES.COORDINATOR, ROLES
 router.get('/:id', requireAuth, requireRole(ROLES.ADVISOR, ROLES.COORDINATOR, ROLES.ADMINISTRATOR), getStudentById);
 router.get('/:id/academic-history', requireAuth, requireRole(ROLES.ADVISOR, ROLES.COORDINATOR), getAcademicHistoryForStudent);
 router.get('/:id/scheduling-preferences', requireAuth, requireRole(ROLES.ADVISOR, ROLES.COORDINATOR), getSchedulingPreferencesForStudent);
+
+/**
+ * @route   GET /api/students/:id/advising-profile?termId=
+ * @desc    Advising reasons, calculated credit-hour allowance, schedule status, bachelor eligibility (Req 59)
+ * @access  Advisor, Coordinator, Administrator (advising students only)
+ */
+router.get('/:id/advising-profile', requireAuth, requireRole(ROLES.ADVISOR, ROLES.COORDINATOR, ROLES.ADMINISTRATOR), getStudentAdvisingProfile);
+
+/**
+ * @route   GET|POST /api/students/:id/advising-schedule/mandatory-courses   POST { courseIds, termId? }
+ * @desc    Mandatory-course candidates for the draft term; add the selected ones to the draft (Req 61, 63)
+ * @access  Advisor (in the advising system), Coordinator
+ */
+router.get('/:id/advising-schedule/mandatory-courses', requireAuth, requireRole(ROLES.ADVISOR, ROLES.COORDINATOR), getMandatoryCourses);
+router.post('/:id/advising-schedule/mandatory-courses', requireAuth, requireRole(ROLES.ADVISOR, ROLES.COORDINATOR), postMandatoryCourses);
+
+/**
+ * @route   POST /api/students/:id/advising-schedule/bachelor-project   { season: 'winter' | 'spring', termId? }
+ * @desc    Add the bachelor project to an eligible student's draft (Req 60)
+ * @access  Advisor (in the advising system), Coordinator
+ */
+router.post('/:id/advising-schedule/bachelor-project', requireAuth, requireRole(ROLES.ADVISOR, ROLES.COORDINATOR), postBachelorProject);
 
 /**
  * @route   PUT /api/students/:id/advisor   { advisorEmail }

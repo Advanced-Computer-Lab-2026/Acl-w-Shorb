@@ -210,6 +210,7 @@ const SWAP_STATUS = Object.freeze({
 const SLOT_CHANGE_STATUS = Object.freeze({
   PENDING: 'pending', APPROVED: 'approved', REJECTED: 'rejected', WITHDRAWN: 'withdrawn',
 });
+const SLOT_CHANGE_LIMITS = Object.freeze({ PREFERENCE_NOTE: 500, SEARCH: 200, PAGE_SIZE: 25, MAX_PAGE_SIZE: 100 });
 
 // Coordinator decision on approval-style requests.
 const DECISION_STATUS = Object.freeze({
@@ -358,5 +359,5 @@ export {
   WALLET_TX_REASONS, GRADUATION_PLAN_STATUS, EXIT_EXAM_JUSTIFICATIONS, ATTEMPT_TYPES,
   ATTEMPT_RESULTS, NOTIFICATION_TYPES, SCHEDULE_ACTIVITY_ACTIONS, CALENDAR_PROVIDERS,
   OTP_PURPOSES, EMAIL_DOMAINS, TERM_DEADLINES,
-  values, disciplineForCode,
+  values, disciplineForCode, SLOT_CHANGE_LIMITS,
 };

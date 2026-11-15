@@ -70,9 +70,29 @@ function describeAttempt(attempt) {
   };
 }
 
-function selectedPlacement(course, major) {
+export function selectedPlacement(course, major) {
   return course.placements?.find((placement) => placement.major === major)
     || course.placements?.find((placement) => placement.major === 'ALL');
+}
+
+function attemptsByCourse(attempts) {
+  const grouped = new Map();
+  attempts.forEach((attempt) => {
+    const id = courseId(attempt);
+    const current = grouped.get(id) || [];
+    current.push(attempt);
+    grouped.set(id, current);
+  });
+  return grouped;
+}
+
+function latestAttemptResult(courseAttempts) {
+  return [...courseAttempts].sort(compareAttempts).at(-1)?.result;
+}
+
+export function latestCourseAttemptResults(attempts) {
+  return new Map([...attemptsByCourse(attempts)]
+    .map(([id, courseAttempts]) => [id, latestAttemptResult(courseAttempts)]));
 }
 
 function compareCourseTerms(a, b) {
@@ -102,18 +122,13 @@ export function classifyCourseHistory({
   approvedRemovalCourseIds = [],
 }) {
   const approvedRemovals = new Set(approvedRemovalCourseIds.map(String));
-  const attemptsByCourse = new Map();
-
-  attempts.forEach((attempt) => {
-    const id = courseId(attempt);
-    const current = attemptsByCourse.get(id) || [];
-    current.push(attempt);
-    attemptsByCourse.set(id, current);
-  });
+  const groupedAttempts = attemptsByCourse(attempts);
+  const latestResults = new Map([...groupedAttempts]
+    .map(([id, courseAttempts]) => [id, latestAttemptResult(courseAttempts)]));
 
   const categories = { completed: [], inProgress: [], failed: [], notTaken: [] };
 
-  attemptsByCourse.forEach((courseAttempts, id) => {
+  groupedAttempts.forEach((courseAttempts, id) => {
     const ordered = [...courseAttempts].sort(compareAttempts);
     const active = ordered.filter((attempt) => attempt.result === E.ATTEMPT_RESULTS.IN_PROGRESS);
     const passed = ordered.filter((attempt) => attempt.result === E.ATTEMPT_RESULTS.PASSED);
@@ -125,11 +140,9 @@ export function classifyCourseHistory({
     const latestFailed = failed[failed.length - 1];
     const successful = [...passed].sort(compareAttempts);
     const latestSuccessful = successful[successful.length - 1];
-    const activeIsLatestOutcome = latestActive
-      && (!latestFailed || compareAttempts(latestActive, latestFailed) > 0)
-      && (!latestSuccessful || compareAttempts(latestActive, latestSuccessful) > 0);
-    const successFollowsFailure = latestSuccessful
-      && (!latestFailed || compareAttempts(latestSuccessful, latestFailed) > 0);
+    const latestResult = latestResults.get(id);
+    const activeIsLatestOutcome = latestActive && latestResult === E.ATTEMPT_RESULTS.IN_PROGRESS;
+    const successFollowsFailure = latestSuccessful && latestResult === E.ATTEMPT_RESULTS.PASSED;
 
     // The Completed tab is the historical transcript: preserve every concluded
     // attempt (including failures) as its own term-and-grade row.
@@ -179,7 +192,7 @@ export function classifyCourseHistory({
   });
 
   curriculumCourses.forEach((course) => {
-    if (attemptsByCourse.has(String(course._id))) return;
+    if (groupedAttempts.has(String(course._id))) return;
     const placement = selectedPlacement(course, student.major);
     if (!placement) return;
     const recommendedSemester = placement.semester;

@@ -1,9 +1,14 @@
 import Schedule from '../models/Schedule.js';
 import mongoose from 'mongoose';
 import { Student } from '../models/User.js'; // Adjust path
+import ScheduleActivity from '../models/ScheduleActivity.js';
 import httpError from '../utils/httpError.js';
 import * as E from '../constants/index.js';
 import { getCurrentTerm } from './termService.js';
+import { populateForValidation, validateAdvisingSchedule } from './scheduleValidationService.js';
+import { assertCanBuildDrafts } from './advisingDraftService.js';
+import { WorkflowService } from './workflowService.js';
+import personSnapshot from '../utils/personSnapshot.js';
 
 // One assigned section with its meetings, so a page can name the exact slot (Req 40).
 const sectionView = (section) => (section ? {
@@ -49,7 +54,8 @@ export const mapToGridEvents = (list = []) => {
 };
 
 // The student's workflow term, or the current term for a student who has no schedule yet.
-async function activeTermFor(student) {
+/** The term My Schedule shows: the student's workflow term, else the current term. Also used by calendar sync (R116). */
+export async function activeTermFor(student) {
   return student.workflow?.term ?? (await getCurrentTerm())._id;
 }
 
@@ -77,23 +83,42 @@ export async function fetchAndFormatSchedule(studentId, userRole, scheduleId) {
     };
   }
 
-  const schedule = await Schedule.findOne(query)
-    .sort({ processedAt: -1, readyForReviewAt: -1 })
-    .populate({ path: 'items.course', select: 'code name creditHours' })
-    .populate({ path: 'items.offering', select: 'instructors' })
-    .populate('items.sections.lecture')
-    .populate('items.sections.tutorial')
-    .populate('items.sections.lab')
+  const schedule = await populateForValidation(Schedule.findOne(query)
+    .sort({ processedAt: -1, readyForReviewAt: -1 }))
     .populate('standardGroup', 'groupNumber label major semester status courseSignature')
     .exec();
 
   if (!schedule) throw httpError(404, 'No schedule found for this student in the active term.');
 
+  const liveValidation = schedule.kind === E.SCHEDULE_KINDS.ADVISING
+    && schedule.state === E.SCHEDULE_STATES.DRAFT
+    && schedule.student && schedule.term
+    ? await validateAdvisingSchedule(schedule)
+    : schedule.validation;
+
   const scheduleResponseData = { 
     scheduleId: schedule._id,
     studentId, 
     term: activeTermId,
+    kind: schedule.kind,
     state: schedule.state,
+    revision: schedule.revision,
+    credit: {
+      standardAllowance: schedule.credit?.standardAllowance ?? null,
+      approvedExtraHours: schedule.credit?.approvedExtraHours || 0,
+      selectedHours: schedule.credit?.selectedHours || 0,
+    },
+    validation: liveValidation ? {
+      checkedAt: liveValidation.checkedAt,
+      isComplete: liveValidation.isComplete,
+      issues: (liveValidation.issues || []).map((validationIssue) => ({
+        code: validationIssue.code,
+        blocking: validationIssue.blocking,
+        message: validationIssue.message,
+      })),
+    } : null,
+    readyForReviewAt: schedule.readyForReviewAt,
+    processedAt: schedule.processedAt,
     events: mapToGridEvents(schedule.items),
     // Per-course items with their ids, used by the slot-change request form (Req 40).
     items: schedule.items.map((item) => ({
@@ -150,9 +175,78 @@ export async function fetchScheduleVersions(studentId, userRole) {
   }
   
   return Schedule.find(query)
-    .select('_id state kind createdAt updatedAt processedAt readyForReviewAt')
+    .select('_id state kind revision createdAt updatedAt processedAt readyForReviewAt lastReopenedAt')
     .sort({ processedAt: -1, createdAt: -1 })
     .lean();
+}
+
+/**
+ * Req 82: return a processed advising schedule to a hidden, unvalidated draft.
+ * The schedule, append-only activity entry and derived student workflow move together.
+ */
+export async function reopenSchedule(scheduleId, rawReason, actor) {
+  // Advisors must still be in the advising system (Req 11, 12); Coordinators always may.
+  assertCanBuildDrafts(actor);
+  if (!mongoose.isValidObjectId(scheduleId)) throw httpError(400, 'Invalid schedule ID.');
+
+  const reason = typeof rawReason === 'string' ? rawReason.trim() : '';
+  if (!reason) throw httpError(400, 'A reason is required to reopen the schedule.');
+  if (reason.length > 1000) throw httpError(400, 'The reopening reason must be 1,000 characters or fewer.');
+
+  return mongoose.connection.transaction(async (session) => {
+    const schedule = await Schedule.findById(scheduleId).session(session);
+    if (!schedule) throw httpError(404, 'Schedule not found.');
+    if (schedule.kind !== E.SCHEDULE_KINDS.ADVISING) {
+      throw httpError(409, 'Only advising schedules can be reopened.');
+    }
+    if (schedule.state !== E.SCHEDULE_STATES.PROCESSED) {
+      throw httpError(409, 'Only a processed advising schedule can be reopened.');
+    }
+
+    const student = await Student.findById(schedule.student).select('fullName studentType').session(session);
+    if (!student) throw httpError(404, 'Student not found.');
+    if (student.studentType !== E.STUDENT_TYPES.ADVISING) {
+      throw httpError(409, 'Only an advising student schedule can be reopened.');
+    }
+
+    const at = new Date();
+    schedule.state = E.SCHEDULE_STATES.DRAFT;
+    schedule.revision += 1;
+    schedule.validation = { isComplete: false, issues: [] };
+    schedule.lastReopenedAt = at;
+    schedule.lastReopenedBy = personSnapshot(actor);
+    schedule.lastReopenReason = reason;
+    // The draft is no longer ready or processed; the history stays in ScheduleActivity. Clearing these
+    // also stops the reopened draft sorting as the latest processed version.
+    schedule.readyForReviewAt = undefined;
+    schedule.readyForReviewBy = undefined;
+    schedule.processedAt = undefined;
+    schedule.processedBy = undefined;
+    await schedule.save({ session });
+
+    await ScheduleActivity.create([{
+      student: schedule.student,
+      studentId: schedule.studentId,
+      studentName: student.fullName,
+      schedule: schedule._id,
+      term: schedule.term,
+      scheduleRevision: schedule.revision,
+      action: E.SCHEDULE_ACTIVITY_ACTIONS.REOPENED,
+      actor: personSnapshot(actor),
+      reason,
+      at,
+    }], { session });
+
+    await WorkflowService.recomputeForTerm([schedule.student], schedule.term, session);
+
+    return {
+      scheduleId: schedule._id,
+      state: schedule.state,
+      revision: schedule.revision,
+      lastReopenedAt: schedule.lastReopenedAt,
+      lastReopenReason: schedule.lastReopenReason,
+    };
+  });
 }
 
 export async function fetchStudentCourseSchedule(studentId, courseId) {

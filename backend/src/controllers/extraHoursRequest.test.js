@@ -6,7 +6,7 @@ import jwt from 'jsonwebtoken';
 import mongoose from 'mongoose';
 import app from '../app.js';
 import * as E from '../constants/index.js';
-import { ExtraHoursRequest, User } from '../models/index.js';
+import { ExtraHoursRequest, FinancialRecord, User } from '../models/index.js';
 
 const objectId = () => new mongoose.Types.ObjectId();
 const student = {
@@ -95,7 +95,7 @@ function assertOwnerFilter(filter) {
 }
 
 test('both endpoints require a login', async () => {
-  for (const path of ['/mine', `/${ownRequest._id}`]) {
+  for (const path of ['/mine', `/mine/${ownRequest._id}`]) {
     const result = await get(path, { authenticated: false });
     assert.equal(result.status, 401);
     assert.deepEqual(Object.keys(result.body), ['message']);
@@ -108,7 +108,7 @@ test('both endpoints reject normal students and staff', async () => {
     ...[E.ROLES.ADVISOR, E.ROLES.COORDINATOR, E.ROLES.ADMINISTRATOR].map((role) => ({ ...student, role })),
   ]) {
     loggedInUser = user;
-    for (const path of ['/mine', `/${ownRequest._id}`]) {
+    for (const path of ['/mine', `/mine/${ownRequest._id}`]) {
       const result = await get(path);
       assert.equal(result.status, 403);
       assert.deepEqual(Object.keys(result.body), ['message']);
@@ -120,7 +120,7 @@ test('inactive accounts and revoked sessions cannot read requests', async () => 
   for (const user of [{ ...student, isActive: false }, { ...student, tokenVersion: 1 }]) {
     loggedInUser = user;
     assert.equal((await get('/mine')).status, 401);
-    assert.equal((await get(`/${ownRequest._id}`)).status, 401);
+    assert.equal((await get(`/mine/${ownRequest._id}`)).status, 401);
   }
 });
 
@@ -155,7 +155,7 @@ test('detail returns exact saved line items, both pricing rates and totals, with
     assert.equal(filter._id, String(ownRequest._id));
     return queryResult(ownRequest);
   });
-  const result = await get(`/${ownRequest._id}`);
+  const result = await get(`/mine/${ownRequest._id}`);
   assert.equal(result.status, 200);
   assert.equal(result.cache, 'private, no-store');
   assert.deepEqual(result.body.courses, ownRequest.courses.map(({ _id, ...course }) => ({ ...course, id: String(_id) })));
@@ -166,7 +166,7 @@ test('detail returns exact saved line items, both pricing rates and totals, with
 
 test('detail includes the current settlement choice without exposing internal payment records', async () => {
   mock.method(ExtraHoursRequest, 'findOne', () => queryResult(ownRequest));
-  const result = await get(`/${ownRequest._id}`);
+  const result = await get(`/mine/${ownRequest._id}`);
   assert.deepEqual(result.body.settlement, {
     option: null,
     status: E.SETTLEMENT_STATUS.AWAITING_PAYMENT_CHOICE,
@@ -231,7 +231,7 @@ test('another student, unapproved requests and missing requests all have the sam
       assert.equal(filter._id, String(id));
       return queryResult(null);
     });
-    const result = await get(`/${id}`);
+    const result = await get(`/mine/${id}`);
     assert.equal(result.status, 404);
     assert.deepEqual(result.body, { message: 'Approved extra-hours request not found.' });
     find.mock.restore();
@@ -241,7 +241,7 @@ test('another student, unapproved requests and missing requests all have the sam
 test('malformed request IDs return a clear 400 before querying', async () => {
   const find = mock.method(ExtraHoursRequest, 'findOne', () => assert.fail('Invalid IDs must not reach the query'));
   for (const id of ['invalid-id', '123456789012', '00000000000000000000000Z']) {
-    const result = await get(`/${id}`);
+    const result = await get(`/mine/${id}`);
     assert.equal(result.status, 400);
     assert.deepEqual(result.body, { message: 'Invalid extra-hours request ID.' });
   }
@@ -252,10 +252,95 @@ test('a removed term or missing optional approval date/course name does not hide
   mock.method(ExtraHoursRequest, 'findOne', () => queryResult({
     ...ownRequest, term: null, decision: undefined, courses: [{ ...ownRequest.courses[0], courseName: undefined }],
   }));
-  const result = await get(`/${ownRequest._id}`);
+  const result = await get(`/mine/${ownRequest._id}`);
   assert.equal(result.status, 200);
   assert.equal(result.body.term, null);
   assert.equal(result.body.approvedAt, null);
   assert.equal(result.body.courses[0].courseName, '');
   assert.equal(result.body.courses[0].subtotal, 1600);
 });
+
+function financialRecords(records, requestSettlement) {
+  mock.method(ExtraHoursRequest, 'findOne', (filter) => {
+    assertOwnerFilter(filter);
+    assert.equal(filter._id, String(ownRequest._id));
+    return {
+      select: () => ({ lean: async () => ({ ...ownRequest, settlement: requestSettlement }) }),
+    };
+  });
+  mock.method(FinancialRecord, 'find', (filter) => {
+    assert.equal(String(filter.student), String(student._id));
+    assert.equal(String(filter.extraHoursRequest), String(ownRequest._id));
+    return {
+      select: () => ({ sort: () => ({ lean: async () => records }) }),
+    };
+  });
+}
+
+function financialRecord(kind, status, attempt = 1) {
+  return {
+    _id: objectId(), extraHoursRequest: ownRequest._id, kind, status,
+    reference: `TEST-${attempt}`, amount: ownRequest.totalCost, currency: 'EGP',
+    payment: kind === E.FINANCIAL_RECORD_KINDS.PAYMENT ? { method: E.PAYMENT_METHODS.GATEWAY, attempt } : {},
+  };
+}
+
+test('a successful retry keeps each previous attempt status separate from the current paid request', async () => {
+  const statuses = [E.FINANCIAL_RECORD_STATUS.SUCCEEDED, E.FINANCIAL_RECORD_STATUS.CANCELLED, E.FINANCIAL_RECORD_STATUS.FAILED];
+  financialRecords(statuses.map((status, index) => financialRecord(E.FINANCIAL_RECORD_KINDS.PAYMENT, status, 3 - index)), {
+    option: E.SETTLEMENT_OPTIONS.PAY_NOW, status: E.SETTLEMENT_STATUS.PAID,
+  });
+  const result = await get(`/${ownRequest._id}/financial-history`);
+  assert.equal(result.status, 200);
+  assert.deepEqual(result.body.map((record) => record.status), statuses);
+  assert.deepEqual(result.body.map((record) => record.attempt), [3, 2, 1]);
+  assert.ok(result.body.every((record) => record.option === E.SETTLEMENT_OPTIONS.PAY_NOW));
+  assert.ok(result.body.every((record) => record.settlementStatus === E.SETTLEMENT_STATUS.PAID));
+});
+
+test('historical payments remain pay-now records even when the request now has a deferral option', async () => {
+  financialRecords([
+    financialRecord(E.FINANCIAL_RECORD_KINDS.PAYMENT, E.FINANCIAL_RECORD_STATUS.FAILED),
+    financialRecord(E.FINANCIAL_RECORD_KINDS.PAYMENT, E.FINANCIAL_RECORD_STATUS.REFUNDED),
+  ], { option: E.SETTLEMENT_OPTIONS.DEFER, status: E.SETTLEMENT_STATUS.DEFERRED });
+  const result = await get(`/${ownRequest._id}/financial-history`);
+  assert.equal(result.status, 200);
+  assert.deepEqual(result.body.map((record) => record.option), [E.SETTLEMENT_OPTIONS.PAY_NOW, E.SETTLEMENT_OPTIONS.PAY_NOW]);
+  assert.deepEqual(result.body.map((record) => record.status), [E.FINANCIAL_RECORD_STATUS.FAILED, E.FINANCIAL_RECORD_STATUS.REFUNDED]);
+});
+
+test('historical deferred charges retain the installment option when the request now has pay now', async () => {
+  financialRecords([
+    financialRecord(E.FINANCIAL_RECORD_KINDS.DEFERRED_CHARGE, E.FINANCIAL_RECORD_STATUS.VOIDED),
+  ], { option: E.SETTLEMENT_OPTIONS.PAY_NOW, status: E.SETTLEMENT_STATUS.AWAITING_PAYMENT_CHOICE });
+  const result = await get(`/${ownRequest._id}/financial-history`);
+  assert.equal(result.status, 200);
+  assert.equal(result.body[0].option, E.SETTLEMENT_OPTIONS.DEFER);
+  assert.equal(result.body[0].status, E.FINANCIAL_RECORD_STATUS.VOIDED);
+});
+
+for (const { kind, status, option, otherOption } of [
+  {
+    kind: E.FINANCIAL_RECORD_KINDS.PAYMENT, status: E.FINANCIAL_RECORD_STATUS.SUCCEEDED,
+    option: E.SETTLEMENT_OPTIONS.PAY_NOW, otherOption: E.SETTLEMENT_OPTIONS.DEFER,
+  },
+  {
+    kind: E.FINANCIAL_RECORD_KINDS.DEFERRED_CHARGE, status: E.FINANCIAL_RECORD_STATUS.OUTSTANDING,
+    option: E.SETTLEMENT_OPTIONS.DEFER, otherOption: E.SETTLEMENT_OPTIONS.PAY_NOW,
+  },
+]) {
+  test(`the ${kind} document uses its own settlement option rather than the request's current choice`, async () => {
+    const record = financialRecord(kind, status);
+    mock.method(ExtraHoursRequest, 'findOne', () => ({
+      select: () => ({ lean: async () => ({ ...ownRequest, settlement: { option: otherOption } }) }),
+    }));
+    mock.method(FinancialRecord, 'findOne', (filter) => {
+      assert.equal(String(filter.student), String(student._id));
+      assert.equal(String(filter.extraHoursRequest), String(ownRequest._id));
+      return { lean: async () => record };
+    });
+    const result = await get(`/${ownRequest._id}/financial-records/${record._id}/document`);
+    assert.equal(result.status, 200);
+    assert.equal(result.body.settlementOption, option);
+  });
+}
