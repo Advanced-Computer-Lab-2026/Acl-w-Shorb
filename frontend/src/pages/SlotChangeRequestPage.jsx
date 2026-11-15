@@ -43,7 +43,8 @@ export default function SlotChangeRequestPage() {
     Promise.allSettled([scheduleApi.getMySchedule(), termApi.getCurrent()]).then(([scheduleResult, termResult]) => {
       if (ignore) return;
       setSchedule(scheduleResult.status === 'fulfilled' ? scheduleResult.value : null);
-      setDeadline(termResult.status === 'fulfilled' ? termResult.value?.advisingDeadline : null);
+      // advisingClosesAt = when requests really close (the deadline, unless the backend's dev override keeps it open).
+      setDeadline(termResult.status === 'fulfilled' ? (termResult.value?.advisingClosesAt ?? termResult.value?.advisingDeadline) : null);
       const messages = [];
       if (scheduleResult.status === 'rejected' && scheduleResult.reason.response?.status !== 404) {
         messages.push(errorMessage(scheduleResult.reason, 'Could not load your schedule.'));
