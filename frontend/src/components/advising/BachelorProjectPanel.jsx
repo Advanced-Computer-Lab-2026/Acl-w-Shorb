@@ -1,0 +1,104 @@
+// Req 60: add the bachelor project for Winter or Spring. The project takes the whole normal allowance, so every
+// other course in the draft becomes extra hours (approval + payment). The server only adds it to a draft whose
+// term is in the chosen season, so the other season explains where to add it instead.
+import { useState } from 'react';
+import { GraduationCap } from 'lucide-react';
+import Button from '../ui/Button';
+import ConfirmDialog from '../ui/ConfirmDialog';
+import { ProblemText } from '../ui/ProblemAlert';
+import { advisingApi } from '../../api/advisingApi';
+import { hoursLabel } from '../../utils/advising';
+import { toProblem } from '../../utils/errorMessage';
+
+const SEASONS = [{ value: 'winter', label: 'Winter' }, { value: 'spring', label: 'Spring' }];
+const seasonName = (season) => SEASONS.find((s) => s.value === season)?.label || season;
+
+export default function BachelorProjectPanel({ studentId, termId, profile, mandatory, canEdit, onAdded }) {
+  const { term, bachelorProject, creditAllowance } = profile;
+  const termSeason = term.season;
+  const [season, setSeason] = useState(SEASONS.some((s) => s.value === termSeason) ? termSeason : '');
+  const [confirm, setConfirm] = useState({ open: false, loading: false, problem: null });
+
+  const inSchedule = bachelorProject.inSchedule;
+  if (!bachelorProject.eligible && !inSchedule) return null;
+
+  const allowance = creditAllowance.allowance;
+  const limits = bachelorProject.companionLimits;
+  const others = (mandatory.schedule?.items || []).filter((item) => item.source !== 'bachelor_project');
+  const otherHours = others.reduce((sum, item) => sum + (item.creditHours || 0), 0);
+  const firstMissing = mandatory.mustSelectBeforeOtherCourses;
+  const wrongSeason = season && season !== termSeason;
+  const blocked = !season || wrongSeason || firstMissing.length > 0 || (creditAllowance.isProbation && others.length > 0);
+
+  const add = async () => {
+    setConfirm({ open: true, loading: true, problem: null });
+    try {
+      const response = await advisingApi.addBachelorProject(studentId, season, termId);
+      setConfirm({ open: false, loading: false, problem: null });
+      onAdded(response.message);
+    } catch (error) {
+      setConfirm({ open: true, loading: false, problem: toProblem(error, 'The bachelor project could not be added.') });
+    }
+  };
+
+  return (
+    <section aria-labelledby="bachelor-project-title" className="space-y-4 rounded-xl border border-gray-200 bg-white p-5 sm:p-6">
+      <div>
+        <h3 id="bachelor-project-title" className="text-lg font-semibold text-gray-900">Bachelor project</h3>
+        <p className="mt-1 text-sm text-gray-500">
+          The project uses the whole {allowance}-hour allowance. {creditAllowance.isProbation
+            ? 'On probation, no other course can be taken with it.'
+            : `Up to ${limits.maxCore} core and ${limits.maxHumanities} humanities courses can be taken with it, as extra hours that need approval and payment.`}
+        </p>
+      </div>
+
+      {inSchedule ? (
+        <p className="text-sm font-medium text-gray-900">{inSchedule.courseCode} is in this draft for {seasonName(inSchedule.season)}.</p>
+      ) : !canEdit ? (
+        <p className="text-sm text-gray-700">The student is eligible, but the project is not in this draft.</p>
+      ) : (
+        <>
+          <fieldset>
+            <legend className="text-sm font-semibold text-gray-700">Take it in</legend>
+            <div className="mt-2 inline-flex rounded-xl border border-gray-200 p-1">
+              {SEASONS.map((option) => (
+                <label key={option.value} className={`cursor-pointer rounded-lg px-4 py-2 text-sm font-semibold transition-colors focus-within:ring-2 focus-within:ring-indigo-500 ${season === option.value ? 'bg-indigo-600 text-white' : 'text-gray-700 hover:bg-gray-50'}`}>
+                  <input type="radio" name="bachelor-season" value={option.value} checked={season === option.value} onChange={() => setSeason(option.value)} disabled={!canEdit} className="sr-only" />
+                  {option.label}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          {wrongSeason && <p className="text-sm text-amber-800">This draft is for {term.name}. To take the project in {seasonName(season)}, add it to the student&apos;s {seasonName(season)} schedule.</p>}
+          {!season && <p className="text-sm text-amber-800">The project is taken in Winter or Spring; this draft is for {term.name}.</p>}
+          {firstMissing.length > 0 && <p className="text-sm text-gray-700">Add the mandatory courses first ({firstMissing.join(', ')}).</p>}
+          {creditAllowance.isProbation && others.length > 0 && (
+            <p className="text-sm text-gray-700">Remove {others.map((item) => item.courseCode).join(', ')} first: a probation student takes the project alone. Request a removal for mandatory courses.</p>
+          )}
+          {canEdit && (
+            <Button variant="secondary" icon={GraduationCap} disabled={blocked} onClick={() => setConfirm({ open: true, loading: false, problem: null })}>
+              Add bachelor project for {seasonName(season) || 'this term'}
+            </Button>
+          )}
+        </>
+      )}
+
+      <ConfirmDialog
+        open={confirm.open}
+        title={`Add the bachelor project for ${seasonName(season)}?`}
+        confirmLabel="Add bachelor project"
+        confirmVariant="primary"
+        icon={GraduationCap}
+        loading={confirm.loading}
+        error={confirm.problem && <ProblemText problem={confirm.problem} />}
+        onCancel={() => setConfirm({ open: false, loading: false, problem: null })}
+        onConfirm={add}
+      >
+        It uses all {allowance} normal hours of {term.name}.{' '}
+        {others.length
+          ? `The ${hoursLabel(otherHours)} already in the draft (${others.map((item) => item.courseCode).join(', ')}) become extra hours, which must be requested and approved before the schedule can be processed.`
+          : 'Any course added with it will be extra hours.'}
+      </ConfirmDialog>
+    </section>
+  );
+}

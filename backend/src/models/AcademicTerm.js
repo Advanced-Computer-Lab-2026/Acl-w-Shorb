@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 import * as E from '../constants/index.js';
 import { ObjectId, baseOptions } from './_shared.js';
 import { termDateProblems } from '../utils/termRules.js';
+import { effectiveDeadline } from '../utils/devDeadlines.js';
 
 const { Schema } = mongoose;
 
@@ -57,11 +58,12 @@ academicTermSchema.pre('validate', function checkDates() {
   }
 });
 
+// effectiveDeadline = the stored deadline, unless DEV_DEADLINES_OPEN keeps it open (utils/devDeadlines.js).
 academicTermSchema.methods.isBeforeAdvisingDeadline = function isBeforeAdvisingDeadline(now = new Date()) {
-  return now <= this.advisingDeadline;
+  return now <= effectiveDeadline(this, E.TERM_DEADLINES.ADVISING);
 };
 academicTermSchema.methods.isBeforeSwapDeadline = function isBeforeSwapDeadline(now = new Date()) {
-  return now <= this.swapDeadline;
+  return now <= effectiveDeadline(this, E.TERM_DEADLINES.SWAP);
 };
 
 // Sent with every term (toJSON includes virtuals) so pages can hide actions whose deadline passed.
@@ -70,6 +72,13 @@ academicTermSchema.virtual('advisingOpen').get(function advisingOpen() {
 });
 academicTermSchema.virtual('swapOpen').get(function swapOpen() {
   return this.isBeforeSwapDeadline();
+});
+// When the actions really close; equals the stored deadline unless DEV_DEADLINES_OPEN is set.
+academicTermSchema.virtual('advisingClosesAt').get(function advisingClosesAt() {
+  return effectiveDeadline(this, E.TERM_DEADLINES.ADVISING);
+});
+academicTermSchema.virtual('swapClosesAt').get(function swapClosesAt() {
+  return effectiveDeadline(this, E.TERM_DEADLINES.SWAP);
 });
 
 export default mongoose.model('AcademicTerm', academicTermSchema);

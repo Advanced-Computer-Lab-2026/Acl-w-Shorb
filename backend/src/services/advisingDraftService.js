@@ -18,8 +18,8 @@ import { assertBeforeDeadline, assertTermNotEnded } from './termService.js';
 import { WorkflowService } from './workflowService.js';
 import { curriculumFor, loadAdvisingContext } from './advisingProfileService.js';
 import {
-  DEFAULT_BACHELOR_RULES, bachelorCompanionProblems, bachelorEligibility, creditSummary, liveItems,
-  mandatoryAdditionProblems, unselectedMandatory,
+  DEFAULT_BACHELOR_RULES, bachelorCompanionProblems, bachelorEligibility, creditSummary, isBachelorProjectItem,
+  liveItems, mandatoryAdditionProblems, probationCompanionProblems, unselectedMandatory,
 } from './advisingRules.js';
 
 const MAX_COURSES_PER_REQUEST = 20;
@@ -88,6 +88,10 @@ export async function saveDraft(ctx, draft, user) {
   const created = draft.isNew;
   // Keep the allowance snapshot current: the student's standing may have changed since the draft opened.
   draft.set('credit.standardAllowance', ctx.allowance.allowance);
+  // Req 60: the bachelor project always takes the whole (current) allowance.
+  liveItems(draft).filter(isBachelorProjectItem).forEach((item) => {
+    if (item.creditHours !== ctx.allowance.allowance) item.creditHours = ctx.allowance.allowance;
+  });
   try {
     await draft.save();
   } catch (error) {
@@ -154,8 +158,7 @@ async function companionCourses(schedule, extraCourses = []) {
   return [...existing, ...extraCourses];
 }
 
-const hasBachelorProject = (schedule) => liveItems(schedule)
-  .some((i) => i.source === E.SCHEDULE_ITEM_SOURCES.BACHELOR_PROJECT);
+const hasBachelorProject = (schedule) => liveItems(schedule).some(isBachelorProjectItem);
 
 /**
  * Req 63 (for R71 and every other non-mandatory addition): refuses while a mandatory course that is
@@ -238,12 +241,13 @@ export async function addMandatoryCourses(user, studentId, { termId, courseIds }
 
   const selected = ids.map((id) => courseById.get(id));
   const allowedHours = ctx.allowance.allowance + (draft.credit?.approvedExtraHours || 0);
-  const hourProblems = mandatoryAdditionProblems(draft, selected, allowedHours);
+  // Req 59, 83: a probation student cannot receive extra hours, so only a removal can make room.
+  const hourProblems = mandatoryAdditionProblems(draft, selected, allowedHours, { canReceiveExtraHours: !ctx.isProbation });
   if (hourProblems.length) throw httpError(409, hourProblems.join(' '), hourProblems);
 
   // Req 60: the companion limits still apply when the draft already holds the bachelor project.
   if (hasBachelorProject(draft)) {
-    const limitProblems = bachelorCompanionProblems(await companionCourses(draft, selected));
+    const limitProblems = bachelorCompanionProblems(await companionCourses(draft, selected), ctx.policy.companionLimits);
     if (limitProblems.length) throw httpError(409, limitProblems.join(' '), limitProblems);
   }
 
@@ -314,19 +318,20 @@ export async function addBachelorProject(user, studentId, { termId, season } = {
   if (hasBachelorProject(draft)) throw httpError(409, 'The bachelor project is already in this draft schedule.');
   assertMandatorySelectedFirst(ctx, draft);
 
-  const limitProblems = bachelorCompanionProblems(await companionCourses(draft));
-  if (limitProblems.length) throw httpError(409, limitProblems.join(' '), limitProblems);
+  // Req 60 + 59: the courses already in the draft become extra hours; probation students cannot have any.
+  // Checked before the companion limits: for a probation student no number of companions is allowed, so
+  // "at most 2 core courses" would wrongly suggest that removing one course is enough.
+  const probationProblems = probationCompanionProblems(liveItems(draft), ctx.isProbation);
+  if (probationProblems.length) throw httpError(409, probationProblems.join(' '), probationProblems);
 
-  const credit = creditSummary(draft, ctx.allowance.allowance);
-  if (credit.selectedHours + project.creditHours > credit.allowedHours) {
-    throw httpError(409, `Adding ${project.code} (${project.creditHours} hours) would bring the schedule to `
-      + `${credit.selectedHours + project.creditHours} of ${credit.allowedHours} allowed hours.`);
-  }
+  const limitProblems = bachelorCompanionProblems(await companionCourses(draft), ctx.policy.companionLimits);
+  if (limitProblems.length) throw httpError(409, limitProblems.join(' '), limitProblems);
 
   draft.items.push({
     course: project._id,
     courseCode: project.code,
-    creditHours: project.creditHours,
+    // Req 60: the project takes every normal hour of the semester (kept in step by saveDraft).
+    creditHours: ctx.allowance.allowance,
     offering: ctx.offeringByCourse.get(String(project._id)),
     source: E.SCHEDULE_ITEM_SOURCES.BACHELOR_PROJECT,
     isMandatory: false,

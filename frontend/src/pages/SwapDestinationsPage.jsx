@@ -40,7 +40,8 @@ export default function SwapDestinationsPage() {
   };
 
   const submitRequest = async () => {
-    if (!data?.swapDeadline || new Date(data.swapDeadline).getTime() <= Date.now()) {
+    const closesAt = data?.swapClosesAt ?? data?.swapDeadline;
+    if (!closesAt || new Date(closesAt).getTime() <= Date.now()) {
       setNow(Date.now());
       setSubmitError('The swap deadline has passed. You can no longer submit a request.');
       return;
@@ -103,8 +104,10 @@ export default function SwapDestinationsPage() {
     );
   }
 
-  // Req 35: no submitting after the deadline (the server rejects it too).
-  const deadlinePassed = !data.swapDeadline || !(new Date(data.swapDeadline).getTime() > now);
+  // Req 35: no submitting after the deadline (the server rejects it too). swapClosesAt = when submitting
+  // really closes: the deadline, unless the backend's dev override keeps swaps open.
+  const swapClosesAt = data.swapClosesAt ?? data.swapDeadline;
+  const deadlinePassed = !swapClosesAt || !(new Date(swapClosesAt).getTime() > now);
 
   return (
     <div className="max-w-7xl mx-auto p-6 animate-fade-in">
@@ -126,7 +129,7 @@ export default function SwapDestinationsPage() {
         {data.swapDeadline && (
           <p className="mt-1 text-sm text-gray-500">
             {!deadlinePassed
-              ? `Swap requests close on ${formatDeadline(data.swapDeadline)}.`
+              ? `Swap requests close on ${formatDeadline(swapClosesAt)}.`
               : `The swap deadline passed on ${formatDeadline(data.swapDeadline)}. You can no longer submit a request.`}
           </p>
         )}

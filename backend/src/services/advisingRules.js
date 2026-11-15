@@ -120,8 +120,14 @@ export const liveItems = (schedule) => (schedule?.items || [])
 
 export const sumHours = (items) => items.reduce((sum, item) => sum + (Number(item.creditHours) || 0), 0);
 
+export const isBachelorProjectItem = (item) => item.source === E.SCHEDULE_ITEM_SOURCES.BACHELOR_PROJECT;
+export const hasBachelorProjectItem = (schedule) => liveItems(schedule).some(isBachelorProjectItem);
+
 /**
  * Credit picture of a draft (Req 59, 63, 73). allowedHours = standard allowance + approved extra hours.
+ * Req 60: the bachelor project takes the whole semester allowance (its item's creditHours = the allowance),
+ * so every course taken with it is extra hours: extraHoursNeeded is what must come from approved extra
+ * hours, uncoveredHours is what is not approved yet (Req 79 blocks processing until it is 0).
  */
 export function creditSummary(schedule, allowance) {
   const items = liveItems(schedule);
@@ -136,21 +142,35 @@ export function creditSummary(schedule, allowance) {
     selectedHours,
     mandatoryHours,
     remainingHours: allowedHours == null ? null : allowedHours - selectedHours,
+    hasBachelorProject: items.some(isBachelorProjectItem),
+    extraHoursNeeded: allowance == null ? null : Math.max(0, selectedHours - allowance),
+    uncoveredHours: allowedHours == null ? null : Math.max(0, selectedHours - allowedHours),
   };
 }
+
+const PROBATION_NO_COMPANIONS = 'Probation students cannot receive extra hours, so they cannot take any course with the bachelor project (Req 59, 60).';
 
 /**
  * Req 63: mandatory courses consume the allowance first. Returns problems (empty = OK) for adding
  * `newMandatory` (courses with creditHours) to the draft's current items.
  */
-export function mandatoryAdditionProblems(schedule, newMandatory, allowedHours) {
+export function mandatoryAdditionProblems(schedule, newMandatory, allowedHours, { canReceiveExtraHours = true } = {}) {
   if (allowedHours == null) return ['No credit-hour allowance is defined for this student\'s semester, so hours cannot be checked.'];
+  // Req 60: with the bachelor project there are no normal hours left, so a mandatory course is extra hours
+  // (it still goes in the draft; Req 79 blocks processing until the extra hours are approved).
+  if (hasBachelorProjectItem(schedule)) {
+    return canReceiveExtraHours ? []
+      : [`${PROBATION_NO_COMPANIONS} Request the removal (deferral) of the mandatory course instead (Req 64).`];
+  }
   const items = liveItems(schedule);
   const added = sumHours(newMandatory);
   const mandatoryAfter = sumHours(items.filter((i) => i.isMandatory)) + added;
   if (mandatoryAfter > allowedHours) {
+    // Req 59, 83: probation students can never receive extra hours, so do not suggest them.
     return [`Mandatory courses would total ${mandatoryAfter} credit hours, over the ${allowedHours}-hour allowance. `
-      + 'Request the removal (deferral) of a mandatory course or approved extra hours first.'];
+      + (canReceiveExtraHours
+        ? 'Request the removal (deferral) of a mandatory course or approved extra hours first.'
+        : 'Request the removal (deferral) of a mandatory course first; probation students cannot receive extra hours.')];
   }
   const totalAfter = sumHours(items) + added;
   if (totalAfter > allowedHours) {
@@ -296,6 +316,15 @@ export function isHumanities(course) {
 }
 
 export const BACHELOR_COMPANION_LIMITS = Object.freeze({ maxCore: 2, maxHumanities: 2, maxTotal: 4 });
+
+/**
+ * Req 60 + 59: a probation student cannot take courses with the project (they would be extra hours).
+ * `companionItems` are the draft's other live items.
+ */
+export function probationCompanionProblems(companionItems, isProbation) {
+  if (!isProbation || !companionItems.length) return [];
+  return [`${PROBATION_NO_COMPANIONS} Request the removal (deferral) of ${companionItems.map((i) => i.courseCode).join(', ')} first (Req 64).`];
+}
 
 /**
  * Req 60: with the bachelor project a student takes at most four other courses: at most two core and

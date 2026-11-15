@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import mongoose from 'mongoose';
 import * as E from '../constants/index.js';
 import {
-  AcademicTerm, Schedule, ScheduleActivity, Student,
+  AcademicTerm, Schedule, ScheduleActivity, Setting, Student,
 } from '../models/index.js';
 import { WorkflowService } from './workflowService.js';
 import { createOrResumeAdvisingDraft } from './advisingScheduleDraftService.js';
@@ -26,13 +26,15 @@ function query(result) {
 }
 
 function setup(t, {
-  studentType = E.STUDENT_TYPES.ADVISING, draft = null, finalizedSchedule = null,
+  studentType = E.STUDENT_TYPES.ADVISING, draft = null, finalizedSchedule = null, currentSemester = 5, gpa = 2.4,
 } = {}) {
   const student = {
     _id: STUDENT_ID,
     studentId: '64-12345',
     fullName: 'Student Example',
     studentType,
+    currentSemester,
+    gpa,
     enrollmentStatus: E.ENROLLMENT_STATUS.ACTIVE,
     workflow: { term: TERM_ID },
   };
@@ -63,6 +65,7 @@ function setup(t, {
   t.mock.method(Schedule, 'findOne', () => query(draft));
   t.mock.method(Schedule, 'exists', () => query(finalizedSchedule));
   t.mock.method(Schedule, 'create', async () => [createdSchedule]);
+  t.mock.method(Setting, 'find', () => query([])); // DEFAULT_SETTINGS apply
   t.mock.method(ScheduleActivity, 'create', async () => []);
   t.mock.method(WorkflowService, 'recomputeForTerm', async () => 1);
   return { student, term, createdSchedule };
@@ -80,6 +83,16 @@ test('creates and records one open draft for an actively enrolled advising stude
   assert.equal(ScheduleActivity.create.mock.calls.length, 1);
   assert.equal(WorkflowService.recomputeForTerm.mock.calls.length, 1);
   assert.equal(createdSchedule.state, E.SCHEDULE_STATES.DRAFT);
+});
+
+test('Req 59: the new draft stores the system-calculated allowance (probation rounded up)', async (t) => {
+  setup(t, { currentSemester: 5, gpa: 2.4 });
+  await createOrResumeAdvisingDraft(String(STUDENT_ID), ACTOR);
+  assert.equal(Schedule.create.mock.calls[0].arguments[0][0].credit.standardAllowance, 30);
+  t.mock.restoreAll();
+  setup(t, { currentSemester: 5, gpa: 3.9 });
+  await createOrResumeAdvisingDraft(String(STUDENT_ID), ACTOR);
+  assert.equal(Schedule.create.mock.calls[0].arguments[0][0].credit.standardAllowance, 23, '30 - 25% = 22.5 -> 23');
 });
 
 test('removed Advisors cannot create or resume drafts', async (t) => {

@@ -14,6 +14,7 @@ import StudentIdentityBanner from '../components/student/StudentIdentityBanner';
 import StudentSchedulingPreferences from '../components/student/StudentSchedulingPreferences';
 import AccountStatusToggle from '../components/AccountStatusToggle';
 import AssignAdvisorModal from '../components/AssignAdvisorModal';
+import AdvisingProfilePanel from '../components/advising/AdvisingProfilePanel';
 import Alert from '../components/ui/Alert';
 import Badge from '../components/ui/Badge';
 
@@ -171,7 +172,7 @@ export function StudentOverviewPage() {
   // Req 103: the advisor's way into a graduation plan for this advising student.
   const canPlanGraduation = canViewAcademicHistory && user?.role === ROLES.ADVISOR;
   const pages = [
-    { path: 'profile', title: 'View profile', description: 'Academic information, advisor and workflow status', icon: UserRound },
+    { path: 'profile', title: 'View profile', description: student.studentType === 'advising' ? 'Credit-hour allowance, schedule status and bachelor-project eligibility' : 'Academic information, advisor and workflow status', icon: UserRound },
     { path: 'schedule', title: 'View schedule', description: 'Weekly timetable and available schedule versions', icon: CalendarDays },
     ...(canViewAcademicHistory ? [{ path: 'academic-history', title: 'View academic history', description: 'Course results, current courses and remaining courses', icon: BookOpen }] : []),
     ...(canViewSchedulingPreferences ? [{ path: 'scheduling-preferences', title: 'View scheduling preferences', description: 'Latest submission, priority order and student notes', icon: ListOrdered }] : []),
@@ -197,7 +198,7 @@ export function StudentOverviewPage() {
 }
 
 export function StudentProfilePage() {
-  const { student } = useOutletContext();
+  const { student, basePath, navigationState } = useOutletContext();
   const groups = [
     { title: 'Academic profile', values: [
       ['Faculty', student.faculty], ['Major', student.major], ['Current semester', student.currentSemester],
@@ -218,6 +219,8 @@ export function StudentProfilePage() {
   return (
     <section aria-labelledby="profile-title" className="space-y-5">
       <h2 id="profile-title" className="text-xl font-semibold text-gray-900">Student profile</h2>
+      {/* Req 59: only advising students have an advising profile (the /students pages are staff-only). */}
+      {student.studentType === 'advising' && <AdvisingProfilePanel key={student._id} studentId={student._id} schedulePath={`${basePath}/schedule`} navigationState={navigationState} />}
       <div className="grid gap-6 lg:grid-cols-2">
         {groups.map(({ title, values }) => (
           <section key={title} className="overflow-hidden rounded-xl border border-gray-200 bg-white">
