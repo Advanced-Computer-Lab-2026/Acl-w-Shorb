@@ -164,9 +164,21 @@ function Editor({ planId, studentId }) {
     >
       <Alert variant="success">{flash}</Alert>
       {!dialog && <ProblemAlert problem={problem} />}
-      {readOnly && (
+      {readOnly && plan.status === 'accepted' && (
+        <Alert variant="success">
+          Accepted by {plan.decision?.decidedBy?.fullName || 'the Coordinator'} on {formatDate(plan.decision?.decidedAt)}. The student can now see this plan.
+          {plan.decision?.note ? ` Note: ${plan.decision.note}` : ''}
+        </Alert>
+      )}
+      {readOnly && plan.status !== 'accepted' && (
         <Alert variant="notice">
           This plan is {plan.status}{plan.submittedAt ? ` (submitted ${formatDate(plan.submittedAt)})` : ''} and read-only while it waits for the Coordinator.
+        </Alert>
+      )}
+      {/* Req 113: a rejected plan comes back here as a draft; show why so the Advisor can correct it. */}
+      {!readOnly && plan?.decision?.status === 'rejected' && (
+        <Alert variant="warning" icon={AlertCircle}>
+          {plan.decision.decidedBy?.fullName || 'The Coordinator'} rejected this plan on {formatDate(plan.decision.decidedAt)}: {plan.decision.note} Correct it and submit it again.
         </Alert>
       )}
       {dropped > 0 && !readOnly && (
