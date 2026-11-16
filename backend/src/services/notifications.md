@@ -9,10 +9,21 @@ checks completed probation standings hourly, and delivers queued email. Multiple
 email records using expiring leases. SMTP delivery is at least once: a crash after SMTP acceptance and
 before recording success can cause a duplicate.
 
-Only allowlisted recipients of probation warnings and deadline reminders request email.
+Notification email is limited to probation warnings and deadline reminders.
+`NOTIFICATION_EMAIL_MODE` controls who can receive it:
+
+- `allowlist` (default): only explicitly configured addresses; use this while testing.
+- `all`: every eligible account can receive notification email, regardless of the allowlist.
+- `off`: disable notification email, retaining in-app notifications. Unknown modes also disable delivery.
+
+For launch, set `NOTIFICATION_EMAIL_MODE=all` in the backend environment and restart the backend.
+Existing academic, account-status and workload eligibility rules still apply. This enables future
+notifications and eligible pending deliveries; previously skipped notifications are not replayed.
+
+In allowlist mode,
 Set `NOTIFICATION_EMAIL_ALLOWLIST=actual-account@student.guc.edu.eg` using existing account
 addresses (comma-separated, trimmed and case-insensitive exact matches; no wildcards or domains).
-Empty or missing configuration disables notification email while retaining in-app notifications.
+An empty or missing allowlist disables notification email while retaining in-app notifications.
 Restart the backend after changes. Eligibility is checked again against the current account address
 before delivery, so removing an address blocks pending mail. Adding an address enables future
 notifications; skipped notifications are not replayed. Password-reset and advisor-membership emails

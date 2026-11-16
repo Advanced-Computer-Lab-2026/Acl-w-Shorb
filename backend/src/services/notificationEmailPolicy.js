@@ -1,7 +1,11 @@
-import { notificationEmailAllowlist } from '../config/notificationEmail.js';
+import { notificationEmailAllowlist, notificationEmailMode } from '../config/notificationEmail.js';
 
 export function notificationEmailAllowed(email) {
-  return typeof email === 'string' && notificationEmailAllowlist().has(email.trim().toLowerCase());
+  if (typeof email !== 'string') return false;
+  const address = email.trim().toLowerCase();
+  if (address.includes('*') || !/^[^\s@,]+@[^\s@,]+$/.test(address)) return false;
+  const mode = notificationEmailMode();
+  return mode === 'all' || (mode === 'allowlist' && notificationEmailAllowlist().has(address));
 }
 
 export function notificationEmailDelivery(email) {

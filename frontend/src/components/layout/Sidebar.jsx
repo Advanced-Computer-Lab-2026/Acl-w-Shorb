@@ -118,14 +118,14 @@ function SidebarContent({ onNavigate, onClose, collapsed = false, unreadCount })
             end={end}
             onClick={onNavigate}
             title={collapsed ? label : undefined}
-            aria-label={to === '/notifications' && unreadCount ? `${label}, ${unreadCount} unread` : label}
+            aria-label={to.endsWith('/notifications') && unreadCount ? `${label}, ${unreadCount} unread` : label}
             className={({ isActive }) => `flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 ${collapsed ? 'lg:justify-center lg:px-2' : ''} ${
               isActive ? 'bg-white/10 text-white' : 'text-indigo-200 hover:bg-white/5 hover:text-white'
             }`}
           >
             <Icon className="w-5 h-5" />
             <span className={collapsed ? 'lg:sr-only' : ''}>{label}</span>
-            {to === '/notifications' && unreadCount > 0 && <span className="rounded-full bg-white px-2 text-xs font-semibold text-indigo-900">{unreadCount > 99 ? '99+' : unreadCount}</span>}
+            {to.endsWith('/notifications') && unreadCount > 0 && <span className="rounded-full bg-white px-2 text-xs font-semibold text-indigo-900">{unreadCount > 99 ? '99+' : unreadCount}</span>}
           </NavLink>
         ))}
 

@@ -78,6 +78,7 @@ function App() {
             <Route path="/financial-records" element={<ProtectedRoute roles={[ROLES.ADMINISTRATOR, ROLES.COORDINATOR]}><FinancialRecordsPage /></ProtectedRoute>} />
             <Route path="/financial-records/:id" element={<ProtectedRoute roles={[ROLES.ADMINISTRATOR, ROLES.COORDINATOR]}><FinancialRecordDetailPage /></ProtectedRoute>} />
             <Route path="/notifications" element={<NotificationsPage />} />
+            <Route path="/student/notifications" element={<ProtectedRoute roles={[ROLES.STUDENT]}><NotificationsPage /></ProtectedRoute>} />
             <Route path="/extra-hours" element={<ProtectedRoute roles={[ROLES.ADVISOR, ROLES.COORDINATOR, ROLES.STUDENT]}><Outlet /></ProtectedRoute>}>
               <Route index element={<ExtraHoursListPage />} />
               <Route path="new" element={<ProtectedRoute roles={[ROLES.ADVISOR]}><ExtraHoursNewPage /></ProtectedRoute>} />
