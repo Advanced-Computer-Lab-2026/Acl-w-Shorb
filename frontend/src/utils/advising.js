@@ -61,18 +61,27 @@ const nonNegative = (value) => Math.max(0, Number(value) || 0);
 export function creditBudget(credit, previewHours = 0) {
   if (!credit || credit.allowedHours == null) return null;
   const allowed = nonNegative(credit.allowedHours);
+  const approvedExtra = nonNegative(credit.approvedExtraHours);
+  const baseAllowance = credit.standardAllowance == null
+    ? Math.max(0, allowed - approvedExtra)
+    : nonNegative(credit.standardAllowance);
   const mandatory = nonNegative(credit.mandatoryHours);
   const other = nonNegative(credit.selectedHours - credit.mandatoryHours);
   const preview = nonNegative(previewHours);
   const used = mandatory + other + preview;
+  const extraNeeded = Math.max(0, used - baseAllowance);
   const scale = Math.max(allowed, used) || 1;
   const pct = (hours) => (hours / scale) * 100;
   return {
     allowed,
+    baseAllowance,
+    approvedExtra,
     mandatory,
     other,
     preview,
     used,
+    extraNeeded,
+    uncovered: Math.max(0, extraNeeded - approvedExtra),
     remaining: allowed - used,
     over: Math.max(0, used - allowed),
     widths: { mandatory: pct(mandatory), other: pct(other), preview: pct(preview), allowedMark: pct(allowed) },

@@ -11,9 +11,12 @@ import Button from '../ui/Button';
 import MandatoryCoursesPanel from './MandatoryCoursesPanel';
 import BachelorProjectPanel from './BachelorProjectPanel';
 import RemovalRequestDialog from './RemovalRequestDialog';
+import EligibleCoursesPanel from '../student/EligibleCoursesPanel';
 import { formatCairoDate, pairCandidates } from '../../utils/advising';
 
-export default function AdvisingDraftTools({ student, termId, scheduleState, onScheduleChanged }) {
+export default function AdvisingDraftTools({
+  student, termId, scheduleId, scheduleItems = [], scheduleState, onScheduleChanged,
+}) {
   const { user } = useAuth();
   const draft = useAdvisingDraft(student._id, termId);
   const [removalCourse, setRemovalCourse] = useState(null);
@@ -77,6 +80,15 @@ export default function AdvisingDraftTools({ student, termId, scheduleState, onS
         canEdit={canEdit}
         onAdded={changed}
       />
+      {scheduleState === 'draft' && scheduleId && (
+        <EligibleCoursesPanel
+          studentId={student._id}
+          scheduleId={scheduleId}
+          scheduleItems={scheduleItems}
+          canEdit={canEdit}
+          onChanged={changed}
+        />
+      )}
       {removalCourse && (
         <RemovalRequestDialog
           course={removalCourse}

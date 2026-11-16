@@ -6,7 +6,8 @@ import * as E from '../constants/index.js';
 import { DEFAULT_SETTINGS } from '../models/Setting.js';
 import {
   bachelorCompanionProblems, bachelorEligibility, creditAllowance, creditSummary, deriveAdvisingReasons,
-  isHumanities, isOnProbation, mandatoryAdditionProblems, mandatoryCandidates, probationCompanionProblems, removalReasonProblems,
+  eligibleAdditionProblems, isHumanities, isOnProbation, mandatoryAdditionProblems, mandatoryCandidates,
+  probationCompanionProblems, removalReasonProblems,
   unselectedMandatory,
 } from './advisingRules.js';
 
@@ -135,6 +136,19 @@ test('R63 credit summary: allowed = allowance + approved extra, remaining = allo
     hasBachelorProject: false, extraHoursNeeded: 0, uncoveredHours: 0,
   });
   assert.equal(creditSummary(null, 21).selectedHours, 0);
+});
+
+test('R63 / R71 eligible additions fit within the allowance including approved extra hours', () => {
+  const draft = { items: [{ course: 'mandatory', courseCode: 'M 1', creditHours: 24, isMandatory: true }] };
+  const eligible = { code: 'OPT 1', creditHours: 4 };
+  const blocked = eligibleAdditionProblems(draft, eligible, 24);
+  assert.match(blocked[0], /28 of 24 allowed hours/);
+  assert.match(blocked[0], /Request approved extra hours first/);
+  assert.deepEqual(eligibleAdditionProblems(draft, eligible, 28), [], 'approved extra hours cover the addition');
+
+  const probation = eligibleAdditionProblems(draft, eligible, 24, { canReceiveExtraHours: false });
+  assert.match(probation[0], /probation students cannot receive extra hours/i);
+  assert.doesNotMatch(probation[0], /Request approved extra hours/);
 });
 
 test('R63 only offered, not-yet-added mandatory courses block other courses', () => {
