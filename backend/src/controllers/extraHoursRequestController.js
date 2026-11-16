@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { notify } from '../services/notificationService.js';
 import { randomUUID } from 'node:crypto';
 import * as E from '../constants/index.js';
 import {
@@ -114,6 +115,10 @@ export async function confirmMyExtraHoursDeferral(req, res) {
       ...paymentSummary(record, request),
       recordStatus: record.status,
     };
+    await notify(E.NOTIFICATION_TYPES.DEFERRED_CHARGE_CREATED, {
+      studentId: student._id, entity: { kind: 'FinancialRecord', id: record._id },
+      message: `Deferred charge ${record.reference} for ${record.amount} ${record.currency} was added to your next university installment.`,
+    }, { session });
   });
 
   res.json({ id: String(request._id), settlement: settlementSummary(request), confirmation: res.locals.confirmation });
@@ -439,6 +444,11 @@ export async function payMyExtraHoursRequest(req, res) {
       recordStatus: record.status,
       retryable: !shouldActivate,
     };
+    await notify(shouldActivate ? E.NOTIFICATION_TYPES.PAYMENT_SUCCEEDED : E.NOTIFICATION_TYPES.PAYMENT_FAILED, {
+      studentId: student._id, entity: { kind: 'FinancialRecord', id: record._id },
+      message: `Payment ${record.reference} for ${record.amount} ${record.currency} ${shouldActivate ? 'succeeded' : `was ${gatewayOutcome}`}.`
+        + (shouldActivate ? '' : ' Review the payment details before trying again.'),
+    }, { session });
   });
 
   res.json({ id: String(request._id), payment: res.locals.payment });

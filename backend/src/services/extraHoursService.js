@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { notify } from './notificationService.js';
 import * as E from '../constants/index.js';
 import { AcademicTerm, Course, CourseAttempt, CourseOffering, ExtraHoursRequest, Schedule, Setting, DEFAULT_SETTINGS, Student } from '../models/index.js';
 import httpError from '../utils/httpError.js';
@@ -96,6 +97,10 @@ export async function submitRequest(user, body) {
       studentSnapshot: personSnapshot(context.student), requestedBy: personSnapshot(user), courses: quote.courses, eligibility: quote.eligibility,
       history: [{ to: E.DECISION_STATUS.PENDING, by: personSnapshot(user), note: 'Extra-hours request submitted' }],
     }], { session });
+    await notify(E.NOTIFICATION_TYPES.EXTRA_HOURS_REQUESTED, {
+      studentId: context.student._id, entity: { kind: 'ExtraHoursRequest', id: result._id },
+      message: `${context.student.fullName} (${context.student.studentId}) has an extra-hours request awaiting your decision.`,
+    }, { session });
   });
   return result;
 }
@@ -127,6 +132,10 @@ export async function decideRequest(user, requestId, body) {
     request.history.push({ from: E.DECISION_STATUS.PENDING, to: body.status, by: personSnapshot(user), at, note });
     if (body.status === E.DECISION_STATUS.APPROVED) request.history.push({ from: E.SETTLEMENT_STATUS.NOT_APPLICABLE, to: E.SETTLEMENT_STATUS.AWAITING_PAYMENT_CHOICE, by: personSnapshot(user), at, note: 'Awaiting the student’s settlement choice; hours are not active.' });
     await request.save({ session });
+    await notify(E.NOTIFICATION_TYPES.EXTRA_HOURS_DECIDED, {
+      studentId: request.student, entity: { kind: 'ExtraHoursRequest', id: request._id },
+      message: `Your extra-hours request was ${body.status}. ${note}`,
+    }, { session });
     result = request;
   });
   return result;

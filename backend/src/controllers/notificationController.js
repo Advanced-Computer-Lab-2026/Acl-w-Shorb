@@ -1,9 +1,31 @@
 import mongoose from 'mongoose';
 import Notification from '../models/Notification.js';
 import httpError from '../utils/httpError.js';
+import { notificationPresentation } from '../services/notificationService.js';
+import { ExtraHoursRequest, ExitExamRequest, GraduationPlan, MandatoryCourseRemovalRequest, SlotChangeRequest, Schedule } from '../models/index.js';
 
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 100;
+
+// Resolve pending work from its source, so read receipts cannot approve or dismiss a task.
+async function pendingEntities(notifications) {
+  const sources = [
+    [ExtraHoursRequest, 'extra_hours_requested', { 'decision.status': 'pending' }],
+    [ExitExamRequest, 'exit_exam_requested', { 'decision.status': 'pending' }],
+    [GraduationPlan, 'graduation_plan_submitted', { status: 'submitted' }],
+    [MandatoryCourseRemovalRequest, 'mandatory_removal_requested', { 'decision.status': 'pending' }],
+    [SlotChangeRequest, 'slot_change_submitted', { status: 'pending' }],
+    [Schedule, 'schedule_ready_for_review', { state: 'ready_for_review' }],
+  ];
+  const pending = new Set();
+  await Promise.all(sources.map(async ([Model, type, filter]) => {
+    const ids = notifications.filter((n) => n.type === type).map((n) => n.entity?.id).filter(Boolean);
+    if (!ids.length) return;
+    const found = await Model.find({ _id: { $in: ids }, ...filter }).select('_id').lean();
+    found.forEach((entity) => pending.add(`${type}:${entity._id}`));
+  }));
+  return pending;
+}
 
 function notificationView(notification) {
   return {
@@ -16,6 +38,7 @@ function notificationView(notification) {
     readAt: notification.readAt,
     isRead: Boolean(notification.readAt),
     createdAt: notification.createdAt,
+    ...notificationPresentation(notification.type),
   };
 }
 
@@ -33,17 +56,39 @@ export async function listMyNotifications(req, res) {
   const limit = readLimit(req.query.limit);
   const filter = { recipient: req.user._id };
   if (req.query.unreadOnly === 'true') filter.readAt = null;
+  if (req.query.cursor) {
+    let cursor;
+    try { cursor = JSON.parse(Buffer.from(req.query.cursor, 'base64url').toString()); } catch { /* validated below */ }
+    if (!cursor || !mongoose.isValidObjectId(cursor.id) || !Number.isFinite(Date.parse(cursor.createdAt))) {
+      throw httpError(400, 'Invalid notification cursor');
+    }
+    const createdAt = new Date(cursor.createdAt);
+    filter.$or = [{ createdAt: { $lt: createdAt } }, { createdAt, _id: { $lt: cursor.id } }];
+  }
 
   const notifications = await Notification.find(filter)
-    .sort({ createdAt: -1 })
-    .limit(limit)
+    .sort({ createdAt: -1, _id: -1 })
+    .limit(limit + 1)
     .lean();
 
+  const hasMore = notifications.length > limit;
+  const page = notifications.slice(0, limit);
+  const last = page.at(-1);
+  const pending = await pendingEntities(page);
+  res.set('Cache-Control', 'private, no-store');
   res.json({
-    notifications: notifications.map(notificationView),
+    notifications: page.map((notification) => ({ ...notificationView(notification),
+      actionRequired: pending.has(`${notification.type}:${notification.entity?.id}`) })),
+    unreadCount: await Notification.countDocuments({ recipient: req.user._id, readAt: null }),
+    nextCursor: hasMore ? Buffer.from(JSON.stringify({ id: last._id, createdAt: last.createdAt })).toString('base64url') : null,
     limit,
     unreadOnly: req.query.unreadOnly === 'true',
   });
+}
+
+export async function getUnreadCount(req, res) {
+  res.set('Cache-Control', 'private, no-store');
+  res.json({ unreadCount: await Notification.countDocuments({ recipient: req.user._id, readAt: null }) });
 }
 
 // PATCH /api/notifications/:id/read
@@ -53,13 +98,14 @@ export async function markNotificationRead(req, res) {
   }
 
   const notification = await Notification.findOneAndUpdate(
-    { _id: req.params.id, recipient: req.user._id },
+    { _id: req.params.id, recipient: req.user._id, readAt: null },
     { $set: { readAt: new Date() } },
     { new: true },
   ).lean();
 
-  if (!notification) throw httpError(404, 'Notification not found');
-  res.json(notificationView(notification));
+  const existing = notification || await Notification.findOne({ _id: req.params.id, recipient: req.user._id }).lean();
+  if (!existing) throw httpError(404, 'Notification not found');
+  res.json(notificationView(existing));
 }
 
 // PATCH /api/notifications/read-all

@@ -3,6 +3,7 @@
 import { NavLink } from 'react-router-dom';
 import { GraduationCap, X, BookOpen, ChevronDown, ChevronUp, Loader2 } from 'lucide-react';
 import useAuth from '../../context/useAuth';
+import useUnreadNotificationCount from '../../hooks/useUnreadNotificationCount';
 import { navLinksFor } from '../../constants/navigation';
 import { courseApi } from '../../api/courseApi';
 import { useState, useEffect } from 'react';
@@ -83,7 +84,7 @@ function RegisteredCoursesSection({ userId, collapsed, onNavigate }) {
   );
 }
 
-function SidebarContent({ onNavigate, onClose, collapsed = false }) {
+function SidebarContent({ onNavigate, onClose, collapsed = false, unreadCount }) {
   const { user } = useAuth();
   const links = navLinksFor(user);
 
@@ -117,13 +118,14 @@ function SidebarContent({ onNavigate, onClose, collapsed = false }) {
             end={end}
             onClick={onNavigate}
             title={collapsed ? label : undefined}
-            aria-label={label}
+            aria-label={to === '/notifications' && unreadCount ? `${label}, ${unreadCount} unread` : label}
             className={({ isActive }) => `flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 ${collapsed ? 'lg:justify-center lg:px-2' : ''} ${
               isActive ? 'bg-white/10 text-white' : 'text-indigo-200 hover:bg-white/5 hover:text-white'
             }`}
           >
             <Icon className="w-5 h-5" />
             <span className={collapsed ? 'lg:sr-only' : ''}>{label}</span>
+            {to === '/notifications' && unreadCount > 0 && <span className="rounded-full bg-white px-2 text-xs font-semibold text-indigo-900">{unreadCount > 99 ? '99+' : unreadCount}</span>}
           </NavLink>
         ))}
 
@@ -137,6 +139,8 @@ function SidebarContent({ onNavigate, onClose, collapsed = false }) {
 
 export default function Sidebar({ open, onClose, expanded, onExpand, onCollapse }) {
   const collapsed = !expanded;
+  const { user } = useAuth();
+  const unreadCount = useUnreadNotificationCount(user?._id);
 
   return (
     <>
@@ -154,14 +158,14 @@ export default function Sidebar({ open, onClose, expanded, onExpand, onCollapse 
         }}
         className={`hidden overflow-hidden transition-[width] duration-200 ease-out lg:fixed lg:inset-y-0 lg:left-0 lg:block ${collapsed ? 'lg:w-20' : 'lg:w-64'}`}
       >
-        <SidebarContent collapsed={collapsed} />
+        <SidebarContent collapsed={collapsed} unreadCount={unreadCount} />
       </aside>
 
       {open && (
         <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label="Menu">
           <div className="absolute inset-0 bg-gray-900/50 animate-fade-in" onClick={onClose} />
           <aside className="relative h-full w-64 animate-step-in">
-            <SidebarContent onNavigate={onClose} onClose={onClose} />
+            <SidebarContent onNavigate={onClose} onClose={onClose} unreadCount={unreadCount} />
           </aside>
         </div>
       )}

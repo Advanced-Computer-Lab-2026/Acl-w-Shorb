@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import {
 	listMyNotifications,
+  getUnreadCount,
 	markNotificationRead,
 	markAllNotificationsRead,
 } from '../controllers/notificationController.js';
@@ -10,6 +11,7 @@ const router = Router();
 
 router.use(requireAuth);
 router.get('/', listMyNotifications);
+router.get('/unread-count', getUnreadCount);
 router.patch('/read-all', markAllNotificationsRead);
 router.patch('/:id/read', markNotificationRead);
 
