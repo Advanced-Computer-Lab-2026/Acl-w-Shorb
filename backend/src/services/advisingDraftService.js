@@ -17,6 +17,7 @@ import personSnapshot from '../utils/personSnapshot.js';
 import { assertBeforeDeadline, assertTermNotEnded } from './termService.js';
 import { WorkflowService } from './workflowService.js';
 import { curriculumFor, loadAdvisingContext } from './advisingProfileService.js';
+import { getEligibleAdvisingCourses } from './advisingCourseEligibilityService.js';
 import {
   DEFAULT_BACHELOR_RULES, bachelorCompanionProblems, bachelorEligibility, creditSummary, isBachelorProjectItem,
   liveItems, mandatoryAdditionProblems, probationCompanionProblems, unselectedMandatory,
@@ -148,6 +149,39 @@ export function draftView(schedule, allowance, created = false) {
 
 const courseLabel = (course) => `${course.code} ${course.name}`;
 
+function assertCurrentDraft(ctx, scheduleId) {
+  if (!ctx.schedule || String(ctx.schedule._id) !== String(scheduleId)) {
+    throw httpError(409, 'This is no longer the current draft schedule. Reload the schedule and try again.');
+  }
+  assertEditable(ctx.schedule);
+  return ctx.schedule;
+}
+
+function eligibleCourseItem(course, offeringId, user, attempts, now = new Date()) {
+  return {
+    course: course._id,
+    courseCode: course.code,
+    creditHours: course.creditHours,
+    offering: offeringId,
+    source: E.SCHEDULE_ITEM_SOURCES.ELIGIBLE,
+    isMandatory: false,
+    isRepeated: attempts.some((attempt) => String(attempt.course) === String(course._id)),
+    state: E.SCHEDULE_ITEM_STATES.ACTIVE,
+    addedBy: user._id,
+    addedAt: now,
+  };
+}
+
+export function removeEligibleScheduleItem(draft, itemId) {
+  const item = draft.items.id(itemId);
+  if (!item) throw httpError(404, 'Course not found in this draft schedule.');
+  if (item.isMandatory || item.source !== E.SCHEDULE_ITEM_SOURCES.ELIGIBLE) {
+    throw httpError(409, 'Only non-mandatory eligible courses can be removed here.');
+  }
+  draft.items.pull({ _id: itemId });
+  return item.courseCode;
+}
+
 async function companionCourses(schedule, extraCourses = []) {
   const ids = liveItems(schedule)
     .filter((i) => i.source !== E.SCHEDULE_ITEM_SOURCES.BACHELOR_PROJECT)
@@ -169,6 +203,67 @@ export function assertMandatorySelectedFirst(ctx, draft) {
   if (missing.length) {
     throw httpError(409, `Add the mandatory courses first (Req 63): ${missing.map((c) => c.courseCode).join(', ')}.`);
   }
+}
+
+/* ------------------------------------------------------------------ */
+/* Req 71–72: eligible non-mandatory courses                           */
+/* ------------------------------------------------------------------ */
+
+/** Add one currently eligible course to the student's open draft. */
+export async function addEligibleCourse(user, studentId, { scheduleId, courseId } = {}) {
+  assertCanBuildDrafts(user);
+  if (!mongoose.isValidObjectId(studentId)) throw httpError(400, 'Invalid student ID.');
+  if (!mongoose.isValidObjectId(scheduleId)) throw httpError(400, 'Invalid schedule ID.');
+  const [id] = validIds([courseId], 'course');
+  const schedule = await Schedule.findOne({
+    _id: scheduleId,
+    student: studentId,
+    kind: E.SCHEDULE_KINDS.ADVISING,
+  }).select('term');
+  if (!schedule) throw httpError(404, 'Schedule not found for this student.');
+
+  const ctx = await loadAdvisingContext(studentId, schedule.term, { user });
+  assertDraftChangeAllowed(ctx);
+  const draft = assertCurrentDraft(ctx, scheduleId);
+  assertMandatorySelectedFirst(ctx, draft);
+
+  const eligible = await getEligibleAdvisingCourses(studentId, scheduleId);
+  if (!eligible.courses.some((course) => course.id === id)) {
+    throw httpError(409, 'This course is no longer eligible for the selected term. Refresh the eligible-course list.');
+  }
+
+  const course = await Course.findOne({ _id: id, isArchived: { $ne: true } })
+    .select('code name creditHours').lean();
+  const offeringId = ctx.offeringByCourse.get(id);
+  if (!course || !offeringId) {
+    throw httpError(409, 'This course no longer has a published offering for the selected term.');
+  }
+
+  draft.items.push(eligibleCourseItem(course, offeringId, user, ctx.attempts));
+  const created = await saveDraft(ctx, draft, user);
+  return { ...draftView(draft, ctx.allowance.allowance, created), added: [courseLabel(course)] };
+}
+
+/** Remove one non-mandatory course item from the open draft. */
+export async function removeEligibleCourse(user, studentId, scheduleId, itemId) {
+  assertCanBuildDrafts(user);
+  if (!mongoose.isValidObjectId(studentId)) throw httpError(400, 'Invalid student ID.');
+  if (!mongoose.isValidObjectId(scheduleId)) throw httpError(400, 'Invalid schedule ID.');
+  if (!mongoose.isValidObjectId(itemId)) throw httpError(400, 'Invalid schedule item ID.');
+
+  const schedule = await Schedule.findOne({
+    _id: scheduleId,
+    student: studentId,
+    kind: E.SCHEDULE_KINDS.ADVISING,
+  }).select('term');
+  if (!schedule) throw httpError(404, 'Schedule not found for this student.');
+
+  const ctx = await loadAdvisingContext(studentId, schedule.term, { user });
+  assertDraftChangeAllowed(ctx);
+  const draft = assertCurrentDraft(ctx, scheduleId);
+  const removed = removeEligibleScheduleItem(draft, itemId);
+  await saveDraft(ctx, draft, user);
+  return { ...draftView(draft, ctx.allowance.allowance), removed };
 }
 
 /* ------------------------------------------------------------------ */

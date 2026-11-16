@@ -5,7 +5,6 @@ import { scheduleApi } from '../api/scheduleApi';
 import ScheduleGrid from '../components/ScheduleGrid';
 import errorMessage, { errorDetails } from '../utils/errorMessage';
 import StudentSchedulingPreferences from '../components/student/StudentSchedulingPreferences';
-import EligibleCoursesPanel from '../components/student/EligibleCoursesPanel';
 import AdvisingDraftTools from '../components/advising/AdvisingDraftTools';
 import ScheduleValidationPanel from '../components/student/ScheduleValidationPanel';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
@@ -222,12 +221,11 @@ export default function StudentRecordSchedulePage() {
             key={student._id}
             student={student}
             termId={schedule?.term}
+            scheduleId={schedule?.scheduleId}
+            scheduleItems={schedule?.items || []}
             scheduleState={schedule?.state}
             onScheduleChanged={reloadAfterDraftChange}
           />
-        )}
-        {canBuildAdvisingSchedule && schedule?.state === 'draft' && (
-          <EligibleCoursesPanel key={`eligible-${attempt}`} studentId={student._id} scheduleId={schedule.scheduleId} />
         )}
       </section>
       {canViewSchedulingPreferences && <aside className="min-w-0 space-y-6" aria-label="Student schedule requests and preferences">

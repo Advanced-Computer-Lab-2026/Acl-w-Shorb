@@ -1,6 +1,8 @@
 // Advising profile and draft building: Reqs 59, 60, 63. Rules live in services/advising*.js.
 import { getAdvisingProfile } from '../services/advisingProfileService.js';
-import { addBachelorProject, addMandatoryCourses, listMandatoryCourses } from '../services/advisingDraftService.js';
+import {
+  addBachelorProject, addEligibleCourse, addMandatoryCourses, listMandatoryCourses, removeEligibleCourse,
+} from '../services/advisingDraftService.js';
 
 // GET /api/students/:id/advising-profile?termId=  (Req 59)
 export async function getStudentAdvisingProfile(req, res) {
@@ -19,6 +21,29 @@ export async function postMandatoryCourses(req, res) {
   });
   res.status(result.created ? 201 : 200).json({
     message: `Added ${result.added.join(', ')} as mandatory course${result.added.length === 1 ? '' : 's'}.`,
+    ...result,
+  });
+}
+
+// POST /api/students/:id/advising-schedule/courses { scheduleId, courseId } (Req 71)
+export async function postEligibleCourse(req, res) {
+  const result = await addEligibleCourse(req.user, req.params.id, {
+    scheduleId: req.body?.scheduleId,
+    courseId: req.body?.courseId,
+  });
+  res.status(result.created ? 201 : 200).json({
+    message: `Added ${result.added[0]} to the draft schedule.`,
+    ...result,
+  });
+}
+
+// DELETE /api/students/:id/advising-schedule/:scheduleId/courses/:itemId (Req 72)
+export async function deleteEligibleCourse(req, res) {
+  const result = await removeEligibleCourse(
+    req.user, req.params.id, req.params.scheduleId, req.params.itemId,
+  );
+  res.json({
+    message: `Removed ${result.removed} from the draft schedule.`,
     ...result,
   });
 }

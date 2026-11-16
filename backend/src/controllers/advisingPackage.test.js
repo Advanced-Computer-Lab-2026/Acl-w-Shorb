@@ -290,6 +290,65 @@ test('R59 workflow status follows actions: pending removal -> Pending Approval (
 });
 
 /* ================================================================== */
+/* Reqs 71–72                                                          */
+/* ================================================================== */
+test('R71–72 add only eligible courses after mandatory courses and remove only eligible optional items', async () => {
+  const s = await mandatoryStudent({ currentSemester: 5 });
+  const optional = await makeCourse('R71', 'CSEN', { semester: 5 });
+  const offering = await CourseOffering.create({
+    term: T._id,
+    course: optional._id,
+    courseCode: optional.code,
+    status: E.PUBLICATION_STATUS.PUBLISHED,
+    eligibleGroups: [{ major: E.MAJORS.CS, semester: 5 }],
+  });
+  created.offerings.push(offering._id);
+  const schedule = await makeSchedule(s, T, E.SCHEDULE_STATES.DRAFT);
+  const addPath = `/students/${s._id}/advising-schedule/courses`;
+
+  const beforeMandatory = await post(advisor, addPath, {
+    scheduleId: String(schedule._id), courseId: String(optional._id),
+  });
+  assert.equal(beforeMandatory.status, 409);
+  assert.match(beforeMandatory.body.message, /mandatory courses first/);
+
+  const mandatory = await post(advisor, mandatoryPath(s), {
+    termId: String(T._id), courseIds: [String(C.A._id), String(C.B._id)],
+  });
+  assert.equal(mandatory.status, 200, mandatory.body?.message);
+
+  const eligiblePath = `/schedule/${s._id}/${schedule._id}/eligible-courses`;
+  const listed = await get(advisor, eligiblePath);
+  assert.equal(listed.status, 200, listed.body?.message);
+  assert.ok(listed.body.courses.some((course) => course.id === String(optional._id)));
+
+  const added = await post(advisor, addPath, {
+    scheduleId: String(schedule._id), courseId: String(optional._id),
+  });
+  assert.equal(added.status, 200, added.body?.message);
+  const addedItem = added.body.schedule.items.find((item) => item.courseCode === optional.code);
+  assert.ok(addedItem);
+  assert.equal(addedItem.source, E.SCHEDULE_ITEM_SOURCES.ELIGIBLE);
+  assert.equal(addedItem.isMandatory, false);
+  const afterAdd = await get(advisor, eligiblePath);
+  assert.equal(afterAdd.body.courses.some((course) => course.id === String(optional._id)), false);
+
+  const removed = await api(
+    `/students/${s._id}/advising-schedule/${schedule._id}/courses/${addedItem.id}`,
+    { token: as(advisor), method: 'DELETE' },
+  );
+  assert.equal(removed.status, 200, removed.body?.message);
+  const afterRemove = await Schedule.findById(schedule._id).lean();
+  assert.equal(afterRemove.items.some((item) => item.courseCode === optional.code), false);
+  const mandatoryItem = afterRemove.items.find((item) => item.isMandatory);
+  const protectedRemoval = await api(
+    `/students/${s._id}/advising-schedule/${schedule._id}/courses/${mandatoryItem._id}`,
+    { token: as(advisor), method: 'DELETE' },
+  );
+  assert.equal(protectedRemoval.status, 409);
+});
+
+/* ================================================================== */
 /* Req 63                                                              */
 /* ================================================================== */
 test('R63 GET lists mandatory candidates with offered / selectable flags', async () => {
