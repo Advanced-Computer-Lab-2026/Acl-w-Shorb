@@ -47,6 +47,9 @@ export default function CalendarSyncPage() {
     } catch (err) {
       setMessage(['error', errorMessage(err)]);
       setBusy(null);
+      // A failed sync can change the connection (revoked access, partly synced events): reload it so the
+      // page offers "Connect" again when access was revoked instead of a Sync button that cannot work.
+      if (name === 'sync') calendarApi.status().then(setInfo).catch(() => {});
       return;
     }
     if (name !== 'connect') setBusy(null); // connect leaves the page, keep its spinner
@@ -98,12 +101,13 @@ export default function CalendarSyncPage() {
             <h2 id="calendar-connected-heading" className="text-sm font-medium text-gray-500">Connected Google account</h2>
             <p className="mt-1 break-all font-semibold text-gray-900">{info.accountEmail || 'Google account'}</p>
             <p className="mt-1 text-sm text-gray-500">
-              {info.lastSyncedAt
-                ? `Last synced ${formatDate(info.lastSyncedAt)} · ${info.eventCount} weekly event${info.eventCount === 1 ? '' : 's'}`
-                : 'Not synced yet'}
+              {info.lastSyncedAt ? `Last complete sync ${formatDate(info.lastSyncedAt)}` : 'Not synced yet'}
+              {(info.lastSyncedAt || info.eventCount > 0)
+                && ` · ${info.eventCount} weekly event${info.eventCount === 1 ? '' : 's'} from this app in your calendar`}
             </p>
           </div>
-          <Alert variant="warning">{info.lastError}</Alert>
+          {/* The same text is already shown above right after a failed action; don't repeat it. */}
+          <Alert variant="warning">{info.lastError !== message?.[1] && info.lastError}</Alert>
           <p className="text-sm text-gray-600">
             Syncing again replaces the events this app added, so your calendar always matches your current schedule.
           </p>
@@ -119,7 +123,7 @@ export default function CalendarSyncPage() {
       ) : (
         <section aria-labelledby="calendar-connect-heading" className="max-w-2xl space-y-4 rounded-xl border border-gray-200 bg-white p-5">
           <h2 id="calendar-connect-heading" className="font-semibold text-gray-900">Google Calendar is not connected</h2>
-          {info?.status === 'revoked' && (
+          {info?.status === 'revoked' && info.lastError !== message?.[1] && (
             <Alert variant="warning">{info.lastError || 'Access to your calendar was revoked. Connect it again.'}</Alert>
           )}
           <p className="text-sm text-gray-600">
