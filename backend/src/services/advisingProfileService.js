@@ -21,18 +21,22 @@ import {
 
 const POLICY_KEYS = [
   'creditHours.standardAllowance', 'creditHours.probationReductionPercent', 'gpa.probationThreshold',
-  'graduation.deferralCompletedHoursThreshold',
+  'graduation.deferralCompletedHoursThreshold', 'bachelor.maxCompanionCore', 'bachelor.maxCompanionHuma',
 ];
 
 /** Policy numbers from the settings collection, falling back to DEFAULT_SETTINGS (models/Setting.js). */
 export async function loadPolicy(session = null) {
   const stored = await Setting.find({ key: { $in: POLICY_KEYS } }).session(session).lean();
   const value = (key) => (stored.find((s) => s.key === key) ?? DEFAULT_SETTINGS.find((s) => s.key === key)).value;
+  const maxCore = value('bachelor.maxCompanionCore');
+  const maxHumanities = value('bachelor.maxCompanionHuma');
   return {
     bands: value('creditHours.standardAllowance'),
     reductionPercent: value('creditHours.probationReductionPercent'),
     probationThreshold: value('gpa.probationThreshold'),
     deferralThreshold: value('graduation.deferralCompletedHoursThreshold'),
+    // Req 60: "up to four courses with the project: at most two core and two humanities".
+    companionLimits: { maxCore, maxHumanities, maxTotal: maxCore + maxHumanities },
   };
 }
 
@@ -208,6 +212,7 @@ export async function getAdvisingProfile(user, studentId, termId) {
     },
     bachelorProject: {
       ...eligibility,
+      companionLimits: policy.companionLimits, // Req 60
       inSchedule: projectItem ? { courseCode: projectItem.courseCode, season: projectItem.bachelorProjectSeason } : null,
     },
   };

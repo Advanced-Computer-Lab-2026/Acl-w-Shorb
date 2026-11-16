@@ -18,6 +18,7 @@ import mongoose from 'mongoose';
 import * as E from '../constants/index.js';
 import { Schedule, Section } from '../models/index.js';
 import httpError from '../utils/httpError.js';
+import { effectiveDeadline } from '../utils/devDeadlines.js';
 import { addSeatDeltas, adjustSeats } from './seatService.js';
 import { assertCanBuildDrafts } from './advisingDraftService.js';
 import { assertBeforeDeadline, assertTermNotEnded } from './termService.js';
@@ -45,7 +46,8 @@ export function editProblem(schedule, now = new Date()) {
   }
   const term = schedule.term;
   if (term && now > term.termEnd) return `${term.name} has already ended.`;
-  if (term && now > term.advisingDeadline) return `The advising deadline for ${term.name} has passed.`;
+  // effectiveDeadline: the stored deadline, unless DEV_DEADLINES_OPEN keeps advising open (development only).
+  if (term && now > effectiveDeadline(term, E.TERM_DEADLINES.ADVISING)) return `The advising deadline for ${term.name} has passed.`;
   return null;
 }
 

@@ -160,12 +160,13 @@ const toCourse = (courseType) => ([code, name, lecture, tutorial, lab, creditHou
   prerequisiteCodes: prerequisites, // resolved to ObjectIds by seed.js
 });
 
-// Semester 8 bachelor project (Req 59, 60). Not in the curriculum sheet: the credit hours are a guess
-// (confirm with the TA). No lectures, tutorials or labs, so its offering has no slots, and it can be taken
+// Semester 8 bachelor project (Req 59, 60). Not in the curriculum sheet. It is the whole semester-8 load
+// (24 hours); in a schedule it always takes the student's full allowance, so every course taken with it is
+// extra hours (Req 60, advisingDraftService). No lectures, tutorials or labs, so its offering has no slots, and it can be taken
 // in Winter or Spring (Req 60). Generated transcripts never include it (history.js), so no seeded
 // student has passed it.
 const bachelorProject = {
-  ...toCourse('core')(['CSEN 800', 'Bachelor Project', 0, 0, 0, 12, [...CS(8), ...DMET(8)], []]),
+  ...toCourse('core')(['CSEN 800', 'Bachelor Project', 0, 0, 0, 24, [...CS(8), ...DMET(8)], []]),
   offeringSeasons: ['winter', 'spring'],
   isBachelorProject: true,
 };
@@ -285,7 +286,8 @@ export const advisingStudents = [
   // and all English is passed except CSEN 501, failed in its regular exam and first makeup. One failed
   // course keeps her eligible (Req 59); CSEN 501 is mandatory and offered this Winter (Req 61, 63), and
   // with one failed course she qualifies for a second makeup (Req 64 removal reason).
-  // Build order: CSEN 501 (6 h, mandatory) first, then CSEN 800 (12 h) = 18 of 24 hours.
+  // Build order: CSEN 501 (6 h, mandatory) first, then CSEN 800, which takes all 24 hours, so CSEN 501
+  // becomes 6 extra hours that need an approved extra-hours request (Req 60, 63, 83).
   {
     studentId: '58-3456',
     fullName: 'Malak Hossam',
@@ -297,6 +299,42 @@ export const advisingStudents = [
     advisor: 1, // Dr. Karim Adel
     historyCases: [
       { courseCode: 'CSEN 501', semester: 5, attempts: [
+        { attemptType: 'regular', result: 'failed', grade: { numeric: 5, letter: 'F' } },
+        { attemptType: 'first_makeup', result: 'failed', grade: { numeric: 5, letter: 'F' } },
+      ] },
+    ],
+  },
+  // Removal-approval cases (Req 64, 69): a mandatory course that is already in an UNPROCESSED schedule
+  // while its removal waits for the Coordinator, so approving it takes the course out of that schedule
+  // and frees its seats. Everything else on their transcripts is passed (good standing, 'transfer' adds
+  // no generated failures), so the listed course is their only mandatory course.
+  // Habiba Adel, CS 8: CSEN 703 failed in the regular exam, so she is waiting for the first makeup.
+  {
+    studentId: '58-4417',
+    fullName: 'Habiba Adel',
+    major: 'CS',
+    currentSemester: 8,
+    targetGpa: 2.2,
+    advisingReasons: ['transfer'],
+    transfer: { fromMajor: 'Computer Engineering', fromUniversity: 'Ain Shams University' },
+    advisor: 1, // Dr. Karim Adel
+    historyCases: [
+      { courseCode: 'CSEN 703', semester: 7, attempts: [{ attemptType: 'regular', result: 'failed', grade: { numeric: 5, letter: 'F' } }] },
+    ],
+  },
+  // Marwan Ehab, CS 7: MATH 501 failed in the regular exam and the first makeup, his only failed course
+  // that season, so he qualifies for the second makeup.
+  {
+    studentId: '59-5021',
+    fullName: 'Marwan Ehab',
+    major: 'CS',
+    currentSemester: 7,
+    targetGpa: 2.4,
+    advisingReasons: ['transfer'],
+    transfer: { fromMajor: 'Mechatronics', fromUniversity: 'GUC' },
+    advisor: 0, // Dr. Mona Hassan
+    historyCases: [
+      { courseCode: 'MATH 501', semester: 5, attempts: [
         { attemptType: 'regular', result: 'failed', grade: { numeric: 5, letter: 'F' } },
         { attemptType: 'first_makeup', result: 'failed', grade: { numeric: 5, letter: 'F' } },
       ] },
@@ -895,12 +933,64 @@ export const advisingSchedules = [
     studyGroup: { major: 'CS', semester: 7, group: 2, tutorial: 4 },
     courses: ['CSEN 701', 'CSEN 703', 'DMET 502'],
   },
+  // Habiba Adel, CS 8: a draft with her mandatory CSEN 703 (its slots assigned) while its
+  // removal is pending (Req 69: approval removes it from the draft and frees its seats).
+  {
+    studentId: '58-4417',
+    state: 'draft',
+    studyGroup: { major: 'CS', semester: 7, group: 1, tutorial: 2 },
+    courses: ['CSEN 703'],
+  },
+  // Marwan Ehab, CS 7: Ready for Student Review with his mandatory MATH 501 while its removal is pending
+  // (Req 69: approval removes it from this unprocessed schedule too; the other courses stay).
+  {
+    studentId: '59-5021',
+    state: 'ready_for_review',
+    studyGroup: { major: 'CS', semester: 7, group: 2, tutorial: 4 },
+    sectionsFrom: { 'MATH 501': { major: 'CS', semester: 5, group: 3, tutorial: 7 } },
+    courses: ['MATH 501', 'CSEN 701', 'CSEN 702'],
+  },
 ];
 
 // ---- Slot-change requests (Req 40-48) ---------------------------------------
 // Only on a schedule that is Ready for Student Review, before the advising deadline (Req 40).
 export const slotChangeRequests = [
   { studentId: '59-4432', courseCode: 'CSEN 501', componentType: 'tutorial', preferenceNote: 'A Sunday tutorial would suit me better, if one has seats.', hoursAgo: 4 },
+];
+
+// ---- Mandatory-course removal requests (Req 64-69) for the current term -----
+// Made by the student's assigned Advisor before the advising deadline (Req 64); hoursAgo counts back
+// from the deadline once it has passed. seed.js checks each reason against the transcript with the
+// R64 rules. decision (optional) = the Coordinator's answer (Req 69); none = still pending.
+// Habiba's and Marwan's pending courses are in unprocessed schedules, so approving them changes the schedule.
+export const mandatoryRemovalRequests = [
+  // Pending: Malak Hossam's status becomes Pending Approval (Req 6).
+  {
+    studentId: '58-3456', courseCode: 'CSEN 501', reason: 'second_makeup_eligible', hoursAgo: 20,
+    details: 'She failed CSEN 501 in the regular exam and the first makeup, and it is her only failed course that season, so she is entitled to the second makeup instead of repeating it.',
+  },
+  // Pending, course in a DRAFT: approval removes CSEN 703 (4 h) from Habiba Adel's draft and frees its 2 seats.
+  {
+    studentId: '58-4417', courseCode: 'CSEN 703', reason: 'first_makeup_eligible', hoursAgo: 30,
+    details: 'She failed CSEN 703 in the regular exam only. Every student gets a first makeup, so it should not be mandatory before she sits it.',
+  },
+  // Pending, course in a READY FOR STUDENT REVIEW schedule: approval removes MATH 501 from it.
+  {
+    studentId: '59-5021', courseCode: 'MATH 501', reason: 'second_makeup_eligible', hoursAgo: 10,
+    details: 'He failed MATH 501 in the regular exam and the first makeup. It is his only failed course that season, so he is entitled to the second makeup.',
+  },
+  // Approved: CSEN 602 is no longer mandatory for Mariam Youssef this term.
+  {
+    studentId: '58-2210', courseCode: 'CSEN 602', reason: 'deferral_over_157_hours', hoursAgo: 120,
+    details: 'She has completed more than 157 credit hours; she asks to defer CSEN 602 to a later term.',
+    decision: { status: 'approved', hoursAgo: 96, note: 'Approved: over 157 completed hours, deferral allowed. Plan CSEN 602 for Spring.' },
+  },
+  // Rejected: CSEN 102 stays mandatory for Hassan Walid.
+  {
+    studentId: '61-7788', courseCode: 'CSEN 102', reason: 'first_makeup_eligible', hoursAgo: 72,
+    details: 'He missed the regular exam and has not taken a makeup yet.',
+    decision: { status: 'rejected', note: 'Rejected: his absence from the exam was not excused, so CSEN 102 stays mandatory.', hoursAgo: 48 },
+  },
 ];
 
 // ---- Scheduling preferences (Req 57, 58) for the current term ---------------

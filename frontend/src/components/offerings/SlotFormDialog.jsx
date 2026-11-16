@@ -15,9 +15,17 @@ import {
   INSTRUCTOR_KIND_FOR_SLOT, INSTRUCTOR_KIND_LABELS, INSTRUCTOR_KIND_PLURALS, cohortKey, parseCohortKey,
 } from '../../constants/courseOfferings';
 import { inputClass, labelClass, iconButtonClass, linkButtonClass } from './fieldStyles';
+import { MAJOR_PERIOD_CONFIGS } from '../ScheduleGrid';
 
 // Must match TEACHING_HOURS in the backend: the timetable grid only draws 08:15-17:15.
 const TEACHING_DAY = Object.freeze({ start: '08:15', end: '17:15' });
+
+// Shortcut for the times: picking "2nd Slot" fills 10:00-11:30. Same periods the timetable grid draws.
+const ORDINALS = ['1st', '2nd', '3rd', '4th', '5th'];
+const TIME_SLOTS = MAJOR_PERIOD_CONFIGS.engineering.periods
+  .map((p, i) => ({ value: p.id, label: `${ORDINALS[i] ?? `${i + 1}th`} Slot (${p.startTime}–${p.endTime})`, startTime: p.startTime, endTime: p.endTime }));
+/** The slot whose times the meeting uses exactly, or '' for a custom time. */
+const timeSlotOf = (m) => TIME_SLOTS.find((s) => s.startTime === m.startTime && s.endTime === m.endTime)?.value ?? '';
 
 let nextKey = 0;
 const meetingRow = (m = {}) => ({
@@ -361,14 +369,29 @@ export default function SlotFormDialog({
                 <Trash2 className="h-4 w-4" />
               </button>
             </div>
-            <div className="mt-1 grid gap-2 sm:grid-cols-[1.2fr_1fr_1fr_1.2fr]">
+            <div className="mt-1 grid gap-2 sm:grid-cols-2 lg:grid-cols-[1.1fr_1.5fr_1fr_1fr_1.2fr]">
               <select value={m.day} onChange={(e) => updateMeeting(m.key, { day: e.target.value })} aria-label={`Meeting ${i + 1} day`} className={inputClass(errors.meetings?.[m.key] && !m.day)}>
                 <option value="">Day</option>
                 {WEEK_DAYS.map((d) => <option key={d.value} value={d.value}>{d.label}</option>)}
               </select>
+              {/* Picking a slot fills both times; editing a time by hand switches this back to "Custom time". */}
+              <select
+                value={timeSlotOf(m)}
+                onChange={(e) => {
+                  const picked = TIME_SLOTS.find((s) => s.value === e.target.value);
+                  updateMeeting(m.key, picked
+                    ? { startTime: picked.startTime, endTime: picked.endTime }
+                    : { startTime: '', endTime: '' });
+                }}
+                aria-label={`Meeting ${i + 1} time slot`}
+                className={inputClass()}
+              >
+                <option value="">Custom time</option>
+                {TIME_SLOTS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+              </select>
               <input type="time" min={TEACHING_DAY.start} max={TEACHING_DAY.end} value={m.startTime} onChange={(e) => updateMeeting(m.key, { startTime: e.target.value })} aria-label={`Meeting ${i + 1} start time`} className={inputClass(errors.meetings?.[m.key] && !m.startTime)} />
               <input type="time" min={TEACHING_DAY.start} max={TEACHING_DAY.end} value={m.endTime} onChange={(e) => updateMeeting(m.key, { endTime: e.target.value })} aria-label={`Meeting ${i + 1} end time`} className={inputClass(errors.meetings?.[m.key] && !m.endTime)} />
-              <input value={m.room} onChange={(e) => updateMeeting(m.key, { room: e.target.value })} placeholder="Room, e.g. C7.201" aria-label={`Meeting ${i + 1} room`} className={inputClass(errors.meetings?.[m.key] && !m.room.trim())} />
+              <input value={m.room} onChange={(e) => updateMeeting(m.key, { room: e.target.value })} placeholder="Room" aria-label={`Meeting ${i + 1} room`} className={inputClass(errors.meetings?.[m.key] && !m.room.trim())} />
             </div>
             {errors.meetings?.[m.key] && <p className="mt-2 text-sm text-red-600">{errors.meetings[m.key]}</p>}
           </div>

@@ -8,6 +8,8 @@ import personSnapshot from '../utils/personSnapshot.js';
 import { assertBeforeDeadline, assertTermNotEnded } from './termService.js';
 import { WorkflowService } from './workflowService.js';
 import { assertCanBuildDrafts } from './advisingDraftService.js';
+import { loadPolicy } from './advisingProfileService.js';
+import { creditAllowance, isOnProbation } from './advisingRules.js';
 
 function draftResponse(schedule, created) {
   return {
@@ -83,12 +85,19 @@ export async function createOrResumeAdvisingDraft(studentId, staff) {
       }
 
       const actor = personSnapshot(staff);
+      // Req 59: store the system-calculated allowance from the start, so Req 73/79 have a limit to check.
+      const policy = await loadPolicy(session);
+      const { allowance } = creditAllowance(
+        { currentSemester: student.currentSemester, isProbation: isOnProbation(student, policy.probationThreshold) },
+        policy,
+      );
       const [schedule] = await Schedule.create([{
         student: student._id,
         studentId: student.studentId,
         term: term._id,
         kind: E.SCHEDULE_KINDS.ADVISING,
         state: E.SCHEDULE_STATES.DRAFT,
+        credit: { standardAllowance: allowance, approvedExtraHours: 0 },
         createdBy: actor,
       }], { session });
 

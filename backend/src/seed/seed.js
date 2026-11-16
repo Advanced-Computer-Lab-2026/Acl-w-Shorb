@@ -16,8 +16,8 @@ import bcrypt from 'bcryptjs';
 import mongoose from 'mongoose';
 import connectDB from '../config/db.js';
 import models, {
-  AcademicTerm, Course, CourseAttempt, CourseOffering, ExtraHoursRequest, FinancialRecord, Instructor, Notification,
-  Program, Schedule,
+  AcademicTerm, Course, CourseAttempt, CourseOffering, ExtraHoursRequest, FinancialRecord, Instructor,
+  MandatoryCourseRemovalRequest, Notification, Program, Schedule,
   ScheduleActivity, ScheduleGroup, SchedulingPreference, Section, Setting, SlotChangeRequest, Staff, Student,
   SwapRequest, TermStanding, WalletTransaction, DEFAULT_SETTINGS, syncAllIndexes,
 } from '../models/index.js';
@@ -34,6 +34,7 @@ import {
   sectionLabel, tutorialOnlyProblem,
 } from '../services/courseOfferingRules.js';
 import { cohortName, placementName, templateLabel } from '../services/scheduleGroupService.js';
+import { mandatoryCandidates, removalReasonProblems } from '../services/advisingRules.js';
 
 const DRY_RUN = process.argv.includes('--dry-run');
 const PASSWORD = process.env.SEED_PASSWORD || 'Password123!';
@@ -955,6 +956,106 @@ async function buildDocuments() {
   });
   assertNone(slotChangeProblems, 'slot-change requests');
 
+  /* ---------------------------------------------------------------- */
+  /* Mandatory-course removal requests (Req 64-69)                     */
+  /* ---------------------------------------------------------------- */
+  const removalProblems = [];
+  const removalHoursAgo = hoursBefore(term.advisingDeadline);
+  const removalRequests = (data.mandatoryRemovalRequests || []).map(({
+    studentId, courseCode, reason, details, hoursAgo: h, decision,
+  }) => {
+    const student = studentOf(studentId);
+    const course = courseOf(courseCode);
+    const advisor = advisors.find((a) => String(a._id) === String(student.assignedAdvisor));
+    const fail = (message) => removalProblems.push(`${studentId} ${courseCode}: ${message}`);
+    const createdAt = removalHoursAgo(h);
+    // Same checks as mandatoryRemovalService.createRemovalRequest (Req 64).
+    if (student.studentType !== E.STUDENT_TYPES.ADVISING) fail('only advising students have mandatory courses');
+    if (student.enrollmentStatus === E.ENROLLMENT_STATUS.INACTIVE) fail('the student is not actively enrolled');
+    if (!advisor) fail('needs an assigned Advisor in the advising system to make the request');
+    const windowProblem = outsideWindow(createdAt, term, term.advisingDeadline, 'the request');
+    if (windowProblem) fail(windowProblem);
+    const schedule = advisingScheduleOf.get(studentId);
+    if (schedule?.state === E.SCHEDULE_STATES.PROCESSED) fail('requests are refused on a processed schedule');
+    // Approval removes the course from unprocessed schedules (Req 69), so a seeded approval cannot leave it there.
+    if (decision?.status === E.DECISION_STATUS.APPROVED && schedule?.items.some((i) => i.courseCode === course.code)) {
+      fail('an approved removal cannot still be in the schedule');
+    }
+    const attemptsOf = attemptsByStudent.get(String(student._id)) || [];
+    const candidate = mandatoryCandidates(attemptsOf).find((c) => String(c.courseId) === String(course._id));
+    if (!candidate) fail('is not a mandatory course (latest attempt must be failed or unattended)');
+    else {
+      removalReasonProblems({
+        reason, candidate, attempts: attemptsOf, student, course,
+        deferralThreshold: setting('graduation.deferralCompletedHoursThreshold'),
+      }).forEach(fail);
+    }
+    if (decision && (!decision.note || decision.hoursAgo >= h)) fail('a decision needs a note and must come after the request');
+
+    const by = personSnapshot(advisor);
+    const decidedAt = decision && removalHoursAgo(decision.hoursAgo);
+    const request = new MandatoryCourseRemovalRequest({
+      term: term._id,
+      student: student._id,
+      studentSnapshot: { ...personSnapshot(student), role: E.ROLES.STUDENT },
+      course: course._id,
+      courseCode: course.code,
+      courseName: course.name,
+      creditHours: course.creditHours,
+      mandatoryBecause: candidate ? { result: candidate.result, ...candidate.latestAttempt } : undefined,
+      reason,
+      details,
+      requestedBy: by,
+      decision: decision
+        ? { status: decision.status, decidedBy: coordinatorSnapshot, decidedAt, note: decision.note }
+        : { status: E.DECISION_STATUS.PENDING },
+      history: [
+        { to: E.DECISION_STATUS.PENDING, by, at: createdAt, note: 'Request submitted' },
+        ...(decision ? [{
+          from: E.DECISION_STATUS.PENDING, to: decision.status, by: coordinatorSnapshot, at: decidedAt, note: decision.note,
+        }] : []),
+      ],
+      createdAt,
+      updatedAt: decidedAt || createdAt,
+    });
+    // The notifications the API sends: Coordinator on submission, Advisor on the decision.
+    notifications.push(new Notification({
+      recipient: coordinator._id,
+      type: E.NOTIFICATION_TYPES.MANDATORY_REMOVAL_REQUESTED,
+      title: 'Mandatory-course removal requested',
+      message: `${advisor?.fullName} asked to remove ${course.code} from the mandatory courses of ${student.fullName} (${studentId}).`,
+      entity: { kind: 'MandatoryCourseRemovalRequest', id: request._id },
+      link: `/coordinator/mandatory-removal-requests/${request._id}`,
+      createdAt,
+      readAt: decision ? decidedAt : null,
+    }));
+    if (decision) {
+      const approved = decision.status === E.DECISION_STATUS.APPROVED;
+      notifications.push(new Notification({
+        recipient: advisor?._id,
+        type: E.NOTIFICATION_TYPES.MANDATORY_REMOVAL_DECIDED,
+        title: `Mandatory-course removal ${approved ? 'approved' : 'rejected'}`,
+        message: `${coordinator.fullName} ${approved ? 'approved' : 'rejected'} removing ${course.code} from the mandatory courses of `
+          + `${student.fullName} (${studentId})${approved ? '' : '; it stays mandatory'}. Note: ${decision.note}`,
+        entity: { kind: 'MandatoryCourseRemovalRequest', id: request._id },
+        link: `/students/${student._id}/profile`,
+        createdAt: decidedAt,
+      }));
+    } else {
+      // Req 6: a removal awaiting the Coordinator makes the student Pending Approval (deriveWorkflow), with
+      // or without an unprocessed schedule. The status dates from the later of the request and the schedule.
+      const since = schedule && student.workflow?.updatedAt > createdAt ? student.workflow.updatedAt : createdAt;
+      student.workflow = workflowFor(
+        E.WORKFLOW_STATUS.PENDING_APPROVAL,
+        E.BLOCKING_STEPS.MANDATORY_REMOVAL_DECISION,
+        since,
+        [E.PENDING_REQUEST_TYPES.MANDATORY_REMOVAL],
+      );
+    }
+    return request;
+  });
+  assertNone(removalProblems, 'mandatory-course removal requests');
+
   // Seats (Req 22, 30, 76): every schedule takes one seat in each of its sections; no clashes inside a schedule.
   schedules.forEach((schedule) => {
     const blocks = schedule.items.flatMap((i) => COMPONENTS.filter((t) => i.sections[t]).map((t) => {
@@ -1042,6 +1143,7 @@ async function buildDocuments() {
     ScheduleActivity: activities,
     SwapRequest: swaps,
     SlotChangeRequest: slotChanges,
+    MandatoryCourseRemovalRequest: removalRequests,
     SchedulingPreference: preferences,
   };
 }

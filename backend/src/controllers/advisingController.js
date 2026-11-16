@@ -28,8 +28,13 @@ export async function postBachelorProject(req, res) {
   const result = await addBachelorProject(req.user, req.params.id, {
     termId: req.body?.termId, season: req.body?.season,
   });
+  const { extraHoursNeeded, uncoveredHours } = result.schedule.credit;
+  // Req 60: the project takes every normal hour, so the other courses must come from approved extra hours.
+  const extraNote = uncoveredHours > 0
+    ? ` The other courses (${extraHoursNeeded} hours) are now extra hours: request them before the schedule can be processed.`
+    : '';
   res.status(result.created ? 201 : 200).json({
-    message: `Added ${result.added[0]} for ${result.season[0].toUpperCase()}${result.season.slice(1)}.`,
+    message: `Added ${result.added[0]} for ${result.season[0].toUpperCase()}${result.season.slice(1)}.${extraNote}`,
     ...result,
   });
 }

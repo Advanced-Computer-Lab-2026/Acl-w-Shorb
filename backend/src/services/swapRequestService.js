@@ -318,7 +318,7 @@ export async function createMyRequest(studentId, body) {
       desiredGroups: places.map((p) => p.groupId),
       ...(hasTutorials ? { desiredTutorials: places.map((p) => p.tutorialNumber) } : {}),
       courseSignature: schedule.courseSignature,
-      expiresAt: term.swapDeadline,
+      expiresAt: term.swapClosesAt, // = term.swapDeadline unless DEV_DEADLINES_OPEN keeps swaps open
       history: [{ to: E.SWAP_STATUS.OPEN, at: now }],
     });
   } catch (err) {

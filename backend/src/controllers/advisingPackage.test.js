@@ -9,16 +9,24 @@ import * as E from '../constants/index.js';
 import app from '../app.js';
 import {
   AcademicTerm, Course, CourseAttempt, CourseOffering, MandatoryCourseRemovalRequest, Notification, Schedule,
-  ScheduleActivity, Staff, Student,
+  ScheduleActivity, Setting, Staff, Student,
 } from '../models/index.js';
 import { deriveWorkflow } from '../services/workflowService.js';
 import { curriculumFor } from '../services/advisingProfileService.js';
+import { populateForValidation, validateAdvisingSchedule } from '../services/scheduleValidationService.js';
 import {
   api, connectDb, disconnectDb, startTestServer, stopTestServer, tokenFor,
 } from './swapRequestTestUtils.js';
 
 const RUN = Math.random().toString(36).slice(2, 7).replace(/\d/g, 'q');
-const NUM = () => String(10000 + Math.floor(Math.random() * 89999));
+// Unique within the run: student IDs and course codes have unique indexes (a repeat failed a run once).
+const usedNums = new Set();
+const NUM = () => {
+  let n;
+  do n = String(10000 + Math.floor(Math.random() * 89999)); while (usedNums.has(n));
+  usedNums.add(n);
+  return n;
+};
 const created = { users: [], terms: [], courses: [], offerings: [], attempts: [] };
 const DAY = 24 * 60 * 60 * 1000;
 const now = Date.now();
@@ -267,6 +275,7 @@ test('R59 profile: good standing gets the full band; bachelor eligibility true a
   assert.equal(body.creditAllowance.canReceiveExtraHours, true);
   assert.equal(body.bachelorProject.eligible, true, JSON.stringify(body.bachelorProject.reasons));
   assert.equal(body.bachelorProject.englishComplete, true);
+  assert.deepEqual(body.bachelorProject.companionLimits, { maxCore: 2, maxHumanities: 2, maxTotal: 4 });
 });
 
 test('R59 workflow status follows actions: pending removal -> Pending Approval (pure derivation)', () => {
@@ -334,6 +343,7 @@ test('R63 POST opens the draft, adds mandatory items, refuses duplicates, keeps 
   assert.equal(first.body.schedule.items[0].isRepeated, true);
   assert.deepEqual(first.body.schedule.credit, {
     standardAllowance: 28, approvedExtraHours: 0, allowedHours: 28, selectedHours: 4, mandatoryHours: 4, remainingHours: 24,
+    hasBachelorProject: false, extraHoursNeeded: 0, uncoveredHours: 0,
   });
   assert.equal(await ScheduleActivity.countDocuments({ student: s._id, action: 'created' }), 1, 'draft creation is logged');
 
@@ -362,6 +372,7 @@ test('R63 mandatory courses consume the allowance first (probation student, opti
   const over = await post(advisor, mandatoryPath(s), { termId: String(T._id), courseIds: [String(C.BIG._id), String(C.BIG2._id)] });
   assert.equal(over.status, 409);
   assert.match(over.body.message, /over the 23-hour allowance/);
+  assert.match(over.body.message, /probation students cannot receive extra hours/, 'R59/R83: no extra hours on probation');
 
   // An optional course already in the draft must be removed before a mandatory course that no longer fits.
   const s2 = await makeStudent({ currentSemester: 5, gpa: 4.2 });
@@ -482,7 +493,12 @@ test('R60 mandatory courses first, then the project is added once with its seaso
   assert.equal(project.courseCode, C.PROJ.code);
   assert.equal(project.bachelorProjectSeason, 'winter');
   assert.equal(project.isMandatory, false);
-  assert.equal(ok.body.schedule.credit.selectedHours, 16);
+  // Req 60: the project takes all 24 normal hours (whatever its catalogue hours), so A becomes extra hours.
+  assert.equal(project.creditHours, 24);
+  assert.equal(ok.body.schedule.credit.selectedHours, 28);
+  assert.equal(ok.body.schedule.credit.extraHoursNeeded, 4);
+  assert.equal(ok.body.schedule.credit.uncoveredHours, 4);
+  assert.match(ok.body.message, /now extra hours/);
 
   const again = await post(advisor, projectPath(s), { termId: String(T._id), season: 'winter' });
   assert.equal(again.status, 409);
@@ -511,7 +527,7 @@ test('R60 companion limits: at most two core courses with the project', async ()
   ]);
   const ok = await post(advisor, projectPath(s2), { termId: String(T._id), season: 'winter' });
   assert.equal(ok.status, 200, ok.body?.message);
-  assert.equal(ok.body.schedule.credit.remainingHours, 0);
+  assert.equal(ok.body.schedule.credit.extraHoursNeeded, 12, 'all three companions are extra hours');
 
   // Adding a mandatory third core course afterwards breaks the companion limit -> refused.
   await attempt(s2, C.M, 'failed');
@@ -519,14 +535,75 @@ test('R60 companion limits: at most two core courses with the project', async ()
   assert.equal(third.status, 409);
 });
 
-test('R60 the project must fit in the allowed hours', async () => {
+test('R60 companion limits come from the settings collection', async () => {
+  const key = 'bachelor.maxCompanionCore';
+  const previous = await Setting.findOne({ key }).lean();
+  await Setting.updateOne({ key }, { $set: { value: 1 } }, { upsert: true });
+  try {
+    const s = await bachelorStudent();
+    const off = async (c) => (await CourseOffering.findOne({ term: T._id, course: c._id }))._id;
+    await makeSchedule(s, T, 'draft', [item(C.E1, T, { offering: await off(C.E1) }), item(C.E2, T, { offering: await off(C.E2) })]);
+    const r = await post(advisor, projectPath(s), { termId: String(T._id), season: 'winter' });
+    assert.equal(r.status, 409, r.body?.message);
+    assert.match(r.body.message, /At most 1 core course/);
+    const profile = await get(advisor, `/students/${s._id}/advising-profile?termId=${T._id}`);
+    assert.deepEqual(profile.body.bachelorProject.companionLimits, { maxCore: 1, maxHumanities: 2, maxTotal: 3 });
+  } finally {
+    if (previous) await Setting.updateOne({ key }, { $set: { value: previous.value } });
+    else await Setting.deleteOne({ key });
+  }
+});
+
+test('R60 the project takes every normal hour; later mandatory courses become extra hours; R79 blocks until approved', async () => {
   const s = await bachelorStudent();
+  const empty = await post(advisor, projectPath(s), { termId: String(T._id), season: 'winter' });
+  assert.equal(empty.status, 201, empty.body?.message);
+  assert.doesNotMatch(empty.body.message, /extra hours/, 'nothing else in the draft yet');
+  assert.deepEqual(
+    { selected: empty.body.schedule.credit.selectedHours, remaining: empty.body.schedule.credit.remainingHours },
+    { selected: 24, remaining: 0 },
+    'the project uses the whole 24-hour allowance',
+  );
+  // A newly failed course is still mandatory: it goes in, but only as extra hours (no normal hours are left).
+  await attempt(s, C.A, 'failed');
+  const added = await post(advisor, mandatoryPath(s), { termId: String(T._id), courseIds: [String(C.A._id)] });
+  assert.equal(added.status, 200, added.body?.message);
+  assert.equal(added.body.schedule.credit.uncoveredHours, 4);
+  // Req 79 (teammate) sees the uncovered extra hours as a credit-hours issue, so processing stays blocked.
+  const validation = await validateAdvisingSchedule(await populateForValidation(Schedule.findById(empty.body.schedule.id)));
+  assert.ok(validation.issues.some((i) => i.code === 'credit_hours_exceeded'), JSON.stringify(validation.issues));
+  // Once 4 extra hours are approved (R83-R92 write approvedExtraHours), nothing is uncovered.
+  await Schedule.updateOne({ _id: empty.body.schedule.id }, { $set: { 'credit.approvedExtraHours': 4 } });
+  const covered = await get(advisor, `${mandatoryPath(s)}?termId=${T._id}`);
+  assert.equal(covered.body.credit.uncoveredHours, 0);
+});
+
+test('R60 + R59 probation: no course can be taken with the project (no extra hours on probation)', async () => {
   const off = async (c) => (await CourseOffering.findOne({ term: T._id, course: c._id }))._id;
-  // 12 (BIG) + 12 (project) = 24 fits; BIG + BIG2 + project = 36 does not.
-  await makeSchedule(s, T, 'draft', [item(C.BIG, T, { offering: await off(C.BIG) }), item(C.BIG2, T, { offering: await off(C.BIG2) })]);
-  const r = await post(advisor, projectPath(s), { termId: String(T._id), season: 'winter' });
-  assert.equal(r.status, 409);
-  assert.match(r.body.message, /allowed hours/);
+  // Probation semester 8: 24 * 0.75 = 18 hours, all taken by the project.
+  const p = await bachelorStudent({ gpa: 3.8 });
+  await makeSchedule(p, T, 'draft', [item(C.E1, T, { offering: await off(C.E1) })]);
+  const refused = await post(advisor, projectPath(p), { termId: String(T._id), season: 'winter' });
+  assert.equal(refused.status, 409);
+  assert.match(refused.body.message, /Probation students cannot receive extra hours/);
+
+  // Probation is the reason even when the companions would also break the 2-core limit: removing one
+  // course would not be enough, so the limit message must not be the one shown.
+  const p3 = await bachelorStudent({ gpa: 3.8 });
+  await makeSchedule(p3, T, 'draft', await Promise.all(['E1', 'E2', 'E3'].map(async (k) => item(C[k], T, { offering: await off(C[k]) }))));
+  const threeCore = await post(advisor, projectPath(p3), { termId: String(T._id), season: 'winter' });
+  assert.equal(threeCore.status, 409);
+  assert.match(threeCore.body.message, /Probation students cannot receive extra hours/);
+  assert.doesNotMatch(threeCore.body.message, /At most/);
+
+  const p2 = await bachelorStudent({ gpa: 3.8 });
+  const ok = await post(advisor, projectPath(p2), { termId: String(T._id), season: 'winter' });
+  assert.equal(ok.status, 201, ok.body?.message);
+  assert.equal(ok.body.schedule.items[0].creditHours, 18, 'the project takes the probation allowance');
+  await attempt(p2, C.A, 'failed');
+  const mandatory = await post(advisor, mandatoryPath(p2), { termId: String(T._id), courseIds: [String(C.A._id)] });
+  assert.equal(mandatory.status, 409);
+  assert.match(mandatory.body.message, /Request the removal \(deferral\)/);
 });
 
 /* ================================================================== */
@@ -649,6 +726,31 @@ test('R64 concurrency: two simultaneous identical requests -> exactly one is sto
   t.diagnostic(`statuses ${results.map((r) => r.status).join(',')} | ${results.map((r) => r.body.message).join(' | ')}`);
   assert.deepEqual(results.map((r) => r.status).sort(), [201, 409], JSON.stringify(results.map((r) => r.body)));
   assert.equal(await MandatoryCourseRemovalRequest.countDocuments({ student: s._id, course: C.B._id }), 1);
+});
+
+test('R64 x R81 race: a removal request and processing at the same moment never both succeed', async (t) => {
+  // The schedule is complete and valid (the project needs no slots); the student's mandatory course D is
+  // not offered this term, so only the pending removal could block processing.
+  const projectOffering = await CourseOffering.findOne({ term: T._id, course: C.PROJ._id });
+  for (let round = 0; round < 4; round += 1) {
+    const s = await makeStudent();
+    await attempt(s, C.D, 'failed');
+    const sched = await Schedule.create({
+      student: s._id, studentId: s.studentId, term: T._id, kind: E.SCHEDULE_KINDS.ADVISING,
+      state: E.SCHEDULE_STATES.READY_FOR_REVIEW, credit: { standardAllowance: 28 },
+      items: [item(C.PROJ, T, { offering: projectOffering._id, source: E.SCHEDULE_ITEM_SOURCES.BACHELOR_PROJECT })],
+    });
+    const [req, proc] = await Promise.all([
+      post(advisor, REMOVALS, removal(s, C.D, { reason: 'other', details: 'race test' })),
+      api(`/schedule/${sched._id}/process`, { token: as(coordinator), method: 'PATCH', json: {} }),
+    ]);
+    t.diagnostic(`round ${round}: removal ${req.status} (${req.body?.message}) | process ${proc.status} (${proc.body?.message})`);
+    const pending = await MandatoryCourseRemovalRequest.countDocuments({ student: s._id, 'decision.status': 'pending' });
+    const { state } = await Schedule.findById(sched._id).lean();
+    assert.ok(!(pending && state === E.SCHEDULE_STATES.PROCESSED), 'a pending removal next to a processed schedule');
+    assert.ok([req.status, proc.status].every((code) => code < 500), 'no server errors');
+    assert.ok(req.status === 201 || proc.status === 200, 'one of them succeeds');
+  }
 });
 
 test('R64/R69 an approved removal takes the course off the mandatory list for that term only', async () => {

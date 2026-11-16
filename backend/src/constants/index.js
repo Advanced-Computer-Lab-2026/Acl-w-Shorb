@@ -331,6 +331,7 @@ const SCHEDULE_ACTIVITY_ACTIONS = Object.freeze({
   GROUP_ASSIGNED: 'group_assigned',     // Req 30: normal student placed in a standard schedule group
   GROUP_REASSIGNED: 'group_reassigned', // Req 30: moved to another group of the same cohort
   GROUP_TEMPLATE_UPDATED: 'group_template_updated', // Req 29: the student's group template was edited
+  MANDATORY_COURSE_REMOVED: 'mandatory_course_removed', // Req 69: approved removal took the course off the draft
 });
 
 const CALENDAR_PROVIDERS = Object.freeze({ GOOGLE: 'google', MICROSOFT: 'microsoft' });

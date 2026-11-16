@@ -1,0 +1,114 @@
+// Pure helpers for the advising pages (Req 59, 60, 63-69). No React, so they run under `node --test`.
+import { ATTEMPT_RESULT_LABELS, ATTEMPT_TYPE_LABELS } from '../constants/mandatoryRemovals.js';
+
+const CAIRO = 'Africa/Cairo';
+
+const validDate = (value) => {
+  const date = value ? new Date(value) : null;
+  return date && Number.isFinite(date.getTime()) ? date : null;
+};
+
+/** "14 Nov 2026, 10:05" in Cairo time (the Req 67 date filter also uses Cairo days). */
+export function formatCairoDateTime(value) {
+  const date = validDate(value);
+  return date ? new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: CAIRO }).format(date) : 'Not recorded';
+}
+
+/** "14 Oct 2026" in Cairo time. */
+export function formatCairoDate(value) {
+  const date = validDate(value);
+  return date ? new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeZone: CAIRO }).format(date) : 'Not recorded';
+}
+
+const capitalize = (text) => (text ? text[0].toUpperCase() + text.slice(1) : text);
+
+/**
+ * Why a course is mandatory, from its latest attempt: "Failed · first makeup, Spring 2025/2026".
+ * Accepts the mandatory-list shape ({ result, latestAttempt }) and the request snapshot ({ result, attemptType, ... }).
+ */
+export function mandatoryReason(source) {
+  if (!source?.result) return 'Not recorded';
+  const attempt = source.latestAttempt || source;
+  const result = ATTEMPT_RESULT_LABELS[source.result] || capitalize(String(source.result).replace(/_/g, ' '));
+  const type = ATTEMPT_TYPE_LABELS[attempt.attemptType];
+  const when = [capitalize(attempt.season), attempt.academicYear].filter(Boolean).join(' ');
+  const detail = [type, when].filter(Boolean).join(', ');
+  return detail ? `${result} · ${detail}` : result;
+}
+
+/**
+ * Req 59: the allowance shown as its working-out, e.g. standard 28 h -> probation -25% -> 21 h.
+ * Returns [] when no allowance is defined for the semester (the caller shows the server's message).
+ */
+export function allowanceSteps(creditAllowance) {
+  if (!creditAllowance?.defined || creditAllowance.allowance == null) return [];
+  const steps = [{ label: `Semester ${creditAllowance.semester ?? '?'} standard`, hours: creditAllowance.standardHours }];
+  if (creditAllowance.isProbation) {
+    steps.push({ label: `Probation, ${creditAllowance.probationReductionPercent}% fewer (rounded up)`, hours: creditAllowance.allowance });
+  }
+  if (creditAllowance.approvedExtraHours > 0) {
+    steps.push({ label: 'Approved extra hours', hours: creditAllowance.allowance + creditAllowance.approvedExtraHours, delta: creditAllowance.approvedExtraHours });
+  }
+  return steps;
+}
+
+const nonNegative = (value) => Math.max(0, Number(value) || 0);
+
+/**
+ * Req 63: how the allowed hours are used. `previewHours` are the mandatory courses ticked but not yet added.
+ * Widths are percentages of max(allowed, used) so an over-allowance draft still fits the strip.
+ */
+export function creditBudget(credit, previewHours = 0) {
+  if (!credit || credit.allowedHours == null) return null;
+  const allowed = nonNegative(credit.allowedHours);
+  const mandatory = nonNegative(credit.mandatoryHours);
+  const other = nonNegative(credit.selectedHours - credit.mandatoryHours);
+  const preview = nonNegative(previewHours);
+  const used = mandatory + other + preview;
+  const scale = Math.max(allowed, used) || 1;
+  const pct = (hours) => (hours / scale) * 100;
+  return {
+    allowed,
+    mandatory,
+    other,
+    preview,
+    used,
+    remaining: allowed - used,
+    over: Math.max(0, used - allowed),
+    widths: { mandatory: pct(mandatory), other: pct(other), preview: pct(preview), allowedMark: pct(allowed) },
+  };
+}
+
+/** Courses an Advisor can name as the other half of a restricted pair (Req 64): draft courses and offered mandatory courses. */
+export function pairCandidates(mandatoryCourses = [], draftItems = [], excludeCourseId) {
+  const byId = new Map();
+  draftItems.forEach((item) => {
+    if (item.source === 'bachelor_project') return;
+    byId.set(String(item.courseId), { value: String(item.courseId), label: `${item.courseCode} (in the draft)` });
+  });
+  mandatoryCourses.forEach((course) => {
+    const id = String(course.courseId);
+    if (!byId.has(id) && course.offeredThisTerm) byId.set(id, { value: id, label: `${course.code} - ${course.name} (mandatory)` });
+  });
+  byId.delete(String(excludeCourseId));
+  return [...byId.values()].sort((a, b) => a.label.localeCompare(b.label));
+}
+
+/** Query-string update for the request list: empty values are dropped and any filter change goes back to page 1. */
+export function updateListQuery(previous, key, value) {
+  const next = new URLSearchParams(previous);
+  if (value) next.set(key, value); else next.delete(key);
+  if (key !== 'page') next.delete('page');
+  return next;
+}
+
+export function dateRangeError(from, to) {
+  return from && to && from > to ? '"Submitted from" must be on or before "Submitted to".' : '';
+}
+
+/** In-app way back to the list with the filters the Coordinator came from. */
+export function removalListLink(search) {
+  return `/coordinator/mandatory-removal-requests${typeof search === 'string' && search.startsWith('?') ? search : ''}`;
+}
+
+export const hoursLabel = (hours) => `${hours} ${Math.abs(hours) === 1 ? 'hour' : 'hours'}`;

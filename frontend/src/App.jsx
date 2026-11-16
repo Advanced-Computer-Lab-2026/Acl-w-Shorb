@@ -18,6 +18,7 @@ const StudentDetailPage = lazy(() => import('./pages/StudentDetailPage'));
 const StudentOverviewPage = lazy(() => import('./pages/StudentDetailPage').then((module) => ({ default: module.StudentOverviewPage })));
 const StudentProfilePage = lazy(() => import('./pages/StudentDetailPage').then((module) => ({ default: module.StudentProfilePage })));
 const StudentAcademicHistoryPage = lazy(() => import('./pages/StudentDetailPage').then((module) => ({ default: module.StudentAcademicHistoryPage })));
+const ScheduleActivityHistoryPageForStudent = lazy(() => import('./pages/StudentDetailPage').then((module) => ({ default: module.ScheduleActivityHistoryPageForStudent })));
 const StudentSchedulingPreferencesPage = lazy(() => import('./pages/StudentDetailPage').then((module) => ({ default: module.StudentSchedulingPreferencesPage })));
 const StudentRecordSchedulePage = lazy(() => import('./pages/StudentRecordSchedulePage'));
 const TransactionHistoryPage = lazy(() => import('./pages/TransactionHistoryPage'));
@@ -25,6 +26,7 @@ const FinancialRecordsPage = lazy(() => import('./pages/FinancialRecordsPage'));
 const FinancialRecordDetailPage = lazy(() => import('./pages/FinancialRecordDetailPage'));
 const AcademicHistoryPage = lazy(() => import('./pages/AcademicHistoryPage'));
 const SchedulingPreferencesPage = lazy(() => import('./pages/SchedulingPreferencesPage'));
+const ExtraHoursRequestsPage = lazy(() => import('./pages/ExtraHoursRequestsPage'));
 import AuthProvider from './context/AuthProvider';
 import ProtectedRoute from './components/ProtectedRoute';
 import StudentTypeRoute from './components/StudentTypeRoute';
@@ -46,10 +48,13 @@ const ScheduleTemplatesPage = lazy(() => import('./pages/coordinator/ScheduleTem
 const TemplateBuilderPage = lazy(() => import('./pages/coordinator/TemplateBuilderPage'));
 const TemplateDetailPage = lazy(() => import('./pages/coordinator/TemplateDetailPage'));
 const WorkflowDashboardPage = lazy(() => import('./pages/coordinator/WorkflowDashboardPage'));
+const ScheduleActivityHistoryPage = lazy(() => import('./pages/ScheduleActivityHistoryPage'));
 const GraduationPlansPage = lazy(() => import('./pages/advisor/GraduationPlansPage'));
 const GraduationPlanEditorPage = lazy(() => import('./pages/advisor/GraduationPlanEditorPage'));
 const CoordinatorExitExamRequestsPage = lazy(() => import('./pages/coordinator/ExitExamRequestsPage'));
 const MyExitExamRequestsPage = lazy(() => import('./pages/student/ExitExamRequestsPage'));
+const MandatoryRemovalRequestsPage = lazy(() => import('./pages/coordinator/MandatoryRemovalRequestsPage'));
+const MandatoryRemovalRequestDetailPage = lazy(() => import('./pages/coordinator/MandatoryRemovalRequestDetailPage'));
 
 import { ROLES } from './constants/roles';
 import { STUDENT_TYPES } from './constants/student';
@@ -89,15 +94,19 @@ function App() {
                 <Route path="profile" element={<StudentProfilePage />} />
                 <Route path="schedule" element={<StudentRecordSchedulePage />} />
                 <Route path="academic-history" element={<StudentAcademicHistoryPage />} />
+                <Route path="schedule-history" element={<ScheduleActivityHistoryPageForStudent />} />
                 <Route path="scheduling-preferences" element={<StudentSchedulingPreferencesPage />} />
               </Route>
             </Route>
+            <Route path="/schedule-activity" element={<ProtectedRoute roles={[ROLES.COORDINATOR, ROLES.ADMINISTRATOR]}><ScheduleActivityHistoryPage /></ProtectedRoute>} />
             <Route path="/student/schedule/swap" element={<ProtectedRoute roles={[ROLES.STUDENT]}><StudentTypeRoute type={STUDENT_TYPES.NORMAL}><SwapDestinationsPage /></StudentTypeRoute></ProtectedRoute>} />
             <Route path="/student/scheduling-preferences" element={<ProtectedRoute roles={[ROLES.STUDENT]}><SchedulingPreferencesPage /></ProtectedRoute>} />
             <Route path="/student/schedule" element={<ProtectedRoute roles={[ROLES.STUDENT]}><StudentSchedulePage /></ProtectedRoute>} />
             <Route path="/student/calendar" element={<ProtectedRoute roles={[ROLES.STUDENT]}><CalendarSyncPage /></ProtectedRoute>} />
             <Route path="/schedule/lookup" element={<ProtectedRoute roles={[ROLES.ADVISOR, ROLES.COORDINATOR, ROLES.ADMINISTRATOR]}><StudentScheduleLookup /></ProtectedRoute>} />
             <Route path="/student/transaction-history" element={<ProtectedRoute roles={[ROLES.STUDENT]}><StudentTypeRoute type={STUDENT_TYPES.ADVISING}><TransactionHistoryPage /></StudentTypeRoute></ProtectedRoute>} />
+            <Route path="/student/extra-hours" element={<ProtectedRoute roles={[ROLES.STUDENT]}><StudentTypeRoute type={STUDENT_TYPES.ADVISING}><ExtraHoursRequestsPage /></StudentTypeRoute></ProtectedRoute>} />
+            <Route path="/student/extra-hours/:requestId" element={<ProtectedRoute roles={[ROLES.STUDENT]}><StudentTypeRoute type={STUDENT_TYPES.ADVISING}><ExtraHoursRequestsPage /></StudentTypeRoute></ProtectedRoute>} />
             <Route path="/student/academic-history" element={<ProtectedRoute roles={[ROLES.STUDENT]}><AcademicHistoryPage /></ProtectedRoute>} />
             <Route path="/advisor/academic-history" element={<ProtectedRoute roles={[ROLES.ADVISOR]}><Navigate to="/students" replace /></ProtectedRoute>} />
             <Route path="/coordinator/academic-history" element={<ProtectedRoute roles={[ROLES.COORDINATOR]}><Navigate to="/students?studentType=advising" replace /></ProtectedRoute>} />
@@ -120,6 +129,9 @@ function App() {
             <Route path="/coordinator" element={<ProtectedRoute roles={[ROLES.COORDINATOR]}><Outlet /></ProtectedRoute>}>
               <Route index element={<WorkflowDashboardPage />} />
               <Route path="dashboard" element={<WorkflowDashboardPage />} />
+              {/* Req 65-69 (the R64 notification links to the detail page) */}
+              <Route path="mandatory-removal-requests" element={<MandatoryRemovalRequestsPage />} />
+              <Route path="mandatory-removal-requests/:id" element={<MandatoryRemovalRequestDetailPage />} />
               <Route path="*" element={<PlaceholderHome />} />
             </Route>
             <Route path="/courses/:termId/:courseId" element={<ProtectedRoute roles={[ROLES.STUDENT]}><CourseDetails /></ProtectedRoute>} />

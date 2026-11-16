@@ -7,6 +7,7 @@ import mongoose from 'mongoose';
 import * as E from '../constants/index.js';
 import { AcademicTerm, SwapRequest } from '../models/index.js';
 import httpError from '../utils/httpError.js';
+import { effectiveDeadline } from '../utils/devDeadlines.js';
 import { WorkflowService } from './workflowService.js';
 
 const DEADLINE_LABELS = {
@@ -41,7 +42,7 @@ export function assertTermNotEnded(term, now = new Date()) {
 }
 
 export function isBeforeDeadline(term, deadline, now = new Date()) {
-  return now <= term[deadline];
+  return now <= effectiveDeadline(term, deadline); // the stored deadline unless DEV_DEADLINES_OPEN is set
 }
 
 /** Throws 403 once the given deadline (E.TERM_DEADLINES.*) of the term has passed. */
