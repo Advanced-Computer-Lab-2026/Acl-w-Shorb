@@ -47,10 +47,31 @@ test('creditBudget splits mandatory, other and previewed hours (Req 63)', () => 
 
   const over = creditBudget({ allowedHours: 18, selectedHours: 18, mandatoryHours: 18 }, 6);
   assert.equal(over.over, 6);
+  assert.equal(over.extraNeeded, 6);
+  assert.equal(over.uncovered, 6);
   assert.equal(over.remaining, -6);
   assert.equal(over.widths.allowedMark, 75);
   assert.equal(creditBudget({ allowedHours: null }), null);
   assert.equal(creditBudget(null), null);
+});
+
+test('creditBudget shows Req 73 selected, allowed, extra and remaining hours with approved coverage', () => {
+  const covered = creditBudget({
+    standardAllowance: 18, approvedExtraHours: 3, allowedHours: 21, selectedHours: 16, mandatoryHours: 8,
+  }, 4);
+  assert.equal(covered.used, 20);
+  assert.equal(covered.allowed, 21);
+  assert.equal(covered.extraNeeded, 2);
+  assert.equal(covered.uncovered, 0);
+  assert.equal(covered.remaining, 1);
+
+  const uncovered = creditBudget({
+    standardAllowance: 18, approvedExtraHours: 3, allowedHours: 21, selectedHours: 20, mandatoryHours: 20,
+  }, 4);
+  assert.equal(uncovered.used, 24);
+  assert.equal(uncovered.extraNeeded, 6);
+  assert.equal(uncovered.uncovered, 3);
+  assert.equal(uncovered.remaining, -3);
 });
 
 test('pairCandidates lists draft courses and offered mandatory courses, never the course itself or the project', () => {
