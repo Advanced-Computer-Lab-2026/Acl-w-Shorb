@@ -6,7 +6,8 @@ import { ROLES } from '../constants/index.js';
 import { getAcademicHistoryForStudent } from '../controllers/academicHistoryController.js';
 import { getSchedulingPreferencesForStudent } from '../controllers/schedulingPreferenceController.js';
 import {
-  getMandatoryCourses, getStudentAdvisingProfile, postBachelorProject, postMandatoryCourses,
+  deleteEligibleCourse, getMandatoryCourses, getStudentAdvisingProfile,
+  postBachelorProject, postEligibleCourse, postMandatoryCourses,
 } from '../controllers/advisingController.js';
 
 const router = Router();
@@ -57,6 +58,20 @@ router.get('/:id/advising-profile', requireAuth, requireRole(ROLES.ADVISOR, ROLE
  */
 router.get('/:id/advising-schedule/mandatory-courses', requireAuth, requireRole(ROLES.ADVISOR, ROLES.COORDINATOR), getMandatoryCourses);
 router.post('/:id/advising-schedule/mandatory-courses', requireAuth, requireRole(ROLES.ADVISOR, ROLES.COORDINATOR), postMandatoryCourses);
+
+/**
+ * @route   POST /api/students/:id/advising-schedule/courses { scheduleId, courseId }
+ * @desc    Add an eligible non-mandatory course to the open advising draft (Req 71)
+ * @access  Advisor (in the advising system), Coordinator
+ */
+router.post('/:id/advising-schedule/courses', requireAuth, requireRole(ROLES.ADVISOR, ROLES.COORDINATOR), postEligibleCourse);
+
+/**
+ * @route   DELETE /api/students/:id/advising-schedule/:scheduleId/courses/:itemId
+ * @desc    Remove a non-mandatory eligible course from the open advising draft (Req 72)
+ * @access  Advisor (in the advising system), Coordinator
+ */
+router.delete('/:id/advising-schedule/:scheduleId/courses/:itemId', requireAuth, requireRole(ROLES.ADVISOR, ROLES.COORDINATOR), deleteEligibleCourse);
 
 /**
  * @route   POST /api/students/:id/advising-schedule/bachelor-project   { season: 'winter' | 'spring', termId? }

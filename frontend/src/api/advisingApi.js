@@ -22,6 +22,18 @@ export const advisingApi = {
     return data;
   },
 
+  /** Req 71: add a course currently listed as eligible to this open schedule draft. */
+  async addEligibleCourse(studentId, scheduleId, courseId) {
+    const { data } = await api.post(`/students/${studentId}/advising-schedule/courses`, { scheduleId, courseId });
+    return data;
+  },
+
+  /** Req 72: remove a non-mandatory course item from this open schedule draft. */
+  async removeEligibleCourse(studentId, scheduleId, itemId) {
+    const { data } = await api.delete(`/students/${studentId}/advising-schedule/${scheduleId}/courses/${itemId}`);
+    return data;
+  },
+
   /** Req 60: season is 'winter' or 'spring'. */
   async addBachelorProject(studentId, season, termId) {
     const { data } = await api.post(`/students/${studentId}/advising-schedule/bachelor-project`, { season, ...(termId ? { termId } : {}) });
