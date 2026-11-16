@@ -402,9 +402,15 @@ export async function syncSchedule(userId) {
   const { conn, lockId } = await claimConnection(userId);
   if (!conn) throw httpError(409, 'Connect your Google Calendar first.');
 
+  if (conn.status !== 'connected') {
+    // Keep the stored reason (e.g. "access was revoked") so the page can still show it.
+    await releaseConnection(conn, lockId);
+    throw httpError(409, conn.lastError || 'Connect your Google Calendar first.');
+  }
+
   let tracked = conn.events.map(plain); // events of ours that are still in Google
+  let total = null; // set once old events are gone and new ones are being created
   try {
-    if (conn.status !== 'connected') throw httpError(409, 'Connect your Google Calendar first.');
     const { schedule, term } = await loadProcessedSchedule(userId);
     const events = buildEvents(schedule, term);
     const token = await accessToken(conn);
@@ -413,6 +419,7 @@ export async function syncSchedule(userId) {
     tracked = removal.failed.map((f) => f.item);
     if (removal.failed.length) throw removal.failed[0].error;
 
+    total = events.length;
     const creation = await inBatches(events, (e) => createEvent(token, e.body));
     tracked = creation.done.map(({ item, value }) => ({
       section: item.section, meeting: item.meeting, providerEventId: value.id,
@@ -424,7 +431,12 @@ export async function syncSchedule(userId) {
       events: tracked, lastError: null, lastSyncedAt, lastSyncedScheduleRevision: schedule.revision,
     });
     return { synced: tracked.length, lastSyncedAt };
-  } catch (err) {
+  } catch (caught) {
+    // Google failed part-way through adding events: say how far it got instead of Google's raw text.
+    const err = total == null ? caught : httpError(
+      caught.status || 502,
+      `Sync stopped part-way: ${tracked.length} of ${total} events were added to your Google Calendar (${caught.message}). Sync again to finish.`,
+    );
     const fields = { events: tracked };
     if (!err.revoked) fields.lastError = err.message; // the revoked path stored its own status + message
     const held = await releaseConnection(conn, lockId, fields).catch(() => true);

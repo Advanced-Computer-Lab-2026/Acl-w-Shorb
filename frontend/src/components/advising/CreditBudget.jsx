@@ -1,5 +1,4 @@
-// Req 63: mandatory courses use the allowance first. The strip shows what the draft already uses and, dashed,
-// what the ticked courses would add, so the Advisor sees the effect before saving. Numbers are always in text too.
+// Reqs 63, 73: show the live credit totals and the effect of mandatory courses ticked for addition.
 import { creditBudget, hoursLabel } from '../../utils/advising';
 
 function Key({ swatch, children }) {
@@ -9,7 +8,9 @@ function Key({ swatch, children }) {
 export default function CreditBudget({ credit, previewHours = 0 }) {
   const budget = creditBudget(credit, previewHours);
   if (!budget) return null;
-  const { allowed, mandatory, other, preview, used, remaining, over, widths } = budget;
+  const {
+    allowed, baseAllowance, approvedExtra, mandatory, other, preview, used, extraNeeded, uncovered, remaining, over, widths,
+  } = budget;
   const summary = over
     ? `${used} of ${allowed} hours: ${hoursLabel(over)} over the allowance`
     : `${used} of ${allowed} hours used, ${hoursLabel(remaining)} left`;
@@ -17,6 +18,33 @@ export default function CreditBudget({ credit, previewHours = 0 }) {
   return (
     <div>
       <p className={`text-sm font-medium tabular-nums ${over ? 'text-red-700' : 'text-gray-900'}`} aria-live="polite">{summary}</p>
+      <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3 border-y border-gray-100 py-3 sm:grid-cols-4">
+        <div className="min-w-0">
+          <dt className="text-xs font-medium text-gray-600">Selected</dt>
+          <dd className="mt-1 text-sm font-semibold tabular-nums text-gray-900">{used} h</dd>
+          {preview > 0 && <dd className="mt-0.5 text-xs text-gray-500">Includes {preview} h ticked to add</dd>}
+        </div>
+        <div className="min-w-0">
+          <dt className="text-xs font-medium text-gray-600">Allowed</dt>
+          <dd className="mt-1 text-sm font-semibold tabular-nums text-gray-900">{allowed} h</dd>
+          <dd className="mt-0.5 text-xs text-gray-500">
+            {baseAllowance} h base{approvedExtra > 0 ? ` + ${approvedExtra} h approved extra` : ''}
+          </dd>
+        </div>
+        <div className="min-w-0">
+          <dt className="text-xs font-medium text-gray-600">Extra hours</dt>
+          <dd className="mt-1 text-sm font-semibold tabular-nums text-gray-900">{extraNeeded} h</dd>
+          <dd className="mt-0.5 text-xs text-gray-500">
+            {uncovered > 0 ? `${uncovered} h still need approval` : extraNeeded > 0 ? 'Covered by approval' : 'None needed'}
+          </dd>
+        </div>
+        <div className="min-w-0">
+          <dt className="text-xs font-medium text-gray-600">Remaining</dt>
+          <dd className={`mt-1 text-sm font-semibold tabular-nums ${remaining < 0 ? 'text-red-700' : 'text-gray-900'}`}>
+            {remaining < 0 ? `−${Math.abs(remaining)} h` : `${remaining} h`}
+          </dd>
+        </div>
+      </dl>
       <div aria-hidden="true" className="relative mt-2 flex h-3 overflow-hidden rounded-full bg-gray-100">
         <span className="h-full bg-indigo-800 transition-[width] duration-200 motion-reduce:transition-none" style={{ width: `${widths.mandatory}%` }} />
         <span className="h-full bg-indigo-300 transition-[width] duration-200 motion-reduce:transition-none" style={{ width: `${widths.other}%` }} />

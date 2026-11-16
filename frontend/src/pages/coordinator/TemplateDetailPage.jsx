@@ -120,7 +120,7 @@ export default function TemplateDetailPage() {
             <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-gray-500">
               <span className="inline-flex items-center gap-1.5"><CalendarRange className="h-4 w-4" />{template.term.name}</span>
               <span aria-hidden="true">·</span>
-              <span>{courses.length} courses, {totalHours} credit hours</span>
+              <span>{courses.length} {courses.length === 1 ? 'course' : 'courses'}, {totalHours} credit hours</span>
               {published && template.publishedAt && (
                 <>
                   <span aria-hidden="true">·</span>
@@ -130,8 +130,9 @@ export default function TemplateDetailPage() {
             </p>
           </div>
           <div className="flex flex-wrap gap-3">
+            {/* Same rule as the builder: a template with open issues cannot be published, and the issues are listed below. */}
             {!published && (
-              <Button icon={Send} onClick={() => { setSuccess(null); setConfirmPublish(true); }}>Publish</Button>
+              <Button icon={Send} disabled={issues.length > 0} onClick={() => { setSuccess(null); setConfirmPublish(true); }}>Publish</Button>
             )}
             <Button variant="secondary" icon={Pencil} onClick={() => navigate(`${LIST}/${template.id}/edit`, { state: { from } })}>Edit</Button>
           </div>

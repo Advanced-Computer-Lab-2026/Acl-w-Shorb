@@ -13,7 +13,7 @@ process.env.GOOGLE_REDIRECT_URI = 'http://localhost:5000/api/calendar/google/cal
 process.env.CLIENT_URL = 'http://localhost:5173';
 
 const { encrypt, decrypt } = await import('../utils/tokenCrypto.js');
-const { CalendarConnection } = await import('../models/index.js');
+const { AcademicTerm, CalendarConnection, Schedule, Student } = await import('../models/index.js');
 const {
   accessToken, buildEvents, disconnectGoogle, getGoogleAuthUrl, inBatches, makeState, readState, syncSchedule,
 } = await import('./calendarService.js');
@@ -245,6 +245,53 @@ test('116: a second sync while one is running is refused instead of creating dup
   stub(t, CalendarConnection, 'exists', async () => ({ _id: 'conn-1' }));
   await assert.rejects(syncSchedule('user-1'), (e) => e.status === 409 && /already running/.test(e.message));
   await assert.rejects(disconnectGoogle('user-1'), (e) => e.status === 409 && /already running/.test(e.message));
+});
+
+test('116: syncing a revoked connection keeps its stored reason and touches neither Google nor its events', async (t) => {
+  const revokedConn = {
+    _id: 'conn-1', status: 'revoked', lastError: 'Access to your calendar was revoked. Connect it again.',
+    events: [{ providerEventId: 'e1' }],
+  };
+  const updates = [];
+  stub(t, CalendarConnection, 'findOneAndUpdate', () => query(revokedConn));
+  stub(t, CalendarConnection, 'updateOne', async (...args) => { updates.push(args); return { matchedCount: 1 }; });
+  stub(t, globalThis, 'fetch', async () => assert.fail('Google must not be called'));
+
+  await assert.rejects(syncSchedule('user-1'), (e) => e.status === 409 && /revoked/.test(e.message));
+  assert.equal(updates.length, 1, 'only the lock is released');
+  assert.deepEqual(updates[0][1].$set, { syncLock: null, syncLockedAt: null });
+});
+
+test('116: a sync that Google stops part-way keeps the added events tracked and says how far it got', async (t) => {
+  const freshConn = {
+    _id: 'conn-1', status: 'connected',
+    encryptedAccessToken: encrypt('access'),
+    encryptedRefreshToken: encrypt('refresh'),
+    accessTokenExpiresAt: new Date(Date.now() + 60_000),
+    events: [{ providerEventId: 'old-1' }],
+  };
+  stub(t, CalendarConnection, 'findOneAndUpdate', () => query(freshConn));
+  const updates = [];
+  stub(t, CalendarConnection, 'updateOne', async (...args) => { updates.push(args); return { matchedCount: 1 }; });
+  stub(t, Student, 'findById', () => ({ select: () => ({ lean: async () => ({ workflow: { term: 'term-1' } }) }) }));
+  stub(t, AcademicTerm, 'findById', () => ({ lean: async () => ({ _id: 'term-1', ...term }) }));
+  const chain = { sort: () => chain, populate: () => chain, then: (resolve) => resolve({ ...schedule, revision: 1 }) };
+  stub(t, Schedule, 'findOne', () => chain);
+  let created = 0;
+  const calls = [];
+  stub(t, globalThis, 'fetch', async (url, opts) => {
+    calls.push(`${opts.method} ${url}`);
+    if (opts.method === 'DELETE') return new Response(null, { status: 204 });
+    created += 1;
+    return created === 1 ? json(200, { id: 'new-1' }) : json(500, { error: { message: 'Backend Error' } });
+  });
+
+  await assert.rejects(syncSchedule('user-1'), (e) => e.status === 502 && /1 of 2 events were added/.test(e.message) && /Sync again/.test(e.message));
+  assert.ok(calls.some((c) => c === `DELETE ${'https://www.googleapis.com/calendar/v3/calendars/primary/events/old-1'}`), 'old events removed first');
+  const saved = updates.at(-1)[1].$set;
+  assert.deepEqual(saved.events.map((e) => e.providerEventId), ['new-1'], 'the event that was added stays tracked');
+  assert.match(saved.lastError, /1 of 2/);
+  assert.equal(saved.lastSyncedAt, undefined, 'a partial sync is not recorded as a complete one');
 });
 
 test('116: disconnect tries every event, keeps the connection and reports an error if any removal failed', async (t) => {

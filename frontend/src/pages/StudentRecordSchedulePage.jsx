@@ -5,7 +5,6 @@ import { scheduleApi } from '../api/scheduleApi';
 import ScheduleGrid from '../components/ScheduleGrid';
 import errorMessage, { errorDetails } from '../utils/errorMessage';
 import StudentSchedulingPreferences from '../components/student/StudentSchedulingPreferences';
-import EligibleCoursesPanel from '../components/student/EligibleCoursesPanel';
 import AdvisingDraftTools from '../components/advising/AdvisingDraftTools';
 import DraftCoursesPanel from '../components/slots/DraftCoursesPanel';
 import ScheduleValidationPanel from '../components/student/ScheduleValidationPanel';
@@ -223,6 +222,8 @@ export default function StudentRecordSchedulePage() {
             key={student._id}
             student={student}
             termId={schedule?.term}
+            scheduleId={schedule?.scheduleId}
+            scheduleItems={schedule?.items || []}
             scheduleState={schedule?.state}
             onScheduleChanged={reloadAfterDraftChange}
           />
@@ -230,9 +231,6 @@ export default function StudentRecordSchedulePage() {
         {canBuildAdvisingSchedule && schedule?.kind === 'advising' && schedule.state === 'draft' && (
           // Req 75-78. A slot change reloads the schedule in place, so the grid and validation update.
           <DraftCoursesPanel schedule={schedule} onChanged={reloadAfterDraftChange} />
-        )}
-        {canBuildAdvisingSchedule && schedule?.state === 'draft' && (
-          <EligibleCoursesPanel key={`eligible-${attempt}`} studentId={student._id} scheduleId={schedule.scheduleId} />
         )}
       </section>
       {canViewSchedulingPreferences && <aside className="min-w-0 space-y-6" aria-label="Student schedule requests and preferences">
