@@ -19,8 +19,8 @@ import { WorkflowService } from './workflowService.js';
 import { curriculumFor, loadAdvisingContext } from './advisingProfileService.js';
 import { getEligibleAdvisingCourses } from './advisingCourseEligibilityService.js';
 import {
-  DEFAULT_BACHELOR_RULES, bachelorCompanionProblems, bachelorEligibility, creditSummary, isBachelorProjectItem,
-  liveItems, mandatoryAdditionProblems, probationCompanionProblems, unselectedMandatory,
+  DEFAULT_BACHELOR_RULES, bachelorCompanionProblems, bachelorEligibility, creditSummary, eligibleAdditionProblems,
+  isBachelorProjectItem, liveItems, mandatoryAdditionProblems, probationCompanionProblems, unselectedMandatory,
 } from './advisingRules.js';
 
 const MAX_COURSES_PER_REQUEST = 20;
@@ -233,10 +233,25 @@ export async function addEligibleCourse(user, studentId, { scheduleId, courseId 
   }
 
   const course = await Course.findOne({ _id: id, isArchived: { $ne: true } })
-    .select('code name creditHours').lean();
+    .select('code name creditHours courseType discipline').lean();
   const offeringId = ctx.offeringByCourse.get(id);
   if (!course || !offeringId) {
     throw httpError(409, 'This course no longer has a published offering for the selected term.');
+  }
+
+  const approvedExtraHours = ctx.isProbation ? 0 : (draft.credit?.approvedExtraHours || 0);
+  const allowedHours = ctx.allowance.allowance + approvedExtraHours;
+  const hourProblems = eligibleAdditionProblems(draft, course, allowedHours, {
+    canReceiveExtraHours: !ctx.isProbation,
+  });
+  if (hourProblems.length) throw httpError(409, hourProblems.join(' '));
+
+  if (hasBachelorProject(draft)) {
+    const companionProblems = bachelorCompanionProblems(
+      await companionCourses(draft, [course]),
+      ctx.policy.companionLimits,
+    );
+    if (companionProblems.length) throw httpError(409, companionProblems.join(' '));
   }
 
   draft.items.push(eligibleCourseItem(course, offeringId, user, ctx.attempts));

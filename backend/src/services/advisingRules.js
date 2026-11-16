@@ -181,6 +181,23 @@ export function mandatoryAdditionProblems(schedule, newMandatory, allowedHours, 
   return [];
 }
 
+/** Req 63 / 71: non-mandatory additions must fit within the current approved allowance. */
+export function eligibleAdditionProblems(schedule, course, allowedHours, { canReceiveExtraHours = true } = {}) {
+  if (allowedHours == null) return ['No credit-hour allowance is defined for this student\'s semester, so hours cannot be checked.'];
+  if (hasBachelorProjectItem(schedule) && !canReceiveExtraHours) {
+    return [`${PROBATION_NO_COMPANIONS} This eligible course cannot be added.`];
+  }
+  const totalAfter = sumHours(liveItems(schedule)) + sumHours([course]);
+  if (totalAfter > allowedHours) {
+    const code = course.courseCode || course.code || 'this course';
+    return [`Adding ${code} would bring the schedule to ${totalAfter} of ${allowedHours} allowed hours. `
+      + (canReceiveExtraHours
+        ? 'Request approved extra hours first.'
+        : 'Probation students cannot receive extra hours (Req 59).')];
+  }
+  return [];
+}
+
 /**
  * Req 63: "mandatory courses are selected before other courses". Mandatory courses that can be scheduled
  * this term (published offering) but are not in the draft yet. R71 (add eligible course) and R60 must

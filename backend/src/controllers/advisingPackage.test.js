@@ -348,6 +348,72 @@ test('R71–72 add only eligible courses after mandatory courses and remove only
   assert.equal(protectedRemoval.status, 409);
 });
 
+test('R71 checks approved-hour and bachelor-project companion limits on eligible additions', async () => {
+  const s = await mandatoryStudent({ currentSemester: 8 });
+  const optional = await makeCourse('R71-hours', 'CSEN', { semester: 8 });
+  const optionalOffering = await CourseOffering.create({
+    term: T._id,
+    course: optional._id,
+    courseCode: optional.code,
+    status: E.PUBLICATION_STATUS.PUBLISHED,
+    eligibleGroups: [{ major: E.MAJORS.CS, semester: 8 }],
+  });
+  created.offerings.push(optionalOffering._id);
+  await attempt(s, C.BIG, 'failed');
+  const mandatory = await post(advisor, mandatoryPath(s), {
+    termId: String(T._id), courseIds: [String(C.A._id), String(C.B._id), String(C.BIG._id)],
+  });
+  assert.equal(mandatory.status, 201, mandatory.body?.message);
+
+  const addPath = `/students/${s._id}/advising-schedule/courses`;
+  const denied = await post(advisor, addPath, {
+    scheduleId: mandatory.body.schedule.id, courseId: String(optional._id),
+  });
+  assert.equal(denied.status, 409);
+  assert.match(denied.body.message, /approved extra hours first/);
+
+  await Schedule.updateOne(
+    { _id: mandatory.body.schedule.id },
+    { $set: { 'credit.approvedExtraHours': 4 } },
+  );
+  const allowed = await post(advisor, addPath, {
+    scheduleId: mandatory.body.schedule.id, courseId: String(optional._id),
+  });
+  assert.equal(allowed.status, 200, allowed.body?.message);
+
+  const bachelor = await bachelorStudent();
+  const thirdCore = await makeCourse('R71-project-limit', 'CSEN', { semester: 8 });
+  const thirdCoreOffering = await CourseOffering.create({
+    term: T._id,
+    course: thirdCore._id,
+    courseCode: thirdCore.code,
+    status: E.PUBLICATION_STATUS.PUBLISHED,
+    eligibleGroups: [{ major: E.MAJORS.CS, semester: 8 }],
+  });
+  created.offerings.push(thirdCoreOffering._id);
+  const projectOffering = await CourseOffering.findOne({ term: T._id, course: C.PROJ._id });
+  const firstCoreOffering = await CourseOffering.findOne({ term: T._id, course: C.E1._id });
+  const secondCoreOffering = await CourseOffering.findOne({ term: T._id, course: C.E2._id });
+  const draft = await Schedule.create({
+    student: bachelor._id,
+    studentId: bachelor.studentId,
+    term: T._id,
+    kind: E.SCHEDULE_KINDS.ADVISING,
+    state: E.SCHEDULE_STATES.DRAFT,
+    credit: { standardAllowance: 24, approvedExtraHours: 12 },
+    items: [
+      item(C.PROJ, T, { offering: projectOffering._id, source: E.SCHEDULE_ITEM_SOURCES.BACHELOR_PROJECT }),
+      item(C.E1, T, { offering: firstCoreOffering._id }),
+      item(C.E2, T, { offering: secondCoreOffering._id }),
+    ],
+  });
+  const companionDenied = await post(advisor, `/students/${bachelor._id}/advising-schedule/courses`, {
+    scheduleId: String(draft._id), courseId: String(thirdCore._id),
+  });
+  assert.equal(companionDenied.status, 409);
+  assert.match(companionDenied.body.message, /At most 2 core courses/);
+});
+
 /* ================================================================== */
 /* Req 63                                                              */
 /* ================================================================== */
