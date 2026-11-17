@@ -1,6 +1,8 @@
 // Req 60: add the bachelor project for Winter or Spring. The project takes the whole normal allowance, so every
 // other course in the draft becomes extra hours (approval + payment). The server only adds it to a draft whose
-// term is in the chosen season, so the other season explains where to add it instead.
+// term is in the chosen season, so the other season explains where to add it instead. Probation students are not
+// eligible (Req 59), so the add form is never shown to them; the panel only reappears for one when the project was
+// added before they went on probation.
 import { useState } from 'react';
 import { GraduationCap } from 'lucide-react';
 import Button from '../ui/Button';
@@ -28,7 +30,7 @@ export default function BachelorProjectPanel({ studentId, termId, profile, manda
   const otherHours = others.reduce((sum, item) => sum + (item.creditHours || 0), 0);
   const firstMissing = mandatory.mustSelectBeforeOtherCourses;
   const wrongSeason = season && season !== termSeason;
-  const blocked = !season || wrongSeason || firstMissing.length > 0 || (creditAllowance.isProbation && others.length > 0);
+  const blocked = !season || wrongSeason || firstMissing.length > 0;
 
   const add = async () => {
     setConfirm({ open: true, loading: true, problem: null });
@@ -72,9 +74,6 @@ export default function BachelorProjectPanel({ studentId, termId, profile, manda
           {wrongSeason && <p className="text-sm text-amber-800">This draft is for {term.name}. To take the project in {seasonName(season)}, add it to the student&apos;s {seasonName(season)} schedule.</p>}
           {!season && <p className="text-sm text-amber-800">The project is taken in Winter or Spring; this draft is for {term.name}.</p>}
           {firstMissing.length > 0 && <p className="text-sm text-gray-700">Add the mandatory courses first ({firstMissing.join(', ')}).</p>}
-          {creditAllowance.isProbation && others.length > 0 && (
-            <p className="text-sm text-gray-700">Remove {others.map((item) => item.courseCode).join(', ')} first: a probation student takes the project alone. Request a removal for mandatory courses.</p>
-          )}
           {canEdit && (
             <Button variant="secondary" icon={GraduationCap} disabled={blocked} onClick={() => setConfirm({ open: true, loading: false, problem: null })}>
               Add bachelor project for {seasonName(season) || 'this term'}

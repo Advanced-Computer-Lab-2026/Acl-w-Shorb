@@ -160,7 +160,9 @@ export async function getAdvisingProfile(user, studentId, termId) {
     pendingRequestTypes: [...new Set([...baseWorkflow.pendingRequestTypes, ...extraContext.pendingRequestTypes])],
   };
   const rules = { ...DEFAULT_BACHELOR_RULES, ...(ctx.program?.bachelorEligibility || {}) };
-  const eligibility = bachelorEligibility({ student, attempts: ctx.attempts, curriculumCourses: curriculum, rules });
+  const eligibility = bachelorEligibility({
+    student, attempts: ctx.attempts, curriculumCourses: curriculum, rules, isProbation: ctx.isProbation, // Req 59, 60
+  });
   const projectItem = liveItems(schedule).find((i) => i.source === E.SCHEDULE_ITEM_SOURCES.BACHELOR_PROJECT);
   const mandatoryHours = ctx.mandatory.reduce((sum, c) => sum + (c.creditHours || 0), 0);
 
