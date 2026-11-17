@@ -211,6 +211,7 @@ after(async () => {
     const users = created.users;
     const requests = await MandatoryCourseRemovalRequest.find({ student: { $in: users } }).select('_id').lean();
     await Notification.deleteMany({ 'entity.id': { $in: requests.map((r) => r._id) } });
+    await Notification.deleteMany({ recipient: { $in: users } }); // e.g. students told about closed slot changes
     await MandatoryCourseRemovalRequest.deleteMany({ student: { $in: users } });
     await SlotChangeRequest.deleteMany({ student: { $in: users } });
     await ScheduleActivity.deleteMany({ student: { $in: users } }).setOptions({ allowMutation: true });
@@ -375,6 +376,7 @@ test('R68 details: 400 bad id, 404 unknown, history and what approval would chan
     { state: d.approvalEffect.removesFromSchedules[0].state, creditHours: d.approvalEffect.removesFromSchedules[0].creditHours, slots: d.approvalEffect.removesFromSchedules[0].assignedSlots },
     { state: 'draft', creditHours: 4, slots: 2 },
   );
+  assert.equal(d.approvalEffect.removesFromSchedules[0].pendingSlotChanges, 0, 'no pending slot change to close');
   // The same request appears in the list and opens from it.
   const list = await get(coordinator, `${R}?search=${s.studentId}`);
   const row = list.body.requests.find((x) => x.id === r.id);
@@ -493,26 +495,71 @@ test('R69 reject: course stays mandatory and in the draft; Pending Approval clea
   await requestRemoval(s, C.A, { details: 'New evidence.' });
 });
 
-test('R69 approve on a Ready for Review schedule: item removed, state kept, pending slot change on it closed', async () => {
+test('R69 approve on a Ready for Review schedule: item removed, state kept, pending slot changes on it closed (TA)', async () => {
   const s = await mandatoryStudent();
   const sched = await draftWithSeats(s, E.SCHEDULE_STATES.READY_FOR_REVIEW);
   const itemA = sched.items.find((i) => i.courseCode === C.A.code);
   const itemB = sched.items.find((i) => i.courseCode === C.B.code);
+  const slotChange = (itemId, course, componentType, status = 'pending') => SlotChangeRequest.create({
+    term: T._id, schedule: sched._id, scheduleItem: itemId, student: s._id, course: course._id, courseCode: course.code,
+    componentType, currentSection: SEC.tut._id, status,
+  });
+  // Two pending on A (tutorial + lecture), one already decided on A, one pending on B (another course).
+  const onATut = await slotChange(itemA._id, C.A, 'tutorial');
+  const onALec = await slotChange(itemA._id, C.A, 'lecture');
+  const oldOnA = await slotChange(itemA._id, C.A, 'tutorial', 'withdrawn');
+  const onB = await slotChange(itemB._id, C.B, 'tutorial');
+  const r = await requestRemoval(s, C.A);
+
+  // R68: the Coordinator sees beforehand that approval closes the two pending requests.
+  const preview = await get(coordinator, `${R}/${r.id}`);
+  assert.equal(preview.body.request.approvalEffect.removesFromSchedules[0].pendingSlotChanges, 2);
+
+  const res = await decide(coordinator, r.id, 'approved');
+  assert.equal(res.status, 200, res.body?.message);
+  assert.equal(res.body.closedSlotChangeRequests, 2);
+  assert.match(res.body.message, /2 pending slot-change requests on it were closed as rejected and the student was notified/);
+  const after = await Schedule.findById(sched._id).lean();
+  assert.equal(after.state, 'ready_for_review');
+  assert.deepEqual(after.items.map((i) => String(i._id)), [String(itemB._id)]);
+
+  for (const id of [onATut._id, onALec._id]) {
+    const closed = await SlotChangeRequest.findById(id).lean();
+    assert.equal(closed.status, 'rejected');
+    assert.match(closed.responseNote, /removed from the schedule/);
+    assert.equal(closed.reviewedBy.email, coordinator.email);
+    assert.deepEqual(closed.history.map((h) => `${h.from}>${h.to}`), ['pending>rejected']);
+    // The student is told why their request was closed.
+    const note = await Notification.findOne({ recipient: s._id, type: 'slot_change_decided', 'entity.id': id }).lean();
+    assert.ok(note, 'student notified');
+    assert.equal(note.entity.kind, 'SlotChangeRequest');
+    assert.match(note.message, new RegExp(`${C.A.code} was removed from your schedule`));
+    assert.equal(note.link, '/student/schedule');
+  }
+  // Other courses and already-decided requests are untouched; nobody else is notified about slot changes.
+  assert.equal((await SlotChangeRequest.findById(onB._id).lean()).status, 'pending');
+  const old = await SlotChangeRequest.findById(oldOnA._id).lean();
+  assert.equal(old.status, 'withdrawn');
+  assert.equal(old.history.length, 0);
+  assert.equal(await Notification.countDocuments({ type: 'slot_change_decided', 'entity.id': { $in: [onB._id, oldOnA._id] } }), 0);
+  assert.equal(await Notification.countDocuments({ recipient: s._id, type: 'slot_change_decided' }), 2);
+});
+
+test('R69 reject leaves pending slot changes on the course open and sends the student nothing', async () => {
+  const s = await mandatoryStudent();
+  const sched = await draftWithSeats(s, E.SCHEDULE_STATES.READY_FOR_REVIEW);
+  const itemA = sched.items.find((i) => i.courseCode === C.A.code);
   const onA = await SlotChangeRequest.create({
     term: T._id, schedule: sched._id, scheduleItem: itemA._id, student: s._id, course: C.A._id, courseCode: C.A.code,
     componentType: 'tutorial', currentSection: SEC.tut._id, status: 'pending',
   });
   const r = await requestRemoval(s, C.A);
-  const res = await decide(coordinator, r.id, 'approved');
+  const res = await decide(coordinator, r.id, 'rejected');
   assert.equal(res.status, 200, res.body?.message);
-  assert.equal(res.body.closedSlotChangeRequests, 1);
-  const after = await Schedule.findById(sched._id).lean();
-  assert.equal(after.state, 'ready_for_review');
-  assert.deepEqual(after.items.map((i) => String(i._id)), [String(itemB._id)]);
-  const closed = await SlotChangeRequest.findById(onA._id).lean();
-  assert.equal(closed.status, 'rejected');
-  assert.match(closed.responseNote, /removed from the schedule/);
-  assert.equal(closed.reviewedBy.email, coordinator.email);
+  assert.equal(res.body.closedSlotChangeRequests, 0);
+  assert.doesNotMatch(res.body.message, /slot-change/);
+  assert.equal((await SlotChangeRequest.findById(onA._id).lean()).status, 'pending');
+  assert.equal(await Notification.countDocuments({ recipient: s._id, type: 'slot_change_decided' }), 0);
 });
 
 test('R69 approve when the course is not in the draft, or the schedule is processed: nothing else changes', async () => {
