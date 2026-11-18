@@ -1,5 +1,12 @@
 import { money, statusLabel } from '../../constants/extraHours';
 
+const checkLabels = {
+  probation_blocked: 'Academic standing',
+  extra_hours_required: 'Standard credit-hour allowance',
+  max_34_hours: '34-hour maximum',
+  plus_3_rule: 'Extra-hours limit',
+};
+
 export default function ExtraHoursSummary({ request }) {
   return <div className="space-y-6">
     <section aria-labelledby="requested-courses" className="space-y-3">
@@ -19,7 +26,14 @@ export default function ExtraHoursSummary({ request }) {
     {request.eligibility && <section aria-labelledby="eligibility-checks" className="space-y-3">
       <h2 id="eligibility-checks" className="text-xl font-semibold text-gray-900">Eligibility checks</h2>
       <p className="text-sm text-gray-600">Standard allowance: {request.eligibility.standardAllowance} hours. Resulting total, including other active requests: {request.eligibility.resultingTotalHours} of {request.eligibility.maxTotalHours} hours.</p>
-      <ul className="space-y-2 text-sm">{request.eligibility.checks.map((check) => <li key={check.rule} className={check.passed ? 'text-gray-700' : 'text-red-700'}><span className="font-semibold">{check.passed ? 'Passed' : 'Blocked'}: </span>{check.message || statusLabel(check.rule)}</li>)}</ul>
+      <ul className="space-y-2 text-sm">
+        {(request.eligibility.checks || []).map((check) => (
+          <li key={check.rule} className={check.passed ? 'text-gray-700' : 'text-red-700'}>
+            <span className="font-semibold">{check.passed ? 'Passed' : 'Blocked'}</span>
+            {' · '}{(check.passed ? checkLabels[check.rule] : check.message) || check.message || statusLabel(check.rule)}
+          </li>
+        ))}
+      </ul>
     </section>}
   </div>;
 }

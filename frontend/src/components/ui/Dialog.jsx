@@ -6,45 +6,67 @@ import { useEffect, useId, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
-const SIZES = { md: 'max-w-lg', lg: 'max-w-2xl', xl: 'max-w-3xl' };
+const SIZES = { sm: 'max-w-md', md: 'max-w-lg', lg: 'max-w-2xl', xl: 'max-w-3xl' };
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+const openPanels = [];
+let restoreBackground;
 
 export default function Dialog({
-  open, title, description, size = 'lg', busy = false, onClose, onSubmit, footer, children,
+  open, title, description, size = 'lg', busy = false, initialFocusRef, showClose = true,
+  onClose, onSubmit, footer, children,
 }) {
   const titleId = useId();
+  const descriptionId = useId();
   const panelRef = useRef(null);
   const bodyRef = useRef(null);
 
-  // Runs once per opening (not on every render): focus the first field, give focus back on close.
   useEffect(() => {
     if (!open) return undefined;
+    const panel = panelRef.current;
     const opener = document.activeElement;
-    const first = bodyRef.current?.querySelector(FOCUSABLE) || panelRef.current?.querySelector(FOCUSABLE);
-    first?.focus();
-    return () => { if (opener?.isConnected) opener.focus(); };
-  }, [open]);
+    const first = initialFocusRef?.current || bodyRef.current?.querySelector(FOCUSABLE) || panel.querySelector(FOCUSABLE);
+    (first || panel).focus();
+    if (!openPanels.length) {
+      const root = document.getElementById('root');
+      const wasInert = root?.inert;
+      const { overflow } = document.body.style;
+      if (root) root.inert = true;
+      document.body.style.overflow = 'hidden';
+      restoreBackground = () => {
+        if (root) root.inert = wasInert;
+        document.body.style.overflow = overflow;
+      };
+    }
+    openPanels.push(panel);
+    return () => {
+      const wasTopmost = openPanels.at(-1) === panel;
+      openPanels.splice(openPanels.indexOf(panel), 1);
+      if (!openPanels.length) restoreBackground();
+      if (wasTopmost && opener?.isConnected) opener.focus();
+    };
+  }, [open, initialFocusRef]);
 
   useEffect(() => {
     if (!open) return undefined;
+    const panel = panelRef.current;
+    const focused = document.activeElement;
+    if (busy && openPanels.at(-1) === panel && (!panel.contains(focused) || focused.matches(':disabled'))) panel.focus();
     const onKeyDown = (e) => {
+      if (openPanels.at(-1) !== panel) return;
       if (e.key === 'Escape' && !busy) onClose();
-      if (e.key !== 'Tab' || !panelRef.current) return;
-      // Keep Tab / Shift+Tab inside the dialog.
-      const items = [...panelRef.current.querySelectorAll(FOCUSABLE)].filter((el) => el.offsetParent !== null);
-      if (!items.length) return;
+      if (e.key !== 'Tab') return;
+      const items = [...panel.querySelectorAll(FOCUSABLE)].filter((el) => el.offsetParent !== null);
+      if (!items.length) { e.preventDefault(); panel.focus(); return; }
       const firstItem = items[0];
       const lastItem = items[items.length - 1];
-      if (e.shiftKey && document.activeElement === firstItem) { e.preventDefault(); lastItem.focus(); }
-      else if (!e.shiftKey && document.activeElement === lastItem) { e.preventDefault(); firstItem.focus(); }
-      else if (!panelRef.current.contains(document.activeElement)) { e.preventDefault(); firstItem.focus(); }
+      const focused = document.activeElement;
+      if (!items.includes(focused) || (e.shiftKey ? focused === firstItem : focused === lastItem)) {
+        e.preventDefault();
+        (e.shiftKey ? lastItem : firstItem).focus();
+      }
     };
     window.addEventListener('keydown', onKeyDown);
-    document.body.style.overflow = 'hidden';
-    return () => {
-      window.removeEventListener('keydown', onKeyDown);
-      document.body.style.overflow = '';
-    };
+    return () => window.removeEventListener('keydown', onKeyDown);
   }, [open, busy, onClose]);
 
   if (!open) return null;
@@ -60,14 +82,16 @@ export default function Dialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className={`relative flex max-h-[90vh] w-full flex-col rounded-2xl bg-white shadow-xl animate-pop-in ${SIZES[size]}`}
+        aria-describedby={description ? descriptionId : undefined}
+        tabIndex={-1}
+        className={`relative flex max-h-[90dvh] w-full flex-col rounded-2xl bg-white shadow-xl animate-pop-in motion-reduce:animate-none ${SIZES[size]}`}
       >
         <div className="flex items-start justify-between gap-4 border-b border-gray-100 px-6 py-5">
           <div className="min-w-0">
             <h2 id={titleId} className="text-lg font-semibold text-gray-900">{title}</h2>
-            {description && <p className="mt-1 text-sm text-gray-500">{description}</p>}
+            {description && <p id={descriptionId} className="mt-1 text-sm text-gray-500">{description}</p>}
           </div>
-          <button
+          {showClose && <button
             type="button"
             onClick={close}
             disabled={busy}
@@ -75,7 +99,7 @@ export default function Dialog({
             className="-mr-2 -mt-1 rounded-lg p-2 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600 disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
           >
             <X className="h-5 w-5" />
-          </button>
+          </button>}
         </div>
         <Body {...bodyProps} className="flex min-h-0 flex-1 flex-col">
           <div ref={bodyRef} className="flex-1 space-y-6 overflow-y-auto px-6 py-5">{children}</div>
