@@ -4,6 +4,7 @@ import {
   getStudentSchedule, getStudentScheduleVersions, getCourseScheduleForStudent,
   markScheduleReadyForReview, processSchedule, reopenAdvisingSchedule,
 } from '../controllers/scheduleController.js';
+import { deleteItemSlot, getItemSlots, putItemSlot } from '../controllers/advisingSlotController.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { ROLES } from '../constants/index.js';
 
@@ -59,6 +60,11 @@ router.patch(
   requireRole(ROLES.ADVISOR, ROLES.COORDINATOR),
   reopenAdvisingSchedule,
 );
+
+// Req 75-78: the lecture / tutorial / lab slots of one course in an advising draft.
+router.get('/:scheduleId/items/:itemId/slots', requireAuth, requireRole(ROLES.ADVISOR, ROLES.COORDINATOR), getItemSlots);
+router.put('/:scheduleId/items/:itemId/slots/:type', requireAuth, requireRole(ROLES.ADVISOR, ROLES.COORDINATOR), putItemSlot);
+router.delete('/:scheduleId/items/:itemId/slots/:type', requireAuth, requireRole(ROLES.ADVISOR, ROLES.COORDINATOR), deleteItemSlot);
 
 // Get specific course timings for a student
 router.get('/:studentId/course/:courseId', requireAuth, getCourseScheduleForStudent);

@@ -167,6 +167,21 @@ export function suggestedDates(academicYear, season) {
 }
 
 /**
+ * The suggested calendar assumes the typical dates of the neighbouring terms. When the previous term
+ * actually ends later, move the suggested term start to 1 week after it (never past teaching start),
+ * so the pre-filled dates pass neighbourGapProblems(). `terms` are the loaded terms (GET /terms).
+ */
+export function fitAfterPreviousTerm(dates, terms) {
+  if (!dates) return dates;
+  const teachingStart = new Date(dates.teachingStart);
+  const previousEnd = terms.map((t) => new Date(t.termEnd)).filter((end) => valid(end) && end < teachingStart).sort((a, b) => b - a)[0];
+  if (!previousEnd) return dates;
+  const earliest = plusDays(previousEnd, TERM_GAP_DAYS);
+  if (earliest <= new Date(dates.termStart) || earliest > teachingStart) return dates;
+  return { ...dates, termStart: iso(earliest) };
+}
+
+/**
  * min / max ("YYYY-MM-DD") for the teaching start and end pickers, from the season. A Summer's teaching end
  * is fixed by its start (exactly 4 weeks), so pass teachingStart for it.
  */

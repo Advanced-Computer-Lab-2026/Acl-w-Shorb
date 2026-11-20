@@ -7,6 +7,7 @@ import Badge from '../components/ui/Badge';
 import AssignedSlot from '../components/student/AssignedSlot';
 import StudentIdentityBanner from '../components/student/StudentIdentityBanner';
 import SlotChangeReviewOutcome from '../components/student/SlotChangeReviewOutcome';
+import SlotChangeDecisionPanel from '../components/student/SlotChangeDecisionPanel';
 import { getStaffSlotChangeRequest } from '../api/slotChangeApi';
 import { userApi } from '../api/userApi';
 import { COMPONENT_LABELS, STUDENT_TYPES, labelFor } from '../constants/student';
@@ -116,6 +117,10 @@ export default function SlotChangeReviewDetailsPage() {
           </div>
           <SlotChangeReviewOutcome request={request} />
         </div>
+
+        {request.status === SLOT_CHANGE_STATUS.PENDING && (
+          <SlotChangeDecisionPanel key={request.id} request={request} onDecided={() => setRevision((value) => value + 1)} />
+        )}
 
         <section aria-labelledby="staff-request-history" className="border-t border-gray-200 pt-5">
           <h2 id="staff-request-history" className="text-lg font-semibold text-gray-700">Status history</h2>

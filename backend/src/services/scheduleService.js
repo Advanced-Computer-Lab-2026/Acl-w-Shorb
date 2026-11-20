@@ -129,6 +129,8 @@ export async function fetchAndFormatSchedule(studentId, userRole, scheduleId) {
       source: item.source,
       isMandatory: item.isMandatory,
       state: item.state,
+      // Req 75-79: which slots the course needs (from its contact hours), e.g. ['lecture', 'tutorial'].
+      requiredComponents: item.course?.requiredComponents ?? [],
       sections: {
         lecture: sectionView(item.sections?.lecture),
         tutorial: sectionView(item.sections?.tutorial),

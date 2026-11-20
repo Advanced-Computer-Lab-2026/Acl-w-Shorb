@@ -176,12 +176,16 @@ export default function AssignStudentsDialog({ template, onClose, onAssigned }) 
               return (
                 <label
                   key={t.number}
-                  className={`flex cursor-pointer flex-col rounded-xl border px-3 py-2 text-sm focus-within:ring-2 focus-within:ring-indigo-500 ${
+                  // Ring on keyboard focus only: the dialog focuses the first tutorial on open, which must not look chosen.
+                  className={`flex cursor-pointer flex-col rounded-xl border px-3 py-2 text-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-indigo-500 ${
                     active ? 'border-indigo-600 bg-indigo-50 text-indigo-700' : 'border-gray-200 text-gray-700 hover:bg-gray-50'
                   }`}
                 >
                   <input type="radio" name="tutorial" value={t.number} checked={active} onChange={() => pickTutorial(t.number)} disabled={saving} className="sr-only" />
-                  <span className="font-semibold">{tutorialName(t.number)}</span>
+                  <span className="inline-flex items-center gap-1.5 font-semibold">
+                    {active && <CheckCircle2 aria-hidden="true" className="h-4 w-4" />}
+                    {tutorialName(t.number)}
+                  </span>
                   <span className={`text-xs ${full ? 'font-semibold text-red-600' : 'text-gray-500'}`}>
                     {t.seatsLeft == null ? '' : full ? 'Full' : `${t.seatsLeft} seat${t.seatsLeft === 1 ? '' : 's'} left`}
                   </span>

@@ -6,7 +6,7 @@ import { useEffect, useId, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
-const SIZES = { md: 'max-w-lg', lg: 'max-w-2xl', xl: 'max-w-3xl' };
+const SIZES = { md: 'max-w-lg', lg: 'max-w-2xl', xl: 'max-w-3xl', '2xl': 'max-w-5xl' }; // 2xl: wide tables, e.g. slot choices
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 export default function Dialog({

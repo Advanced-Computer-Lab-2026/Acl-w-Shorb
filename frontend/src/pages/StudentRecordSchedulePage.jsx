@@ -6,6 +6,7 @@ import ScheduleGrid from '../components/ScheduleGrid';
 import errorMessage, { errorDetails } from '../utils/errorMessage';
 import StudentSchedulingPreferences from '../components/student/StudentSchedulingPreferences';
 import AdvisingDraftTools from '../components/advising/AdvisingDraftTools';
+import DraftCoursesPanel from '../components/slots/DraftCoursesPanel';
 import ScheduleValidationPanel from '../components/student/ScheduleValidationPanel';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
 import Dialog from '../components/ui/Dialog';
@@ -226,6 +227,10 @@ export default function StudentRecordSchedulePage() {
             scheduleState={schedule?.state}
             onScheduleChanged={reloadAfterDraftChange}
           />
+        )}
+        {canBuildAdvisingSchedule && schedule?.kind === 'advising' && schedule.state === 'draft' && (
+          // Req 75-78. A slot change reloads the schedule in place, so the grid and validation update.
+          <DraftCoursesPanel schedule={schedule} onChanged={reloadAfterDraftChange} />
         )}
       </section>
       {canViewSchedulingPreferences && <aside className="min-w-0 space-y-6" aria-label="Student schedule requests and preferences">
