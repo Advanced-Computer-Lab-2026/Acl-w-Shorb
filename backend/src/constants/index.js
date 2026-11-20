@@ -210,6 +210,7 @@ const SWAP_STATUS = Object.freeze({
 const SLOT_CHANGE_STATUS = Object.freeze({
   PENDING: 'pending', APPROVED: 'approved', REJECTED: 'rejected', WITHDRAWN: 'withdrawn',
 });
+const SLOT_CHANGE_LIMITS = Object.freeze({ PREFERENCE_NOTE: 500, RESPONSE_NOTE: 2000, SEARCH: 200, PAGE_SIZE: 25, MAX_PAGE_SIZE: 100 });
 
 // Coordinator decision on approval-style requests.
 const DECISION_STATUS = Object.freeze({
@@ -330,6 +331,7 @@ const SCHEDULE_ACTIVITY_ACTIONS = Object.freeze({
   GROUP_ASSIGNED: 'group_assigned',     // Req 30: normal student placed in a standard schedule group
   GROUP_REASSIGNED: 'group_reassigned', // Req 30: moved to another group of the same cohort
   GROUP_TEMPLATE_UPDATED: 'group_template_updated', // Req 29: the student's group template was edited
+  MANDATORY_COURSE_REMOVED: 'mandatory_course_removed', // Req 69: approved removal took the course off the draft
 });
 
 const CALENDAR_PROVIDERS = Object.freeze({ GOOGLE: 'google', MICROSOFT: 'microsoft' });
@@ -358,5 +360,5 @@ export {
   WALLET_TX_REASONS, GRADUATION_PLAN_STATUS, EXIT_EXAM_JUSTIFICATIONS, ATTEMPT_TYPES,
   ATTEMPT_RESULTS, NOTIFICATION_TYPES, SCHEDULE_ACTIVITY_ACTIONS, CALENDAR_PROVIDERS,
   OTP_PURPOSES, EMAIL_DOMAINS, TERM_DEADLINES,
-  values, disciplineForCode,
+  values, disciplineForCode, SLOT_CHANGE_LIMITS,
 };

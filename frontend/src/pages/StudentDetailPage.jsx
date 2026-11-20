@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, Outlet, useLocation, useOutletContext, useParams } from 'react-router-dom';
-import { ArrowUpRight, BookOpen, CalendarDays, CheckCircle2, ListOrdered, Loader2, UserCheck, UserRound } from 'lucide-react';
+import { ArrowUpRight, BookOpen, CalendarDays, CheckCircle2, GraduationCap, History, ListOrdered, Loader2, UserCheck, UserRound } from 'lucide-react';
 import { userApi } from '../api/userApi';
 import useAuth from '../context/useAuth';
 import { ROLES } from '../constants/roles';
@@ -10,11 +10,14 @@ import AcademicHistoryPage from './AcademicHistoryPage';
 import {
   ADVISING_REASON_LABELS, BLOCKING_STEP_LABELS, PENDING_REQUEST_LABELS, WORKFLOW_STATUS_LABELS, labelFor,
 } from '../constants/student';
+import StudentIdentityBanner from '../components/student/StudentIdentityBanner';
 import StudentSchedulingPreferences from '../components/student/StudentSchedulingPreferences';
 import AccountStatusToggle from '../components/AccountStatusToggle';
 import AssignAdvisorModal from '../components/AssignAdvisorModal';
+import AdvisingProfilePanel from '../components/advising/AdvisingProfilePanel';
 import Alert from '../components/ui/Alert';
 import Badge from '../components/ui/Badge';
+import ScheduleActivityHistoryPage from './ScheduleActivityHistoryPage';
 
 function label(value) {
   return value == null || value === '' ? 'Not available' : String(value).replace(/_/g, ' ');
@@ -65,7 +68,11 @@ function StudentDetails({ studentId }) {
   const canAssignAdvisor = user?.role === ROLES.COORDINATOR && student?.studentType === 'advising';
   const canViewAcademicHistory = student?.studentType === 'advising'
     && [ROLES.ADVISOR, ROLES.COORDINATOR].includes(user?.role);
+    const canViewScheduleHistory = student?.studentType === 'advising'
+      && [ROLES.COORDINATOR, ROLES.ADMINISTRATOR].includes(user?.role);
   const canViewSchedulingPreferences = student?.studentType === 'advising'
+    && [ROLES.ADVISOR, ROLES.COORDINATOR].includes(user?.role);
+  const canBuildAdvisingSchedule = student?.studentType === 'advising'
     && [ROLES.ADVISOR, ROLES.COORDINATOR].includes(user?.role);
 
   return (
@@ -84,22 +91,9 @@ function StudentDetails({ studentId }) {
         </div>
       ) : student ? (
         <>
-          <header className="overflow-hidden rounded-xl bg-indigo-900 text-white">
-            <div className="flex flex-col gap-5 px-6 py-8 sm:flex-row sm:items-center sm:px-8">
-              <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl border border-white/20 bg-white/10"><UserRound aria-hidden="true" className="h-8 w-8" /></div>
-              <div className="min-w-0 flex-1">
-                <p className="text-xs font-semibold uppercase tracking-widest text-indigo-200">Student overview</p>
-                <h1 className="mt-2 break-words text-2xl font-semibold sm:text-3xl">{student.fullName}</h1>
-                <p className="mt-2 break-all text-sm text-indigo-100">{student.email}</p>
-              </div>
-              <div className="text-sm text-indigo-100 sm:border-l sm:border-white/20 sm:pl-6">
-                <p className="font-semibold text-white">{student.studentId}</p>
-                <p className="mt-1">{label(student.major)} · Semester {student.currentSemester ?? '—'}</p>
-                <p className="mt-1 capitalize">{label(student.studentType)} student</p>
-              </div>
-            </div>
+          <StudentIdentityBanner student={student} contextLabel="Student overview">
             {student.studentType === 'advising' && <AdvisingSummary student={student} currentUserId={user?._id} />}
-          </header>
+          </StudentIdentityBanner>
           <Alert variant="success" icon={CheckCircle2}>{success}</Alert>
           {isOverview && (canChangeAccount || canAssignAdvisor) && (
             <section aria-labelledby="student-actions-title" className="rounded-xl border border-gray-200 bg-white p-5 sm:p-6">
@@ -142,7 +136,7 @@ function StudentDetails({ studentId }) {
               onAssigned={(message) => { setAssigning(false); refresh(`${message}.`); }}
             />
           )}
-          <Outlet context={{ student, basePath, navigationState, canViewAcademicHistory, canViewSchedulingPreferences }} />
+          <Outlet context={{ student, basePath, navigationState, canViewAcademicHistory, canViewScheduleHistory, canViewSchedulingPreferences, canBuildAdvisingSchedule, refreshStudent: refresh }} />
         </>
       ) : <p role="status">Student not found.</p>}
     </div>
@@ -175,20 +169,29 @@ function AdvisingSummary({ student, currentUserId }) {
 }
 
 export function StudentOverviewPage() {
-  const { basePath, navigationState, canViewAcademicHistory, canViewSchedulingPreferences } = useOutletContext();
+  const { user } = useAuth();
+  const {
+    student, basePath, navigationState, canViewAcademicHistory, canViewScheduleHistory, canViewSchedulingPreferences,
+  } = useOutletContext();
+  const canViewSlotChanges = student.studentType === 'advising' && (user.role === ROLES.COORDINATOR || (user.role === ROLES.ADVISOR && String(student.assignedAdvisor?._id || student.assignedAdvisor) === String(user._id)));
+  // Req 103: the advisor's way into a graduation plan for this advising student.
+  const canPlanGraduation = canViewAcademicHistory && user?.role === ROLES.ADVISOR;
   const pages = [
-    { path: 'profile', title: 'View profile', description: 'Academic information, advisor and workflow status', icon: UserRound },
+    { path: 'profile', title: 'View profile', description: student.studentType === 'advising' ? 'Credit-hour allowance, schedule status and bachelor-project eligibility' : 'Academic information, advisor and workflow status', icon: UserRound },
     { path: 'schedule', title: 'View schedule', description: 'Weekly timetable and available schedule versions', icon: CalendarDays },
     ...(canViewAcademicHistory ? [{ path: 'academic-history', title: 'View academic history', description: 'Course results, current courses and remaining courses', icon: BookOpen }] : []),
+    ...(canViewScheduleHistory ? [{ path: 'schedule-history', title: 'View schedule history', description: 'Processing and reopening actions for this student', icon: History }] : []),
     ...(canViewSchedulingPreferences ? [{ path: 'scheduling-preferences', title: 'View scheduling preferences', description: 'Latest submission, priority order and student notes', icon: ListOrdered }] : []),
+    ...(canPlanGraduation ? [{ to: `/advisor/graduation-plans/new/${basePath.split('/').pop()}`, title: 'Graduation plan', description: 'Plan the remaining courses term by term, or request an exit exam', icon: GraduationCap }] : []),
   ];
   return (
     <section aria-labelledby="student-pages-title" className="rounded-xl border border-gray-200 bg-white p-5 sm:p-8">
+      {canViewSlotChanges && <Link to={`/slot-change-requests?search=${encodeURIComponent(student.studentId)}`} className="mb-5 inline-flex rounded font-semibold text-indigo-700 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500">Find slot-change requests</Link>}
       <h2 id="student-pages-title" className="text-lg font-semibold text-gray-900">Student pages</h2>
       <p className="mt-1 text-sm text-gray-500">Choose what you would like to view for this student.</p>
       <div className="mt-6 grid gap-px overflow-hidden rounded-lg border border-gray-200 bg-gray-200 sm:grid-cols-2">
-        {pages.map(({ path, title, description, icon: Icon }, index) => (
-          <Link key={path} to={`${basePath}/${path}`} state={navigationState} className={`group relative flex min-h-48 flex-col items-center justify-center bg-white px-6 py-8 text-center transition-colors hover:bg-indigo-50 focus-visible:z-10 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-600 ${pages.length % 2 && index === pages.length - 1 ? 'sm:col-span-2' : ''}`}>
+        {pages.map(({ path, to, title, description, icon: Icon }, index) => (
+          <Link key={to ?? path} to={to ?? `${basePath}/${path}`} state={navigationState} className={`group relative flex min-h-48 flex-col items-center justify-center bg-white px-6 py-8 text-center transition-colors hover:bg-indigo-50 focus-visible:z-10 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-600 ${pages.length % 2 && index === pages.length - 1 ? 'sm:col-span-2' : ''}`}>
             <Icon aria-hidden="true" className="h-9 w-9 text-gray-400 transition-colors group-hover:text-indigo-600" strokeWidth={1.5} />
             <span className="mt-4 text-base font-semibold text-indigo-900">{title}</span>
             <span className="mt-2 max-w-sm text-sm text-gray-500">{description}</span>
@@ -201,7 +204,7 @@ export function StudentOverviewPage() {
 }
 
 export function StudentProfilePage() {
-  const { student } = useOutletContext();
+  const { student, basePath, navigationState } = useOutletContext();
   const groups = [
     { title: 'Academic profile', values: [
       ['Faculty', student.faculty], ['Major', student.major], ['Current semester', student.currentSemester],
@@ -222,6 +225,8 @@ export function StudentProfilePage() {
   return (
     <section aria-labelledby="profile-title" className="space-y-5">
       <h2 id="profile-title" className="text-xl font-semibold text-gray-900">Student profile</h2>
+      {/* Req 59: only advising students have an advising profile (the /students pages are staff-only). */}
+      {student.studentType === 'advising' && <AdvisingProfilePanel key={student._id} studentId={student._id} schedulePath={`${basePath}/schedule`} navigationState={navigationState} />}
       <div className="grid gap-6 lg:grid-cols-2">
         {groups.map(({ title, values }) => (
           <section key={title} className="overflow-hidden rounded-xl border border-gray-200 bg-white">
@@ -246,6 +251,12 @@ export function StudentAcademicHistoryPage() {
   const { student, canViewAcademicHistory } = useOutletContext();
   if (!canViewAcademicHistory) return <p role="alert" className="rounded-lg border border-gray-200 bg-white p-6 text-gray-700">You do not have access to academic history for this student.</p>;
   return <AcademicHistoryPage key={student._id} studentId={student._id} embedded />;
+}
+
+export function ScheduleActivityHistoryPageForStudent() {
+  const { student, canViewScheduleHistory } = useOutletContext();
+  if (!canViewScheduleHistory) return <p role="alert" className="rounded-lg border border-gray-200 bg-white p-6 text-gray-700">You do not have access to schedule activity history for this student.</p>;
+  return <ScheduleActivityHistoryPage studentId={student._id} studentName={student.fullName} />;
 }
 
 export function StudentSchedulingPreferencesPage() {

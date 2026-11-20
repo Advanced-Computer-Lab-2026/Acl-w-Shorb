@@ -1,4 +1,4 @@
-// Reqs 36, 38, 39 — listings plus withdraw for whole-schedule swap requests (normal students).
+// Reqs 35, 36, 38, 39 — submit, listings plus withdraw for whole-schedule swap requests (normal students).
 // The Req 37 (complete) commit reuses expireStaleRequests(), getCurrentTerm(),
 // loadProcessedStandardSchedule() and myRequestSummary() below, and must follow the
 // transaction recipe documented in models/SwapRequest.js.
@@ -9,7 +9,7 @@
 import mongoose from 'mongoose';
 import * as E from '../constants/index.js';
 import {
-  AcademicTerm, Schedule, ScheduleGroup, SwapRequest,
+  AcademicTerm, Schedule, ScheduleGroup, Student, SwapRequest,
 } from '../models/index.js';
 import httpError from '../utils/httpError.js';
 import { WorkflowService } from './workflowService.js';
@@ -221,6 +221,120 @@ function myRequestSummary(r, viewerId) {
     previousGroup: iAmCompleter ? groupView(r.completedWithGroup, r.completedWithTutorial) : null,
     newGroup: iAmCompleter ? groupView(r.currentGroup, r.currentTutorial) : null,
   };
+}
+
+const placeKey = (groupId, tutorialNumber) => `${groupId}:${tutorialNumber ?? ''}`;
+
+/**
+ * Validates the body of POST /swap-requests: { desiredGroups: [{ groupId, tutorialNumber }] }.
+ * Returns de-duplicated { groupId, tutorialNumber } pairs, or throws 400.
+ */
+function parseDesiredPlaces(input) {
+  if (!Array.isArray(input) || input.length === 0) {
+    throw httpError(400, 'Select at least one desired group.');
+  }
+  const seen = new Set();
+  const places = [];
+  input.forEach((entry) => {
+    const groupId = entry?.groupId;
+    const tutorialNumber = entry?.tutorialNumber ?? null;
+    if (!mongoose.isValidObjectId(groupId)) throw httpError(400, 'Invalid group id.');
+    if (tutorialNumber !== null && !(Number.isInteger(tutorialNumber) && tutorialNumber >= 1)) {
+      throw httpError(400, 'Invalid tutorial number.');
+    }
+    const key = placeKey(groupId, tutorialNumber);
+    if (seen.has(key)) return;
+    seen.add(key);
+    places.push({ groupId: String(groupId), tutorialNumber });
+  });
+  return places;
+}
+
+/**
+ * Req 35 — submit a whole-schedule swap request for the current term.
+ * The current group, tutorial, term and course signature come from the student's processed
+ * standard schedule, never from the request body. Desired places must be published tutorials of
+ * the same term, major, semester and course set (the same list Req 34 shows), excluding the
+ * student's own place. One open request per student per term (also enforced by a unique index).
+ */
+export async function createMyRequest(studentId, body) {
+  const places = parseDesiredPlaces(body?.desiredGroups);
+
+  const term = await getCurrentTerm();
+  if (!term) throw httpError(409, 'There is no current academic term.');
+  const now = new Date();
+  if (!term.isBeforeSwapDeadline(now)) throw httpError(409, 'The swap deadline has passed.');
+
+  const schedule = await loadProcessedStandardSchedule(studentId, term._id);
+  if (!schedule || !schedule.standardGroup) {
+    throw httpError(409, 'You need a processed standard schedule to request a swap.');
+  }
+
+  // A stale open request must not block a new one.
+  await expireStaleRequests({ requester: studentId, term: term._id });
+  const alreadyOpen = await SwapRequest.exists({
+    requester: studentId, term: term._id, status: E.SWAP_STATUS.OPEN,
+  });
+  if (alreadyOpen) {
+    throw httpError(409, 'You already have an open swap request. Withdraw it before submitting a new one.');
+  }
+
+  const myGroup = await ScheduleGroup.findById(schedule.standardGroup).select('major semester').lean();
+  if (!myGroup) throw httpError(409, 'Your study group could not be found.');
+  const myTutorial = schedule.standardTutorial ?? null;
+
+  const candidates = await ScheduleGroup.find({
+    term: term._id,
+    status: E.PUBLICATION_STATUS.PUBLISHED,
+    courseSignature: schedule.courseSignature,
+    major: myGroup.major,
+    semester: myGroup.semester,
+  }).select('tutorialNumbers').lean();
+
+  const eligible = new Set();
+  candidates.forEach((group) => {
+    const tutorials = group.tutorialNumbers?.length ? group.tutorialNumbers : [null];
+    tutorials.forEach((n) => {
+      const isMine = String(group._id) === String(schedule.standardGroup) && (myTutorial === null || n === myTutorial);
+      if (!isMine) eligible.add(placeKey(group._id, n));
+    });
+  });
+  if (places.some((p) => !eligible.has(placeKey(p.groupId, p.tutorialNumber)))) {
+    throw httpError(400, 'One or more selected groups are not eligible for your schedule.');
+  }
+
+  const student = await Student.findById(studentId).select('studentId').lean();
+  const hasTutorials = places.some((p) => p.tutorialNumber !== null);
+
+  let request;
+  try {
+    request = await SwapRequest.create({
+      term: term._id,
+      requester: studentId,
+      requesterStudentId: student?.studentId,
+      requesterSchedule: schedule._id,
+      currentGroup: schedule.standardGroup,
+      currentTutorial: myTutorial,
+      desiredGroups: places.map((p) => p.groupId),
+      ...(hasTutorials ? { desiredTutorials: places.map((p) => p.tutorialNumber) } : {}),
+      courseSignature: schedule.courseSignature,
+      expiresAt: term.swapClosesAt, // = term.swapDeadline unless DEV_DEADLINES_OPEN keeps swaps open
+      history: [{ to: E.SWAP_STATUS.OPEN, at: now }],
+    });
+  } catch (err) {
+    // Two submits racing past the check above: the unique index lets exactly one through.
+    if (err?.code === 11000) {
+      throw httpError(409, 'You already have an open swap request. Withdraw it before submitting a new one.');
+    }
+    throw err;
+  }
+
+  await WorkflowService.recomputeForTerm([studentId], term._id); // Req 6: Swap Request Open
+  await request.populate([
+    { path: 'currentGroup', select: GROUP_VIEW },
+    { path: 'desiredGroups', select: GROUP_VIEW },
+  ]);
+  return myRequestSummary(request, studentId);
 }
 
 /**

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { AlertCircle, ArrowLeft, UserRound } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import useAuth from '../context/useAuth';

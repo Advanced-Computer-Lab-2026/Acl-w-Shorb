@@ -21,6 +21,16 @@ export const courseOfferingApi = {
     return data;
   },
 
+  async previewDuplicate(body) {
+    const { data } = await api.post(`${base}/duplicate/preview`, body);
+    return data;
+  },
+
+  async duplicate(body) {
+    const { data } = await api.post(`${base}/duplicate`, body);
+    return data;
+  },
+
   async get(id) {
     const { data } = await api.get(`${base}/${id}`);
     return data.offering;

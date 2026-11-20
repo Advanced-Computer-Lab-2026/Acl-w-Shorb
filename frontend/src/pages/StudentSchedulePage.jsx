@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { scheduleApi } from '../api/scheduleApi';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import ScheduleGrid from '../components/ScheduleGrid';
 import FullPageLoader from '../components/FullPageLoader';
 import PrintButton from '../components/PrintButton';
@@ -14,6 +14,7 @@ export default function StudentSchedulePage() {
   const [error, setError] = useState(null);
   const [filter, setFilter] = useState('');
   const [placement, setPlacement] = useState(null); // normal students: { groupNumber, tutorialNumber } (Req 30)
+  const [scheduleState, setScheduleState] = useState('');
 
   const scheduleRef = useRef(null);
   useEffect(() => {
@@ -23,6 +24,7 @@ export default function StudentSchedulePage() {
         setError('');
         const data = await scheduleApi.getMySchedule();
         setEvents(data.events);
+        setScheduleState(data.state);
         if (data.groupNumber != null) setPlacement({ groupNumber: data.groupNumber, tutorialNumber: data.tutorialNumber });
       } catch (err) {
         setError(errorMessage(err, "Unable to Fetch schedule"));
@@ -78,7 +80,9 @@ export default function StudentSchedulePage() {
                 </p>
               )}
             </div>
-            <PrintButton targetRef={scheduleRef} documentTitle="My_Weekly_Schedule" />
+            {scheduleState === 'processed'
+              ? <PrintButton targetRef={scheduleRef} documentTitle="My_Weekly_Schedule" />
+              : <p className="text-sm text-gray-500">Print or save as PDF after the schedule is processed.</p>}
           </div>
 
           {error && (

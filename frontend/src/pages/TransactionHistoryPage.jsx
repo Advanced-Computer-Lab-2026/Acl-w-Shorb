@@ -91,8 +91,22 @@ export default function TransactionHistoryPage() {
   }, []);
 
   useEffect(() => {
-    loadWallet();
-  }, [loadWallet]);
+    let active = true;
+    async function fetchWallet() {
+      setLoading(true);
+      setError('');
+      try {
+        const result = await getMyWallet();
+        if (active) setWallet(result);
+      } catch (requestError) {
+        if (active) setError(errorMessage(requestError, 'Wallet history could not be loaded. Please try again.'));
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    fetchWallet();
+    return () => { active = false; };
+  }, []);
 
   const { balance, transactions = [] } = wallet;
   const sortedTransactions = [...transactions].sort((a, b) => (

@@ -22,6 +22,18 @@ const mandatoryCourseRemovalRequestSchema = new Schema(
 
     reason: { type: String, enum: E.values(E.MANDATORY_REMOVAL_REASONS), required: true },
     details: { type: String, trim: true, maxlength: 2000, required: true },
+    // Req 64 'deferral_restricted_pair': the CS / Math / Physics course it would clash with in the same term.
+    pairedCourse: { type: ObjectId, ref: 'Course', default: undefined },
+    pairedCourseCode: { type: String, trim: true, default: undefined },
+    courseName: { type: String, trim: true },            // snapshot for lists / details (Req 65, 68)
+    creditHours: { type: Number, min: 0 },
+    // Snapshot of why the course is mandatory when the request was made (Req 68 details).
+    mandatoryBecause: {
+      result: { type: String, enum: E.values(E.ATTEMPT_RESULTS) },
+      attemptType: { type: String, enum: E.values(E.ATTEMPT_TYPES) },
+      academicYear: String,
+      season: { type: String, enum: E.values(E.SEASONS) },
+    },
 
     requestedBy: personSnapshotSchema, // advisor (Req 66: search by advisor name / email)
     decision: { type: decisionSchema, default: () => ({}) },

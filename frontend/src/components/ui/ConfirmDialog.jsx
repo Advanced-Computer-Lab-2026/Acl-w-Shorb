@@ -7,7 +7,7 @@ import Alert from './Alert';
 
 // Pass `icon` for a non-destructive confirmation (confirmVariant="primary"); it is then drawn in indigo.
 export default function ConfirmDialog({
-  open, title, children, confirmLabel = 'Confirm', confirmVariant = 'danger', icon: Icon = AlertTriangle, loading = false, error, onConfirm, onCancel,
+  open, title, children, confirmLabel = 'Confirm', confirmVariant = 'danger', icon: Icon = AlertTriangle, loading = false, confirmDisabled = false, error, onConfirm, onCancel,
 }) {
   const titleId = useId();
   const danger = confirmVariant === 'danger';
@@ -43,7 +43,7 @@ export default function ConfirmDialog({
         <Alert>{error}</Alert>
         <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
           <Button variant="secondary" onClick={cancel} disabled={loading} autoFocus>Cancel</Button>
-          <Button variant={confirmVariant} onClick={onConfirm} loading={loading}>{confirmLabel}</Button>
+          <Button variant={confirmVariant} onClick={onConfirm} loading={loading} disabled={confirmDisabled}>{confirmLabel}</Button>
         </div>
       </div>
     </div>,

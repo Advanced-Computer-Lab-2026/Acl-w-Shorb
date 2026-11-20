@@ -1,7 +1,9 @@
 import ScheduleGroup from '../models/ScheduleGroup.js';
+import AcademicTerm from '../models/AcademicTerm.js';
 import * as scheduleService from './scheduleService.js';
 import * as E from '../constants/index.js';
 import httpError from '../utils/httpError.js';
+import { effectiveDeadline } from '../utils/devDeadlines.js';
 
 export async function getSwapScheduleData(studentId) {
   
@@ -57,10 +59,15 @@ export async function getSwapScheduleData(studentId) {
       }));
   });
 
+  const term = await AcademicTerm.findById(currentScheduleData.term).select('swapDeadline termEnd').lean();
+
   // 3. Return pre-formatted data for the React ScheduleGrid
   return {
     currentGroupNumber: currentScheduleData.groupNumber,
     currentTutorialNumber: myTutorial,
+    swapDeadline: term?.swapDeadline ?? null, // Req 35: submitting is blocked after it
+    // When submitting really closes: swapDeadline, unless DEV_DEADLINES_OPEN keeps swaps open.
+    swapClosesAt: term ? effectiveDeadline(term, E.TERM_DEADLINES.SWAP) : null,
     currentScheduleEvents: currentScheduleData.events,
     destinations,
   };
