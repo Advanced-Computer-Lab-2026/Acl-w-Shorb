@@ -57,6 +57,8 @@ export const NAV_LINKS = Object.freeze({
     { to: '/extra-hours', label: 'Extra-hours Requests', icon: BookOpen, end: false, studentType: STUDENT_TYPES.ADVISING },
     { to: '/student/exit-exams', label: 'Exit Exam Requests', icon: ClipboardCheck, end: true, studentType: STUDENT_TYPES.ADVISING },
     ...COMMON_LINKS.map((link) => link.to === '/notifications' ? { ...link, to: '/student/notifications' } : link),
+    { to: '/student/graduation-plan', label: 'Graduation Plan', icon: GraduationCap, end: true, studentType: STUDENT_TYPES.ADVISING },
+    ...COMMON_LINKS,
   ],
   [ROLES.ADVISOR]: [
     { to: '/slot-change-requests', label: 'Slot-change Requests', icon: CalendarClock, end: false },
@@ -74,6 +76,7 @@ export const NAV_LINKS = Object.freeze({
     { to: '/coordinator/advisors', label: 'Advisor Management', icon: UserCheck, end: true },
     { to: '/extra-hours', label: 'Extra-hours Requests', icon: BookOpen, end: false },
     { to: '/coordinator/exit-exams', label: 'Exit Exam Requests', icon: ClipboardCheck, end: true },
+    { to: '/coordinator/graduation-plans', label: 'Graduation Plans', icon: GraduationCap, end: false },
     { to: '/coordinator/templates', label: 'Schedule Templates', icon: LayoutTemplate, end: false },
     { to: '/financial-records', label: 'Financial Records', icon: ReceiptText, end: true },
     { to: '/schedule-activity', label: 'Schedule Activity', icon: History, end: true },

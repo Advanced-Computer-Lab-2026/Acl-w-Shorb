@@ -55,6 +55,9 @@ const CoordinatorExitExamRequestsPage = lazy(() => import('./pages/coordinator/E
 const MyExitExamRequestsPage = lazy(() => import('./pages/student/ExitExamRequestsPage'));
 const MandatoryRemovalRequestsPage = lazy(() => import('./pages/coordinator/MandatoryRemovalRequestsPage'));
 const MandatoryRemovalRequestDetailPage = lazy(() => import('./pages/coordinator/MandatoryRemovalRequestDetailPage'));
+const GraduationPlansReviewPage = lazy(() => import('./pages/coordinator/GraduationPlansReviewPage'));
+const GraduationPlanReviewDetailPage = lazy(() => import('./pages/coordinator/GraduationPlanReviewDetailPage'));
+const MyGraduationPlanPage = lazy(() => import('./pages/student/GraduationPlanPage'));
 
 import { ROLES } from './constants/roles';
 import { STUDENT_TYPES } from './constants/student';
@@ -112,6 +115,7 @@ function App() {
             <Route path="/advisor/academic-history" element={<ProtectedRoute roles={[ROLES.ADVISOR]}><Navigate to="/students" replace /></ProtectedRoute>} />
             <Route path="/coordinator/academic-history" element={<ProtectedRoute roles={[ROLES.COORDINATOR]}><Navigate to="/students?studentType=advising" replace /></ProtectedRoute>} />
             <Route path="/student/exit-exams" element={<ProtectedRoute roles={[ROLES.STUDENT]}><StudentTypeRoute type={STUDENT_TYPES.ADVISING}><MyExitExamRequestsPage /></StudentTypeRoute></ProtectedRoute>} />
+            <Route path="/student/graduation-plan" element={<ProtectedRoute roles={[ROLES.STUDENT]}><StudentTypeRoute type={STUDENT_TYPES.ADVISING}><MyGraduationPlanPage /></StudentTypeRoute></ProtectedRoute>} />{/* Req 114 */}
             <Route path="/advisor/graduation-plans" element={<ProtectedRoute roles={[ROLES.ADVISOR]}><Outlet /></ProtectedRoute>}>
               <Route index element={<GraduationPlansPage />} />
               <Route path="new/:studentId" element={<GraduationPlanEditorPage />} />
@@ -133,6 +137,9 @@ function App() {
               {/* Req 65-69 (the R64 notification links to the detail page) */}
               <Route path="mandatory-removal-requests" element={<MandatoryRemovalRequestsPage />} />
               <Route path="mandatory-removal-requests/:id" element={<MandatoryRemovalRequestDetailPage />} />
+              {/* Req 110-113: Coordinator review of graduation plans */}
+              <Route path="graduation-plans" element={<GraduationPlansReviewPage />} />
+              <Route path="graduation-plans/:id" element={<GraduationPlanReviewDetailPage />} />
               <Route path="*" element={<PlaceholderHome />} />
             </Route>
             <Route path="/courses/:termId/:courseId" element={<ProtectedRoute roles={[ROLES.STUDENT]}><CourseDetails /></ProtectedRoute>} />

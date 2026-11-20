@@ -15,7 +15,7 @@ import {
 } from '../../constants/terms';
 import { toFormValues, validateTerm, toTermBody } from './termForm';
 import {
-  TERM_MARGIN_DAYS, DEADLINE_WEEKS, neighbourGapsFor, suggestedDates, teachingBounds,
+  TERM_MARGIN_DAYS, DEADLINE_WEEKS, fitAfterPreviousTerm, neighbourGapsFor, suggestedDates, teachingBounds,
 } from './termRules';
 
 const DATE_FIELDS = ['termStart', 'termEnd', 'teachingStart', 'teachingEnd', 'advisingDeadline', 'swapDeadline'];
@@ -71,7 +71,7 @@ export default function TermFormDialog({
       // New term: once year and season are known, fill in a typical calendar — unless the dates were already typed.
       if (!editing && (name === 'academicYear' || name === 'season')) {
         const untouched = DATE_FIELDS.every((f) => !v[f] || v[f] === suggested?.[f]);
-        const dates = suggestedDates(next.academicYear.trim(), next.season);
+        const dates = fitAfterPreviousTerm(suggestedDates(next.academicYear.trim(), next.season), terms);
         if (untouched && dates) {
           Object.assign(next, dates);
           setSuggested(dates);
@@ -85,6 +85,11 @@ export default function TermFormDialog({
   // Every problem with the form, including the gaps to the previous and next terms (needs the other terms).
   const findErrors = () => {
     const found = validateTerm(values);
+    // Same year and season as an existing term: say so, instead of the date-gap message it would also trigger.
+    const year = values.academicYear.trim();
+    const duplicate = terms.find((t) => t._id !== term?._id && t.academicYear === year && t.season === values.season);
+    if (duplicate && !found.season) found.season = `${termName(year, values.season)} already exists. Edit it from the list instead`;
+    if (duplicate) return found;
     neighbourGapsFor(values, terms, term?._id).forEach(({ field, message }) => { if (!found[field]) found[field] = message; });
     // Only current or upcoming terms can be created: an ended term is read-only (same rule as the backend).
     if (!editing && !found.termEnd && isTermOver(values.termEnd)) found.termEnd = 'This term would already have ended. Only current or upcoming terms can be created';
