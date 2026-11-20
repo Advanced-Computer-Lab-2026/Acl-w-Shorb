@@ -10,7 +10,7 @@
     "seed": "node src/seed/seed.js",
     "seed:check": "node src/seed/seed.js --dry-run",
     "seed:slot-changes": "node src/seed/slotChanges.js",
-    "seed:notification-email": "node src/seed/notificationEmail.js"
+    "seed:notification-email": "node src/seed/notificationEmail.js",
     "seed:open-advising": "node src/seed/openAdvising.js"
   },
   "keywords": [],
