@@ -62,3 +62,13 @@ test('notification write failures propagate to the transaction', async (t) => {
   await assert.rejects(createNotification({}), /occurrence key/);
   await assert.rejects(notify('unknown', context), /Unknown notification/);
 });
+
+test('graduation submissions link coordinators to the new review page', async (t) => {
+  t.mock.method(Student, 'findById', () => query(owner));
+  t.mock.method(Staff, 'find', () => query([{ _id: 'coordinator' }]));
+  t.mock.method(Notification, 'updateOne', async (filter, update) => {
+    assert.equal(update.$setOnInsert.link, `/coordinator/graduation-plans/${context.entity.id}`);
+    assert.equal(update.$setOnInsert.recipient, 'coordinator');
+  });
+  await notify('graduation_plan_submitted', { ...context, entity: { kind: 'GraduationPlan', id: context.entity.id } });
+});

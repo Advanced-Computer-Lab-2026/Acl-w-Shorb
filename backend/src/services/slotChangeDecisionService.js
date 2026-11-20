@@ -16,7 +16,7 @@
 import mongoose from 'mongoose';
 import * as E from '../constants/index.js';
 import {
-  Notification, Schedule, ScheduleActivity, Section, SlotChangeRequest,
+  Schedule, ScheduleActivity, Section, SlotChangeRequest,
 } from '../models/index.js';
 import httpError from '../utils/httpError.js';
 import personSnapshot from '../utils/personSnapshot.js';
@@ -29,6 +29,7 @@ import { assertCanBuildDrafts } from './advisingDraftService.js';
 import { assertSlotChangeDetailAccess } from './slotChangeRequestReviewService.js';
 import { validateRequestId } from './slotChangeRequestService.js';
 import { WorkflowService } from './workflowService.js';
+import { notify } from './notificationService.js';
 
 const COMPONENTS = E.values(E.COMPONENT_TYPES);
 const SECTION_FIELDS = SLOT_FIELDS;
@@ -135,14 +136,12 @@ async function notifyStudent(request, status, replacementName, note, session) {
   const message = approved
     ? `Your ${component} change for ${request.courseCode} was approved. Your new slot is ${replacementName}.`
     : `Your ${component} change request for ${request.courseCode} was rejected.`;
-  await Notification.create([{
-    recipient: request.student._id,
-    type: E.NOTIFICATION_TYPES.SLOT_CHANGE_DECIDED,
+  await notify(E.NOTIFICATION_TYPES.SLOT_CHANGE_DECIDED, {
+    studentId: request.student._id,
     title: `Slot change ${approved ? 'approved' : 'rejected'}: ${request.courseCode}`,
     message: note ? `${message} Note: ${note}`.slice(0, 2000) : message,
     entity: { kind: 'SlotChangeRequest', id: request._id },
-    link: '/student/slot-changes/new',
-  }], { session });
+  }, { session });
 }
 
 /** Req 48: approve with the exact replacement slot. */

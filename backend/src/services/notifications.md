@@ -36,29 +36,27 @@ clear nextAttemptAt to retry; no public email-administration endpoint is exposed
 The existing unique notification index must be present. Inbox access, unread counts and read updates
 are scoped to the authenticated recipient. Read status does not change the source request's status.
 
+## Decision workflows
+
+Slot-change approval and rejection notify the owning advising student with the outcome, replacement
+slot (on approval), and optional response note. These notifications use the shared service inside the
+decision transaction and link to the student's slot-change history.
+
+Graduation-plan acceptance and rejection notify both the creating Advisor and the owning advising
+student. Decision keys include the persisted history length, so rejection, resubmission and another
+decision produce separate notifications. Both outcomes include the Coordinator's response note.
+Students get a link only for acceptance; rejected drafts stay private to their Advisor. New plan
+submission notifications link directly to the Coordinator review page. These events remain in-app
+only and do not change notification-email configuration.
+
 ## Workflows not present in this checkout
 
-There are no action handlers for slot-change decisions, graduation-plan decisions, refunds,
-deferred-charge cancellation or financial-reversal requests. Their event policies are provided, but
-they cannot emit until those business workflows exist. Do not add polling over arbitrary document
-updates or treat notifications as a substitute for implementing those workflows.
-
-When implementing them, call the matching existing event in the same transaction as the business write:
-
-```js
-await notify(E.NOTIFICATION_TYPES.SLOT_CHANGE_DECIDED, {
-  studentId: request.student,
-  entity: { kind: 'SlotChangeRequest', id: request._id },
-  message: `Your slot-change request was ${request.status}. ${request.responseNote || ''}`,
-}, { session });
-```
-
-Use `GRADUATION_PLAN_DECIDED` with a unique decision-history occurrence (plans can be resubmitted),
+Refunds, deferred-charge cancellation and financial-reversal requests still have no action handlers.
+When implementing them, call `notify` in the same transaction as the business write. Use
 `REFUND_ISSUED` / `DEFERRED_CHARGE_CANCELLED` with the financial record, and
 `FINANCIAL_REVERSAL_REQUESTED` with the financial record plus a unique request occurrence.
-Include the outcome and response note in the message. Graduation-plan decisions currently have no
-student detail route, so their notification contains the decision without a destination link.
+Include the outcome and response note in the message. Do not add polling over arbitrary document updates.
 
 Run the focused tests from `backend`:
 
-`node --test src/services/notificationService.test.js src/services/notificationJobs.test.js src/controllers/notificationController.test.js src/controllers/slotChangeRequestController.test.js src/services/scheduleReadinessService.test.js src/services/scheduleProcessingService.test.js src/services/workflowService.test.js`
+`node --test src/services/decisionNotifications.test.js src/services/notificationService.test.js src/services/notificationJobs.test.js src/controllers/notificationController.test.js src/controllers/slotChangeRequestController.test.js src/services/scheduleReadinessService.test.js src/services/scheduleProcessingService.test.js src/services/workflowService.test.js`
