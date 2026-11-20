@@ -1,11 +1,12 @@
-import { useEffect, useState } from 'react';
-import { Bell, CheckCheck, Loader2, MailOpen, RefreshCw } from 'lucide-react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { Bell, CheckCheck, Loader2, MailOpen, RefreshCw, Volume2, VolumeX } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { listMyNotifications, markAllNotificationsRead, markNotificationRead, getUnreadNotificationCount } from '../api/notificationApi';
 import PageShell from '../components/PageShell';
 import useAuth from '../context/useAuth';
 import { homeFor } from '../constants/roles';
 import errorMessage from '../utils/errorMessage';
+import { isNotificationSoundEnabled, setNotificationSoundEnabled, subscribeNotificationSound, prepareNotificationAudio, playNotificationSound } from '../utils/notificationSound';
 
 function dayGroup(value) {
   const date = new Date(value);
@@ -47,6 +48,8 @@ function NotificationItem({ notification, onRead, busy }) {
 
 export default function NotificationsPage() {
   const { user } = useAuth();
+  const soundEnabled = useSyncExternalStore(subscribeNotificationSound, () => isNotificationSoundEnabled(user?._id), () => false);
+  const [soundError, setSoundError] = useState('');
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -97,12 +100,26 @@ export default function NotificationsPage() {
     catch (err) { setError(errorMessage(err, 'Could not mark notifications as read.')); }
     finally { setBusy(false); }
   };
+  const toggleSound = async () => {
+    setSoundError('');
+    setNotificationSoundEnabled(user._id, !soundEnabled);
+    if (!soundEnabled) {
+      const ready = await prepareNotificationAudio();
+      if (ready && isNotificationSoundEnabled(user._id)) playNotificationSound(user._id);
+      else if (isNotificationSoundEnabled(user._id)) setSoundError('Sound could not play. Check your browser or tab audio settings, then try again.');
+    }
+  };
 
   return <PageShell title="Notifications" description="Updates and requests relevant to you." backTo={homeFor(user)} backLabel="Back to home"
     actions={<>
+      <button type="button" onClick={toggleSound} aria-pressed={soundEnabled} aria-label="Notification sound" title="Turn notification sound on or off for this account in this browser"
+        className="inline-flex items-center gap-2 rounded-xl border border-gray-200 px-4 py-2 text-sm font-medium focus-visible:outline focus-visible:outline-2">
+        {soundEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}Sound {soundEnabled ? 'on' : 'off'}
+      </button>
       <button type="button" onClick={reload} disabled={busy || loading} className="inline-flex items-center gap-2 rounded-xl border border-gray-200 px-4 py-2 text-sm font-medium disabled:opacity-60"><RefreshCw className="h-4 w-4" />Refresh</button>
       <button type="button" onClick={handleMarkAllRead} disabled={busy || loading || unreadCount === 0} className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"><CheckCheck className="h-4 w-4" />Mark all read</button>
     </>}>
+    {soundError && <p role="status" className="text-sm text-amber-800">{soundError}</p>}
     <div className="flex items-center justify-between border-b border-gray-200 pb-3">
       <div className="flex gap-2" role="group" aria-label="Filter notifications">
         {[false, true].map((value) => <button key={String(value)} type="button" aria-pressed={unreadOnly === value} disabled={busy || loading}
