@@ -62,6 +62,9 @@ const extraHoursRequestSchema = new Schema(
       standardAllowance: Number,
       isProbation: Boolean,
       graduatingWithinOneYear: Boolean,
+      // Req 60: with the bachelor project the 34-hour / +3 limits do not apply (maxTotalHours null);
+      // the 2 core + 2 humanities companion limit does instead.
+      bachelorSemester: { type: Boolean, default: false },
       maxTotalHours: Number,
       resultingTotalHours: Number,
       passed: Boolean,

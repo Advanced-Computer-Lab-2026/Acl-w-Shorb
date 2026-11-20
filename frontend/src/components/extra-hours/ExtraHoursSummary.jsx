@@ -18,7 +18,9 @@ export default function ExtraHoursSummary({ request }) {
     </section>
     {request.eligibility && <section aria-labelledby="eligibility-checks" className="space-y-3">
       <h2 id="eligibility-checks" className="text-xl font-semibold text-gray-900">Eligibility checks</h2>
-      <p className="text-sm text-gray-600">Standard allowance: {request.eligibility.standardAllowance} hours. Resulting total, including other active requests: {request.eligibility.resultingTotalHours} of {request.eligibility.maxTotalHours} hours.</p>
+      {request.eligibility.bachelorSemester
+        ? <p className="text-sm text-gray-600">Bachelor semester: the project takes the {request.eligibility.standardAllowance}-hour standard allowance, so every course taken with it is extra hours. The 34-hour and three-hour limits do not apply; at most two core and two humanities courses can be taken with the project.</p>
+        : <p className="text-sm text-gray-600">Standard allowance: {request.eligibility.standardAllowance} hours. Resulting total, including other active requests: {request.eligibility.resultingTotalHours} of {request.eligibility.maxTotalHours} hours.</p>}
       <ul className="space-y-2 text-sm">{request.eligibility.checks.map((check) => <li key={check.rule} className={check.passed ? 'text-gray-700' : 'text-red-700'}><span className="font-semibold">{check.passed ? 'Passed' : 'Blocked'}: </span>{check.message || statusLabel(check.rule)}</li>)}</ul>
     </section>}
   </div>;
