@@ -2,6 +2,7 @@ import * as E from '../constants/index.js';
 import { ExtraHoursRequest, Schedule, ScheduleActivity, SlotChangeRequest } from '../models/index.js';
 import { addSeatDeltas, adjustSeats } from './seatService.js';
 import { WorkflowService } from './workflowService.js';
+import { notify } from './notificationService.js';
 
 const isLinked = (item) => item.source === E.SCHEDULE_ITEM_SOURCES.EXTRA_HOURS
   && item.extraHoursRequest && item.state !== E.SCHEDULE_ITEM_STATES.REVOKED;
@@ -25,14 +26,23 @@ async function revokeItems(schedule, requests, actor, reason, at, session) {
   await schedule.save({ session });
 
   const note = 'Closed because the extra-hours course was revoked.';
+  const pendingFilter = { schedule: schedule._id, scheduleItem: { $in: items.map((item) => item._id) }, status: E.SLOT_CHANGE_STATUS.PENDING };
+  const pending = await SlotChangeRequest.find(pendingFilter).select('_id student courseCode').session(session).lean();
   const { modifiedCount } = await SlotChangeRequest.updateMany(
-    { schedule: schedule._id, scheduleItem: { $in: items.map((item) => item._id) }, status: E.SLOT_CHANGE_STATUS.PENDING },
+    pendingFilter,
     {
       $set: { status: E.SLOT_CHANGE_STATUS.REJECTED, reviewedBy: actor, reviewedAt: at, responseNote: note },
       $push: { history: { from: E.SLOT_CHANGE_STATUS.PENDING, to: E.SLOT_CHANGE_STATUS.REJECTED, by: actor, at, note } },
     },
     { session },
   );
+  for (const request of pending) {
+    await notify(E.NOTIFICATION_TYPES.SLOT_CHANGE_DECIDED, {
+      studentId: request.student, entity: { kind: 'SlotChangeRequest', id: request._id },
+      title: `Slot change rejected: ${request.courseCode}`,
+      message: `Your slot-change request for ${request.courseCode} was rejected automatically. ${note}`,
+    }, { session });
+  }
   await ScheduleActivity.create([{
     student: schedule.student,
     studentId: schedule.studentId,

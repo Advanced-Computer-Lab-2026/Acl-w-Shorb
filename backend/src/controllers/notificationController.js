@@ -2,7 +2,8 @@ import mongoose from 'mongoose';
 import Notification from '../models/Notification.js';
 import httpError from '../utils/httpError.js';
 import { notificationPresentation } from '../services/notificationService.js';
-import { ExtraHoursRequest, ExitExamRequest, GraduationPlan, MandatoryCourseRemovalRequest, SlotChangeRequest, Schedule } from '../models/index.js';
+import { ExtraHoursRequest, ExitExamRequest, FinancialRecord, GraduationPlan, MandatoryCourseRemovalRequest, SlotChangeRequest, Schedule } from '../models/index.js';
+import { financialReversalNeedsAction } from '../services/financialReversalService.js';
 
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 100;
@@ -24,6 +25,14 @@ async function pendingEntities(notifications) {
     const found = await Model.find({ _id: { $in: ids }, ...filter }).select('_id').lean();
     found.forEach((entity) => pending.add(`${type}:${entity._id}`));
   }));
+  const reversalIds = notifications.filter((n) => n.type === 'financial_reversal_requested').map((n) => n.entity?.id).filter(Boolean);
+  if (reversalIds.length) {
+    const records = await FinancialRecord.find({ _id: { $in: reversalIds } }).lean();
+    const requests = await ExtraHoursRequest.find({ _id: { $in: records.map((r) => r.extraHoursRequest) } }).lean();
+    const byId = new Map(requests.map((request) => [String(request._id), request]));
+    records.filter((record) => financialReversalNeedsAction(record, byId.get(String(record.extraHoursRequest))))
+      .forEach((record) => pending.add(`financial_reversal_requested:${record._id}`));
+  }
   return pending;
 }
 

@@ -513,6 +513,9 @@ test('R69 approve on a Ready for Review schedule: item removed, state kept, pend
   assert.equal(closed.status, 'rejected');
   assert.match(closed.responseNote, /removed from the schedule/);
   assert.equal(closed.reviewedBy.email, coordinator.email);
+  const notice = await Notification.findOne({ recipient: s._id, type: 'slot_change_decided', 'entity.id': onA._id }).lean();
+  assert.match(notice.message, /rejected automatically.*course was removed/);
+  assert.ok(notice.dedupeKey);
 });
 
 test('R69 approve when the course is not in the draft, or the schedule is processed: nothing else changes', async () => {

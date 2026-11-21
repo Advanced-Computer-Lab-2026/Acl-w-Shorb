@@ -72,3 +72,24 @@ test('graduation submissions link coordinators to the new review page', async (t
   });
   await notify('graduation_plan_submitted', { ...context, entity: { kind: 'GraduationPlan', id: context.entity.id } });
 });
+
+test('all student-story events are restricted to the owning student and relevant student type', async (t) => {
+  const normalEvents = ['swap_opened', 'swap_completed', 'schedule_processed'];
+  const advisingEvents = ['schedule_ready_for_review', 'schedule_processed', 'schedule_reopened', 'slot_change_decided',
+    'extra_hours_decided', 'payment_succeeded', 'payment_failed', 'deferred_charge_created', 'deferred_charge_cancelled',
+    'refund_issued', 'graduation_plan_decided', 'exit_exam_decided'];
+  let currentOwner;
+  let actual;
+  t.mock.method(Student, 'findById', () => query(currentOwner));
+  t.mock.method(Notification, 'updateOne', async (filter, update) => {
+    assert.equal(update.$setOnInsert.recipient, owner._id);
+    assert.equal(update.$setOnInsert.email, undefined);
+    actual.push(update.$setOnInsert.type);
+  });
+  for (const [studentType, expected] of [['normal', normalEvents], ['advising', advisingEvents]]) {
+    currentOwner = { ...owner, studentType };
+    actual = [];
+    for (const type of new Set([...normalEvents, ...advisingEvents])) await notify(type, context);
+    assert.deepEqual(new Set(actual), new Set(expected), `${studentType} only receives relevant events`);
+  }
+});

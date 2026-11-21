@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import mongoose from 'mongoose';
-import { Notification, SlotChangeRequest } from '../models/index.js';
+import { Notification, SlotChangeRequest, FinancialRecord, ExtraHoursRequest } from '../models/index.js';
 import { listMyNotifications, getUnreadCount, markNotificationRead, markAllNotificationsRead } from './notificationController.js';
 
 const id = () => new mongoose.Types.ObjectId();
@@ -76,4 +76,23 @@ test('foreign notifications remain invisible and unread counts are recipient-sco
   const res = response();
   await getUnreadCount({ user: { _id: owner } }, res);
   assert.deepEqual(res.body, { unreadCount: 5 });
+});
+
+test('financial reversal alerts stop requiring action after the charge is reversed', async (t) => {
+  const requestId = id();
+  const term = id();
+  const record = { _id: id(), extraHoursRequest: requestId, student: owner, term, amount: 2400, kind: 'payment', status: 'succeeded' };
+  const request = { _id: requestId, student: owner, term, decision: { status: 'approved' },
+    cancellation: { cancelledAt: new Date() }, settlement: { status: 'cancelled', activeRecord: record._id } };
+  t.mock.method(Notification, 'find', () => query([note({ type: 'financial_reversal_requested', entity: { id: record._id } })]));
+  t.mock.method(Notification, 'countDocuments', async () => 1);
+  t.mock.method(FinancialRecord, 'find', () => query([record]));
+  t.mock.method(ExtraHoursRequest, 'find', () => query([request]));
+  const res = response();
+  await listMyNotifications({ user: { _id: owner }, query: {} }, res);
+  assert.equal(res.body.notifications[0].actionRequired, true);
+  record.status = 'refunded';
+  request.revokedAt = new Date();
+  await listMyNotifications({ user: { _id: owner }, query: {} }, res);
+  assert.equal(res.body.notifications[0].actionRequired, false);
 });

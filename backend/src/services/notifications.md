@@ -49,14 +49,42 @@ Students get a link only for acceptance; rejected drafts stay private to their A
 submission notifications link directly to the Coordinator review page. These events remain in-app
 only and do not change notification-email configuration.
 
-## Workflows not present in this checkout
+## Financial notifications
 
-Refunds, deferred-charge cancellation and financial-reversal requests still have no action handlers.
-When implementing them, call `notify` in the same transaction as the business write. Use
-`REFUND_ISSUED` / `DEFERRED_CHARGE_CANCELLED` with the financial record, and
-`FINANCIAL_REVERSAL_REQUESTED` with the financial record plus a unique request occurrence.
-Include the outcome and response note in the message. Do not add polling over arbitrary document updates.
+Successful wallet refunds and deferred-charge cancellations notify the owning advising student with
+the financial reference, amount and reason, in the same transaction as the financial change. A failed
+notification write aborts that transaction. Repeated reversal attempts do not create duplicate alerts.
+
+The existing minute job also reconciles the specific pending-reversal state: an approved extra-hours
+request was cancelled, still points to an active reversible financial record, and has not been revoked.
+Active coordinators receive one `FINANCIAL_REVERSAL_REQUESTED` notification per financial record.
+The inbox derives its Action required label from the current request and financial record, so it clears
+after reversal. Ordinary paid requests and failed/cancelled gateway attempts do not create reversal work.
+A staff reversal completed immediately sends the student outcome; it creates no pending coordinator work.
+
+When course removal or reversal automatically rejects pending slot-change requests, the student also
+receives the rejection and explanation. These notifications commit with the course/schedule change.
+
+## Requirement coverage
+
+| Recipient | Notification triggers |
+| --- | --- |
+| Normal student | Own swap opened; swap completed for each participant; standard schedule processed |
+| Advising student | Schedule ready for review, processed or reopened; slot-change and extra-hours decisions; payment outcomes; deferred charge creation/cancellation; refunds; graduation-plan and exit-exam decisions |
+| Advising student (email) | Second consecutive completed regular probation semester; Summer excluded, one warning per qualifying streak |
+| Advisor | Student assignment; assigned student's slot-change submission or withdrawal |
+| Coordinator | Graduation-plan submission; actionable exit-exam, mandatory-removal, extra-hours and financial-reversal requests |
+| Advisor / Coordinator (email and in-app) | One grouped reminder in the 48-hour window before the advising deadline, only while open advising schedules remain in scope |
+
+All event recipients are resolved from persisted ownership/assignment and role eligibility. Notification
+emails remain restricted by the configured delivery mode and allowlist. In-app notifications remain
+available when email is disabled. Sound remains a separate browser/account preference on the inbox.
 
 Run the focused tests from `backend`:
 
-`node --test src/services/decisionNotifications.test.js src/services/notificationService.test.js src/services/notificationJobs.test.js src/controllers/notificationController.test.js src/controllers/slotChangeRequestController.test.js src/services/scheduleReadinessService.test.js src/services/scheduleProcessingService.test.js src/services/workflowService.test.js`
+`node --test src/services/financialNotifications.test.js src/services/decisionNotifications.test.js src/services/notificationService.test.js src/services/notificationJobs.test.js src/controllers/notificationController.test.js src/controllers/slotChangeRequestController.test.js src/services/scheduleReadinessService.test.js src/services/scheduleProcessingService.test.js src/services/workflowService.test.js`
+
+The isolated financial integration suite checks concurrent reversals, student notifications, automatic
+slot-change rejection, and full rollback on a notification-storage failure. It requires MongoDB with
+transactions: `FINANCIAL_REVERSAL_INTEGRATION=1 node --test src/controllers/financialReversal.integration.test.js`
+(set the variable using your shell's syntax). The suite creates and removes its own randomly named test database.

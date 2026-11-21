@@ -9,6 +9,7 @@
  * request never edits the transcript; approval (R69) is what takes the course off the list.
  */
 import mongoose from 'mongoose';
+import { notify } from './notificationService.js';
 import * as E from '../constants/index.js';
 import {
   AcademicTerm, Course, MandatoryCourseRemovalRequest, Notification, Schedule, ScheduleActivity, SlotChangeRequest, Staff,
@@ -469,8 +470,10 @@ async function removeFromUnprocessedSchedules(request, by, at, session) {
     await schedule.save({ session });
 
     // eslint-disable-next-line no-await-in-loop
+    const pendingFilter = { schedule: schedule._id, scheduleItem: { $in: itemIds }, status: E.SLOT_CHANGE_STATUS.PENDING };
+    const pending = await SlotChangeRequest.find(pendingFilter).select('_id student courseCode').session(session).lean();
     const closed = await SlotChangeRequest.updateMany(
-      { schedule: schedule._id, scheduleItem: { $in: itemIds }, status: E.SLOT_CHANGE_STATUS.PENDING },
+      pendingFilter,
       {
         $set: {
           status: E.SLOT_CHANGE_STATUS.REJECTED, reviewedBy: by, reviewedAt: at, responseNote: SLOT_CHANGE_CLOSED_NOTE,
@@ -484,6 +487,13 @@ async function removeFromUnprocessedSchedules(request, by, at, session) {
       { session },
     );
     closedSlotChanges += closed.modifiedCount;
+    for (const slotChange of pending) {
+      await notify(E.NOTIFICATION_TYPES.SLOT_CHANGE_DECIDED, {
+        studentId: slotChange.student, entity: { kind: 'SlotChangeRequest', id: slotChange._id },
+        title: `Slot change rejected: ${slotChange.courseCode}`,
+        message: `Your slot-change request for ${slotChange.courseCode} was rejected automatically. ${SLOT_CHANGE_CLOSED_NOTE}`,
+      }, { session });
+    }
 
     // eslint-disable-next-line no-await-in-loop
     await ScheduleActivity.create([{

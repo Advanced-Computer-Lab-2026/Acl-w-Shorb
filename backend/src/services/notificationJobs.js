@@ -4,8 +4,11 @@ import { Student, Staff } from '../models/User.js';
 import { TermStanding } from '../models/AcademicRecord.js';
 import AcademicTerm from '../models/AcademicTerm.js';
 import Schedule from '../models/Schedule.js';
+import ExtraHoursRequest from '../models/ExtraHoursRequest.js';
+import FinancialRecord from '../models/FinancialRecord.js';
 import * as E from '../constants/index.js';
-import { createNotification } from './notificationService.js';
+import { createNotification, notify } from './notificationService.js';
+import { financialReversalNeedsAction } from './financialReversalService.js';
 import { sendEmail } from './emailService.js';
 import { notificationEmailAllowed, notificationEmailDelivery } from './notificationEmailPolicy.js';
 
@@ -87,6 +90,21 @@ export async function generateDeadlineReminders(now = new Date()) {
   }
 }
 
+export async function generateFinancialReversalNotifications() {
+  const requests = ExtraHoursRequest.find({
+    'decision.status': E.DECISION_STATUS.APPROVED, 'settlement.status': E.SETTLEMENT_STATUS.CANCELLED,
+    'settlement.activeRecord': { $ne: null }, 'cancellation.cancelledAt': { $ne: null }, revokedAt: null,
+  }).lean().cursor();
+  for await (const request of requests) {
+    const record = await FinancialRecord.findById(request.settlement.activeRecord).lean();
+    if (!record || !financialReversalNeedsAction(record, request)) continue;
+    await notify(E.NOTIFICATION_TYPES.FINANCIAL_REVERSAL_REQUESTED, {
+      studentId: request.student, entity: { kind: 'FinancialRecord', id: record._id },
+      message: `Cancelled extra-hours charge ${record.reference} for ${record.amount} ${record.currency || 'EGP'} requires a refund or deferred-charge cancellation. Reason: ${request.cancellation.reason || 'Extra hours cancelled.'}`,
+    });
+  }
+}
+
 export async function deliverNotificationEmails(now = new Date(), deliverEmail = sendEmail) {
   // Bound each tick so a mail outage does not monopolize the server.
   for (let i = 0; i < 50; i += 1) {
@@ -154,6 +172,7 @@ export function startNotificationJobs() {
         nextProbationCheck = Date.now() + HOUR;
       }
       await generateDeadlineReminders();
+      await generateFinancialReversalNotifications();
       await deliverNotificationEmails();
     } catch (error) { console.error(`Notification job failed: ${error.message}`); }
     finally { running = false; }
