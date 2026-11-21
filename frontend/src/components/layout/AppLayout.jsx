@@ -1,42 +1,57 @@
 // Shell for every logged-in area: sidebar + top bar, with the current page rendered in <Outlet />.
 // Use it as the element of a parent route, e.g. <Route path="/admin" element={<AppLayout />}>.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Outlet } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import TopNav from './TopNav';
 
 export default function AppLayout({ children }) {
   const [menuOpen, setMenuOpen] = useState(false);
-  const [sidebarExpanded, setSidebarExpanded] = useState(false);
+  const menuButtonRef = useRef(null);
 
-  // While the menu is open on small screens: Esc closes it and the page behind can't scroll.
-  // Widening to desktop size (Tailwind lg = 1024px, where the drawer hides) also closes it.
   useEffect(() => {
     if (!menuOpen) return undefined;
-    const close = () => setMenuOpen(false);
-    const onKeyDown = (e) => { if (e.key === 'Escape') close(); };
     const desktop = window.matchMedia('(min-width: 1024px)');
+    const previousOverflow = document.body.style.overflow;
+    const updateScrollLock = () => {
+      document.body.style.overflow = desktop.matches ? previousOverflow : 'hidden';
+    };
+    const onKeyDown = (event) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      setMenuOpen(false);
+      menuButtonRef.current?.focus();
+    };
+
     window.addEventListener('keydown', onKeyDown);
-    desktop.addEventListener('change', close);
-    document.body.style.overflow = 'hidden'; // stop the page scrolling behind the open menu
+    desktop.addEventListener('change', updateScrollLock);
+    updateScrollLock();
     return () => {
       window.removeEventListener('keydown', onKeyDown);
-      desktop.removeEventListener('change', close);
-      document.body.style.overflow = '';
+      desktop.removeEventListener('change', updateScrollLock);
+      document.body.style.overflow = previousOverflow;
     };
   }, [menuOpen]);
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <Sidebar
-        open={menuOpen}
-        onClose={() => setMenuOpen(false)}
-        expanded={sidebarExpanded}
-        onExpand={() => setSidebarExpanded(true)}
-        onCollapse={() => setSidebarExpanded(false)}
-      />
-      <div className={`transition-[padding-left] duration-200 ease-out ${sidebarExpanded ? 'lg:pl-64' : 'lg:pl-20'}`}>
-        <TopNav onOpenMenu={() => setMenuOpen(true)} />
+      <div className="sticky top-0 z-30">
+        <TopNav
+          menuOpen={menuOpen}
+          menuButtonRef={menuButtonRef}
+          onToggleMenu={() => setMenuOpen((open) => !open)}
+        />
+        <Sidebar
+          open={menuOpen}
+          onClose={() => setMenuOpen(false)}
+          onNavigate={() => {
+            if (menuOpen && !window.matchMedia('(min-width: 1024px)').matches) {
+              setMenuOpen(false);
+              menuButtonRef.current?.focus();
+            }
+          }}
+        />
+      </div>
+      <div className="lg:pl-20">
         <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
           {children || <Outlet />}
         </main>
