@@ -6,6 +6,15 @@ import * as E from '../constants/index.js';
 import { markReadyForStudentReview } from '../services/scheduleReadinessService.js';
 import { processAdvisingSchedule } from '../services/scheduleProcessingService.js';
 
+export async function getUpcomingSlots(req, res, next) {
+  try {
+    res.status(200).json(await scheduleService.fetchUpcomingSlots(req.user));
+  } catch (error) {
+    if (error.expose) return next(error);
+    next(httpError(500, 'Failed to fetch the upcoming slot.'));
+  }
+}
+
 export async function createAdvisingDraft(req, res) {
   const result = await createOrResumeAdvisingDraft(req.params.studentId, req.user);
   res.status(result.created ? 201 : 200).json(result);

@@ -1,6 +1,11 @@
 import api from './axios';
 
 export const scheduleApi = {
+  async getUpcomingSlots() {
+    const response = await api.get('/schedule/upcoming/me');
+    return response.data;
+  },
+
   /**
    * Create the advising student's open draft, or return the existing draft to resume.
    */

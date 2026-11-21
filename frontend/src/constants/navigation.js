@@ -44,7 +44,6 @@ export const NAV_LINKS = Object.freeze({
     ...COMMON_LINKS,
   ],
   [ROLES.STUDENT]: [
-    { to: '/student', label: 'Dashboard', icon: LayoutDashboard, end: true },
     { to: '/student/schedule', label: 'My Schedule', icon: CalendarDays, end: true },
     { to: '/student/calendar', label: 'Calendar Sync', icon: CalendarCheck, end: true },
     { to: '/student/scheduling-preferences', label: 'Scheduling Preferences', icon: CalendarRange, end: true, studentType: STUDENT_TYPES.ADVISING },
