@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import ScheduleGrid from '../components/ScheduleGrid';
 import FullPageLoader from '../components/FullPageLoader';
 import PrintButton from '../components/PrintButton';
+import CalendarSync from '../components/student/CalendarSync';
 import { AlertCircle, Search, ArrowLeft, UserRound } from 'lucide-react';
 import errorMessage from '../utils/errorMessage';
 
@@ -112,6 +113,7 @@ export default function StudentSchedulePage() {
             </div>
           </div>
         </section>
+        <CalendarSync />
       </main>
     </div>
   );

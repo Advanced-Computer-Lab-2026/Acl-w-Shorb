@@ -12,7 +12,6 @@ const SlotChangeRequestPage = lazy(() => import('./pages/SlotChangeRequestPage')
 const StudentSchedulePage = lazy(() => import('./pages/StudentSchedulePage'));
 const StudentScheduleLookup = lazy(() => import('./pages/StudentScheduleLookup'));
 const SwapDestinationsPage = lazy(() => import('./pages/SwapDestinationsPage'));
-const CalendarSyncPage = lazy(() => import('./pages/CalendarSyncPage'));
 const StudentManagementPage = lazy(() => import('./pages/StudentManagementPage'));
 const StudentDetailPage = lazy(() => import('./pages/StudentDetailPage'));
 const StudentOverviewPage = lazy(() => import('./pages/StudentDetailPage').then((module) => ({ default: module.StudentOverviewPage })));
@@ -115,7 +114,6 @@ function App() {
             <Route path="/student/schedule/swap" element={<ProtectedRoute roles={[ROLES.STUDENT]}><StudentTypeRoute type={STUDENT_TYPES.NORMAL}><SwapDestinationsPage /></StudentTypeRoute></ProtectedRoute>} />
             <Route path="/student/scheduling-preferences" element={<ProtectedRoute roles={[ROLES.STUDENT]}><SchedulingPreferencesPage /></ProtectedRoute>} />
             <Route path="/student/schedule" element={<ProtectedRoute roles={[ROLES.STUDENT]}><StudentSchedulePage /></ProtectedRoute>} />
-            <Route path="/student/calendar" element={<ProtectedRoute roles={[ROLES.STUDENT]}><CalendarSyncPage /></ProtectedRoute>} />
             <Route path="/schedule/lookup" element={<ProtectedRoute roles={[ROLES.ADVISOR, ROLES.COORDINATOR, ROLES.ADMINISTRATOR]}><StudentScheduleLookup /></ProtectedRoute>} />
             <Route path="/student/transaction-history" element={<ProtectedRoute roles={[ROLES.STUDENT]}><StudentTypeRoute type={STUDENT_TYPES.ADVISING}><TransactionHistoryPage /></StudentTypeRoute></ProtectedRoute>} />
             <Route path="/student/extra-hours" element={<ProtectedRoute roles={[ROLES.STUDENT]}><StudentTypeRoute type={STUDENT_TYPES.ADVISING}><ExtraHoursRequestsPage /></StudentTypeRoute></ProtectedRoute>} />

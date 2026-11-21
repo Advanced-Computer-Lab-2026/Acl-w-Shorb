@@ -353,14 +353,14 @@ test('116: routes need a signed-in student; a bad Google callback returns to the
 
   const denied = await fetch(`${base}/google/callback?error=access_denied`, { redirect: 'manual' });
   assert.equal(denied.status, 302);
-  assert.equal(denied.headers.get('location'), 'http://localhost:5173/student/calendar?calendar=denied');
+  assert.equal(denied.headers.get('location'), 'http://localhost:5173/student/schedule?calendar=denied');
 
   const forged = await fetch(`${base}/google/callback?code=abc&state=forged.state`, { redirect: 'manual' });
   assert.equal(forged.status, 302);
-  assert.equal(forged.headers.get('location'), 'http://localhost:5173/student/calendar?calendar=failed');
+  assert.equal(forged.headers.get('location'), 'http://localhost:5173/student/schedule?calendar=failed');
 
   // A valid state without the starting browser's nonce cookie is refused before any call to Google.
   const state = makeState('507f1f77bcf86cd799439011', 'nonce-a');
   const noCookie = await fetch(`${base}/google/callback?code=abc&state=${encodeURIComponent(state)}`, { redirect: 'manual' });
-  assert.equal(noCookie.headers.get('location'), 'http://localhost:5173/student/calendar?calendar=failed');
+  assert.equal(noCookie.headers.get('location'), 'http://localhost:5173/student/schedule?calendar=failed');
 });
