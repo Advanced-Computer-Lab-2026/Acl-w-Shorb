@@ -7,6 +7,7 @@ import useAuth from '../context/useAuth';
 import { homeFor } from '../constants/roles';
 import errorMessage from '../utils/errorMessage';
 import { isNotificationSoundEnabled, setNotificationSoundEnabled, subscribeNotificationSound, prepareNotificationAudio, playNotificationSound } from '../utils/notificationSound';
+import { areNotificationPopupsEnabled, setNotificationPopupsEnabled, subscribeNotificationPopups } from '../utils/notificationPopups';
 
 function dayGroup(value) {
   const date = new Date(value);
@@ -22,13 +23,13 @@ function NotificationItem({ notification, onRead, onUnread, busy }) {
   const unread = !notification.isRead;
   const link = typeof notification.link === 'string' && notification.link.startsWith('/') && !notification.link.startsWith('//') ? notification.link : '';
   const tone = notification.tone === 'warning' ? 'text-amber-800' : notification.tone === 'error' ? 'text-red-700' : 'text-gray-900';
-  return <article className={`border-b border-gray-200 px-5 py-4 ${notification.actionRequired ? 'bg-amber-50 ring-1 ring-inset ring-amber-300' : unread ? 'bg-indigo-50/60' : 'bg-white'}`}>
+  return <article className={`border-b border-gray-200 px-5 py-4 ${notification.actionRequired ? 'bg-yellow-50' : unread ? 'bg-indigo-50/60' : 'bg-white'}`}>
     <div className="flex items-start justify-between gap-4">
       <div className="min-w-0 space-y-2">
         <div className="flex items-center gap-2">
           <h3 className={`font-semibold ${tone}`}>{notification.title}</h3>
           {unread && <span className="text-xs font-semibold text-indigo-700">Unread</span>}
-          {notification.actionRequired && <span className="rounded-full border border-amber-300 bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">Action required</span>}
+          {notification.actionRequired && <span className="text-xs font-semibold text-yellow-800">Action required</span>}
         </div>
         <p className="whitespace-pre-wrap break-words text-sm text-gray-600">{notification.message}</p>
         <time className="block text-xs text-gray-500" dateTime={notification.createdAt}>
@@ -49,6 +50,7 @@ function NotificationItem({ notification, onRead, onUnread, busy }) {
 export default function NotificationsPage() {
   const { user } = useAuth();
   const soundEnabled = useSyncExternalStore(subscribeNotificationSound, () => isNotificationSoundEnabled(user?._id), () => false);
+  const popupsEnabled = useSyncExternalStore(subscribeNotificationPopups, () => areNotificationPopupsEnabled(user?._id), () => false);
   const [soundError, setSoundError] = useState('');
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -159,6 +161,11 @@ export default function NotificationsPage() {
 
   return <PageShell title="Notifications" description="Updates and requests relevant to you." backTo={homeFor(user)} backLabel="Back to home"
     actions={<>
+      <button type="button" onClick={() => setNotificationPopupsEnabled(user._id, !popupsEnabled)} aria-pressed={popupsEnabled}
+        aria-label="Notification popups" title="Turn notification popups on or off for this account in this browser"
+        className="inline-flex items-center gap-2 rounded-xl border border-gray-200 px-4 py-2 text-sm font-medium focus-visible:outline focus-visible:outline-2">
+        <Bell className="h-4 w-4" />Popups {popupsEnabled ? 'on' : 'off'}
+      </button>
       <button type="button" onClick={toggleSound} aria-pressed={soundEnabled} aria-label="Notification sound" title="Turn notification sound on or off for this account in this browser"
         className="inline-flex items-center gap-2 rounded-xl border border-gray-200 px-4 py-2 text-sm font-medium focus-visible:outline focus-visible:outline-2">
         {soundEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}Sound {soundEnabled ? 'on' : 'off'}

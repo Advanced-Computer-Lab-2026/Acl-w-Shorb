@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Outlet } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import TopNav from './TopNav';
+import NotificationPopups from '../NotificationPopups';
 
 export default function AppLayout({ children }) {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -41,6 +42,7 @@ export default function AppLayout({ children }) {
           {children || <Outlet />}
         </main>
       </div>
+      <NotificationPopups />
     </div>
   );
 }
