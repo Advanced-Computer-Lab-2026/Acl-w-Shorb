@@ -77,7 +77,7 @@ function queryResult(result, { list = false } = {}) {
     },
     populate(path, fields) {
       assert.equal(path, 'term');
-      assert.equal(fields, 'name termEnd');
+      assert.ok(['name termEnd', 'name termEnd installment'].includes(fields), fields);
       return this;
     },
     sort(order) {
@@ -163,7 +163,7 @@ test('detail returns exact saved line items, both pricing rates and totals, with
   assert.deepEqual(result.body.courses, ownRequest.courses.map(({ _id, ...course }) => ({ ...course, id: String(_id) })));
   assert.equal(result.body.totalCost, 4600);
   assert.equal(result.body.requestedHours, 5);
-  assert.deepEqual(Object.keys(result.body).sort(), ['approvedAt', 'courses', 'currency', 'id', 'requestedHours', 'settlement', 'term', 'totalCost']);
+  assert.deepEqual(Object.keys(result.body).sort(), ['approvedAt', 'courses', 'currency', 'id', 'installment', 'requestedHours', 'settlement', 'term', 'totalCost']);
 });
 
 test('detail includes the current settlement choice without exposing internal payment records', async () => {

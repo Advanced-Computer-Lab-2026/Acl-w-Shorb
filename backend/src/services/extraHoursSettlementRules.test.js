@@ -35,16 +35,13 @@ test('the Mongo filter matches the same rule', () => {
   });
 });
 
-test('R91: payment input — method required, sandbox outcome only for the gateway', () => {
-  assert.equal(paymentInputProblem('wallet', 'success'), null);
-  assert.equal(paymentInputProblem('gateway', 'failed'), null);
-  assert.equal(paymentInputProblem('gateway', 'cancelled'), null);
-  assert.match(paymentInputProblem('card', 'success'), /wallet or gateway/);
-  assert.match(paymentInputProblem(undefined, 'success'), /wallet or gateway/);
-  assert.match(paymentInputProblem('gateway', 'pending'), /Invalid sandbox/);
-  assert.match(paymentInputProblem('gateway', { $ne: 1 }), /Invalid sandbox/);
-  assert.match(paymentInputProblem('wallet', 'failed'), /only to gateway payments/);
-  assert.match(paymentInputProblem('wallet', 'cancelled'), /only to gateway payments/);
+test('R91: payment input — a method is required and the client never sets the gateway outcome', () => {
+  assert.equal(paymentInputProblem('wallet', undefined), null);
+  assert.equal(paymentInputProblem('gateway', undefined), null);
+  assert.match(paymentInputProblem('card', undefined), /wallet or gateway/);
+  assert.match(paymentInputProblem(undefined, undefined), /wallet or gateway/);
+  assert.match(paymentInputProblem('gateway', 'success'), /comes from the payment gateway/);
+  assert.match(paymentInputProblem('wallet', 'failed'), /comes from the payment gateway/);
 });
 
 test('R91/R93: payment requires pay now and an unsettled request; retry after a failure is allowed', () => {

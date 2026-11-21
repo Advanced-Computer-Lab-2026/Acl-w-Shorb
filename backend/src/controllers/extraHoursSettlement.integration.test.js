@@ -14,6 +14,8 @@ import models, {
 } from '../models/index.js';
 import { setAuthCookie } from '../utils/tokens.js';
 import { unresolvedSettlementFilter } from '../services/extraHoursSettlementRules.js';
+import { setGatewayClientForTests } from '../services/paymentGatewayService.js';
+import createStripeFake from '../services/stripeFakeTestUtils.js';
 
 test('R88, R90-R94, R97 extra-hours settlement', { skip: process.env.EXTRA_HOURS_INTEGRATION !== '1', timeout: 300000 }, async (t) => {
   const dbName = `acl_extra_test_${crypto.randomBytes(8).toString('hex')}`;
@@ -27,6 +29,10 @@ test('R88, R90-R94, R97 extra-hours settlement', { skip: process.env.EXTRA_HOURS
   process.env.JWT_SECRET = 'extra-hours-settlement-test-only';
   t.after(() => { if (previousSecret === undefined) delete process.env.JWT_SECRET; else process.env.JWT_SECRET = previousSecret; });
   const server = app.listen(0, '127.0.0.1'); await once(server, 'listening');
+  // R91: Stripe Checkout is replaced by an in-memory fake (no network); see stripeFakeTestUtils.js.
+  const stripe = createStripeFake();
+  setGatewayClientForTests(stripe);
+  t.after(() => setGatewayClientForTests(null));
   t.after(() => new Promise((resolve) => server.close(resolve)));
 
   const call = async (user, method, path, body) => {
@@ -140,7 +146,7 @@ test('R88, R90-R94, R97 extra-hours settlement', { skip: process.env.EXTRA_HOURS
     r = await call(student, 'POST', `/${requestId}/pay`, { method: 'wallet' });
     assert.equal(r.status, 402); assert.match(r.body.message, /not sufficient/);
     r = await call(student, 'POST', `/${requestId}/pay`, { method: 'wallet', gatewayOutcome: 'failed' });
-    assert.equal(r.status, 400); assert.match(r.body.message, /only to gateway/);
+    assert.equal(r.status, 400); assert.match(r.body.message, /comes from the payment gateway/);
     assert.equal(await balanceOf(student), 1000);
     assert.equal(await FinancialRecord.countDocuments({ extraHoursRequest: requestId }), 0);
     assert.equal(await WalletTransaction.countDocuments({ student: student._id }), 0);
@@ -205,29 +211,60 @@ test('R88, R90-R94, R97 extra-hours settlement', { skip: process.env.EXTRA_HOURS
     assert.equal(await FinancialRecord.countDocuments({ extraHoursRequest: requestId }), 1);
   });
 
-  /* ---------------- R93 gateway retry ---------------- */
+  /* ---------------- R91 / R93: card payments through Stripe Checkout (fake Stripe) ---------------- */
+  const startCard = async (student, requestId) => {
+    const r = await call(student, 'POST', `/${requestId}/pay`, { method: 'gateway' });
+    assert.equal(r.status, 200, r.body.message);
+    assert.equal(r.body.payment.status, 'redirect');
+    return { recordId: r.body.payment.recordId, sessionId: r.body.payment.checkoutUrl.split('/').pop(), url: r.body.payment.checkoutUrl };
+  };
+  const confirmCard = (student, requestId, recordId, cancelled = false) => call(student, 'POST', `/${requestId}/pay/confirm`, { recordId, ...(cancelled ? { cancelled: true } : {}) });
+
   let retried;
-  await t.test('R91/R93: failed and cancelled gateway attempts change nothing and can be retried', async () => {
+  await t.test('R91/R93: declined and cancelled card payments change nothing and can be retried; success captures once', async () => {
     retried = await makeStudent();
     const { student, requestId, schedule } = retried;
     await call(student, 'POST', `/${requestId}/settlement-choice`, { option: 'pay_now' });
-    let r = await call(student, 'POST', `/${requestId}/pay`, { method: 'gateway', gatewayOutcome: 'failed' });
-    assert.equal(r.status, 200);
+
+    let c = await startCard(student, requestId);
+    assert.match(c.url, /^https:\/\/checkout\.stripe\.test\//);
+    const params = stripe.sessions.get(c.sessionId).params;
+    assert.match(params.success_url, new RegExp(`/student/extra-hours/${requestId}\\?checkout=return&record=${c.recordId}$`));
+    assert.match(params.cancel_url, new RegExp(`/student/extra-hours/${requestId}\\?checkout=cancel&record=${c.recordId}$`));
+    assert.equal(params.line_items[0].price_data.unit_amount, 240000);
+    // While the student is on Stripe's page nothing is settled, and it still blocks processing (R81).
+    assert.equal((await FinancialRecord.findById(c.recordId).lean()).status, 'initiated');
+    assert.equal((await reload(requestId)).settlement.status, 'awaiting_payment_choice');
+    assert.equal((await confirmCard(student, requestId, c.recordId)).body.pending, true);
+    assert.ok(await ExtraHoursRequest.exists({ _id: requestId, ...unresolvedSettlementFilter() }));
+
+    stripe.decline(c.sessionId, 'Your card was declined.');
+    let r = await confirmCard(student, requestId, c.recordId, true);
+    assert.equal(r.status, 200, r.body.message);
     assert.deepEqual([r.body.payment.status, r.body.payment.retryable, r.body.payment.attempt], ['failed', true, 1]);
+    assert.match(r.body.payment.failureReason, /declined/);
     let request = await reload(requestId);
     assert.equal(request.settlement.status, 'failed');
     assert.equal(request.activatedAt, undefined);
     assert.equal((await Schedule.findById(schedule._id).lean()).items.length, 1);
-    // R81: still unsettled, so it keeps blocking processing.
     assert.ok(await ExtraHoursRequest.exists({ _id: requestId, ...unresolvedSettlementFilter() }));
 
-    r = await call(student, 'POST', `/${requestId}/pay`, { method: 'gateway', gatewayOutcome: 'cancelled' });
+    c = await startCard(student, requestId);
+    r = await confirmCard(student, requestId, c.recordId, true); // left Stripe's page without paying
     assert.deepEqual([r.status, r.body.payment.status, r.body.payment.attempt], [200, 'cancelled', 2]);
-    assert.ok(await ExtraHoursRequest.exists({ _id: requestId, ...unresolvedSettlementFilter() }));
+    assert.equal(stripe.sessions.get(c.sessionId).status, 'expired');
 
-    r = await call(student, 'POST', `/${requestId}/pay`, { method: 'gateway' });
+    c = await startCard(student, requestId);
+    stripe.pay(c.sessionId);
+    r = await confirmCard(student, requestId, c.recordId);
     assert.deepEqual([r.status, r.body.payment.status, r.body.payment.attempt], [200, 'paid', 3]);
-    assert.match(r.body.payment.transactionReference, /^SANDBOX-/);
+    assert.equal(r.body.payment.transactionReference, `pi_test_${c.sessionId}`);
+    assert.equal(stripe.intents.get(`pi_test_${c.sessionId}`).status, 'succeeded'); // captured
+    // Coming back again (refresh) reports the same result and never captures twice.
+    const again = await confirmCard(student, requestId, c.recordId);
+    assert.equal(again.body.payment.status, 'paid');
+    assert.equal(stripe.calls.filter(([name]) => name === 'capture').length, 1);
+
     request = await reload(requestId);
     assert.equal(request.settlement.status, 'paid');
     assert.deepEqual(request.history.map((h) => h.to).slice(-3), ['failed', 'cancelled', 'paid']);
@@ -236,17 +273,20 @@ test('R88, R90-R94, R97 extra-hours settlement', { skip: process.env.EXTRA_HOURS
     assert.equal(saved.credit.approvedExtraHours, 3);
     const records = await FinancialRecord.find({ extraHoursRequest: requestId }).sort({ 'payment.attempt': 1 }).lean();
     assert.deepEqual(records.map((x) => [x.payment.attempt, x.status]), [[1, 'failed'], [2, 'cancelled'], [3, 'succeeded']]);
-    assert.ok(records[0].payment.failureReason);
+    assert.ok(records.every((x) => x.payment.gatewayProvider === 'stripe_test' && x.payment.gatewaySessionId));
+    assert.doesNotMatch(JSON.stringify(records), /card_number|cvc|cvv/i); // R91: nothing about the card is stored
     assert.equal(String(request.settlement.activeRecord), String(records[2]._id));
     // R117: one notification per attempt, in order.
     assert.deepEqual((await notificationsOf(student)).map((n) => n.type), ['payment_failed', 'payment_failed', 'payment_succeeded']);
     assert.match((await notificationsOf(student))[1].title, /cancelled/);
   });
 
-  await t.test('R90/R93: after a failed attempt the student may switch to wallet or the installment', async () => {
+  await t.test('R90/R93: after a failed card payment the student may switch to wallet or the installment', async () => {
     const { student, requestId } = await makeStudent({ walletBalance: 3000 });
     await call(student, 'POST', `/${requestId}/settlement-choice`, { option: 'pay_now' });
-    await call(student, 'POST', `/${requestId}/pay`, { method: 'gateway', gatewayOutcome: 'failed' });
+    const c = await startCard(student, requestId);
+    stripe.decline(c.sessionId);
+    await confirmCard(student, requestId, c.recordId, true);
     const r = await call(student, 'POST', `/${requestId}/pay`, { method: 'wallet' });
     assert.equal(r.status, 200, r.body.message);
     assert.equal(r.body.payment.attempt, 2);
@@ -254,11 +294,95 @@ test('R88, R90-R94, R97 extra-hours settlement', { skip: process.env.EXTRA_HOURS
 
     const other = await makeStudent();
     await call(other.student, 'POST', `/${other.requestId}/settlement-choice`, { option: 'pay_now' });
-    await call(other.student, 'POST', `/${other.requestId}/pay`, { method: 'gateway', gatewayOutcome: 'cancelled' });
+    const oc = await startCard(other.student, other.requestId);
+    await confirmCard(other.student, other.requestId, oc.recordId, true);
     assert.equal((await call(other.student, 'POST', `/${other.requestId}/settlement-choice`, { option: 'defer_to_installment' })).status, 200);
     const d = await call(other.student, 'POST', `/${other.requestId}/deferred-confirmation`);
     assert.equal(d.status, 200, d.body.message);
     assert.equal((await reload(other.requestId)).settlement.status, 'deferred_to_next_installment');
+  });
+
+  await t.test('R93: an unfinished card payment is settled before a new one starts; a paid one is never paid twice', async () => {
+    // Paid on Stripe but the tab was closed before returning: the next attempt finds and applies it.
+    const { student, requestId } = await makeStudent();
+    await call(student, 'POST', `/${requestId}/settlement-choice`, { option: 'pay_now' });
+    const first = await startCard(student, requestId);
+    stripe.pay(first.sessionId);
+    const sessionsBefore = stripe.sessions.size;
+    const r = await call(student, 'POST', `/${requestId}/pay`, { method: 'gateway' });
+    assert.equal(r.status, 200, r.body.message);
+    assert.equal(r.body.payment.status, 'paid');
+    assert.equal(r.body.payment.recordId, first.recordId);
+    assert.equal(stripe.sessions.size, sessionsBefore); // no second payment page
+    assert.equal(await FinancialRecord.countDocuments({ extraHoursRequest: requestId }), 1);
+
+    // Still open on Stripe: it is closed (cancelled) before a new page opens.
+    const other = await makeStudent();
+    await call(other.student, 'POST', `/${other.requestId}/settlement-choice`, { option: 'pay_now' });
+    const open = await startCard(other.student, other.requestId);
+    const next = await startCard(other.student, other.requestId);
+    assert.notEqual(next.sessionId, open.sessionId);
+    assert.equal(stripe.sessions.get(open.sessionId).status, 'expired');
+    assert.equal((await FinancialRecord.findById(open.recordId).lean()).status, 'cancelled');
+    assert.equal((await FinancialRecord.findById(next.recordId).lean()).payment.attempt, 2);
+  });
+
+  await t.test('R91: two returns from Stripe at once apply and capture the payment once', async () => {
+    const { student, requestId, schedule } = await makeStudent();
+    await call(student, 'POST', `/${requestId}/settlement-choice`, { option: 'pay_now' });
+    const c = await startCard(student, requestId);
+    stripe.pay(c.sessionId);
+    const results = await Promise.all([confirmCard(student, requestId, c.recordId), confirmCard(student, requestId, c.recordId)]);
+    assert.deepEqual(results.map((x) => x.status), [200, 200], JSON.stringify(results.map((x) => x.body)));
+    assert.ok(results.every((x) => x.body.payment.status === 'paid'));
+    assert.equal(await FinancialRecord.countDocuments({ extraHoursRequest: requestId, status: 'succeeded' }), 1);
+    assert.equal((await Schedule.findById(schedule._id).lean()).credit.approvedExtraHours, 3);
+    assert.equal(stripe.intents.get(`pi_test_${c.sessionId}`).status, 'succeeded');
+    assert.equal((await notificationsOf(student)).length, 1);
+  });
+
+  await t.test('R91: an authorized card is released, never charged, when the hours cannot be applied', async () => {
+    const { student, requestId, schedule } = await makeStudent({ courseIdx: [3] }); // CSEN 703 has no free seat
+    await call(student, 'POST', `/${requestId}/settlement-choice`, { option: 'pay_now' });
+    const c = await startCard(student, requestId);
+    stripe.pay(c.sessionId);
+    const r = await confirmCard(student, requestId, c.recordId);
+    assert.equal(r.status, 200, r.body.message);
+    assert.equal(r.body.payment.status, 'failed');
+    assert.match(r.body.payment.failureReason, /No lecture seat is available for CSEN 703.*not charged/);
+    assert.equal(stripe.intents.get(`pi_test_${c.sessionId}`).status, 'canceled'); // authorization released
+    assert.equal((await Schedule.findById(schedule._id).lean()).items.length, 1);
+    assert.equal((await reload(requestId)).settlement.status, 'failed');
+    const [note] = await notificationsOf(student);
+    assert.match(note.message, /not charged/);
+  });
+
+  await t.test('R91: card payments need the Stripe test gateway; the browser never sets the outcome', async () => {
+    const { student, requestId } = await makeStudent();
+    await call(student, 'POST', `/${requestId}/settlement-choice`, { option: 'pay_now' });
+    let r = await call(student, 'POST', `/${requestId}/pay`, { method: 'gateway', gatewayOutcome: 'success' });
+    assert.equal(r.status, 400); assert.match(r.body.message, /comes from the payment gateway/);
+    assert.equal((await call(student, 'GET', '/payment-gateway')).body.configured, true);
+
+    const savedKey = process.env.STRIPE_SECRET_KEY;
+    setGatewayClientForTests(null);
+    delete process.env.STRIPE_SECRET_KEY;
+    try {
+      assert.equal((await call(student, 'GET', '/payment-gateway')).body.configured, false);
+      r = await call(student, 'POST', `/${requestId}/pay`, { method: 'gateway' });
+      assert.equal(r.status, 503); assert.match(r.body.message, /not configured/);
+    } finally {
+      if (savedKey !== undefined) process.env.STRIPE_SECRET_KEY = savedKey;
+      setGatewayClientForTests(stripe);
+    }
+    assert.equal(await FinancialRecord.countDocuments({ extraHoursRequest: requestId }), 0);
+
+    // Another student's attempt, and malformed ids.
+    const c = await startCard(student, requestId);
+    const stranger = await makeStudent();
+    assert.equal((await confirmCard(stranger.student, requestId, c.recordId)).status, 404);
+    assert.equal((await confirmCard(stranger.student, stranger.requestId, c.recordId)).status, 404);
+    assert.equal((await confirmCard(student, requestId, 'nope')).status, 400);
   });
 
   /* ---------------- R92 ---------------- */
@@ -404,7 +528,6 @@ test('R88, R90-R94, R97 extra-hours settlement', { skip: process.env.EXTRA_HOURS
     const ended = new RegExp(`${pastTerm.name} has ended`);
     for (const [path, body] of [
       ['settlement-choice', { option: 'defer_to_installment' }],
-      ['pay', { method: 'gateway', gatewayOutcome: 'failed' }],
       ['pay', { method: 'gateway' }],
       ['pay', { method: 'wallet' }],
     ]) {

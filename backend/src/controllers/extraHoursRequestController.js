@@ -16,6 +16,9 @@ import {
 import httpError from '../utils/httpError.js';
 import personSnapshot from '../utils/personSnapshot.js';
 import {
+  capturePayment, createCheckout, expireCheckout, gatewayConfigured, readCheckout, releasePayment, toMinorUnits,
+} from '../services/paymentGatewayService.js';
+import {
   deferralProblem, hasSettlementDocument, installmentFor, isUnresolvedSettlement, paymentInputProblem,
   paymentProblem, sectionCandidates, settlementDocument, settlementNotification, settlementOptionFor, termEndedProblem,
   unresolvedSettlementFilter, DOCUMENT_RECORD_STATUSES,
@@ -266,7 +269,7 @@ export async function getMyApprovedExtraHoursRequest(req, res) {
 
   const request = await ExtraHoursRequest.findOne({ ...filter, _id: req.params.id })
     .select(`${LIST_FIELDS} courses`)
-    .populate('term', 'name termEnd')
+    .populate('term', 'name termEnd installment')
     .lean();
   // Do not reveal whether another student's request exists or an unapproved request was found.
   if (!request) throw httpError(404, NOT_FOUND);
@@ -275,6 +278,8 @@ export async function getMyApprovedExtraHoursRequest(req, res) {
   res.json({
     ...summary(request),
     settlement: settlementState(request),
+    // R92: the installment a deferral would be added to, shown before the student confirms.
+    installment: request.term ? installmentFor(request.term) : null,
     courses: request.courses.map((course) => ({
       id: String(course._id),
       courseCode: course.courseCode,
@@ -411,25 +416,311 @@ export async function confirmMyExtraHoursDeferral(req, res) {
 }
 
 /* ------------------------------------------------------------------ */
-/* R91 + R93: pay now through the wallet or the sandbox gateway        */
+/* R91 + R93: pay now from the wallet, or by card through Stripe       */
 /* ------------------------------------------------------------------ */
 
-const GATEWAY_FAILURE_NOTES = {
-  [E.SETTLEMENT_STATUS.FAILED]: 'The sandbox gateway declined the payment.',
-  [E.SETTLEMENT_STATUS.CANCELLED]: 'The payment was cancelled at the sandbox gateway.',
+const clientUrl = () => (process.env.CLIENT_URL || 'http://localhost:5173').replace(/\/+$/, '');
+const newReference = (now) => `TXN-${now.getUTCFullYear()}-${randomUUID().slice(0, 12).toUpperCase()}`;
+const receiptNumber = (now) => `RCPT-${now.getUTCFullYear()}-${randomUUID().slice(0, 10).toUpperCase()}`;
+
+async function nextAttempt(requestId, session) {
+  const previous = await FinancialRecord.findOne({ extraHoursRequest: requestId, kind: E.FINANCIAL_RECORD_KINDS.PAYMENT })
+    .sort({ 'payment.attempt': -1, createdAt: -1 }).select('payment.attempt').session(session).lean();
+  return (previous?.payment?.attempt || 0) + 1;
+}
+
+function paymentResult(request, record, extra = {}) {
+  const status = record.status;
+  return {
+    id: String(request._id),
+    payment: {
+      ...paymentSummary(record, request),
+      recordId: String(record._id),
+      recordStatus: status,
+      attempt: record.payment?.attempt ?? null,
+      retryable: [E.FINANCIAL_RECORD_STATUS.FAILED, E.FINANCIAL_RECORD_STATUS.CANCELLED].includes(status),
+      failureReason: record.payment?.failureReason ?? null,
+      ...extra,
+    },
+  };
+}
+
+/**
+ * Marks a payment as succeeded inside `session`: activates the hours and courses (R91), records the
+ * receipt, notifies the student (R117). Throws (rolling everything back) when activation is impossible.
+ */
+async function recordPaymentSuccess({ request, record, student, term, now, session, note }) {
+  const by = personSnapshot(student);
+  const previousStatus = request.settlement.status;
+  record.set({
+    status: E.FINANCIAL_RECORD_STATUS.SUCCEEDED,
+    'payment.paidAt': now,
+    document: { number: receiptNumber(now), issuedAt: now },
+  });
+  record.history.push({ from: record.history.at(-1)?.to, to: E.FINANCIAL_RECORD_STATUS.SUCCEEDED, at: now });
+  await record.save({ session });
+
+  const schedule = await activateExtraHours(request, student, session, now);
+  request.set({
+    schedule: schedule._id,
+    activatedAt: now,
+    'settlement.option': E.SETTLEMENT_OPTIONS.PAY_NOW,
+    'settlement.status': E.SETTLEMENT_STATUS.PAID,
+    'settlement.chosenAt': request.settlement.chosenAt || now,
+    'settlement.settledAt': now,
+    'settlement.activeRecord': record._id,
+  });
+  request.history.push({ from: previousStatus, to: E.SETTLEMENT_STATUS.PAID, by, at: now, note: `${note} (${record.reference}).` });
+  await request.save({ session });
+  await notifyStudent(student._id, request, {
+    outcome: 'paid', amount: record.amount, currency: record.currency, termName: term.name, reference: record.reference,
+  }, session);
+}
+
+// R91: wallet payment in one transaction. Requires a sufficient balance; no split payments.
+async function payFromWallet(req) {
+  let result;
+  await mongoose.connection.transaction(async (session) => {
+    const request = await lockedRequest(req, session);
+    const problem = paymentProblem(request);
+    if (problem) throw httpError(409, problem);
+    const term = await openTermOf(request, session);
+    const student = await loadStudent(req.user._id, session);
+    const now = new Date();
+    const reference = newReference(now);
+
+    // Conditional $inc, so the balance never goes negative even with two payments at once.
+    const updated = await Student.findOneAndUpdate(
+      { _id: student._id, walletBalance: { $gte: request.totalCost } },
+      { $inc: { walletBalance: -request.totalCost } },
+      { new: true, session },
+    ).select('walletBalance').lean();
+    if (!updated) throw httpError(402, 'Your wallet balance is not sufficient for this request.');
+    const walletTransaction = new WalletTransaction({
+      student: student._id,
+      type: E.WALLET_TX_TYPES.DEBIT,
+      reason: E.WALLET_TX_REASONS.PAYMENT,
+      amount: request.totalCost,
+      balanceAfter: updated.walletBalance,
+      extraHoursRequest: request._id,
+      reference,
+    });
+    const attempt = await nextAttempt(request._id, session);
+    const record = new FinancialRecord({
+      kind: E.FINANCIAL_RECORD_KINDS.PAYMENT,
+      reference,
+      student: student._id,
+      studentSnapshot: personSnapshot(student),
+      extraHoursRequest: request._id,
+      term: request.term,
+      amount: request.totalCost,
+      currency: request.currency,
+      status: E.FINANCIAL_RECORD_STATUS.INITIATED,
+      payment: { method: E.PAYMENT_METHODS.WALLET, attempt, walletTransaction: walletTransaction._id },
+      idempotencyKey: `extra-hours:${request._id}:wallet:${attempt}`,
+      history: [{ to: E.FINANCIAL_RECORD_STATUS.INITIATED, by: personSnapshot(student), at: now }],
+    });
+    walletTransaction.financialRecord = record._id;
+    await walletTransaction.save({ session });
+    await recordPaymentSuccess({ request, record, student, term, now, session, note: 'Wallet payment succeeded' });
+    result = paymentResult(request, record);
+  });
+  return result;
+}
+
+const UNSUCCESSFUL_NOTES = {
+  [E.FINANCIAL_RECORD_STATUS.FAILED]: 'The card payment was declined.',
+  [E.FINANCIAL_RECORD_STATUS.CANCELLED]: 'The card payment was cancelled on the payment page.',
 };
 
 /**
- * Body: { method: 'wallet' | 'gateway', gatewayOutcome?: 'success' | 'failed' | 'cancelled' }.
- * The gateway is a sandbox: `gatewayOutcome` simulates its answer (default success). No card data is
- * read or stored (R91). A failed / cancelled attempt can be retried, each retry is a new record (R93).
+ * Settles a card attempt that did not succeed (declined, cancelled, expired, or could not be applied).
+ * The request becomes Failed / Cancelled, so the student can retry or switch (R90, R93), and is notified.
+ * Does nothing when the attempt was already settled (idempotent).
+ */
+async function recordPaymentUnsuccessful(req, recordId, status, reason) {
+  let result;
+  await mongoose.connection.transaction(async (session) => {
+    const request = await lockedRequest(req, session);
+    const record = await FinancialRecord.findOne({ _id: recordId, extraHoursRequest: request._id }).session(session);
+    if (!record) throw httpError(404, 'Payment attempt not found.');
+    if (record.status !== E.FINANCIAL_RECORD_STATUS.INITIATED) { result = paymentResult(request, record); return; }
+    const student = await loadStudent(req.user._id, session);
+    const now = new Date();
+    const failureReason = reason || UNSUCCESSFUL_NOTES[status];
+    record.set({ status, 'payment.failureReason': failureReason });
+    record.history.push({ from: E.FINANCIAL_RECORD_STATUS.INITIATED, to: status, at: now, note: failureReason });
+    await record.save({ session });
+    // Only an unsettled request takes the attempt's outcome; a request settled meanwhile keeps its status.
+    if (isUnresolvedSettlement(request)) {
+      const previousStatus = request.settlement.status;
+      request.set({ 'settlement.status': status, 'settlement.settledAt': null, 'settlement.activeRecord': null });
+      request.history.push({ from: previousStatus, to: status, by: personSnapshot(student), at: now, note: `${failureReason} (${record.reference})` });
+      await request.save({ session });
+      const term = await AcademicTerm.findById(request.term).select('name').session(session).lean();
+      await notifyStudent(student._id, request, {
+        outcome: status, amount: record.amount, currency: record.currency, termName: term?.name, reference: record.reference,
+        reason: reason || undefined, // a specific reason replaces the generic declined / cancelled text
+      }, session);
+    }
+    result = paymentResult(request, record);
+  });
+  return result;
+}
+
+/**
+ * Applies an authorized card payment: activates and records it in a transaction, and captures the money
+ * from Stripe only inside that transaction, so either both happen or neither. If the hours cannot be
+ * applied (no seat, term ended, request settled meanwhile) the authorization is released: never charged.
+ */
+async function applyAuthorizedPayment(req, recordId, checkout) {
+  try {
+    let result;
+    await mongoose.connection.transaction(async (session) => {
+      const request = await lockedRequest(req, session);
+      const record = await FinancialRecord.findOne({ _id: recordId, extraHoursRequest: request._id }).session(session);
+      if (!record) throw httpError(404, 'Payment attempt not found.');
+      if (record.status !== E.FINANCIAL_RECORD_STATUS.INITIATED) { result = paymentResult(request, record); return; }
+      if (checkout.amount !== toMinorUnits(record.amount) || checkout.currency !== String(record.currency).toLowerCase()) {
+        throw httpError(409, 'The amount authorized on the payment page does not match this request.');
+      }
+      const problem = paymentProblem(request);
+      if (problem) throw httpError(409, problem);
+      const term = await openTermOf(request, session);
+      const student = await loadStudent(req.user._id, session);
+      record.set('payment.gatewayTransactionId', checkout.paymentIntentId);
+      await recordPaymentSuccess({ request, record, student, term, now: new Date(), session, note: 'Card payment succeeded' });
+      // Last step before commit: take the money. A failure here rolls the whole payment back.
+      if (!checkout.captured) await capturePayment(checkout.paymentIntentId, String(record._id));
+      result = paymentResult(request, record);
+    });
+    return result;
+  } catch (error) {
+    if (error.status && error.status < 500) {
+      await releasePayment(checkout.paymentIntentId);
+      return recordPaymentUnsuccessful(req, recordId, E.FINANCIAL_RECORD_STATUS.FAILED,
+        `${error.message} Your card was not charged.`);
+    }
+    throw error;
+  }
+}
+
+/**
+ * Reads a card attempt's real state from Stripe and settles it. `cancel`: the student left the payment
+ * page, so an open checkout is closed first. Returns { pending: true } while the student is still paying.
+ */
+async function resolveCardAttempt(req, record, { cancel = false } = {}) {
+  const sessionId = record.payment?.gatewaySessionId;
+  if (!sessionId) {
+    return recordPaymentUnsuccessful(req, record._id, E.FINANCIAL_RECORD_STATUS.FAILED, 'The payment page could not be opened.');
+  }
+  let checkout = await readCheckout(sessionId);
+  if (checkout.metadata.recordId && checkout.metadata.recordId !== String(record._id)) {
+    throw httpError(409, 'This payment page belongs to another payment attempt.');
+  }
+  // Stripe stops reporting a decline once the page is closed, so keep what it said while it was open.
+  let declineMessage = checkout.declineMessage;
+  if (checkout.state === 'open' && cancel) {
+    await expireCheckout(sessionId);
+    checkout = await readCheckout(sessionId);
+    declineMessage = checkout.declineMessage || declineMessage;
+  }
+  if (checkout.state === 'authorized') return applyAuthorizedPayment(req, record._id, checkout);
+  if (checkout.state === 'open') {
+    const request = await ExtraHoursRequest.findById(record.extraHoursRequest).select('settlement').lean();
+    return { ...paymentResult(request, record), pending: true };
+  }
+  // R93: a card declined on Stripe's page is Failed; leaving without trying a card is Cancelled.
+  const declined = checkout.state === 'declined' || Boolean(declineMessage);
+  const status = declined ? E.FINANCIAL_RECORD_STATUS.FAILED : E.FINANCIAL_RECORD_STATUS.CANCELLED;
+  const reason = declined && declineMessage ? `The card payment was declined: ${declineMessage}` : undefined;
+  return recordPaymentUnsuccessful(req, record._id, status, reason);
+}
+
+const openCardAttempts = (requestId, studentId) => FinancialRecord.find({
+  extraHoursRequest: requestId,
+  student: studentId,
+  kind: E.FINANCIAL_RECORD_KINDS.PAYMENT,
+  'payment.method': E.PAYMENT_METHODS.GATEWAY,
+  status: E.FINANCIAL_RECORD_STATUS.INITIATED,
+}).sort({ createdAt: 1 }).lean();
+
+// R91/R93: opens a Stripe Checkout page for the approved amount. Returns { payment: { checkoutUrl } }.
+async function startCardPayment(req) {
+  if (!gatewayConfigured()) throw httpError(503, 'Card payments are not available: the Stripe test gateway is not configured on the server.');
+
+  // An earlier attempt the student never finished: settle it first. If it was in fact paid, stop here,
+  // so the same request is never paid twice; an open page is closed before a new one opens (R93).
+  for (const earlier of await openCardAttempts(req.params.id, req.user._id)) {
+    // eslint-disable-next-line no-await-in-loop
+    const settled = await resolveCardAttempt(req, earlier, { cancel: true });
+    if (settled.payment?.status === E.SETTLEMENT_STATUS.PAID) return settled;
+  }
+
+  let record;
+  let request;
+  let student;
+  await mongoose.connection.transaction(async (session) => {
+    request = await lockedRequest(req, session);
+    const problem = paymentProblem(request);
+    if (problem) throw httpError(409, problem);
+    await openTermOf(request, session);
+    // Serializes two clicks: both write the request, so the second retries and sees the first attempt.
+    const locked = await ExtraHoursRequest.updateOne({ _id: request._id, __v: request.__v }, { $inc: { __v: 1 } }, { session });
+    if (locked.modifiedCount !== 1) throw httpError(409, 'This request changed. Refresh and try again.');
+    if (await FinancialRecord.exists({ extraHoursRequest: request._id, status: E.FINANCIAL_RECORD_STATUS.INITIATED }).session(session)) {
+      throw httpError(409, 'A card payment for this request is already in progress.');
+    }
+    student = await loadStudent(req.user._id, session);
+    const now = new Date();
+    const attempt = await nextAttempt(request._id, session);
+    [record] = await FinancialRecord.create([{
+      kind: E.FINANCIAL_RECORD_KINDS.PAYMENT,
+      reference: newReference(now),
+      student: student._id,
+      studentSnapshot: personSnapshot(student),
+      extraHoursRequest: request._id,
+      term: request.term,
+      amount: request.totalCost,
+      currency: request.currency,
+      status: E.FINANCIAL_RECORD_STATUS.INITIATED,
+      payment: { method: E.PAYMENT_METHODS.GATEWAY, attempt, gatewayProvider: 'stripe_test' },
+      idempotencyKey: `extra-hours:${request._id}:gateway:${attempt}`,
+      history: [{ to: E.FINANCIAL_RECORD_STATUS.INITIATED, by: personSnapshot(student), at: now, note: 'Redirected to the Stripe test payment page.' }],
+    }], { session });
+  });
+
+  const returnUrl = (outcome) => `${clientUrl()}/student/extra-hours/${request._id}?checkout=${outcome}&record=${record._id}`;
+  let checkout;
+  try {
+    checkout = await createCheckout({
+      recordId: String(record._id),
+      requestId: String(request._id),
+      studentId: String(student._id),
+      amount: record.amount,
+      currency: record.currency,
+      description: `Extra credit hours: ${request.courses.map((c) => c.courseCode).join(', ')} (${record.reference})`,
+      customerEmail: student.email,
+      successUrl: returnUrl('return'),
+      cancelUrl: returnUrl('cancel'),
+    });
+  } catch (error) {
+    await recordPaymentUnsuccessful(req, record._id, E.FINANCIAL_RECORD_STATUS.FAILED, `The payment page could not be opened: ${error.message}`);
+    throw error;
+  }
+  await FinancialRecord.updateOne({ _id: record._id }, { $set: { 'payment.gatewaySessionId': checkout.id } });
+  return { id: String(request._id), payment: { status: 'redirect', recordId: String(record._id), checkoutUrl: checkout.url } };
+}
+
+/**
+ * POST /:id/pay — body { method: 'wallet' | 'gateway' }. Wallet: settled at once. Gateway: returns the
+ * Stripe Checkout URL to send the student to; the result is confirmed when they come back (below).
  */
 export async function payMyExtraHoursRequest(req, res) {
   const filter = approvedRequestsFor(req.user);
   assertRequestId(req.params.id);
   const method = req.body?.method;
-  const gatewayOutcome = req.body?.gatewayOutcome ?? 'success';
-  const inputProblem = paymentInputProblem(method, gatewayOutcome);
+  const inputProblem = paymentInputProblem(method, req.body?.gatewayOutcome);
   if (inputProblem) throw httpError(400, inputProblem);
 
   const current = await ExtraHoursRequest.findOne({ ...filter, _id: req.params.id });
@@ -438,120 +729,47 @@ export async function payMyExtraHoursRequest(req, res) {
   if (early) throw httpError(409, early);
   await openTermOf(current);
 
-  const succeeded = gatewayOutcome === 'success';
-  let result;
-  await mongoose.connection.transaction(async (session) => {
-    const request = await lockedRequest(req, session);
-    const problem = paymentProblem(request);
-    if (problem) throw httpError(409, problem);
-    // Also refuses a failed / cancelled sandbox attempt, so nothing is recorded for a finished term.
-    const term = await openTermOf(request, session);
-
-    const student = await loadStudent(req.user._id, session);
-    const previous = await FinancialRecord.findOne({ extraHoursRequest: request._id, kind: E.FINANCIAL_RECORD_KINDS.PAYMENT })
-      .sort({ 'payment.attempt': -1, createdAt: -1 }).select('payment.attempt').session(session).lean();
-    const attempt = (previous?.payment?.attempt || 0) + 1;
-    const now = new Date();
-    const by = personSnapshot(student);
-    const reference = `TXN-${now.getUTCFullYear()}-${randomUUID().slice(0, 12).toUpperCase()}`;
-    const recordStatus = succeeded ? E.FINANCIAL_RECORD_STATUS.SUCCEEDED : gatewayOutcome;
-    const settlementStatus = succeeded ? E.SETTLEMENT_STATUS.PAID : gatewayOutcome;
-    const previousStatus = request.settlement.status;
-
-    let walletTransaction;
-    if (method === E.PAYMENT_METHODS.WALLET) {
-      // R91: requires a sufficient balance; no split payments. Conditional $inc, so it never goes negative.
-      const updated = await Student.findOneAndUpdate(
-        { _id: student._id, walletBalance: { $gte: request.totalCost } },
-        { $inc: { walletBalance: -request.totalCost } },
-        { new: true, session },
-      ).select('walletBalance').lean();
-      if (!updated) throw httpError(402, 'Your wallet balance is not sufficient for this request.');
-      walletTransaction = new WalletTransaction({
-        student: student._id,
-        type: E.WALLET_TX_TYPES.DEBIT,
-        reason: E.WALLET_TX_REASONS.PAYMENT,
-        amount: request.totalCost,
-        balanceAfter: updated.walletBalance,
-        extraHoursRequest: request._id,
-        reference,
-      });
-    }
-
-    const isGateway = method === E.PAYMENT_METHODS.GATEWAY;
-    const record = new FinancialRecord({
-      kind: E.FINANCIAL_RECORD_KINDS.PAYMENT,
-      reference,
-      student: student._id,
-      studentSnapshot: by,
-      extraHoursRequest: request._id,
-      term: request.term,
-      amount: request.totalCost,
-      currency: request.currency,
-      status: recordStatus,
-      payment: {
-        method,
-        attempt,
-        // Only the gateway's opaque transaction id is kept (R91): never card numbers, CVVs or passwords.
-        ...(isGateway ? { gatewayProvider: 'sandbox', gatewayTransactionId: `SANDBOX-${randomUUID()}` } : {}),
-        ...(walletTransaction ? { walletTransaction: walletTransaction._id } : {}),
-        ...(succeeded ? { paidAt: now } : { failureReason: GATEWAY_FAILURE_NOTES[gatewayOutcome] }),
-      },
-      ...(succeeded ? {
-        document: { number: `RCPT-${now.getUTCFullYear()}-${randomUUID().slice(0, 10).toUpperCase()}`, issuedAt: now },
-      } : {}),
-      idempotencyKey: `extra-hours:${request._id}:${method}:${attempt}`,
-      // The record's own history (R101): a gateway attempt starts as initiated and the gateway settles it.
-      history: isGateway
-        ? [
-          { to: E.FINANCIAL_RECORD_STATUS.INITIATED, by, at: now },
-          { from: E.FINANCIAL_RECORD_STATUS.INITIATED, to: recordStatus, at: now, note: GATEWAY_FAILURE_NOTES[gatewayOutcome] },
-        ]
-        : [{ to: E.FINANCIAL_RECORD_STATUS.SUCCEEDED, by, at: now }],
-    });
-    await record.save({ session });
-    if (walletTransaction) {
-      walletTransaction.financialRecord = record._id;
-      await walletTransaction.save({ session });
-    }
-
-    // R91: the approved hours and courses apply only after a successful payment.
-    const schedule = succeeded ? await activateExtraHours(request, student, session, now) : null;
-    request.set({
-      ...(schedule ? { schedule: schedule._id, activatedAt: now } : {}),
-      'settlement.option': E.SETTLEMENT_OPTIONS.PAY_NOW,
-      'settlement.status': settlementStatus,
-      'settlement.chosenAt': request.settlement.chosenAt || now,
-      'settlement.settledAt': succeeded ? now : null,
-      'settlement.activeRecord': succeeded ? record._id : null,
-    });
-    request.history.push({
-      from: previousStatus,
-      to: settlementStatus,
-      by,
-      at: now,
-      note: succeeded
-        ? `${isGateway ? 'Sandbox gateway' : 'Wallet'} payment succeeded (${reference}).`
-        : `${GATEWAY_FAILURE_NOTES[gatewayOutcome]} (${reference})`,
-    });
-    await request.save({ session });
-    await notifyStudent(student._id, request, {
-      outcome: settlementStatus, amount: record.amount, currency: record.currency, termName: term.name, reference,
-    }, session);
-    result = {
-      id: String(request._id),
-      payment: {
-        ...paymentSummary(record, request),
-        recordId: String(record._id),
-        recordStatus: record.status,
-        attempt,
-        retryable: !succeeded,
-      },
-    };
-  });
-
+  const result = method === E.PAYMENT_METHODS.WALLET ? await payFromWallet(req) : await startCardPayment(req);
   res.set('Cache-Control', 'private, no-store');
   res.json(result);
+}
+
+/**
+ * POST /:id/pay/confirm — body { recordId, cancelled?: boolean }. Called when the student comes back from
+ * Stripe (or to check an unfinished payment). The outcome is read from Stripe, never from the browser.
+ */
+export async function confirmMyCardPayment(req, res) {
+  const filter = approvedRequestsFor(req.user);
+  assertRequestId(req.params.id);
+  const recordId = req.body?.recordId;
+  if (typeof recordId !== 'string' || !mongoose.isObjectIdOrHexString(recordId)) throw httpError(400, 'Invalid payment attempt ID.');
+  if (!(await ExtraHoursRequest.exists({ ...filter, _id: req.params.id }))) throw httpError(404, NOT_FOUND);
+  const record = await FinancialRecord.findOne({
+    _id: recordId,
+    student: req.user._id,
+    extraHoursRequest: req.params.id,
+    kind: E.FINANCIAL_RECORD_KINDS.PAYMENT,
+    'payment.method': E.PAYMENT_METHODS.GATEWAY,
+  }).lean();
+  if (!record) throw httpError(404, 'Payment attempt not found.');
+
+  let result;
+  if (record.status !== E.FINANCIAL_RECORD_STATUS.INITIATED) {
+    // Already settled (a refresh or a second tab): report it again.
+    const request = await ExtraHoursRequest.findById(req.params.id).select('settlement').lean();
+    result = paymentResult(request, record);
+  } else {
+    result = await resolveCardAttempt(req, record, { cancel: req.body?.cancelled === true });
+  }
+  res.set('Cache-Control', 'private, no-store');
+  res.json(result);
+}
+
+// GET /payment-gateway: whether card payments can be offered (Stripe test key configured).
+export function getPaymentGatewayStatus(req, res) {
+  approvedRequestsFor(req.user);
+  res.set('Cache-Control', 'private, no-store');
+  res.json({ configured: gatewayConfigured(), provider: 'stripe', mode: 'test' });
 }
 
 /* ------------------------------------------------------------------ */

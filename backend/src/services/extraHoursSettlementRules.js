@@ -45,18 +45,13 @@ export function termEndedProblem(term, now = new Date()) {
   return null;
 }
 
-export const SANDBOX_OUTCOMES = Object.freeze(['success', E.SETTLEMENT_STATUS.FAILED, E.SETTLEMENT_STATUS.CANCELLED]);
-
 /**
  * R91/R93: input error for a payment body, or null (checked before any database read).
- * The sandbox outcome simulates the third-party gateway only; a wallet payment never reaches a gateway.
+ * A card payment's outcome comes from the gateway (Stripe), never from the client.
  */
 export function paymentInputProblem(method, gatewayOutcome) {
   if (!E.values(E.PAYMENT_METHODS).includes(method)) return 'Choose wallet or gateway as the payment method.';
-  if (!SANDBOX_OUTCOMES.includes(gatewayOutcome)) return 'Invalid sandbox gateway outcome.';
-  if (method !== E.PAYMENT_METHODS.GATEWAY && gatewayOutcome !== 'success') {
-    return 'A sandbox gateway outcome applies only to gateway payments.';
-  }
+  if (gatewayOutcome !== undefined) return 'The payment outcome comes from the payment gateway, not from the request.';
   return null;
 }
 
@@ -184,7 +179,7 @@ const dueDate = (value) => (value
  * declined / cancelled at the gateway, deferral confirmed). Returns { type, title, message, link }.
  * `outcome`: 'paid' | 'failed' | 'cancelled' | 'deferred'.
  */
-export function settlementNotification({ outcome, requestId, amount, currency, termName, reference, installment }) {
+export function settlementNotification({ outcome, requestId, amount, currency, termName, reference, installment, reason }) {
   const what = `${egp(amount, currency)} for your ${termName ? `${termName} ` : ''}extra hours`;
   const link = `/student/extra-hours/${requestId}`;
   if (outcome === 'paid') {
@@ -204,10 +199,20 @@ export function settlementNotification({ outcome, requestId, amount, currency, t
       link,
     };
   }
+  const nextStep = 'You can retry, pay from your wallet or add the amount to your next installment.';
+  if (reason) {
+    // e.g. authorized but not applied (no seat left), so the authorization was released.
+    return {
+      type: E.NOTIFICATION_TYPES.PAYMENT_FAILED,
+      title: /declined/i.test(reason) ? 'Extra-hours payment declined' : 'Extra-hours payment not completed',
+      message: `Your payment of ${what} did not go through (${reference}). ${reason} ${nextStep}`,
+      link,
+    };
+  }
   return {
     type: E.NOTIFICATION_TYPES.PAYMENT_FAILED,
     title: outcome === E.SETTLEMENT_STATUS.CANCELLED ? 'Extra-hours payment cancelled' : 'Extra-hours payment declined',
-    message: `Your payment of ${what} was ${outcome === E.SETTLEMENT_STATUS.CANCELLED ? 'cancelled at the gateway' : 'declined by the gateway'} (${reference}). Nothing was charged and the courses are not active yet. You can retry, pay from your wallet or add the amount to your next installment.`,
+    message: `Your payment of ${what} was ${outcome === E.SETTLEMENT_STATUS.CANCELLED ? 'cancelled before it was completed' : 'declined'} (${reference}). Nothing was charged and the courses are not active yet. ${nextStep}`,
     link,
   };
 }
