@@ -1,4 +1,5 @@
 import Schedule from '../models/Schedule.js';
+import Section from '../models/Section.js';
 import mongoose from 'mongoose';
 import { Student } from '../models/User.js'; // Adjust path
 import ScheduleActivity from '../models/ScheduleActivity.js';
@@ -58,6 +59,68 @@ export const mapToGridEvents = (list = []) => {
 /** The term My Schedule shows: the student's workflow term, else the current term. Also used by calendar sync (R116). */
 export async function activeTermFor(student) {
   return student.workflow?.term ?? (await getCurrentTerm())._id;
+}
+
+const WEEKDAY_CODES = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+
+export async function fetchUpcomingSlots(user) {
+  const term = await getCurrentTerm();
+  if (!term) return { slot: null };
+
+  const sections = await Section.find({
+    term: term._id,
+    $or: [
+      { 'instructor.email': String(user.email).toLowerCase() },
+      { 'instructor.user': user._id },
+    ],
+  })
+    .populate('course', 'code name')
+    .populate('offering', 'courseCode instructors')
+    .lean();
+
+  const now = new Date();
+  const nowMinutes = (now.getHours() * 60) + now.getMinutes();
+  const candidates = [];
+
+  for (const section of sections) {
+    for (const meeting of section.meetings || []) {
+      const meetingDayIndex = WEEKDAY_CODES.indexOf(meeting.day);
+      if (meetingDayIndex < 0) continue;
+      const startMinutes = meeting.startMinute
+        ?? (meeting.startTime ? Number(meeting.startTime.split(':')[0]) * 60 + Number(meeting.startTime.split(':')[1]) : null);
+      if (startMinutes == null) continue;
+
+      const occurrence = new Date(now);
+      occurrence.setSeconds(0, 0);
+      occurrence.setDate(now.getDate() + ((meetingDayIndex - now.getDay() + 7) % 7));
+      occurrence.setHours(Math.floor(startMinutes / 60), startMinutes % 60, 0, 0);
+      if (occurrence.getTime() <= now.getTime()) {
+        const jsTodayIndex = now.getDay();
+        if (meetingDayIndex === jsTodayIndex && startMinutes > nowMinutes) {
+          // Already handled below; occurrence remains in the past only for elapsed time.
+        } else {
+          occurrence.setDate(occurrence.getDate() + 7);
+        }
+      }
+
+      candidates.push({
+        courseCode: section.course?.code || section.offering?.courseCode || '',
+        courseName: section.course?.name || '',
+        type: section.type,
+        label: section.label || `${section.type} ${section.groupNumber}`,
+        day: meeting.day,
+        startTime: meeting.startTime || `${String(Math.floor(startMinutes / 60)).padStart(2, '0')}:${String(startMinutes % 60).padStart(2, '0')}`,
+        endTime: meeting.endTime || (meeting.endMinute != null
+          ? `${String(Math.floor(meeting.endMinute / 60)).padStart(2, '0')}:${String(meeting.endMinute % 60).padStart(2, '0')}`
+          : ''),
+        room: meeting.room || '',
+        occurrence: occurrence.toISOString(),
+      });
+    }
+  }
+
+  candidates.sort((a, b) => new Date(a.occurrence) - new Date(b.occurrence));
+  return { slot: candidates[0] || null };
 }
 
 export async function fetchAndFormatSchedule(studentId, userRole, scheduleId) {

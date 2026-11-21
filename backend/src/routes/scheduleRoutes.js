@@ -1,7 +1,7 @@
 import express from 'express';
 import {
   createAdvisingDraft, getEligibleCoursesForAdvisingDraft,
-  getStudentSchedule, getStudentScheduleVersions, getCourseScheduleForStudent,
+  getStudentSchedule, getStudentScheduleVersions, getCourseScheduleForStudent, getUpcomingSlots,
   markScheduleReadyForReview, processSchedule, reopenAdvisingSchedule,
 } from '../controllers/scheduleController.js';
 import { deleteItemSlot, getItemSlots, putItemSlot } from '../controllers/advisingSlotController.js';
@@ -30,6 +30,9 @@ router.get(
  * - Staff can view a specific student's schedule at `/:studentId`
  */
 router.get('/', requireAuth, getStudentSchedule);
+
+// Get the logged-in user's next assigned teaching slot.
+router.get('/upcoming/me', requireAuth, getUpcomingSlots);
 
 // Req 80: only Advisors and Coordinators can expose a completed advising draft to its student.
 router.patch(
