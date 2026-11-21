@@ -32,7 +32,7 @@ function RequestCost({ request, actions }) {
 
 function HistoryEvent({ entry }) {
   const automatic = !entry.by || (entry.from === 'not_applicable' && entry.to === 'awaiting_payment_choice');
-  return <li className="relative space-y-1 border-l border-gray-300 pb-5 pl-5 before:absolute before:-left-1 before:top-2 before:h-2 before:w-2 before:rounded-full before:bg-gray-500 last:pb-1">
+  return <li className="relative space-y-1 border-l border-gray-300 pb-5 pl-5 before:absolute before:-left-1 before:top-2 before:h-2 before:w-2 before:rounded-full before:bg-gray-500 last:pb-1">  
     <p className="font-semibold text-gray-900">{statusLabel(entry.to)}</p>
     <p className="break-words text-sm text-gray-600">
       {automatic && 'System · '}{entry.by?.fullName ? entry.by.fullName + ' · ' : ''}{dateTime(entry.at)} (Cairo)
