@@ -51,7 +51,7 @@ export default function SlotChangeReviewPage() {
             </div>
             <div className="flex shrink-0 flex-wrap gap-2"><Button variant="secondary" icon={RotateCcw} onClick={list.reset} disabled={!filtered}>Reset all filters</Button></div>
           </div>
-          <div role="group" aria-label="Request filters" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          <div role="group" aria-label="Request filters" className={`grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 ${coordinator ? 'xl:grid-cols-5' : 'xl:grid-cols-4'}`}>
             {filter('status', 'Request status', optionsFrom(SLOT_CHANGE_STATUS_LABELS), 'All statuses')}
             {coordinator && filter('advisor', 'Advisor', [...options.advisors.map((advisor) => ({ value: String(advisor.id), label: advisor.inAdvising ? advisor.fullName : `${advisor.fullName} (removed from advising)` })), { value: 'unassigned', label: 'Unassigned' }], 'All advisors')}
             {filter('course', 'Course', options.courses.map((course) => ({ value: String(course.id), label: `${course.code} - ${course.name}` })), 'All courses')}

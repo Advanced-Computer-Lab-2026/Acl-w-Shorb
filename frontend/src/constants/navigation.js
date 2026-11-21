@@ -11,7 +11,6 @@ import {
   GraduationCap,
   LayoutDashboard,
   LayoutTemplate,
-  ListX,
   Repeat,
   ReceiptText,
   UserCog,
@@ -19,6 +18,7 @@ import {
   UsersRound,
   WalletCards,
   History,
+  Inbox,
 } from 'lucide-react';
 import { ROLES } from './roles';
 import { STUDENT_TYPES } from './student';
@@ -60,14 +60,10 @@ export const NAV_LINKS = Object.freeze({
     { to: '/advisor/graduation-plans', label: 'Graduation Plans', icon: GraduationCap, end: false },
   ],
   [ROLES.COORDINATOR]: [
-    { to: '/slot-change-requests', label: 'Slot-change Requests', icon: CalendarClock, end: false },
-    { to: '/coordinator', label: 'Pending Work', icon: LayoutDashboard, end: true },
+    { to: '/coordinator', label: 'Dashboard', icon: LayoutDashboard, end: true },
+    { to: '/coordinator/requests', label: 'Requests', icon: Inbox, end: false },
     { to: '/students', label: 'Student Management', icon: UsersRound, end: false },
-    { to: '/coordinator/mandatory-removal-requests', label: 'Mandatory Removals', icon: ListX, end: false },
     { to: '/coordinator/advisors', label: 'Advisor Management', icon: UserCheck, end: true },
-    { to: '/extra-hours', label: 'Extra-hours Requests', icon: BookOpen, end: false },
-    { to: '/coordinator/exit-exams', label: 'Exit Exam Requests', icon: ClipboardCheck, end: true },
-    { to: '/coordinator/graduation-plans', label: 'Graduation Plans', icon: GraduationCap, end: false },
     { to: '/coordinator/templates', label: 'Schedule Templates', icon: LayoutTemplate, end: false },
     { to: '/financial-records', label: 'Financial Records', icon: ReceiptText, end: true },
     { to: '/schedule-activity', label: 'Schedule Activity', icon: History, end: true },
