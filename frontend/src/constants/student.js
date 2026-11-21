@@ -12,6 +12,7 @@ export const EXTRA_HOURS_SETTLEMENT_OPTION_LABELS = Object.freeze({
 });
 export const EXTRA_HOURS_SETTLEMENT_STATUS = Object.freeze({
   AWAITING_PAYMENT_CHOICE: 'awaiting_payment_choice',
+  PAID: 'paid',
   FAILED: 'failed',
   CANCELLED: 'cancelled',
 });

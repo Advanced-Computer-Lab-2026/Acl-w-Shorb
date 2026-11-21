@@ -19,8 +19,7 @@ export const notificationPolicies = Object.freeze({
   schedule_processed: student('Your schedule has been processed', 'View schedule', () => '/student/schedule', null),
   schedule_reopened: student('Your schedule has been reopened', 'View schedule', () => '/student/schedule'),
   slot_change_decided: student('Your slot-change request was decided', 'View slot-change requests', () => '/student/slot-changes/new'),
-  extra_hours_decided: student('Your extra-hours request was decided', 'View extra-hours request', (c) => c.decision === E.DECISION_STATUS.APPROVED
-    ? `/student/extra-hours/${c.entity.id}` : requestInfoLink(c)),
+  extra_hours_decided: student('Your extra-hours request was decided', 'View extra-hours request', requestInfoLink),
   payment_succeeded: student('Your payment succeeded', 'View extra-hours request', requestInfoLink),
   payment_failed: student('Your payment did not complete', 'View extra-hours request', requestInfoLink),
   deferred_charge_created: student('Your deferred charge was confirmed', 'View extra-hours request', requestInfoLink),
@@ -44,13 +43,12 @@ export async function resolveNotificationLinks(notifications) {
   const records = financialIds.length ? await FinancialRecord.find({ _id: { $in: financialIds } }).select('extraHoursRequest').lean() : [];
   const requestFor = new Map(records.map((record) => [String(record._id), record.extraHoursRequest]));
   const decisionIds = notifications.filter((n) => n.type === 'extra_hours_decided' && n.entity?.kind === 'ExtraHoursRequest').map((n) => n.entity.id);
-  const requests = decisionIds.length ? await ExtraHoursRequest.find({ _id: { $in: decisionIds } }).select('decision.status cancellation.cancelledAt revokedAt').lean() : [];
+  const requests = decisionIds.length ? await ExtraHoursRequest.find({ _id: { $in: decisionIds } }).select('_id').lean() : [];
   const byId = new Map(requests.map((request) => [String(request._id), request]));
   return notifications.map((notification) => {
     if (notification.type === 'extra_hours_decided' && notification.entity?.kind === 'ExtraHoursRequest') {
       const request = byId.get(String(notification.entity.id));
-      const payable = request?.decision?.status === E.DECISION_STATUS.APPROVED && !request.cancellation?.cancelledAt && !request.revokedAt;
-      return { ...notification, link: request ? payable ? `/student/extra-hours/${request._id}` : `/extra-hours/${request._id}` : null };
+      return { ...notification, link: request ? `/extra-hours/${request._id}` : null };
     }
     if (financialRequestEvents.includes(notification.type) && notification.entity?.kind === 'FinancialRecord') {
       return { ...notification, link: requestInfoLink({ entity: notification.entity, extraHoursRequestId: requestFor.get(String(notification.entity.id)) }) };

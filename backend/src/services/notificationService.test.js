@@ -100,7 +100,7 @@ test('extra-hours decisions and financial outcomes link to the correct request v
   t.mock.method(Notification, 'updateOne', async (filter, update) => links.push(update.$setOnInsert.link));
   await notify('extra_hours_decided', { ...context, decision: 'approved' });
   await notify('extra_hours_decided', { ...context, decision: 'rejected' });
-  assert.equal(links[0], `/student/extra-hours/${context.entity.id}`);
+  assert.equal(links[0], `/extra-hours/${context.entity.id}`);
   assert.equal(links[1], `/extra-hours/${context.entity.id}`);
   for (const type of ['payment_succeeded', 'payment_failed', 'deferred_charge_cancelled', 'deferred_charge_created']) {
     await notify(type, { ...context, entity: { kind: 'FinancialRecord', id: 'financial-record-id' }, extraHoursRequestId: 'actual-request-id' });
@@ -111,19 +111,19 @@ test('extra-hours decisions and financial outcomes link to the correct request v
 });
 
 test('existing notification links resolve by persisted request state and financial record relationship', async (t) => {
-  const decision = { type: 'extra_hours_decided', entity: { kind: 'ExtraHoursRequest', id: 'request' }, link: '/extra-hours/request' };
+  const decision = { type: 'extra_hours_decided', entity: { kind: 'ExtraHoursRequest', id: 'request' }, link: '/student/extra-hours/request' };
   const payment = { type: 'payment_failed', entity: { kind: 'FinancialRecord', id: 'transaction' }, link: '/student/transaction-history' };
   const refund = { type: 'refund_issued', link: '/student/transaction-history' };
   let request = { _id: 'request', decision: { status: 'approved' } };
   t.mock.method(FinancialRecord, 'find', () => query([{ _id: 'transaction', extraHoursRequest: 'request' }]));
   t.mock.method(ExtraHoursRequest, 'find', () => query(request ? [request] : []));
   let linked = await resolveNotificationLinks([decision, payment, refund]);
-  assert.equal(linked[0].link, '/student/extra-hours/request');
+  assert.equal(linked[0].link, '/extra-hours/request', 'legacy approval links use the unified request detail page');
   assert.equal(linked[1].link, '/extra-hours/request');
   assert.equal(linked[2].link, refund.link);
   request.cancellation = { cancelledAt: new Date() };
   linked = await resolveNotificationLinks([decision]);
-  assert.equal(linked[0].link, '/extra-hours/request', 'coordinator cancellation removes the payment destination');
+  assert.equal(linked[0].link, '/extra-hours/request', 'coordinator cancellations use the same request detail page');
   request = { _id: 'request', decision: { status: 'rejected' } };
   assert.equal((await resolveNotificationLinks([decision]))[0].link, '/extra-hours/request');
   request = null;

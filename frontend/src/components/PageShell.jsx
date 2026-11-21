@@ -2,9 +2,9 @@ import { Link } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 
 // Page header (back link, title, actions) for pages inside AppLayout, which already sets the width and padding.
-export default function PageShell({ title, description, backTo = '/', backLabel = 'Back', actions, children }) {
+export default function PageShell({ title, description, backTo = '/', backLabel = 'Back', actions, compact = false, children }) {
   return (
-    <div className="space-y-8">
+    <div className={compact ? 'space-y-4' : 'space-y-8'}>
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <Link to={backTo} className="inline-flex items-center gap-2 text-sm font-medium text-indigo-600 transition-colors hover:text-indigo-500">
