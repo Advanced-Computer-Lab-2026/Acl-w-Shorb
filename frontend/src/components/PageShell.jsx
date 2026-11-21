@@ -1,11 +1,10 @@
 import { createContext, useContext } from 'react';
-import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 
-// Set by a page that shows another page inside it (e.g. the coordinator Requests page shows each request list as a
-// tab). An embedded PageShell drops its own back link, title and description. Its actions (e.g. Refresh) go into
-// the element given as the context value (the host's toolbar), or above the content when the value is just `true`.
+// Set to true by a page that shows another page inside it (e.g. the coordinator Requests page shows each request
+// list as a tab). An embedded PageShell shows only its content: the host page has its own title and Refresh.
+// (For the Coordinator, the embedded request lists' only header action is Refresh.)
 // eslint-disable-next-line react-refresh/only-export-components
 export const EmbeddedPageContext = createContext(false);
 
@@ -13,15 +12,7 @@ export const EmbeddedPageContext = createContext(false);
 export default function PageShell({ title, description, backTo = '/', backLabel = 'Back', actions, children }) {
   const embedded = useContext(EmbeddedPageContext);
 
-  if (embedded) {
-    const actionsRow = actions ? <div className="flex flex-wrap items-center justify-end gap-3">{actions}</div> : null;
-    return (
-      <div className="space-y-6">
-        {embedded instanceof HTMLElement ? (actionsRow && createPortal(actionsRow, embedded)) : actionsRow}
-        {children}
-      </div>
-    );
-  }
+  if (embedded) return <div className="space-y-6">{children}</div>;
 
   return (
     <div className="space-y-8">

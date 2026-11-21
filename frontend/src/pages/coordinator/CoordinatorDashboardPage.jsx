@@ -1,70 +1,90 @@
 // Coordinator home: what is waiting for a decision (the most important part), students who need attention,
-// and quick access to the coordinator's main pages.
+// and quick access to the coordinator's main pages. Sections sit on the page, separated by rules (no cards).
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import {
-  ArrowRight, CheckCircle2, ChevronRight, History, LayoutTemplate, Plus, ReceiptText, RefreshCw, UserCheck, UserX, UsersRound, Inbox, PlayCircle, Hourglass,
-} from 'lucide-react';
+import { ArrowRight, CheckCircle2, ChevronRight, Hourglass, PlayCircle, RefreshCw, UserX } from 'lucide-react';
 import { workflowDashboardApi } from '../../api/workflowDashboardApi';
 import { termApi } from '../../api/termApi';
-import useAuth from '../../context/useAuth';
 import useCoordinatorRequestCounts from '../../hooks/useCoordinatorRequestCounts';
 import { COORDINATOR_REQUEST_TYPES, requestsPath } from '../../constants/coordinatorRequests';
 import { WORKFLOW_STATUS_LABELS } from '../../constants/student';
-import { formatDeadline } from '../../constants/terms';
+import { formatDay, formatDeadline } from '../../constants/terms';
 import Alert from '../../components/ui/Alert';
-import Button from '../../components/ui/Button';
 import errorMessage from '../../utils/errorMessage';
+
+// Normal students with no workflow yet have not been put in a study group (done from a schedule template, Req 30).
+const NO_GROUP = 'no_group';
 
 // Blocking steps that wait on a Coordinator decision.
 const COORDINATOR_STEPS = ['slot_change_decision', 'mandatory_removal_decision', 'extra_hours_decision'];
 
 const QUICK_LINKS = [
-  { to: '/coordinator/requests', label: 'Requests', hint: 'Approve or reject', icon: Inbox },
-  { to: '/students', label: 'Students', hint: 'Search and open records', icon: UsersRound },
-  { to: '/coordinator/advisors', label: 'Advisors', hint: 'Advising membership', icon: UserCheck },
-  { to: '/coordinator/templates', label: 'Schedule templates', hint: 'Study-group timetables', icon: LayoutTemplate },
-  { to: '/coordinator/templates/new', label: 'New template', hint: 'Build a group schedule', icon: Plus },
-  { to: '/financial-records', label: 'Financial records', hint: 'Payments and charges', icon: ReceiptText },
-  { to: '/schedule-activity', label: 'Schedule activity', hint: 'Processing history', icon: History },
+  { to: '/coordinator/requests', label: 'Requests', hint: 'Approve or reject' },
+  { to: '/students', label: 'Students', hint: 'Search and open records' },
+  { to: '/coordinator/advisors', label: 'Advisors', hint: 'Advising membership' },
+  { to: '/coordinator/templates', label: 'Schedule templates', hint: 'Study-group timetables' },
+  { to: '/coordinator/templates/new', label: 'New template', hint: 'Build a group schedule' },
+  { to: '/financial-records', label: 'Financial records', hint: 'Payments and charges' },
+  { to: '/schedule-activity', label: 'Schedule activity', hint: 'Processing history' },
 ];
 
-function PendingWorkPanel({ counts, loading }) {
+const textLink = 'inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-indigo-600 underline decoration-1 underline-offset-4 hover:decoration-2';
+const sectionTitle = 'font-serif text-2xl font-semibold leading-tight text-ink';
+
+// "Closed 14 Oct 2026" or "Open until 14 Oct 2026, 23:59".
+const deadlineText = (open, at) => (at ? (open ? `Open until ${formatDeadline(at)}` : `Closed ${formatDay(at)}`) : 'Not set');
+
+function TermFacts({ term }) {
+  if (!term) return null;
+  const facts = [
+    ['Term', term.name],
+    ['Advising', deadlineText(term.advisingOpen, term.advisingClosesAt)],
+    ['Schedule swaps', deadlineText(term.swapOpen, term.swapClosesAt)],
+  ];
+  return (
+    <dl className="mt-3 flex flex-wrap gap-x-10 gap-y-2">
+      {facts.map(([label, value]) => (
+        <div key={label}>
+          <dt className="text-sm text-muted">{label}</dt>
+          <dd className="mt-0.5 text-base font-semibold text-indigo-600">{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function PendingWork({ counts, loading }) {
   const known = COORDINATOR_REQUEST_TYPES.map((t) => counts[t.key]).filter((c) => typeof c === 'number');
   const total = known.reduce((sum, c) => sum + c, 0);
 
   return (
-    <section aria-labelledby="pending-work-heading" className="rounded-2xl bg-indigo-600 p-5 text-white shadow-sm sm:p-6">
+    <section aria-labelledby="pending-work-heading">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h2 id="pending-work-heading" className="text-sm font-semibold uppercase tracking-wide text-indigo-200">Pending work</h2>
-          <p className="mt-1 text-2xl font-bold">
-            {loading ? 'Counting requests…' : total > 0
-              ? `${total} request${total === 1 ? '' : 's'} waiting for your decision`
-              : 'Nothing is waiting for your decision'}
-          </p>
-        </div>
-        <Link to="/coordinator/requests" className="inline-flex items-center gap-1.5 rounded-lg bg-white px-3 py-2 text-sm font-semibold text-indigo-700 transition-colors hover:bg-indigo-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-indigo-600">
-          Open requests <ArrowRight className="h-4 w-4" aria-hidden="true" />
-        </Link>
+        <h2 id="pending-work-heading" className={sectionTitle}>Pending work</h2>
+        <Link to="/coordinator/requests" className={textLink.replace('min-h-11 ', '')}>View all requests <ArrowRight className="h-4 w-4" aria-hidden="true" /></Link>
       </div>
+      <p className="mt-0.5 text-muted">
+        {loading ? 'Counting requests…' : total > 0
+          ? `${total} request${total === 1 ? ' is' : 's are'} waiting for your decision.`
+          : 'Nothing is waiting for your decision.'}
+      </p>
 
-      <ul className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      {/* A framed five-column grid: every column reads label, number, status in the same place. */}
+      <ul className="mt-5 grid grid-cols-1 divide-y divide-rule border border-t-4 border-rule border-t-indigo-600 sm:grid-cols-5 sm:divide-x sm:divide-y-0">
         {COORDINATOR_REQUEST_TYPES.map(({ key, label, icon: Icon }) => {
           const count = counts[key];
           const waiting = count > 0;
           return (
             <li key={key}>
-              <Link
-                to={requestsPath(key)}
-                className="flex h-full flex-col rounded-xl bg-white/10 p-4 text-white transition-colors hover:bg-white/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
-              >
-                <span className="flex items-center justify-between">
-                  <Icon className="h-5 w-5 text-indigo-200" aria-hidden="true" />
-                  {waiting && <span className="rounded-full bg-red-600 px-2 py-0.5 text-[11px] font-bold text-white">Needs review</span>}
+              <Link to={requestsPath(key)} className="flex h-full flex-col p-5 transition-colors hover:bg-white focus:outline-none focus-visible:bg-white">
+                <span className="flex items-center gap-2 text-sm font-semibold text-ink">
+                  <Icon className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />{label}
                 </span>
-                <span className="mt-3 text-3xl font-bold tabular-nums">{loading ? '…' : count ?? '—'}</span>
-                <span className="text-sm font-semibold text-indigo-100">{label}</span>
+                <span className="mt-3 block font-serif text-5xl font-semibold leading-none tabular-nums text-indigo-600">{loading ? '…' : count ?? '—'}</span>
+                <span className={`mt-3 flex items-center gap-1.5 text-xs font-semibold ${waiting ? 'text-indigo-600' : 'text-muted'}`}>
+                  {waiting && <span className="size-1.5 rounded-full bg-indigo-600" aria-hidden="true" />}
+                  {waiting ? 'Needs review' : 'Nothing waiting'}
+                </span>
               </Link>
             </li>
           );
@@ -78,20 +98,23 @@ function AttentionRow({ to, icon: Icon, count, text, tone }) {
   if (!count) return null;
   return (
     <li>
-      <Link to={to} className="flex items-center gap-3 rounded-xl px-3 py-3 transition-colors hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
-        <span className={`grid size-9 shrink-0 place-items-center rounded-lg ${tone}`}><Icon className="h-5 w-5" aria-hidden="true" /></span>
-        <span className="flex-1 text-sm text-gray-700"><b className="tabular-nums text-gray-900">{count}</b> {text}</span>
+      <Link to={to} className="flex items-center gap-3 py-3.5 transition-colors hover:bg-white focus:outline-none focus-visible:bg-white">
+        <Icon className={`h-5 w-5 shrink-0 ${tone}`} aria-hidden="true" />
+        <span className="flex-1 text-sm text-ink"><b className="tabular-nums text-ink">{count}</b> {text}</span>
         <ChevronRight className="h-4 w-4 text-gray-400" aria-hidden="true" />
       </Link>
     </li>
   );
 }
 
-function StudentsCard({ students, loading, error, onRetry }) {
+function StudentsSection({ students, loading, error, onRetry }) {
   const summary = useMemo(() => {
     const advising = students.filter((s) => s.studentType === 'advising');
     const byStatus = {};
-    students.forEach((s) => { byStatus[s.workflowStatus] = (byStatus[s.workflowStatus] || 0) + 1; });
+    students.forEach((s) => {
+      const stage = s.workflowStatus || (s.studentType === 'advising' ? 'not_started' : NO_GROUP);
+      byStatus[stage] = (byStatus[stage] || 0) + 1;
+    });
     return {
       noAdvisor: advising.filter((s) => !s.assignedAdvisor).length,
       readyToProcess: students.filter((s) => s.workflowStatus === 'ready_to_process').length,
@@ -103,45 +126,49 @@ function StudentsCard({ students, loading, error, onRetry }) {
   const nothing = !summary.noAdvisor && !summary.readyToProcess && !summary.waitingOnYou;
 
   return (
-    <section aria-labelledby="students-heading" className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm lg:col-span-2">
-      <div className="flex items-center justify-between gap-3">
-        <h2 id="students-heading" className="text-lg font-bold text-gray-900">Students needing attention</h2>
-        <Link to="/coordinator/pending-work" className="text-sm font-semibold text-indigo-600 hover:text-indigo-500">Full pending-work queue</Link>
+    <section aria-labelledby="students-heading" className="lg:col-span-2">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-rule pb-3">
+        <h2 id="students-heading" className={sectionTitle}>Students needing attention</h2>
+        <Link to="/coordinator/pending-work" className={textLink}>Full pending-work queue</Link>
       </div>
 
-      {loading && <div className="mt-4 space-y-2" role="status" aria-label="Loading students">{[0, 1, 2].map((i) => <div key={i} className="h-12 animate-pulse rounded-xl bg-gray-100" />)}</div>}
+      {loading && <div className="mt-3 space-y-2" role="status" aria-label="Loading students">{[0, 1, 2].map((i) => <div key={i} className="h-10 animate-pulse bg-gray-200/70" />)}</div>}
       {!loading && error && (
-        <div className="mt-4 space-y-3"><Alert>{error}</Alert><Button size="sm" variant="secondary" icon={RefreshCw} onClick={onRetry}>Try again</Button></div>
+        <div className="mt-4 space-y-3">
+          <Alert>{error}</Alert>
+          <button type="button" onClick={onRetry} className={textLink}><RefreshCw className="h-4 w-4" aria-hidden="true" />Try again</button>
+        </div>
       )}
 
       {!loading && !error && (
         <>
           {nothing ? (
-            <p className="mt-4 flex items-center gap-2 rounded-xl bg-green-50 px-3 py-3 text-sm text-green-800">
+            <p className="flex items-center gap-2 py-4 text-sm text-green-800">
               <CheckCircle2 className="h-5 w-5" aria-hidden="true" /> No student is waiting on you right now.
             </p>
           ) : (
-            <ul className="mt-3 divide-y divide-gray-100">
-              <AttentionRow to="/coordinator/pending-work" icon={Hourglass} count={summary.waitingOnYou} tone="bg-red-50 text-red-700"
+            <ul className="divide-y divide-rule border-b border-rule">
+              <AttentionRow to="/coordinator/pending-work" icon={Hourglass} count={summary.waitingOnYou} tone="text-indigo-600"
                 text={`student${summary.waitingOnYou === 1 ? ' is' : 's are'} blocked until you decide on a request`} />
-              <AttentionRow to="/students?status=ready_to_process" icon={PlayCircle} count={summary.readyToProcess} tone="bg-amber-50 text-amber-700"
+              <AttentionRow to="/students?status=ready_to_process" icon={PlayCircle} count={summary.readyToProcess} tone="text-amber-700"
                 text={`schedule${summary.readyToProcess === 1 ? ' is' : 's are'} ready to process`} />
-              <AttentionRow to="/students?studentType=advising&advisor=unassigned" icon={UserX} count={summary.noAdvisor} tone="bg-indigo-50 text-indigo-700"
+              <AttentionRow to="/students?studentType=advising&advisor=unassigned" icon={UserX} count={summary.noAdvisor} tone="text-indigo-600"
                 text={`advising student${summary.noAdvisor === 1 ? ' has' : 's have'} no advisor`} />
             </ul>
           )}
 
-          <h3 className="mt-5 text-sm font-semibold text-gray-700">Students by workflow stage</h3>
-          <ul className="mt-2 flex flex-wrap gap-2">
+          <h3 className="mt-8 text-sm font-semibold text-ink">Students by workflow stage</h3>
+          <ul className="mt-2 grid gap-x-8 sm:grid-cols-2 xl:grid-cols-3">
             {summary.byStatus.map(([status, count]) => {
-              const chip = 'inline-flex items-center gap-2 rounded-full border border-gray-200 bg-white px-3 py-1 text-sm text-gray-700';
-              const content = <>{WORKFLOW_STATUS_LABELS[status] || 'No workflow yet'}<b className="tabular-nums text-indigo-700">{count}</b></>;
+              const row = 'flex items-baseline justify-between gap-3 border-b border-rule py-2 text-sm';
+              const noGroup = status === NO_GROUP;
+              const to = noGroup ? '/coordinator/templates' : `/students?status=${encodeURIComponent(status)}`;
               return (
                 <li key={status}>
-                  {/* Students without a workflow status can't be filtered on, so that chip is plain text. */}
-                  {WORKFLOW_STATUS_LABELS[status]
-                    ? <Link to={`/students?status=${encodeURIComponent(status)}`} className={`${chip} transition-colors hover:border-indigo-300 hover:bg-indigo-50`}>{content}</Link>
-                    : <span className={chip}>{content}</span>}
+                  <Link to={to} title={noGroup ? 'Assign them to a study group from a schedule template' : undefined} className={`${row} transition-colors hover:border-indigo-600 hover:text-indigo-700`}>
+                    <span className="text-ink">{noGroup ? 'Not assigned to a group' : WORKFLOW_STATUS_LABELS[status] || status}</span>
+                    <b className="tabular-nums text-ink">{count}</b>
+                  </Link>
                 </li>
               );
             })}
@@ -154,18 +181,20 @@ function StudentsCard({ students, loading, error, onRetry }) {
 
 function QuickAccess() {
   return (
-    <section aria-labelledby="quick-heading" className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
-      <h2 id="quick-heading" className="text-lg font-bold text-gray-900">Quick access</h2>
-      <ul className="mt-3 space-y-1">
-        {QUICK_LINKS.map(({ to, label, hint, icon: Icon }) => (
+    <section aria-labelledby="quick-heading">
+      {/* Same 44px header row as "Students needing attention" so the two columns line up. */}
+      <div className="border-b border-rule pb-3">
+        <h2 id="quick-heading" className={`${sectionTitle} flex min-h-11 items-center`}>Quick access</h2>
+      </div>
+      <ul className="divide-y divide-rule border-b border-rule">
+        {QUICK_LINKS.map(({ to, label, hint }) => (
           <li key={to}>
-            <Link to={to} className="group flex items-center gap-3 rounded-xl px-2 py-2 transition-colors hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
-              <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-indigo-50 text-indigo-700"><Icon className="h-5 w-5" aria-hidden="true" /></span>
+            <Link to={to} className="group flex items-center gap-3 py-3 transition-colors hover:bg-white focus:outline-none focus-visible:bg-white">
               <span className="flex-1">
-                <span className="block text-sm font-semibold text-gray-900">{label}</span>
-                <span className="block text-xs text-gray-500">{hint}</span>
+                <span className="block text-sm font-semibold text-ink group-hover:text-indigo-700">{label}</span>
+                <span className="block text-xs text-muted">{hint}</span>
               </span>
-              <ChevronRight className="h-4 w-4 text-gray-300 transition-colors group-hover:text-gray-500" aria-hidden="true" />
+              <ChevronRight className="h-4 w-4 text-gray-300 transition-colors group-hover:text-indigo-600" aria-hidden="true" />
             </Link>
           </li>
         ))}
@@ -175,7 +204,6 @@ function QuickAccess() {
 }
 
 export default function CoordinatorDashboardPage() {
-  const { user } = useAuth();
   const [refresh, setRefresh] = useState(0);
   const { counts, loading: countsLoading } = useCoordinatorRequestCounts(refresh);
   const [students, setStudents] = useState([]);
@@ -189,29 +217,29 @@ export default function CoordinatorDashboardPage() {
       .then((data) => { if (active) { setStudents(data?.data || []); setStudentsError(null); } })
       .catch((err) => { if (active) setStudentsError(errorMessage(err, 'Could not load students.')); })
       .finally(() => { if (active) setStudentsLoading(false); });
-    termApi.getCurrent().then((t) => { if (active) setTerm(t); }).catch(() => {}); // the term line is a nice-to-have
+    termApi.getCurrent().then((t) => { if (active) setTerm(t); }).catch(() => {}); // the term facts are a nice-to-have
     return () => { active = false; };
   }, [refresh]);
 
   const reload = () => { setStudentsLoading(true); setRefresh((n) => n + 1); };
+  const busy = studentsLoading || countsLoading;
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
+    <div className="space-y-8">
+      <header className="flex flex-wrap items-end justify-between gap-4 border-b border-rule pb-5">
         <div>
-          <h1 className="text-3xl font-bold text-gray-900">Dashboard</h1>
-          <p className="mt-1 text-gray-500">
-            Welcome back, {user?.fullName}.
-            {term && <> {term.name} · advising {term.advisingOpen ? 'closes' : 'closed'} {formatDeadline(term.advisingClosesAt)} · swaps {term.swapOpen ? 'close' : 'closed'} {formatDeadline(term.swapClosesAt)}</>}
-          </p>
+          <h1 className="font-serif text-4xl font-semibold text-ink">Dashboard</h1>
+          <TermFacts term={term} />
         </div>
-        <Button variant="secondary" size="sm" icon={RefreshCw} onClick={reload} disabled={studentsLoading || countsLoading}>Refresh</Button>
-      </div>
+        <button type="button" onClick={reload} disabled={busy} className={`${textLink} disabled:opacity-50`}>
+          <RefreshCw className={`h-4 w-4 ${busy ? 'motion-safe:animate-spin' : ''}`} aria-hidden="true" />Refresh
+        </button>
+      </header>
 
-      <PendingWorkPanel counts={counts} loading={countsLoading} />
+      <PendingWork counts={counts} loading={countsLoading} />
 
-      <div className="grid gap-6 lg:grid-cols-3">
-        <StudentsCard students={students} loading={studentsLoading} error={studentsError} onRetry={reload} />
+      <div className="grid gap-x-12 gap-y-8 lg:grid-cols-3">
+        <StudentsSection students={students} loading={studentsLoading} error={studentsError} onRetry={reload} />
         <QuickAccess />
       </div>
     </div>

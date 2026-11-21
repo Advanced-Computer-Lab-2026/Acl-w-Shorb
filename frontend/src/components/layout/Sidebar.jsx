@@ -94,14 +94,14 @@ function SidebarContent({ onNavigate, collapsed }) {
 
   return (
     <>
-      <div className={`flex items-center gap-3 px-5 py-5 ${collapsed ? 'lg:justify-center lg:px-3' : ''}`}>
-        <div className="rounded-xl bg-indigo-500 p-2">
-          <GraduationCap className="h-6 w-6 text-white" />
+      <div className={`flex h-14 shrink-0 items-center gap-3 border-b border-white/10 px-5 ${collapsed ? 'lg:justify-center lg:px-3' : ''}`}>
+        <div className="grid size-9 shrink-0 place-items-center bg-white/10">
+          <GraduationCap className="h-5 w-5 text-white" />
         </div>
-        <span className={`text-lg font-bold text-white ${collapsed ? 'lg:hidden' : ''}`}>GUC Portal</span>
+        <span className={`font-serif text-xl font-semibold text-white ${collapsed ? 'lg:hidden' : ''}`}>GUC Portal</span>
       </div>
 
-      <nav className="space-y-1 px-3 py-2" aria-label="Main">
+      <nav className="py-3" aria-label="Main">
         {links.map(({ to, label, icon: Icon, end }) => (
           <NavLink
             key={to}
@@ -110,8 +110,9 @@ function SidebarContent({ onNavigate, collapsed }) {
             onClick={onNavigate}
             title={collapsed ? label : undefined}
             aria-label={label}
-            className={({ isActive }) => `flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 ${collapsed ? 'lg:justify-center lg:px-2' : ''} ${
-              isActive ? 'bg-indigo-500 text-white shadow-sm' : 'text-indigo-200 hover:bg-white/5 hover:text-white'
+            // Square rows; the current page gets a lighter row and a white marker on its left edge.
+            className={({ isActive }) => `flex items-center gap-3 px-6 py-2.5 text-sm transition-colors focus:outline-none focus-visible:bg-white/10 ${collapsed ? 'lg:justify-center lg:px-0' : ''} ${
+              isActive ? 'bg-white/10 font-semibold text-white shadow-[inset_3px_0_0_#fff]' : 'font-medium text-indigo-200 hover:bg-white/5 hover:text-white'
             }`}
           >
             <Icon className="w-5 h-5" />
@@ -130,7 +131,7 @@ function SidebarContent({ onNavigate, collapsed }) {
           to="/profile"
           onClick={onNavigate}
           title={collapsed ? `${user?.fullName} · open profile` : 'Open profile'}
-          className={({ isActive }) => `flex min-w-0 flex-1 items-center gap-3 rounded-xl p-1.5 transition-colors hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 ${collapsed ? 'lg:flex-none' : ''} ${isActive ? 'bg-white/10' : ''}`}
+          className={({ isActive }) => `flex min-w-0 flex-1 items-center gap-3 p-1.5 transition-colors hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 ${collapsed ? 'lg:flex-none' : ''} ${isActive ? 'bg-white/10' : ''}`}
         >
           <span className="grid size-9 shrink-0 place-items-center rounded-full bg-indigo-500 text-xs font-bold text-white">
             {initials(user?.fullName)}

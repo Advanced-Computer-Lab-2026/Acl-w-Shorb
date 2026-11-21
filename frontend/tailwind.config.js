@@ -26,6 +26,15 @@ export default {
           950: '#0a0d2e',
         },
         canvas: '#f2f6fb',
+        // Academic palette shared with the wallet / academic-history redesign (Basic-UI branch):
+        ink: '#20272e',     // main text
+        muted: '#53606a',   // secondary text (labels, hints)
+        rule: '#dddcd7',    // thin warm dividing lines
+        maroon: '#8f2732',  // errors (a deep red, calmer than bright red)
+      },
+      // Headings use a scholarly serif (loaded in index.html); body text stays the sans stack.
+      fontFamily: {
+        serif: ['"Source Serif 4"', 'Georgia', 'serif'],
       },
       // Pop-up animations: animate-fade-in (backdrop), animate-pop-in (box), animate-step-in (content change)
       keyframes: {
