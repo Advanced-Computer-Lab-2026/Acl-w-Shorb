@@ -19,7 +19,7 @@ export default function ExtraHoursListPage() {
     return next;
   });
   return <PageShell title="Extra-hours requests" backTo={advisor || coordinator ? '/students' : '/student'} backLabel={advisor || coordinator ? 'Open student management' : 'Back to dashboard'}
-    description={coordinator ? 'Review requests, eligibility and costs before making a decision.' : advisor ? 'Track requests you submitted and withdraw them before approval.' : 'View your extra-hours request status and decision history.'}
+    description={coordinator ? 'Review requests, eligibility and costs before making a decision.' : advisor ? 'Track requests you submitted and withdraw them before approval.' : 'Track your requests and open an approved request to pay or confirm an installment.'}
     actions={advisor && <Link to="/extra-hours/new" className="rounded-xl bg-indigo-600 px-4 py-3 font-semibold text-white hover:bg-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600">Request extra hours</Link>}>
     <div className="grid items-end gap-4 sm:grid-cols-2 xl:grid-cols-3">
       {coordinator && <TextField label="Student ID" name="studentId" autoComplete="off" placeholder="e.g. 64-12345" value={params.get('search') || ''} onChange={(value) => setFilter('search', value)} />}
@@ -41,7 +41,9 @@ export default function ExtraHoursListPage() {
           <td className="px-4 py-3">{request.requestedBy?.fullName || 'Not recorded'}</td>
           <td className="whitespace-nowrap px-4 py-3 tabular-nums">{request.requestedHours} hours<br />{money(request.totalCost)}</td>
           <td className="px-4 py-3">{statusLabel(request.decision.status)}</td><td className="px-4 py-3">{statusLabel(request.settlement.status)}</td>
-          <td className="whitespace-nowrap px-4 py-3">{dateTime(request.createdAt)}</td><td className="px-4 py-3"><Link to={`/extra-hours/${request._id}`} className="rounded font-semibold text-indigo-700 underline underline-offset-2 focus-visible:outline-indigo-600" aria-label={`View request for ${request.studentSnapshot?.studentId || request._id}`}>View request</Link></td>
+          <td className="whitespace-nowrap px-4 py-3">{dateTime(request.createdAt)}</td><td className="px-4 py-3"><Link to={`/extra-hours/${request._id}`} className="rounded font-semibold text-indigo-700 underline underline-offset-2 focus-visible:outline-indigo-600">{!advisor && !coordinator && request.decision.status === 'approved'
+              && ['awaiting_payment_choice', 'failed', 'cancelled'].includes(request.settlement.status)
+              ? 'View settlement' : 'View request'}</Link></td>
         </tr>)}</tbody>
       </table></div>}
       {report.data.total > report.data.pageSize && <nav aria-label="Request pages" className="flex flex-wrap items-center gap-4"><Button variant="secondary" disabled={report.data.page <= 1} onClick={() => setFilter('page', String(report.data.page - 1))}>Previous</Button><span className="text-sm">Page {report.data.page} of {Math.ceil(report.data.total / report.data.pageSize)}</span><Button variant="secondary" disabled={report.data.page * report.data.pageSize >= report.data.total} onClick={() => setFilter('page', String(report.data.page + 1))}>Next</Button></nav>}
