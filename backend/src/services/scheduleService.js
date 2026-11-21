@@ -9,6 +9,7 @@ import { getCurrentTerm } from './termService.js';
 import { populateForValidation, validateAdvisingSchedule } from './scheduleValidationService.js';
 import { assertCanBuildDrafts } from './advisingDraftService.js';
 import { WorkflowService } from './workflowService.js';
+import { revokeReversedExtraHoursOnReopen } from './extraHoursRevocationService.js';
 import personSnapshot from '../utils/personSnapshot.js';
 
 // One assigned section with its meetings, so a page can name the exact slot (Req 40).
@@ -232,6 +233,7 @@ export async function reopenSchedule(scheduleId, rawReason, actor) {
       studentId: schedule.student, entity: { kind: 'Schedule', id: schedule._id }, occurrence: schedule.revision,
       message: `Your advising schedule was reopened for changes. Reason: ${reason}. You will be notified when it is ready for review again.`,
     }, { session });
+    await revokeReversedExtraHoursOnReopen(schedule, personSnapshot(actor), at, session);
 
     await ScheduleActivity.create([{
       student: schedule.student,

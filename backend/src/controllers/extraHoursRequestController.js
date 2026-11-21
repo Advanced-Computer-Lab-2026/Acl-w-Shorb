@@ -197,7 +197,9 @@ async function activateExtraHours(request, student, session) {
   }).session(session);
   if (!schedule) throw httpError(409, 'The advising schedule is unavailable, so the extra hours cannot be activated.');
 
-  const existingCodes = new Set(schedule.items.map((item) => item.courseCode.toUpperCase()));
+  const existingCodes = new Set(schedule.items
+    .filter((item) => item.state !== E.SCHEDULE_ITEM_STATES.REVOKED)
+    .map((item) => item.courseCode.toUpperCase()));
   const courses = await Promise.all(request.courses.map(async (course) => {
     const offering = await CourseOffering.findOne({
       term: request.term, course: course.course, status: E.PUBLICATION_STATUS.PUBLISHED,
