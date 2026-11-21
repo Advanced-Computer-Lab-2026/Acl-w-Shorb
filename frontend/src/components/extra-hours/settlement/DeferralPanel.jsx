@@ -6,13 +6,16 @@ import { extraHoursApi } from '../../../api/extraHoursApi';
 import Button from '../../ui/Button';
 import ConfirmDialog from '../../ui/ConfirmDialog';
 import errorMessage from '../../../utils/errorMessage';
-import { formatMoney } from '../../../utils/extraHoursSettlement';
+import { formatDate, formatMoney } from '../../../utils/extraHoursSettlement';
 
 export default function DeferralPanel({ request, onConfirmed }) {
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const amount = formatMoney(request.totalCost, request.currency);
+  // R92: name the installment and its due date before the student confirms.
+  const installmentName = request.installment?.label || 'your next university installment';
+  const due = request.installment?.dueDate ? `, due ${formatDate(request.installment.dueDate)}` : '';
 
   async function confirm() {
     setSaving(true);
@@ -33,8 +36,9 @@ export default function DeferralPanel({ request, onConfirmed }) {
       <div>
         <h2 id="deferral-title" className="text-xl font-semibold text-gray-900">Add to next installment</h2>
         <p className="mt-1 text-sm text-gray-500">
-          {amount} will be added to your next university installment as an outstanding charge. Nothing is charged to your
-          wallet or card, and the approved hours and courses become active as soon as you confirm.
+          {amount} will be added to <strong className="font-semibold text-gray-700">{installmentName}{due}</strong> as an
+          outstanding charge. Nothing is charged to your wallet or card, and the approved hours and courses become active as
+          soon as you confirm.
         </p>
       </div>
       <Button icon={CalendarClock} onClick={() => { setError(''); setOpen(true); }}>Confirm and add to installment</Button>
@@ -49,7 +53,7 @@ export default function DeferralPanel({ request, onConfirmed }) {
         onConfirm={confirm}
         onCancel={() => { setOpen(false); setError(''); }}
       >
-        {amount} will be due with your next university installment. After confirming you cannot pay it now instead.
+        {amount} will be due with {installmentName}{due}. After confirming you cannot pay it now instead.
       </ConfirmDialog>
     </section>
   );

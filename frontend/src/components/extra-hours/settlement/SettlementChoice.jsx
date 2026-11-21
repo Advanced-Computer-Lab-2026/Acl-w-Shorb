@@ -11,7 +11,7 @@ const CHOICES = [
   {
     value: EXTRA_HOURS_SETTLEMENT_OPTIONS.PAY_NOW,
     title: 'Pay now',
-    description: 'Pay the full amount from your wallet or through the payment gateway. The courses activate after a successful payment.',
+    description: 'Pay the full amount from your wallet or by card. The courses activate after a successful payment.',
   },
   {
     value: EXTRA_HOURS_SETTLEMENT_OPTIONS.DEFER,

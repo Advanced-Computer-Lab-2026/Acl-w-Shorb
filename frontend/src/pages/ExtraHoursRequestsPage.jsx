@@ -1,8 +1,8 @@
 // Advising student's approved extra-hours requests: view (R88), settle (R90-R93), documents (R94)
 // and payment / deferred-charge history (R97). What can be done comes from the API's settlement.actionable.
-import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
-import { Eye, ReceiptText } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { CreditCard, Eye, ReceiptText, RefreshCw, XCircle } from 'lucide-react';
 import { extraHoursApi } from '../api/extraHoursApi';
 import PageShell from '../components/PageShell';
 import Alert from '../components/ui/Alert';
@@ -55,14 +55,14 @@ function LoadError({ title, message, onRetry }) {
 /* R97 + per-request history                                           */
 /* ------------------------------------------------------------------ */
 
-function RecordsSection({ id, title, description, load, showRequest = false, refreshKey = 0, documents, emptyText }) {
+function RecordsSection({ id, title, description, load, showRequest = false, refreshKey = 0, documents, emptyText, onLoaded }) {
   const [state, setState] = useState({ loading: true, records: null, error: '' });
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let active = true;
     load()
-      .then((records) => { if (active) setState({ loading: false, records, error: '' }); })
+      .then((records) => { if (active) { setState({ loading: false, records, error: '' }); onLoaded?.(records); } })
       .catch((error) => {
         if (active) setState({ loading: false, records: null, error: errorMessage(error, 'The payment history could not be loaded.') });
       });
@@ -250,21 +250,126 @@ function deferralOutcome(result) {
   };
 }
 
+function OutcomeAlert({ outcome, onViewDocument, onCheckAgain, checking }) {
+  return (
+    <Alert variant={outcome.tone}>
+      <p>{outcome.text}</p>
+      {(outcome.document || outcome.checkAgain) && (
+        <div className="mt-2 flex flex-wrap gap-4">
+          {outcome.document && (
+            <button type="button" onClick={() => onViewDocument(outcome.document.recordId)} className={linkButton}>
+              <Eye aria-hidden="true" className="h-4 w-4" />{outcome.document.label}
+            </button>
+          )}
+          {outcome.checkAgain && (
+            <button type="button" disabled={checking} onClick={() => onCheckAgain(outcome.checkAgain)} className={linkButton}>
+              <RefreshCw aria-hidden="true" className="h-4 w-4" />Check again
+            </button>
+          )}
+        </div>
+      )}
+    </Alert>
+  );
+}
+
+const linkButton = 'inline-flex items-center gap-1.5 font-semibold underline underline-offset-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-60';
+
 function RequestDetail({ request: initialRequest, documents }) {
   const [request, setRequest] = useState(initialRequest);
-  const [outcome, setOutcome] = useState(null);
+  const [outcome, setOutcome] = useState(null); // { tone, text, document?, checkAgain?, top? }
   const [historyKey, setHistoryKey] = useState(0);
+  const [searchParams, setSearchParams] = useSearchParams();
+  // Back from Stripe: /student/extra-hours/:id?checkout=return|cancel&record=<attempt id>.
+  const [stripeReturn] = useState(() => {
+    const checkout = searchParams.get('checkout');
+    const recordId = searchParams.get('record');
+    return checkout && recordId ? { recordId, cancelled: checkout === 'cancel' } : null;
+  });
+  const [checking, setChecking] = useState(Boolean(stripeReturn));
+  const [unfinishedCard, setUnfinishedCard] = useState(null); // a card attempt still open on Stripe
+  const handledReturn = useRef(false);
   const steps = settlementSteps(request.settlement);
   const banner = settlementMessage(request.settlement);
 
   const update = (next) => setRequest((current) => ({ ...current, settlement: afterAction(current.settlement, next) }));
+  const showPayment = (payment, top = false) => {
+    update(payment);
+    setOutcome({
+      ...paymentOutcome(payment),
+      document: payment.status === 'paid' && payment.recordId ? { recordId: payment.recordId, label: 'View receipt' } : null,
+      top,
+    });
+    setHistoryKey((n) => n + 1);
+  };
+
+  // R91/R93: the server reads the card payment's real outcome from Stripe. Only sets state once it answers.
+  const settleCheck = (recordId, cancelled) => extraHoursApi.confirmCardPayment(request.id, recordId, cancelled)
+    .then((result) => {
+      if (result.pending) {
+        setOutcome({
+          tone: 'notice',
+          text: 'Stripe has not confirmed this card payment yet. If you finished paying, check again in a moment.',
+          checkAgain: recordId,
+          top: true,
+        });
+      } else {
+        showPayment(result.payment, true);
+        setUnfinishedCard(null);
+      }
+    })
+    .catch((error) => {
+      setOutcome({ tone: 'error', text: errorMessage(error, 'The card payment could not be confirmed with Stripe.'), checkAgain: recordId, top: true });
+    })
+    .finally(() => {
+      setChecking(false);
+      setHistoryKey((n) => n + 1);
+    });
+
+  const checkCardPayment = (recordId, cancelled = false) => {
+    setChecking(true);
+    settleCheck(recordId, cancelled);
+  };
+
+  useEffect(() => {
+    if (!stripeReturn || handledReturn.current) return;
+    handledReturn.current = true;
+    setSearchParams({}, { replace: true });
+    settleCheck(stripeReturn.recordId, stripeReturn.cancelled);
+    // Runs once for the return URL; settleCheck only uses the ids passed in.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const outcomeAlert = outcome && (
+    <OutcomeAlert
+      outcome={outcome}
+      checking={checking}
+      onViewDocument={(recordId) => documents.open(request.id, recordId)}
+      onCheckAgain={(recordId) => checkCardPayment(recordId)}
+    />
+  );
 
   return (
     <div className="space-y-8">
-      {banner && (
+      {checking && <Alert variant="notice" icon={RefreshCw}>Checking your card payment with Stripe…</Alert>}
+      {outcome?.top && outcomeAlert}
+      {banner && !outcome?.top && (
         <Alert variant={banner.tone}>
           <p className="font-semibold">{banner.title}</p>
           <p className="mt-0.5">{banner.text}</p>
+        </Alert>
+      )}
+      {unfinishedCard && !checking && !outcome?.checkAgain && (
+        <Alert variant="warning" icon={CreditCard}>
+          <p className="font-semibold">A card payment you started on Stripe is not finished</p>
+          <p className="mt-0.5">Check whether it went through, or cancel it to pay another way.</p>
+          <div className="mt-2 flex flex-wrap gap-4">
+            <button type="button" className={linkButton} onClick={() => checkCardPayment(unfinishedCard)}>
+              <RefreshCw aria-hidden="true" className="h-4 w-4" />Check payment status
+            </button>
+            <button type="button" className={linkButton} onClick={() => checkCardPayment(unfinishedCard, true)}>
+              <XCircle aria-hidden="true" className="h-4 w-4" />Cancel this card payment
+            </button>
+          </div>
         </Alert>
       )}
 
@@ -293,20 +398,7 @@ function RequestDetail({ request: initialRequest, documents }) {
           onSaved={(settlement) => { setOutcome(null); update(settlement); }}
         />
       )}
-      {steps.canPay && (
-        <PaymentPanel
-          request={request}
-          isRetry={steps.isRetry}
-          onResult={(payment) => {
-            update(payment);
-            setOutcome({
-              ...paymentOutcome(payment),
-              document: payment.status === 'paid' && payment.recordId ? { recordId: payment.recordId, label: 'View receipt' } : null,
-            });
-            setHistoryKey((n) => n + 1);
-          }}
-        />
-      )}
+      {steps.canPay && <PaymentPanel request={request} isRetry={steps.isRetry} onResult={(payment) => showPayment(payment)} />}
       {steps.canDefer && (
         <DeferralPanel
           request={request}
@@ -318,31 +410,21 @@ function RequestDetail({ request: initialRequest, documents }) {
         />
       )}
 
-      {outcome && (
-        <Alert variant={outcome.tone}>
-          <p>{outcome.text}</p>
-          {outcome.document && (
-            <button
-              type="button"
-              onClick={() => documents.open(request.id, outcome.document.recordId)}
-              className="mt-2 inline-flex items-center gap-1.5 font-semibold underline underline-offset-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-            >
-              <Eye aria-hidden="true" className="h-4 w-4" />{outcome.document.label}
-            </button>
-          )}
-        </Alert>
-      )}
+      {outcome && !outcome.top && outcomeAlert}
 
       <RecordsSection
         id="request-records-title"
         title="Payments and charges for this request"
-        description="Every attempt is kept, including declined and cancelled gateway payments."
+        description="Every attempt is kept, including declined and cancelled card payments."
         load={() => extraHoursApi.financialHistory(request.id)}
         refreshKey={historyKey}
         documents={documents}
         emptyText="No payments or charges for this request yet."
+        onLoaded={(records) => {
+          const open = records.find((record) => record.status === 'initiated' && record.method === 'gateway');
+          setUnfinishedCard(open ? open.id : null);
+        }}
       />
-      <p className="break-all text-sm text-gray-500">Request reference: {request.id}</p>
     </div>
   );
 }

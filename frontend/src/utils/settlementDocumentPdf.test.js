@@ -21,7 +21,7 @@ const valueOf = (rows, key) => rows.find(([k]) => k === key)?.[1];
 test('R94: a receipt shows the payment method and transaction reference', () => {
   const content = settlementDocumentContent(receipt);
   assert.equal(content.title, 'Payment receipt');
-  assert.equal(valueOf(content.settlement, 'Payment method'), 'Sandbox payment gateway');
+  assert.equal(valueOf(content.settlement, 'Payment method'), 'Card (Stripe)');
   assert.equal(valueOf(content.settlement, 'Transaction reference'), 'SANDBOX-123');
   assert.equal(valueOf(content.settlement, 'Amount paid'), 'EGP 4,800.00');
   assert.equal(content.totalLabel, 'Total paid');

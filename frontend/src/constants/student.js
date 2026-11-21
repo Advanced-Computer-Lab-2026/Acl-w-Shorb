@@ -28,10 +28,10 @@ export const EXTRA_HOURS_PAYMENT_METHODS = Object.freeze({
 });
 export const EXTRA_HOURS_PAYMENT_METHOD_LABELS = Object.freeze({
   wallet: 'Wallet',
-  gateway: 'Sandbox payment gateway',
+  gateway: 'Card (Stripe)',
 });
 export const EXTRA_HOURS_FINANCIAL_STATUS_LABELS = Object.freeze({
-  initiated: 'Initiated',
+  initiated: 'In progress',
   succeeded: 'Succeeded',
   failed: 'Failed',
   cancelled: 'Cancelled',

@@ -57,7 +57,7 @@ export function settlementMessage(settlement) {
   switch (status) {
     case STATUS.AWAITING_PAYMENT_CHOICE:
       if (settlement.option === OPTIONS.PAY_NOW) {
-        return { tone: 'warning', title: 'Action needed: complete your payment', text: 'Pay from your wallet or through the payment gateway below. The approved hours and courses are not active yet.' };
+        return { tone: 'warning', title: 'Action needed: complete your payment', text: 'Pay from your wallet or by card below. The approved hours and courses are not active yet.' };
       }
       if (settlement.option === OPTIONS.DEFER) {
         return { tone: 'warning', title: 'Action needed: confirm the installment', text: 'Confirm below to add the amount to your next university installment. The approved hours and courses are not active yet.' };
@@ -100,9 +100,11 @@ export function paymentOutcome(payment) {
     return { tone: 'success', text: `Payment successful (${payment.reference}). Your approved courses are now active.` };
   }
   if (payment?.status === STATUS.CANCELLED) {
-    return { tone: 'warning', text: `The payment was cancelled at the gateway (${payment.reference}). Nothing was charged. You can try again.` };
+    return { tone: 'warning', text: `You left the payment page without paying (${payment.reference}). Nothing was charged. You can try again.` };
   }
-  return { tone: 'error', text: `The gateway declined the payment (${payment?.reference || 'no reference'}). Nothing was charged. You can try again.` };
+  // failureReason comes from the server, e.g. Stripe's decline message or "no seat left; your card was not charged".
+  const reason = payment?.failureReason || 'The card payment was declined. Nothing was charged.';
+  return { tone: 'error', text: `The payment did not go through (${payment?.reference || 'no reference'}). ${reason} You can try again.` };
 }
 
 const moneyFormats = new Map();

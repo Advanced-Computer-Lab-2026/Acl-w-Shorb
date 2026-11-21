@@ -53,8 +53,9 @@ test('status messages name the status in words, and a blocked request explains w
 
 test('payment outcome text matches the result and never claims success on failure', () => {
   assert.equal(paymentOutcome({ status: 'paid', reference: 'TXN-1' }).tone, 'success');
-  assert.match(paymentOutcome({ status: 'failed', reference: 'TXN-2' }).text, /declined.*TXN-2.*Nothing was charged/);
-  assert.match(paymentOutcome({ status: 'cancelled', reference: 'TXN-3' }).text, /cancelled.*TXN-3/);
+  assert.match(paymentOutcome({ status: 'failed', reference: 'TXN-2' }).text, /did not go through \(TXN-2\).*declined.*Nothing was charged/);
+  assert.match(paymentOutcome({ status: 'failed', reference: 'TXN-4', failureReason: 'No seat left. Your card was not charged.' }).text, /No seat left\. Your card was not charged\./);
+  assert.match(paymentOutcome({ status: 'cancelled', reference: 'TXN-3' }).text, /left the payment page.*TXN-3/);
   assert.doesNotMatch(paymentOutcome({ status: 'failed', reference: 'TXN-2' }).text, /successful|active/);
 });
 
