@@ -13,12 +13,13 @@
  */
 import mongoose from 'mongoose';
 import * as E from '../constants/index.js';
-import { Course, GraduationPlan, Notification } from '../models/index.js';
+import { Course, GraduationPlan } from '../models/index.js';
 import { Student } from '../models/User.js';
 import httpError from '../utils/httpError.js';
 import personSnapshot from '../utils/personSnapshot.js';
 import { escapeRegex } from './studentDirectory.js';
 import { cairoDayStart } from './financialRecordService.js';
+import { createNotification, notify } from './notificationService.js';
 
 const STATUS = E.GRADUATION_PLAN_STATUS;
 // What a Coordinator may see. A rejected plan is a private draft again, so it is not listed (Req 111 rule).
@@ -209,34 +210,32 @@ function parseDecision(body = {}) {
   return { decision, note };
 }
 
-/** Req 117 / 120: the creating Advisor always hears the decision; the student hears an acceptance (Req 114). */
+/** Notify the creating Advisor and the student; rejected drafts remain private to their Advisor. */
 async function notifyDecision(plan, accepted, coordinator, note, session) {
   const student = `${plan.studentSnapshot?.fullName} (${plan.studentSnapshot?.studentId})`;
   const advisorMessage = accepted
     ? `${coordinator.fullName} accepted the graduation plan for ${student}. Note: ${note}`
     : `${coordinator.fullName} rejected the graduation plan for ${student}. It is a private draft again: correct it and submit it again. Note: ${note}`;
-  const notes = [];
+  const occurrence = plan.history.length; // Persisted append-only history distinguishes resubmitted decisions.
   if (plan.createdBy?.user) {
-    notes.push({
+    await createNotification({
       recipient: plan.createdBy.user,
       type: E.NOTIFICATION_TYPES.GRADUATION_PLAN_DECIDED,
       title: `Graduation plan ${accepted ? 'accepted' : 'rejected'}: ${plan.studentSnapshot?.fullName}`,
       message: advisorMessage.slice(0, 2000),
       entity: { kind: 'GraduationPlan', id: plan._id },
       link: `/advisor/graduation-plans/${plan._id}`,
-    });
+      dedupeKey: `graduation_plan_decided:GraduationPlan:${plan._id}:${occurrence}:${plan.createdBy.user}`,
+    }, { session });
   }
-  if (accepted) {
-    notes.push({
-      recipient: plan.student,
-      type: E.NOTIFICATION_TYPES.GRADUATION_PLAN_DECIDED,
-      title: 'Your graduation plan was accepted',
-      message: 'The Coordinator accepted your graduation plan. You can now see which courses you take in each term until graduation.',
-      entity: { kind: 'GraduationPlan', id: plan._id },
-      link: '/student/graduation-plan',
-    });
-  }
-  if (notes.length) await Notification.insertMany(notes, { session });
+  await notify(E.NOTIFICATION_TYPES.GRADUATION_PLAN_DECIDED, {
+    studentId: plan.student, entity: { kind: 'GraduationPlan', id: plan._id }, occurrence,
+    decision: plan.decision.status,
+    title: `Your graduation plan was ${accepted ? 'accepted' : 'rejected'}`,
+    message: accepted
+      ? `The Coordinator accepted your graduation plan. You can now view it in the system. Note: ${note}`
+      : `The Coordinator rejected your graduation plan and returned it to your Advisor for revision. Note: ${note}`,
+  }, { session });
 }
 
 /**

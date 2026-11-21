@@ -10,6 +10,8 @@
 //     is not checked against offering data: future offerings are not known.
 //   - One live (pending or approved) request per student and course; a rejected or withdrawn one can be redone.
 import * as E from '../constants/index.js';
+import mongoose from 'mongoose';
+import { notify } from './notificationService.js';
 import { ExitExamRequest, Student } from '../models/index.js';
 import httpError from '../utils/httpError.js';
 import { loadAdvisingStudent, loadContext, personOf } from './graduationPlanService.js';
@@ -46,17 +48,24 @@ export async function createExitExamRequest(advisor, body = {}) {
 
   const by = personOf(advisor);
   try {
-    return await ExitExamRequest.create({
-      student: student._id,
-      studentSnapshot: {
-        user: student._id, fullName: student.fullName, email: student.email, role: E.ROLES.STUDENT, studentId: student.studentId,
-      },
-      course: course.id,
-      courseCode: course.code,
-      justification: body.justification,
-      explanation,
-      requestedBy: by,
-      history: [{ to: E.DECISION_STATUS.PENDING, by, note: 'Exit exam requested' }],
+    return await mongoose.connection.transaction(async (session) => {
+      const [request] = await ExitExamRequest.create([{
+        student: student._id,
+        studentSnapshot: {
+          user: student._id, fullName: student.fullName, email: student.email, role: E.ROLES.STUDENT, studentId: student.studentId,
+        },
+        course: course.id,
+        courseCode: course.code,
+        justification: body.justification,
+        explanation,
+        requestedBy: by,
+        history: [{ to: E.DECISION_STATUS.PENDING, by, note: 'Exit exam requested' }],
+      }], { session });
+      await notify(E.NOTIFICATION_TYPES.EXIT_EXAM_REQUESTED, {
+        studentId: student._id, entity: { kind: 'ExitExamRequest', id: request._id },
+        message: `${student.fullName} (${student.studentId}) has an exit-exam request for ${course.code} awaiting your decision.`,
+      }, { session });
+      return request;
     });
   } catch (err) {
     if (err?.code === 11000) {
@@ -112,22 +121,28 @@ export async function decideExitExamRequest(coordinator, requestId, body = {}) {
 
   const by = personOf(coordinator);
   // The pending check is part of the write, so two coordinators cannot both decide the same request.
-  const decided = await ExitExamRequest.findOneAndUpdate(
-    { _id: request._id, 'decision.status': E.DECISION_STATUS.PENDING },
-    {
-      $set: {
-        'decision.status': body.decision, 'decision.decidedBy': by, 'decision.decidedAt': new Date(), 'decision.note': note,
-      },
-      $push: {
-        history: {
-          from: E.DECISION_STATUS.PENDING, to: body.decision, by, note,
+  return mongoose.connection.transaction(async (session) => {
+    const decided = await ExitExamRequest.findOneAndUpdate(
+      { _id: request._id, 'decision.status': E.DECISION_STATUS.PENDING },
+      {
+        $set: {
+          'decision.status': body.decision, 'decision.decidedBy': by, 'decision.decidedAt': new Date(), 'decision.note': note,
+        },
+        $push: {
+          history: {
+            from: E.DECISION_STATUS.PENDING, to: body.decision, by, note,
+          },
         },
       },
-    },
-    { returnDocument: 'after' },
-  );
-  if (!decided) throw httpError(409, 'This request was already decided.');
-  return decided;
+      { returnDocument: 'after', session },
+    );
+    if (!decided) throw httpError(409, 'This request was already decided.');
+    await notify(E.NOTIFICATION_TYPES.EXIT_EXAM_DECIDED, {
+      studentId: decided.student, entity: { kind: 'ExitExamRequest', id: decided._id },
+      message: `Your exit-exam request for ${decided.courseCode} was ${body.decision}. ${note}`,
+    }, { session });
+    return decided;
+  });
 }
 
 /* ---------------- Req 115 — the student sees their own requests ---------------- */

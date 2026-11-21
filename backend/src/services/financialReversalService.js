@@ -5,6 +5,7 @@ import { ExtraHoursRequest, FinancialRecord, Student, WalletTransaction } from '
 import httpError from '../utils/httpError.js';
 import personSnapshot from '../utils/personSnapshot.js';
 import { revokeUnprocessedExtraHours } from './extraHoursRevocationService.js';
+import { notify } from './notificationService.js';
 
 const idOf = (value) => String(value?._id ?? value ?? '');
 
@@ -22,6 +23,12 @@ export function financialReversalKind(record, request) {
   if (record.kind === E.FINANCIAL_RECORD_KINDS.DEFERRED_CHARGE && record.status === E.FINANCIAL_RECORD_STATUS.OUTSTANDING
     && (cancelled || status === E.SETTLEMENT_STATUS.DEFERRED)) return E.REVERSAL_TYPES.CANCEL_DEFERRED;
   return null;
+}
+
+// Cancellation creates work for coordinators only while the charge is still reversible.
+export function financialReversalNeedsAction(record, request) {
+  return Boolean(record && request?.cancellation?.cancelledAt && request.settlement?.status === E.SETTLEMENT_STATUS.CANCELLED
+    && financialReversalKind(record, request));
 }
 
 async function creditWallet(record, reason, at, session) {
@@ -79,5 +86,12 @@ export async function reverseFinancialRecord(id, rawReason, user) {
     await request.save({ session });
 
     await revokeUnprocessedExtraHours(request, actor, reason, at, session);
+    await notify(refund ? E.NOTIFICATION_TYPES.REFUND_ISSUED : E.NOTIFICATION_TYPES.DEFERRED_CHARGE_CANCELLED, {
+      studentId: record.student, entity: { kind: 'FinancialRecord', id: record._id },
+      extraHoursRequestId: request._id,
+      message: refund
+        ? `Your payment ${record.reference} of ${record.amount} ${record.currency || 'EGP'} was refunded to your wallet. Reason: ${reason}`
+        : `Your deferred charge ${record.reference} of ${record.amount} ${record.currency || 'EGP'} was cancelled and will not be collected with your installment. Reason: ${reason}`,
+    }, { session });
   });
 }

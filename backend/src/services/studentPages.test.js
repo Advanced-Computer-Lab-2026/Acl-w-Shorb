@@ -95,7 +95,13 @@ for (const role of ['advisor', 'coordinator']) {
     t.mock.method(Student, 'findById', (id) => { assert.equal(id, studentId); return query(selected); });
     t.mock.method(CourseAttempt, 'find', (filter) => { assert.equal(filter.student, studentId); return query([]); });
     t.mock.method(TermStanding, 'find', (filter) => { assert.equal(filter.student, studentId); return query([]); });
-    t.mock.method(MandatoryCourseRemovalRequest, 'distinct', async (field, filter) => { assert.equal(filter.student, studentId); return []; });
+    // Approved removals apply only to their own term (TA, 2026-11-20), so history reads the current term's only.
+    t.mock.method(AcademicTerm, 'findOne', (filter) => { assert.deepEqual(filter, { isCurrent: true }); return query({ _id: termId }); });
+    t.mock.method(MandatoryCourseRemovalRequest, 'distinct', async (field, filter) => {
+      assert.equal(filter.student, studentId);
+      assert.equal(String(filter.term), termId);
+      return [];
+    });
     t.mock.method(Course, 'find', () => query([]));
     const response = await request(`/students/${studentId}/academic-history`);
     assert.equal(response.status, 200);

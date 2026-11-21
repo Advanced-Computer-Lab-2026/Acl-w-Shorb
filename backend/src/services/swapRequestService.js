@@ -4,9 +4,9 @@
 // transaction recipe documented in models/SwapRequest.js.
 //
 // Req 6: completing, withdrawing and expiring a request re-derive the students' workflow status
-//   (WorkflowService.recomputeForTerm). TODO (when notifications land): send
-//   NOTIFICATION_TYPES.SWAP_COMPLETED / SWAP_EXPIRED where those actions happen.
+//   (WorkflowService.recomputeForTerm). Completion also notifies both swap participants.
 import mongoose from 'mongoose';
+import { notify } from './notificationService.js';
 import * as E from '../constants/index.js';
 import {
   AcademicTerm, Schedule, ScheduleGroup, Student, SwapRequest,
@@ -308,18 +308,25 @@ export async function createMyRequest(studentId, body) {
 
   let request;
   try {
-    request = await SwapRequest.create({
-      term: term._id,
-      requester: studentId,
-      requesterStudentId: student?.studentId,
-      requesterSchedule: schedule._id,
-      currentGroup: schedule.standardGroup,
-      currentTutorial: myTutorial,
-      desiredGroups: places.map((p) => p.groupId),
-      ...(hasTutorials ? { desiredTutorials: places.map((p) => p.tutorialNumber) } : {}),
-      courseSignature: schedule.courseSignature,
-      expiresAt: term.swapClosesAt, // = term.swapDeadline unless DEV_DEADLINES_OPEN keeps swaps open
-      history: [{ to: E.SWAP_STATUS.OPEN, at: now }],
+    await mongoose.connection.transaction(async (session) => {
+      [request] = await SwapRequest.create([{
+        term: term._id,
+        requester: studentId,
+        requesterStudentId: student?.studentId,
+        requesterSchedule: schedule._id,
+        currentGroup: schedule.standardGroup,
+        currentTutorial: myTutorial,
+        desiredGroups: places.map((p) => p.groupId),
+        ...(hasTutorials ? { desiredTutorials: places.map((p) => p.tutorialNumber) } : {}),
+        courseSignature: schedule.courseSignature,
+        expiresAt: term.swapClosesAt, // = term.swapDeadline unless DEV_DEADLINES_OPEN keeps swaps open
+        history: [{ to: E.SWAP_STATUS.OPEN, at: now }],
+      }], { session });
+      await notify(E.NOTIFICATION_TYPES.SWAP_OPENED, {
+        studentId, entity: { kind: 'SwapRequest', id: request._id },
+        message: 'Your group-based swap request is open. You will be notified when a swap is completed.',
+      }, { session });
+      await WorkflowService.recomputeForTerm([studentId], term._id, session);
     });
   } catch (err) {
     // Two submits racing past the check above: the unique index lets exactly one through.
@@ -329,7 +336,6 @@ export async function createMyRequest(studentId, body) {
     throw err;
   }
 
-  await WorkflowService.recomputeForTerm([studentId], term._id); // Req 6: Swap Request Open
   await request.populate([
     { path: 'currentGroup', select: GROUP_VIEW },
     { path: 'desiredGroups', select: GROUP_VIEW },
@@ -558,6 +564,12 @@ export async function completeMyRequest(viewerId, requestId) {
       }
 
       // Req 6: both students' status becomes Swap Completed, in the same transaction.
+      for (const studentId of [viewerId, request.requester]) {
+        await notify(E.NOTIFICATION_TYPES.SWAP_COMPLETED, {
+          studentId, entity: { kind: 'SwapRequest', id: request._id },
+          message: 'Your group-based schedule swap is complete. Your updated schedule is available in My Schedule.',
+        }, { session });
+      }
       await WorkflowService.recomputeForTerm([viewerId, request.requester], request.term, session);
 
       result = {

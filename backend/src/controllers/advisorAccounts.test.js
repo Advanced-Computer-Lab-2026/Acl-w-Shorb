@@ -6,7 +6,7 @@ import { once } from 'node:events';
 import mongoose from 'mongoose';
 import app from '../app.js';
 import { setAuthCookie } from '../utils/tokens.js';
-import { User, Student, Staff } from '../models/index.js';
+import { User, Student, Staff, Notification } from '../models/index.js';
 
 const meId = '000000000000000000000001';
 const otherId = '000000000000000000000002';
@@ -272,9 +272,22 @@ test('R14: only coordinators assign advisors', async (t) => {
 
 test('R14: reassignment closes the previous history entry and keeps everything else', async (t) => {
   const request = await requestFor(t, 'coordinator');
-  const student = studentDoc();
-  t.mock.method(Student, 'findById', async () => student);
+  const session = {};
+  t.mock.method(mongoose.connection, 'transaction', async (work) => work(session));
+  const student = studentDoc({ accountStatus: 'active', async save(options) {
+    assert.equal(options.session, session);
+    this.advisorHistory.at(-1).assignedAt = new Date(); // Mongoose supplies this schema default.
+    return this;
+  } });
+  t.mock.method(Student, 'findById', () => ({ ...query(student), session() { return this; },
+    then(resolve, reject) { return Promise.resolve(student).then(resolve, reject); } }));
   t.mock.method(User, 'findOne', async () => advisorDoc({ advising: { isMember: true, history: [] } }));
+  t.mock.method(Staff, 'find', () => ({ ...query([{ _id: advisorId }]), session() { return this; } }));
+  const notification = t.mock.method(Notification, 'updateOne', async (filter, update, options) => {
+    assert.equal(options.session, session);
+    assert.equal(update.$setOnInsert.recipient, advisorId);
+    assert.equal(update.$setOnInsert.type, 'advisor_assigned_student');
+  });
 
   const res = await request('PUT', `/students/${studentDocId}/advisor`, { advisorEmail: 'mona@guc.edu.eg' });
   assert.equal(res.status, 200);
@@ -284,6 +297,7 @@ test('R14: reassignment closes the previous history entry and keeps everything e
   assert.equal(String(student.advisorHistory[1].advisor), advisorId);
   assert.equal(student.schedule, 'untouched');
   assert.equal(res.body.assignedAdvisor.email, 'mona@guc.edu.eg');
+  assert.equal(notification.mock.callCount(), 1);
 });
 
 test('R14: refuses normal students, removed or deactivated advisors and the same advisor', async (t) => {

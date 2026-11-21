@@ -3,6 +3,8 @@ import 'dotenv/config';
 import app from './app.js';
 import connectDB from './config/db.js';
 import { syncCurrentTerm } from './services/termService.js';
+import { startNotificationJobs } from './services/notificationJobs.js';
+import Notification from './models/Notification.js';
 import { warnDevDeadlines } from './utils/devDeadlines.js';
 
 const PORT = process.env.PORT || 5000;
@@ -13,6 +15,8 @@ try {
   console.log(`MongoDB connected: ${connection.name}`);
   // The current academic term follows the calendar (Req 16, 17): check now and every 5 minutes.
   await syncCurrentTerm();
+  await Notification.init();
+  startNotificationJobs();
   setInterval(() => syncCurrentTerm().catch((err) => console.error(`Current term check failed: ${err.message}`)), 5 * 60 * 1000).unref();
   app.listen(PORT, () => console.log(`Server running on http://localhost:${PORT}`));
   warnDevDeadlines();

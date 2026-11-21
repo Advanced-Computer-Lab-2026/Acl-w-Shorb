@@ -7,8 +7,7 @@ import { DEFAULT_SETTINGS } from '../models/Setting.js';
 import {
   bachelorCompanionProblems, bachelorEligibility, creditAllowance, creditSummary, deriveAdvisingReasons,
   eligibleAdditionProblems, isHumanities, isOnProbation, mandatoryAdditionProblems, mandatoryCandidates,
-  probationCompanionProblems, removalReasonProblems,
-  unselectedMandatory,
+  removalReasonProblems, unselectedMandatory,
 } from './advisingRules.js';
 
 const setting = (key) => DEFAULT_SETTINGS.find((s) => s.key === key).value;
@@ -195,6 +194,22 @@ test('R59 bachelor: missing RPW blocks eligibility even with no failures; never-
   assert.deepEqual(neverTaken.failedCourses, []);
 });
 
+test('R59/R60 bachelor (TA): a probation student is not eligible, even with a complete record', () => {
+  const complete = passAll(['c1', 'c2', 'c3', 'c4', 'e1', 'e2']);
+  const r = bachelorEligibility({ student: { major: 'CS' }, attempts: complete, curriculumCourses: curriculum, isProbation: true });
+  assert.equal(r.eligible, false);
+  assert.equal(r.onProbation, true);
+  assert.deepEqual(r.reasons, ['Probation students are not eligible for the bachelor project']);
+  // Probation is listed with the other reasons, not instead of them.
+  const both = bachelorEligibility({ student: { major: 'CS' }, attempts: passAll(['c1', 'c2', 'c3', 'c4', 'e1']), curriculumCourses: curriculum, isProbation: true });
+  assert.equal(both.reasons.length, 2);
+  assert.match(both.reasons[0], /Probation/);
+  assert.match(both.reasons[1], /RPW 401/);
+  // Default (no isProbation) and good standing stay eligible.
+  assert.equal(bachelorEligibility({ student: { major: 'CS' }, attempts: complete, curriculumCourses: curriculum }).onProbation, false);
+  assert.equal(bachelorEligibility({ student: { major: 'CS' }, attempts: complete, curriculumCourses: curriculum, isProbation: false }).eligible, true);
+});
+
 test('R59 bachelor: a failed English course is an English problem, not one of the "1-2 failed" allowance', () => {
   const r = bachelorEligibility({
     student: { major: 'CS' }, attempts: [...passAll(['c1', 'c2', 'c3', 'c4', 'e1']), attempt('e2', 'failed')], curriculumCourses: curriculum,
@@ -254,9 +269,8 @@ test('R60 with the project every other course is extra hours; probation cannot h
   // Mandatory additions are not refused for hours (they become extra), except on probation.
   assert.deepEqual(mandatoryAdditionProblems(draft, [{ courseCode: 'B', creditHours: 4 }], 24), []);
   assert.match(mandatoryAdditionProblems(draft, [{ courseCode: 'B', creditHours: 4 }], 18, { canReceiveExtraHours: false })[0], /Probation/);
-  assert.deepEqual(probationCompanionProblems([{ courseCode: 'A' }], false), []);
-  assert.match(probationCompanionProblems([{ courseCode: 'A' }], true)[0], /removal \(deferral\) of A/);
-  assert.deepEqual(probationCompanionProblems([], true), []);
+  // A draft that already holds the project (student went on probation later): optional courses refused too.
+  assert.match(eligibleAdditionProblems(draft, { courseCode: 'B', creditHours: 4 }, 18, { canReceiveExtraHours: false })[0], /Probation/);
 });
 
 /* ---------------- Req 64: removal reasons ---------------- */

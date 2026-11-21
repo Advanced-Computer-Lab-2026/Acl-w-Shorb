@@ -108,8 +108,9 @@ function RequestDetail({ id }) {
     }
   };
 
-  const canManagePayment = request?.settlement.status === 'awaiting_payment_choice'
-    || (request?.settlement.option === 'pay_now' && ['failed', 'cancelled'].includes(request.settlement.status));
+  const canManagePayment = !request?.cancellation?.cancelledAt && !request?.revokedAt
+    && (request?.settlement.status === 'awaiting_payment_choice'
+      || (request?.settlement.option === 'pay_now' && ['failed', 'cancelled'].includes(request.settlement.status)));
   const settlementActions = studentCanSettle && canManagePayment && <>
     <Button size="sm" fullWidth variant={paymentOpen ? 'secondary' : 'primary'}
       aria-expanded={paymentOpen} aria-controls="extra-hours-payment" onClick={() => setPaymentOpen(!paymentOpen)}>

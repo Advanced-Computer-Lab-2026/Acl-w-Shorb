@@ -149,6 +149,9 @@ test('R47–48 compare alternatives, approve with seat + clash checks, reject', 
   assert.equal(approved.history.at(-1).to, 'approved');
   assert.equal(await ScheduleActivity.countDocuments({ student: s1.student._id, action: 'slot_change_applied' }), 1);
   assert.equal(await Notification.countDocuments({ recipient: s1.student._id, type: 'slot_change_decided' }), 1);
+  const approvalNotice = await Notification.findOne({ recipient: s1.student._id, type: 'slot_change_decided' }).lean();
+  assert.ok(approvalNotice.dedupeKey, 'approval uses the shared duplicate protection');
+  assert.equal(approvalNotice.link, '/student/slot-changes/new');
   // The lecture request is still pending, so the student stays Change Request Pending.
   assert.equal((await Student.findById(s1.student._id)).workflow.status, 'change_request_pending');
 
@@ -161,6 +164,9 @@ test('R47–48 compare alternatives, approve with seat + clash checks, reject', 
   const rejectedDoc = await SlotChangeRequest.findById(lectureId);
   assert.equal(rejectedDoc.status, 'rejected');
   assert.equal(rejectedDoc.responseNote, 'No other lecture fits');
+  const rejectionNotice = await Notification.findOne({ recipient: s1.student._id, 'entity.id': rejectedDoc._id }).lean();
+  assert.match(rejectionNotice.message, /rejected.*No other lecture fits/);
+  assert.ok(rejectionNotice.dedupeKey);
   assert.equal(String((await Schedule.findById(s1.schedule._id)).items[0].sections.lecture), String(lecture1._id), 'reject changes nothing');
   assert.equal((await Student.findById(s1.student._id)).workflow.status, 'ready_for_student_review', 'no pending request left');
 

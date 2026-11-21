@@ -33,7 +33,6 @@ const COMMON_LINKS = [
 
 export const NAV_LINKS = Object.freeze({
   [ROLES.ADMINISTRATOR]: [
-    { to: '/admin', label: 'Dashboard', icon: LayoutDashboard, end: true },
     { to: '/admin/courses', label: 'Course Catalogue', icon: BookOpen, end: true },
     { to: '/admin/terms', label: 'Academic Terms', icon: CalendarClock, end: true },
     { to: '/admin/offerings', label: 'Course Offerings', icon: CalendarRange, end: true },
@@ -56,7 +55,7 @@ export const NAV_LINKS = Object.freeze({
     { to: '/extra-hours', label: 'Extra-hours Requests', icon: BookOpen, end: false, studentType: STUDENT_TYPES.ADVISING },
     { to: '/student/exit-exams', label: 'Exit Exam Requests', icon: ClipboardCheck, end: true, studentType: STUDENT_TYPES.ADVISING },
     { to: '/student/graduation-plan', label: 'Graduation Plan', icon: GraduationCap, end: true, studentType: STUDENT_TYPES.ADVISING },
-    ...COMMON_LINKS,
+    ...COMMON_LINKS.map((link) => link.to === '/notifications' ? { ...link, to: '/student/notifications' } : link),
   ],
   [ROLES.ADVISOR]: [
     { to: '/slot-change-requests', label: 'Slot-change Requests', icon: CalendarClock, end: false },
