@@ -40,5 +40,9 @@ export async function patchRemovalDecision(req, res) {
   if (approved && removedFrom) {
     message += ` It was removed from ${removedFrom === 1 ? 'the draft schedule' : `${removedFrom} unprocessed schedules`}.`;
   }
+  const closed = result.closedSlotChangeRequests;
+  if (approved && closed) {
+    message += ` ${closed === 1 ? 'A pending slot-change request' : `${closed} pending slot-change requests`} on it ${closed === 1 ? 'was' : 'were'} closed as rejected and the student was notified.`;
+  }
   res.json({ message, ...result });
 }

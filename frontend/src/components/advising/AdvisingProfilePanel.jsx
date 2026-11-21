@@ -143,6 +143,10 @@ export default function AdvisingProfilePanel({ studentId, schedulePath, navigati
               : <Badge color="red" icon={X}>Not eligible</Badge>}
           </div>
           <ul className="mt-3 space-y-2 text-sm text-gray-700" aria-label="Bachelor-project requirements">
+            {/* Req 59, 60 (TA): probation students are not eligible for the project. */}
+            <Requirement met={!bachelorProject.onProbation}>
+              {bachelorProject.onProbation ? 'On probation: probation students are not eligible' : 'Not on probation'}
+            </Requirement>
             <Requirement met={bachelorProject.englishComplete}>
               All English courses, including RPW{bachelorProject.englishMissing.length ? `: missing ${bachelorProject.englishMissing.join(', ')}` : ''}
             </Requirement>

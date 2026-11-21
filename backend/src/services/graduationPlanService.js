@@ -4,8 +4,9 @@
 //
 // Rules (change them here):
 //   - Remaining courses: non-elective curriculum courses (placements for ALL or the student's major) never
-//     attempted, plus failed / unattended courses never passed. Approved mandatory removals are excluded;
-//     in-progress courses count as passed. Elective slots are not modelled as courses, so not required.
+//     attempted, plus failed / unattended courses never passed. Approved mandatory removals are NOT excluded:
+//     a removal applies only to its own term and the course is mandatory again when it is taught again (Reqs 64,
+//     69; TA 2026-11-20), so it still has to be planned. In-progress courses count as passed. Elective slots are not modelled as courses, so not required.
 //   - Plan terms: the next HORIZON terms after the current term (winter -> spring -> summer -> winter).
 //   - Credit limit per term: the standard allowance for that semester (creditHours.standardAllowance),
 //     25% less (rounded up) on probation; semesters without a band use creditHours.maxTotal. Increases
@@ -20,7 +21,7 @@ import mongoose from 'mongoose';
 import { notify } from './notificationService.js';
 import {
   AcademicTerm, Course, CourseAttempt, ExitExamRequest, ExtraHoursRequest, GraduationPlan,
-  MandatoryCourseRemovalRequest, Student,
+  Student,
 } from '../models/index.js';
 import httpError from '../utils/httpError.js';
 import { getSetting } from './settingsService.js';
@@ -157,9 +158,8 @@ export function validatePlan({
 
 export async function loadContext(student) {
   const majors = student.major === E.MAJORS.UNDECLARED ? ['ALL'] : ['ALL', student.major];
-  const [attempts, removals, curriculum, currentTerm, bands, probationPercent, maxTotal, approvals] = await Promise.all([
+  const [attempts, curriculum, currentTerm, bands, probationPercent, maxTotal, approvals] = await Promise.all([
     CourseAttempt.find({ student: student._id }).select('course result').lean(),
-    MandatoryCourseRemovalRequest.distinct('course', { student: student._id, 'decision.status': E.DECISION_STATUS.APPROVED }),
     Course.find({ isArchived: false, courseType: { $ne: E.COURSE_TYPES.ELECTIVE }, 'placements.major': { $in: majors } })
       .select('_id').lean(),
     AcademicTerm.findOne({ isCurrent: true }).lean(),
@@ -182,13 +182,11 @@ export async function loadContext(student) {
     if (a.result === E.ATTEMPT_RESULTS.PASSED || a.result === E.ATTEMPT_RESULTS.IN_PROGRESS) done.add(id);
     else failed.add(id); // failed or unattended
   });
-  const removed = new Set(removals.map(String));
   done.forEach((id) => failed.delete(id));
-  removed.forEach((id) => failed.delete(id));
 
   const remainingIds = new Set([
     ...failed,
-    ...curriculum.map((c) => String(c._id)).filter((id) => !seen.has(id) && !removed.has(id)),
+    ...curriculum.map((c) => String(c._id)).filter((id) => !seen.has(id)),
   ]);
   const docs = await Course.find({ _id: { $in: [...remainingIds] } })
     .select('code name creditHours offeringSeasons prerequisites').lean();

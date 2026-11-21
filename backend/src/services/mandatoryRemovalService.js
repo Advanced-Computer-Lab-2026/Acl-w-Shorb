@@ -402,17 +402,25 @@ export async function getRemovalRequest(requestId) {
   let approvalEffect = null;
   if (request.decision?.status === E.DECISION_STATUS.PENDING) {
     const schedules = await unprocessedSchedules(request).select('state revision items').lean();
+    const affected = schedules
+      .map((s) => ({ s, items: s.items.filter((i) => isRemovableItem(i, request.course)) }))
+      .filter(({ items }) => items.length);
+    // Req 69: pending slot changes on the removed item that approval would close as rejected.
+    const pendingSlotChanges = affected.length
+      ? await SlotChangeRequest.find({
+        status: E.SLOT_CHANGE_STATUS.PENDING,
+        $or: affected.map(({ s, items }) => ({ schedule: s._id, scheduleItem: { $in: items.map((i) => i._id) } })),
+      }).select('schedule').lean()
+      : [];
     approvalEffect = {
-      removesFromSchedules: schedules
-        .map((s) => ({ s, items: s.items.filter((i) => isRemovableItem(i, request.course)) }))
-        .filter(({ items }) => items.length)
-        .map(({ s, items }) => ({
-          scheduleId: s._id,
-          state: s.state,
-          revision: s.revision,
-          creditHours: items.reduce((sum, i) => sum + (i.creditHours || 0), 0),
-          assignedSlots: items.reduce((sum, i) => sum + assignedSections(i).length, 0),
-        })),
+      removesFromSchedules: affected.map(({ s, items }) => ({
+        scheduleId: s._id,
+        state: s.state,
+        revision: s.revision,
+        creditHours: items.reduce((sum, i) => sum + (i.creditHours || 0), 0),
+        assignedSlots: items.reduce((sum, i) => sum + assignedSections(i).length, 0),
+        pendingSlotChanges: pendingSlotChanges.filter((r) => String(r.schedule) === String(s._id)).length,
+      })),
     };
   }
   return {
@@ -469,11 +477,14 @@ async function removeFromUnprocessedSchedules(request, by, at, session) {
     // eslint-disable-next-line no-await-in-loop
     await schedule.save({ session });
 
-    // eslint-disable-next-line no-await-in-loop
+    // Req 69 (TA): a pending slot change on the removed course is closed as rejected, and the student is told.
     const pendingFilter = { schedule: schedule._id, scheduleItem: { $in: itemIds }, status: E.SLOT_CHANGE_STATUS.PENDING };
+    // eslint-disable-next-line no-await-in-loop
     const pending = await SlotChangeRequest.find(pendingFilter).select('_id student courseCode').session(session).lean();
+    const pendingIds = pending.map((slotChange) => slotChange._id);
+    // eslint-disable-next-line no-await-in-loop
     const closed = await SlotChangeRequest.updateMany(
-      pendingFilter,
+      { ...pendingFilter, _id: { $in: pendingIds } },
       {
         $set: {
           status: E.SLOT_CHANGE_STATUS.REJECTED, reviewedBy: by, reviewedAt: at, responseNote: SLOT_CHANGE_CLOSED_NOTE,
@@ -488,6 +499,7 @@ async function removeFromUnprocessedSchedules(request, by, at, session) {
     );
     closedSlotChanges += closed.modifiedCount;
     for (const slotChange of pending) {
+      // eslint-disable-next-line no-await-in-loop
       await notify(E.NOTIFICATION_TYPES.SLOT_CHANGE_DECIDED, {
         studentId: slotChange.student, entity: { kind: 'SlotChangeRequest', id: slotChange._id },
         title: `Slot change rejected: ${slotChange.courseCode}`,

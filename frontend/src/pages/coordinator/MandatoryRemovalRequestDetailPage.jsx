@@ -39,6 +39,7 @@ function ApprovalEffect({ request }) {
         <li key={change.scheduleId}>
           Removes {hoursLabel(change.creditHours)} from the {SCHEDULE_STATE_LABELS[change.state] || change.state} schedule (version {change.revision})
           {change.assignedSlots ? ` and frees ${change.assignedSlots} assigned ${change.assignedSlots === 1 ? 'seat' : 'seats'}` : ''}.
+          {change.pendingSlotChanges > 0 && ` The student's ${change.pendingSlotChanges === 1 ? 'pending slot-change request' : `${change.pendingSlotChanges} pending slot-change requests`} on this course ${change.pendingSlotChanges === 1 ? 'is' : 'are'} closed as rejected.`}
         </li>
       ))}
     </ul>

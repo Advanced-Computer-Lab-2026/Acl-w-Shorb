@@ -287,9 +287,14 @@ const isEnglish = (course) => course.discipline === E.DISCIPLINES.ENGLISH;
  * Req 59: eligible when every semester 1-6 course and every English course (incl. RPW) is passed.
  * Still eligible with one or two FAILED semester 1-6 courses when all English courses are passed.
  * A course never taken (or only in progress for the first time) is incomplete, not failed.
+ * Req 59, 60 (TA answer): a probation student is not eligible for the bachelor project at all. The project
+ * takes the whole allowance and probation students cannot receive extra hours.
  *   curriculumCourses: the student's major + common courses (no electives, no bachelor project).
+ *   isProbation: from isOnProbation() (GPA rule), as in the advising context.
  */
-export function bachelorEligibility({ student, attempts = [], curriculumCourses = [], rules = DEFAULT_BACHELOR_RULES }) {
+export function bachelorEligibility({
+  student, attempts = [], curriculumCourses = [], rules = DEFAULT_BACHELOR_RULES, isProbation = false,
+}) {
   const byCourse = attemptsByCourse(attempts);
   const upTo = rules.requiredUpToSemester ?? 6;
   const maxFailed = rules.maxFailedCoursesAllowed ?? 2;
@@ -309,6 +314,7 @@ export function bachelorEligibility({ student, attempts = [], curriculumCourses 
   });
 
   const reasons = [];
+  if (isProbation) reasons.push('Probation students are not eligible for the bachelor project');
   if (englishMissing.length) reasons.push(`English courses not completed: ${englishMissing.sort().join(', ')}`);
   if (incompleteCourses.length) reasons.push(`Semester 1-${upTo} courses not completed: ${incompleteCourses.sort().join(', ')}`);
   if (failedCourses.length > maxFailed) {
@@ -316,6 +322,7 @@ export function bachelorEligibility({ student, attempts = [], curriculumCourses 
   }
   return {
     eligible: reasons.length === 0,
+    onProbation: Boolean(isProbation),
     requiredUpToSemester: upTo,
     maxFailedCoursesAllowed: maxFailed,
     englishComplete: englishMissing.length === 0,
@@ -333,15 +340,6 @@ export function isHumanities(course) {
 }
 
 export const BACHELOR_COMPANION_LIMITS = Object.freeze({ maxCore: 2, maxHumanities: 2, maxTotal: 4 });
-
-/**
- * Req 60 + 59: a probation student cannot take courses with the project (they would be extra hours).
- * `companionItems` are the draft's other live items.
- */
-export function probationCompanionProblems(companionItems, isProbation) {
-  if (!isProbation || !companionItems.length) return [];
-  return [`${PROBATION_NO_COMPANIONS} Request the removal (deferral) of ${companionItems.map((i) => i.courseCode).join(', ')} first (Req 64).`];
-}
 
 /**
  * Req 60: with the bachelor project a student takes at most four other courses: at most two core and
