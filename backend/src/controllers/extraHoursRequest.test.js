@@ -6,7 +6,7 @@ import jwt from 'jsonwebtoken';
 import mongoose from 'mongoose';
 import app from '../app.js';
 import * as E from '../constants/index.js';
-import { ExtraHoursRequest, FinancialRecord, User } from '../models/index.js';
+import { AcademicTerm, ExtraHoursRequest, FinancialRecord, User } from '../models/index.js';
 
 const objectId = () => new mongoose.Types.ObjectId();
 const student = {
@@ -138,6 +138,8 @@ test('listing is scoped to the owner and approval, ignoring client attempts to o
     term: { id: String(ownRequest.term._id), name: ownRequest.term.name },
     approvedAt: ownRequest.decision.decidedAt,
     requestedHours: 5, totalCost: 4600, currency: 'EGP',
+    // R90: the list shows which approved requests still need a settlement choice.
+    settlement: { option: null, status: E.SETTLEMENT_STATUS.AWAITING_PAYMENT_CHOICE, chosenAt: null },
   }]);
 });
 
@@ -176,29 +178,56 @@ test('detail includes the current settlement choice without exposing internal pa
 });
 
 test('advising students can save a settlement choice while the request awaits payment choice', async () => {
-  const request = {
-    ...ownRequest,
-    settlement: { status: E.SETTLEMENT_STATUS.AWAITING_PAYMENT_CHOICE, option: null },
-    set(update) {
-      this.settlement = {
-        ...this.settlement,
-        option: update['settlement.option'],
-        chosenAt: update['settlement.chosenAt'],
-      };
-    },
-    save: async () => {},
-  };
   mock.method(ExtraHoursRequest, 'findOne', (filter) => {
     assertOwnerFilter(filter);
     assert.equal(filter._id, String(ownRequest._id));
-    return request;
+    return { ...ownRequest, settlement: { status: E.SETTLEMENT_STATUS.AWAITING_PAYMENT_CHOICE, option: null } };
+  });
+  const openTerm = { name: 'Winter 2026/2027', termEnd: new Date(Date.now() + 86400000) };
+  mock.method(AcademicTerm, 'findById', () => ({ select() { return this; }, session() { return this; }, lean: async () => openTerm }));
+  const update = mock.method(ExtraHoursRequest, 'findOneAndUpdate', async (filter, change) => {
+    assertOwnerFilter(filter);
+    // The write is conditional: a request settled meanwhile is never overwritten.
+    assert.deepEqual(filter['settlement.status'].$in, [
+      E.SETTLEMENT_STATUS.AWAITING_PAYMENT_CHOICE, E.SETTLEMENT_STATUS.FAILED, E.SETTLEMENT_STATUS.CANCELLED,
+    ]);
+    assert.equal(filter.revokedAt, null);
+    assert.equal(filter['cancellation.cancelledAt'], null);
+    return {
+      _id: ownRequest._id,
+      settlement: {
+        status: E.SETTLEMENT_STATUS.AWAITING_PAYMENT_CHOICE,
+        option: change.$set['settlement.option'],
+        chosenAt: change.$set['settlement.chosenAt'],
+      },
+    };
   });
   const result = await post(`/${ownRequest._id}/settlement-choice`, { option: E.SETTLEMENT_OPTIONS.DEFER });
   assert.equal(result.status, 200);
+  assert.equal(update.mock.callCount(), 1);
   assert.equal(result.body.id, String(ownRequest._id));
   assert.equal(result.body.settlement.option, E.SETTLEMENT_OPTIONS.DEFER);
   assert.equal(result.body.settlement.status, E.SETTLEMENT_STATUS.AWAITING_PAYMENT_CHOICE);
   assert.ok(result.body.settlement.chosenAt);
+});
+
+test('a settled request cannot change its settlement choice', async () => {
+  mock.method(ExtraHoursRequest, 'findOne', () => ({ ...ownRequest, settlement: { status: E.SETTLEMENT_STATUS.PAID } }));
+  mock.method(ExtraHoursRequest, 'findOneAndUpdate', () => assert.fail('A settled request must not be updated'));
+  const result = await post(`/${ownRequest._id}/settlement-choice`, { option: E.SETTLEMENT_OPTIONS.DEFER });
+  assert.equal(result.status, 409);
+  assert.deepEqual(result.body, { message: 'This extra-hours request is no longer awaiting a payment choice.' });
+});
+
+test('a request whose term has ended cannot be settled', async () => {
+  mock.method(ExtraHoursRequest, 'findOne', () => ({ ...ownRequest, settlement: { status: E.SETTLEMENT_STATUS.FAILED } }));
+  mock.method(AcademicTerm, 'findById', () => ({
+    select() { return this; }, session() { return this; }, lean: async () => ({ name: 'Winter 2025/2026', termEnd: new Date('2026-01-31') }),
+  }));
+  mock.method(ExtraHoursRequest, 'findOneAndUpdate', () => assert.fail('An ended term must not be updated'));
+  const result = await post(`/${ownRequest._id}/settlement-choice`, { option: E.SETTLEMENT_OPTIONS.PAY_NOW });
+  assert.equal(result.status, 409);
+  assert.deepEqual(result.body, { message: 'Winter 2025/2026 has ended, so this extra-hours request can no longer be settled.' });
 });
 
 test('settlement choice validates the option and does not query for invalid input', async () => {
@@ -332,7 +361,7 @@ for (const { kind, status, option, otherOption } of [
   test(`the ${kind} document uses its own settlement option rather than the request's current choice`, async () => {
     const record = financialRecord(kind, status);
     mock.method(ExtraHoursRequest, 'findOne', () => ({
-      select: () => ({ lean: async () => ({ ...ownRequest, settlement: { option: otherOption } }) }),
+      select: () => ({ populate: () => ({ lean: async () => ({ ...ownRequest, settlement: { option: otherOption } }) }) }),
     }));
     mock.method(FinancialRecord, 'findOne', (filter) => {
       assert.equal(String(filter.student), String(student._id));
