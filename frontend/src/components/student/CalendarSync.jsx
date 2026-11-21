@@ -1,26 +1,26 @@
 // Req 116: connect Google Calendar with OAuth and add the processed schedule as weekly events.
 // Open to normal and advising students.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { CalendarCheck, Loader2, RefreshCw, Unplug } from 'lucide-react';
-import { calendarApi } from '../api/calendarApi';
-import PageShell from '../components/PageShell';
-import Button from '../components/ui/Button';
-import Alert from '../components/ui/Alert';
-import ConfirmDialog from '../components/ui/ConfirmDialog';
-import errorMessage from '../utils/errorMessage';
+import { calendarApi } from '../../api/calendarApi';
+import Button from '../ui/Button';
+import Alert from '../ui/Alert';
+import ConfirmDialog from '../ui/ConfirmDialog';
+import errorMessage from '../../utils/errorMessage';
 
 // Shown after Google sends the browser back here (?calendar=...).
 const RETURN_MESSAGES = {
-  connected: ['success', 'Google Calendar is connected. Choose "Sync schedule" to add your classes.'],
+  connected: ['success', 'Google Calendar is connected. Choose “Sync Google Calendar” to add your classes.'],
   denied: ['warning', 'You did not allow access, so nothing was connected.'],
   failed: ['error', 'Could not connect Google Calendar. Please try again.'],
 };
 
 const formatDate = (v) => new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(v));
 
-export default function CalendarSyncPage() {
+export default function CalendarSync() {
   const [params, setParams] = useSearchParams();
+  const sectionRef = useRef(null);
   const [info, setInfo] = useState(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(null); // 'connect' | 'sync'
@@ -30,13 +30,21 @@ export default function CalendarSyncPage() {
   const [disconnectError, setDisconnectError] = useState(null);
 
   useEffect(() => {
-    if (params.has('calendar')) setParams({}, { replace: true });
+    if (!params.has('calendar')) return;
+    const nextParams = new URLSearchParams(params);
+    nextParams.delete('calendar');
+    setParams(nextParams, { replace: true, preventScrollReset: true });
+    sectionRef.current?.focus({ preventScroll: true });
+    sectionRef.current?.scrollIntoView({ block: 'start' });
+  }, [params, setParams]);
+
+  useEffect(() => {
+    let ignore = false;
     calendarApi.status()
-      .then(setInfo)
-      .catch((err) => setMessage(['error', errorMessage(err, 'Could not load your calendar connection.')]))
-      .finally(() => setLoading(false));
-    // Runs once on arrival; the return flag is read into state above before being cleared.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+      .then((result) => { if (!ignore) setInfo(result); })
+      .catch((err) => { if (!ignore) setMessage(['error', errorMessage(err, 'Could not load your calendar connection.')]); })
+      .finally(() => { if (!ignore) setLoading(false); });
+    return () => { ignore = true; };
   }, []);
 
   const run = async (name, fn) => {
@@ -83,23 +91,24 @@ export default function CalendarSyncPage() {
   };
 
   return (
-    <PageShell
-      title="Calendar sync"
-      description="Add your processed schedule to Google Calendar as weekly events for the teaching period. You sign in on Google's own page; this app never asks for or stores your Google password."
-      backTo="/student/schedule"
-      backLabel="Back to My Schedule"
+    <section
+      ref={sectionRef}
+      tabIndex={-1}
+      aria-labelledby="calendar-sync-heading"
+      className="scroll-mt-24 space-y-4 rounded-2xl border border-gray-200 bg-white p-5 focus:outline-none sm:p-6"
     >
+      <h2 id="calendar-sync-heading" className="font-semibold text-gray-900">Google Calendar</h2>
       {message && <Alert variant={message[0]}>{message[1]}</Alert>}
 
       {loading ? (
-        <div className="flex justify-center py-16 text-indigo-600" role="status" aria-label="Loading calendar connection">
-          <Loader2 className="h-8 w-8 animate-spin" />
+        <div className="flex items-center gap-2 text-sm text-gray-600" role="status">
+          <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin text-indigo-600" />
+          Loading calendar connection…
         </div>
       ) : info?.connected ? (
-        <section aria-labelledby="calendar-connected-heading" className="max-w-2xl space-y-5 rounded-xl border border-gray-200 bg-white p-5">
+        <div className="space-y-4">
           <div>
-            <h2 id="calendar-connected-heading" className="text-sm font-medium text-gray-500">Connected Google account</h2>
-            <p className="mt-1 break-all font-semibold text-gray-900">{info.accountEmail || 'Google account'}</p>
+            <p className="break-words text-sm font-medium text-gray-900">Connected as {info.accountEmail || 'Google account'}</p>
             <p className="mt-1 text-sm text-gray-500">
               {info.lastSyncedAt ? `Last complete sync ${formatDate(info.lastSyncedAt)}` : 'Not synced yet'}
               {(info.lastSyncedAt || info.eventCount > 0)
@@ -111,28 +120,27 @@ export default function CalendarSyncPage() {
           <p className="text-sm text-gray-600">
             Syncing again replaces the events this app added, so your calendar always matches your current schedule.
           </p>
-          <div className="flex flex-col gap-3 sm:flex-row">
+          <div className="flex flex-wrap gap-3">
             <Button icon={RefreshCw} onClick={sync} loading={busy === 'sync'} loadingText="Syncing…" disabled={Boolean(busy)}>
-              Sync schedule
+              Sync Google Calendar
             </Button>
             <Button variant="secondary" icon={Unplug} onClick={() => { setDisconnectError(null); setConfirmOpen(true); }} disabled={Boolean(busy)}>
               Disconnect
             </Button>
           </div>
-        </section>
+        </div>
       ) : (
-        <section aria-labelledby="calendar-connect-heading" className="max-w-2xl space-y-4 rounded-xl border border-gray-200 bg-white p-5">
-          <h2 id="calendar-connect-heading" className="font-semibold text-gray-900">Google Calendar is not connected</h2>
+        <div className="space-y-4">
           {info?.status === 'revoked' && info.lastError !== message?.[1] && (
             <Alert variant="warning">{info.lastError || 'Access to your calendar was revoked. Connect it again.'}</Alert>
           )}
           <p className="text-sm text-gray-600">
-            Each class becomes a weekly event with the course, slot type, time, room and instructor, in the university's timezone.
+            Connect your Google account to add your processed schedule as weekly events.
           </p>
           <Button icon={CalendarCheck} onClick={connect} loading={busy === 'connect'} loadingText="Opening Google…">
             Connect Google Calendar
           </Button>
-        </section>
+        </div>
       )}
 
       <ConfirmDialog
@@ -147,6 +155,6 @@ export default function CalendarSyncPage() {
       >
         The events this app added will be removed from your Google Calendar, and its access will be revoked.
       </ConfirmDialog>
-    </PageShell>
+    </section>
   );
 }

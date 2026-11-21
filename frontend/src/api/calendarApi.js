@@ -6,7 +6,7 @@ export const calendarApi = {
     return (await api.get('/calendar/status')).data;
   },
 
-  // Google's consent page URL; the browser is sent there and comes back to /student/calendar.
+  // Google's consent page URL; the browser is sent there and comes back to My Schedule.
   async connectUrl() {
     return (await api.get('/calendar/google/connect')).data.url;
   },

@@ -6,7 +6,7 @@ import {
 import { authCookieOptions } from '../utils/tokens.js';
 
 const clientUrl = () => process.env.CLIENT_URL || 'http://localhost:5173';
-const backToPage = (result) => `${clientUrl()}/student/calendar?calendar=${result}`;
+const backToPage = (result) => `${clientUrl()}/student/schedule?calendar=${result}`;
 
 // Only sent back to the OAuth callback. sameSite 'lax' still sends it on Google's top-level redirect.
 const oauthCookieOptions = () => ({ ...authCookieOptions(), path: '/api/calendar/google' });
