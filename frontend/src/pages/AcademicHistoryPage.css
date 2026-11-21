@@ -1,0 +1,240 @@
+.academic-record {
+  --record-surface: #fff;
+  --record-ink: #20272e;
+  --record-navy: #18334b;
+  --record-muted: #53606a;
+  --record-rule: #dddcd7;
+  --record-tint: #f5f4f1;
+  --record-control-border: #75818a;
+  --record-error: #8f2732;
+
+  min-width: 0;
+  max-width: 70rem;
+  margin-inline: auto;
+  padding: 1.5rem 1rem 2rem;
+  background: var(--record-surface);
+  color: var(--record-ink);
+}
+
+.academic-title {
+  margin-bottom: 1rem;
+  color: var(--record-navy);
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 2rem;
+  line-height: 1.15;
+  scroll-margin-top: 5rem;
+}
+
+.academic-link {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  color: var(--record-navy);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.academic-link:hover {
+  text-decoration-thickness: 2px;
+}
+
+.academic-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 2.5rem;
+}
+
+.academic-facts dt,
+.academic-term-totals dt {
+  color: var(--record-muted);
+  font-size: 0.875rem;
+}
+
+.academic-facts dd {
+  margin-top: 0.125rem;
+  color: var(--record-navy);
+  font-size: 1.25rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.academic-courses {
+  margin-top: 2rem;
+}
+
+.academic-courses > :first-child {
+  color: var(--record-navy);
+  font-size: 1.375rem;
+  font-weight: 600;
+}
+
+.academic-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 1rem;
+  margin-top: 0.5rem;
+  border-bottom: 1px solid var(--record-rule);
+}
+
+.academic-tabs button {
+  min-height: 2.75rem;
+  padding-block: 0.5rem;
+  border-bottom: 2px solid transparent;
+  color: var(--record-muted);
+  font-size: 0.9375rem;
+  text-align: left;
+}
+
+.academic-tabs button:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.academic-tabs button[aria-selected="true"] {
+  border-color: var(--record-navy);
+  color: var(--record-navy);
+  font-weight: 600;
+}
+
+.academic-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.25rem 1rem;
+  padding-block: 0.75rem;
+}
+
+.academic-year {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.academic-year select {
+  min-height: 2.75rem;
+  padding-inline: 0.625rem;
+  border: 1px solid var(--record-control-border);
+  border-radius: 0.125rem;
+  background: var(--record-surface);
+  font-weight: 400;
+}
+
+.academic-export {
+  margin-inline-start: auto;
+}
+
+.academic-table-layout {
+  container-type: inline-size;
+  border-top: 2px solid var(--record-navy);
+}
+
+.academic-scroll-hint {
+  display: none;
+  padding-block: 0.5rem;
+  color: var(--record-muted);
+  font-size: 0.875rem;
+}
+
+.academic-table-scroll {
+  overflow-x: auto;
+  scroll-margin-top: 5rem;
+}
+
+.academic-table {
+  width: 100%;
+  text-align: left;
+  font-size: 0.9375rem;
+}
+
+.academic-table-wide {
+  min-width: 42rem;
+}
+
+.academic-table th,
+.academic-table td {
+  padding: 0.625rem 0.5rem;
+  border-bottom: 1px solid var(--record-rule);
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.academic-table th {
+  font-weight: 600;
+}
+
+.academic-table thead {
+  color: var(--record-navy);
+  font-size: 0.875rem;
+}
+
+.academic-table tr > :first-child { padding-left: 0.25rem; }
+.academic-table tr > :last-child { padding-right: 0.25rem; }
+
+.academic-term-heading {
+  background: var(--record-tint);
+  color: var(--record-navy);
+}
+
+.academic-term-totals dl {
+  display: flex;
+  gap: 1.5rem;
+}
+
+.academic-term-totals dl > div {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+
+.academic-term-totals dd,
+.academic-number {
+  font-variant-numeric: tabular-nums;
+}
+
+.academic-term-totals dd {
+  font-weight: 600;
+}
+
+.academic-number {
+  text-align: right;
+}
+
+.academic-page-message {
+  margin-top: 1rem;
+}
+
+.academic-course-message {
+  padding-block: 0.75rem;
+  border-top: 1px solid var(--record-rule);
+}
+
+.academic-error {
+  color: var(--record-error);
+  font-weight: 600;
+}
+
+p.academic-error[role="alert"] {
+  margin-bottom: 0.75rem;
+}
+
+.academic-record :focus-visible {
+  outline: 2px solid var(--record-navy);
+  outline-offset: 2px;
+}
+
+.academic-record .academic-table-scroll:focus-visible {
+  outline-offset: -2px;
+}
+
+@container (width < 42rem) {
+  .academic-scroll-hint { display: block; }
+}
+
+@media (min-width: 40rem) {
+  .academic-record { padding: 2rem 2rem 3rem; }
+  .academic-tabs { display: flex; flex-wrap: wrap; gap: 0 1.75rem; }
+}
