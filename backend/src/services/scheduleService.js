@@ -8,6 +8,7 @@ import { getCurrentTerm } from './termService.js';
 import { populateForValidation, validateAdvisingSchedule } from './scheduleValidationService.js';
 import { assertCanBuildDrafts } from './advisingDraftService.js';
 import { WorkflowService } from './workflowService.js';
+import { revokeReversedExtraHoursOnReopen } from './extraHoursRevocationService.js';
 import personSnapshot from '../utils/personSnapshot.js';
 
 // One assigned section with its meetings, so a page can name the exact slot (Req 40).
@@ -227,6 +228,7 @@ export async function reopenSchedule(scheduleId, rawReason, actor) {
     schedule.processedAt = undefined;
     schedule.processedBy = undefined;
     await schedule.save({ session });
+    await revokeReversedExtraHoursOnReopen(schedule, personSnapshot(actor), at, session);
 
     await ScheduleActivity.create([{
       student: schedule.student,

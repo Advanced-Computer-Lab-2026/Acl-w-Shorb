@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 import { FinancialRecord, Student } from '../models/index.js';
 import * as E from '../constants/index.js';
 import httpError from '../utils/httpError.js';
+import { financialReversalKind } from './financialReversalService.js';
 
 const TIMEZONE = 'Africa/Cairo';
 export const DEFAULT_PAGE_SIZE = 50;
@@ -158,7 +159,7 @@ export async function getFinancialRecord(id) {
   const record = await FinancialRecord.findById(id)
     .select('kind reference student studentSnapshot extraHoursRequest term amount currency status payment.method payment.attempt payment.gatewayProvider payment.gatewayTransactionId payment.failureReason payment.paidAt deferral.installmentLabel deferral.installmentDueDate deferral.confirmedAt document.number document.issuedAt reversal.kind reversal.reversedAt reversal.reversedBy reversal.reason history createdAt')
     .populate('student', 'fullName studentId email')
-    .populate('extraHoursRequest', 'courses requestedHours totalCost decision.status settlement.status')
+    .populate('extraHoursRequest', 'student term courses requestedHours totalCost decision.status settlement.status settlement.activeRecord cancellation revokedAt')
     .populate('term', 'name academicYear season')
     .lean();
 
@@ -180,6 +181,7 @@ export async function getFinancialRecord(id) {
     deferral: record.deferral || null,
     document: record.document || null,
     reversal: record.reversal || null,
+    reversalAction: financialReversalKind(record, record.extraHoursRequest),
     history: record.history || [],
     createdAt: record.createdAt,
   };
