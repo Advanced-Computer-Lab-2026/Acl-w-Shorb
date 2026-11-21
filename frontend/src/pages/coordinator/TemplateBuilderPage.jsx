@@ -63,7 +63,9 @@ function useLoad(key, load) {
  * Curriculum courses of this major + semester that have no timetable yet (no offering, a draft one, or
  * one not open to the cohort). The template can be saved as a draft, but not published, until they do.
  */
-function CatalogueGapsAlert({ gaps, cohort, published }) {
+function CatalogueGapsAlert({
+  gaps, cohort, published, noCourses,
+}) {
   if (!gaps?.length) return null;
   return (
     <Alert variant="warning" icon={AlertTriangle}>
@@ -73,11 +75,14 @@ function CatalogueGapsAlert({ gaps, cohort, published }) {
       <ul className="mt-1 list-disc space-y-0.5 pl-4">
         {gaps.map((g) => <li key={g.course.id}><span className="font-semibold">{g.course.code}</span> {g.course.name}: {g.reason}.</li>)}
       </ul>
+      {/* With no published course at all there is nothing to save, so the draft/publish sentence would mislead. */}
+      {!noCourses && (
       <p className="mt-2">
         {published
           ? `This published template cannot be changed, and no students can be assigned to it, until ${gaps.length === 1 ? 'it is' : 'they are'} added.`
           : `You can save this template as a draft, but it cannot be published (or get students) until ${gaps.length === 1 ? 'it is' : 'they are'} added.`}
       </p>
+      )}
     </Alert>
   );
 }
@@ -181,7 +186,7 @@ export default function TemplateBuilderPage() {
 
   const published = template?.status === TEMPLATE_STATUS.PUBLISHED;
   const gaps = shown?.catalogueGaps ?? data?.catalogueGaps ?? [];
-  const gapsAlert = data ? <CatalogueGapsAlert gaps={gaps} cohort={cohortLabel(data)} published={published} /> : null;
+  const gapsAlert = data ? <CatalogueGapsAlert gaps={gaps} cohort={cohortLabel(data)} published={published} noCourses={!data.courses.length} /> : null;
   const issues = shown?.validation?.issues || [];
   const blocking = issues.some((i) => i.blocking);
   const canSave = Boolean(shown) && !preview.loading && !blocking && !(published && issues.length);

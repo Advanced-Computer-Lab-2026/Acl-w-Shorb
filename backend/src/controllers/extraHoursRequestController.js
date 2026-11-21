@@ -10,10 +10,11 @@ import mongoose from 'mongoose';
 import { randomUUID } from 'node:crypto';
 import * as E from '../constants/index.js';
 import {
-  AcademicTerm, CourseOffering, ExtraHoursRequest, FinancialRecord, Notification, Schedule, ScheduleActivity, Section, Student,
+  AcademicTerm, CourseOffering, ExtraHoursRequest, FinancialRecord, Schedule, ScheduleActivity, Section, Student,
   WalletTransaction,
 } from '../models/index.js';
 import httpError from '../utils/httpError.js';
+import { notify } from '../services/notificationService.js';
 import personSnapshot from '../utils/personSnapshot.js';
 import {
   capturePayment, createCheckout, expireCheckout, gatewayConfigured, readCheckout, releasePayment, toMinorUnits,
@@ -118,19 +119,19 @@ async function openTermOf(request, session = null) {
 }
 
 /**
- * R117: tell the student about a settlement event. Created in the same transaction as the event, so a
- * notification exists only if the payment / deferral really happened.
+ * R117: tell the student about a settlement event through the team's notification service (one policy
+ * table, active-account checks, one notification per record and event). Created in the same transaction
+ * as the event, so it exists only if the payment / deferral really happened.
  */
-async function notifyStudent(studentId, request, details, session) {
-  const { type, title, message, link } = settlementNotification({ requestId: String(request._id), ...details });
-  await Notification.create([{
-    recipient: studentId,
-    type,
+async function notifyStudent(studentId, request, recordId, details, session) {
+  const { type, title, message } = settlementNotification({ requestId: String(request._id), ...details });
+  await notify(type, {
+    studentId,
+    entity: { kind: 'FinancialRecord', id: recordId },
+    extraHoursRequestId: request._id,
     title,
-    message: message.length > 2000 ? `${message.slice(0, 1997)}...` : message,
-    entity: { kind: 'ExtraHoursRequest', id: request._id },
-    link,
-  }], { session });
+    message,
+  }, { session });
 }
 
 const STUDENT_FIELDS = 'studentId fullName email role studentType major currentSemester';
@@ -161,7 +162,10 @@ async function activateExtraHours(request, student, session, now) {
     throw httpError(409, 'Your advising schedule is already processed. Ask your Advisor to reopen it before settling this request.');
   }
 
-  const existingCodes = new Set(schedule.items.map((item) => item.courseCode.toUpperCase()));
+  // A course revoked by a refund (R102) can be added again.
+  const existingCodes = new Set(schedule.items
+    .filter((item) => item.state !== E.SCHEDULE_ITEM_STATES.REVOKED)
+    .map((item) => item.courseCode.toUpperCase()));
   const additions = [];
   const coveredInSchedule = [];
   // One query at a time: a transaction's session does not support concurrent operations.
@@ -393,7 +397,7 @@ export async function confirmMyExtraHoursDeferral(req, res) {
       note: `Extra-hours amount added to ${installment.label}.`,
     });
     await request.save({ session });
-    await notifyStudent(student._id, request, {
+    await notifyStudent(student._id, request, record._id, {
       outcome: 'deferred', amount: record.amount, currency: record.currency, termName: term.name,
       reference: record.reference, installment,
     }, session);
@@ -472,7 +476,7 @@ async function recordPaymentSuccess({ request, record, student, term, now, sessi
   });
   request.history.push({ from: previousStatus, to: E.SETTLEMENT_STATUS.PAID, by, at: now, note: `${note} (${record.reference}).` });
   await request.save({ session });
-  await notifyStudent(student._id, request, {
+  await notifyStudent(student._id, request, record._id, {
     outcome: 'paid', amount: record.amount, currency: record.currency, termName: term.name, reference: record.reference,
   }, session);
 }
@@ -558,7 +562,7 @@ async function recordPaymentUnsuccessful(req, recordId, status, reason) {
       request.history.push({ from: previousStatus, to: status, by: personSnapshot(student), at: now, note: `${failureReason} (${record.reference})` });
       await request.save({ session });
       const term = await AcademicTerm.findById(request.term).select('name').session(session).lean();
-      await notifyStudent(student._id, request, {
+      await notifyStudent(student._id, request, record._id, {
         outcome: status, amount: record.amount, currency: record.currency, termName: term?.name, reference: record.reference,
         reason: reason || undefined, // a specific reason replaces the generic declined / cancelled text
       }, session);
@@ -690,7 +694,7 @@ async function startCardPayment(req) {
     }], { session });
   });
 
-  const returnUrl = (outcome) => `${clientUrl()}/student/extra-hours/${request._id}?checkout=${outcome}&record=${record._id}`;
+  const returnUrl = (outcome) => `${clientUrl()}/extra-hours/${request._id}?checkout=${outcome}&record=${record._id}`;
   let checkout;
   try {
     checkout = await createCheckout({

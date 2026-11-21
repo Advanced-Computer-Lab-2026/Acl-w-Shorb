@@ -1,6 +1,11 @@
 import api from './axios';
 
 export const scheduleApi = {
+  async getUpcomingSlots() {
+    const response = await api.get('/schedule/upcoming/me');
+    return response.data;
+  },
+
   /**
    * Create the advising student's open draft, or return the existing draft to resume.
    */
@@ -46,6 +51,24 @@ export const scheduleApi = {
   /** Return a processed advising schedule to Draft. Req 82. */
   async reopenSchedule(scheduleId, reason) {
     const response = await api.patch(`/schedule/${scheduleId}/reopen`, { reason });
+    return response.data;
+  },
+
+  /** Req 75: the lecture / tutorial / lab slots of one course in an advising draft (seats + clashes). */
+  async getItemSlots(scheduleId, itemId, config = {}) {
+    const response = await api.get(`/schedule/${scheduleId}/items/${itemId}/slots`, config);
+    return response.data;
+  },
+
+  /** Req 76 / 77: assign a slot, or change the assigned one. Returns the refreshed slots. */
+  async assignItemSlot(scheduleId, itemId, type, sectionId) {
+    const response = await api.put(`/schedule/${scheduleId}/items/${itemId}/slots/${type}`, { sectionId });
+    return response.data;
+  },
+
+  /** Req 78: remove an assigned slot. Returns the refreshed slots. */
+  async removeItemSlot(scheduleId, itemId, type) {
+    const response = await api.delete(`/schedule/${scheduleId}/items/${itemId}/slots/${type}`);
     return response.data;
   },
 

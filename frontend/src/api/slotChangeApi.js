@@ -21,3 +21,9 @@ export async function getPendingSlotChangeRequestsForStudent(studentId, config =
   }
   return [...new Map(requests.map((request) => [request.id, request])).values()];
 }
+
+// Req 47: the current slot next to every alternative of the same course component (seats + clashes).
+export const getSlotChangeAlternatives = (id, config = {}) => api.get(`/slot-change-requests/${encodeURIComponent(id)}/alternatives`, config).then((res) => res.data);
+// Req 48: approve with the exact replacement slot, or reject. The response note is optional.
+export const approveSlotChangeRequest = (id, payload) => api.patch(`/slot-change-requests/${encodeURIComponent(id)}/approve`, payload).then((res) => res.data);
+export const rejectSlotChangeRequest = (id, payload) => api.patch(`/slot-change-requests/${encodeURIComponent(id)}/reject`, payload).then((res) => res.data);

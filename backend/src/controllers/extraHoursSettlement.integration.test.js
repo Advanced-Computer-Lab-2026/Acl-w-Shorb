@@ -96,7 +96,10 @@ test('R88, R90-R94, R97 extra-hours settlement', { skip: process.env.EXTRA_HOURS
     return { student, schedule, requestId: created.body._id, cost: decided.body.totalCost };
   };
   const reload = (id) => ExtraHoursRequest.findById(id).lean();
-  const notificationsOf = (student) => Notification.find({ recipient: student._id }).sort({ createdAt: 1, _id: 1 }).lean();
+  // R117 settlement notifications only (the Coordinator's approval also notifies the student: extra_hours_decided).
+  const SETTLEMENT_TYPES = ['payment_succeeded', 'payment_failed', 'deferred_charge_created'];
+  const notificationsOf = (student) => Notification.find({ recipient: student._id, type: { $in: SETTLEMENT_TYPES } })
+    .sort({ createdAt: 1, _id: 1 }).lean();
   const balanceOf = async (student) => (await Student.findById(student._id).select('walletBalance').lean()).walletBalance;
 
   /* ---------------- R88 ---------------- */
@@ -195,8 +198,9 @@ test('R88, R90-R94, R97 extra-hours settlement', { skip: process.env.EXTRA_HOURS
     // R117: the student is told, with a link to the request.
     const [note] = await notificationsOf(student);
     assert.equal(note.type, 'payment_succeeded');
-    assert.equal(note.link, `/student/extra-hours/${requestId}`);
-    assert.equal(String(note.entity.id), requestId);
+    assert.equal(note.link, `/extra-hours/${requestId}`);
+    assert.deepEqual([note.entity.kind, String(note.entity.id)], ['FinancialRecord', String(record._id)]);
+    assert.ok(note.dedupeKey); // sent through notificationService.notify (R117)
     assert.match(note.message, new RegExp(record.reference));
     assert.equal(note.readAt, null);
   });
@@ -229,8 +233,8 @@ test('R88, R90-R94, R97 extra-hours settlement', { skip: process.env.EXTRA_HOURS
     let c = await startCard(student, requestId);
     assert.match(c.url, /^https:\/\/checkout\.stripe\.test\//);
     const params = stripe.sessions.get(c.sessionId).params;
-    assert.match(params.success_url, new RegExp(`/student/extra-hours/${requestId}\\?checkout=return&record=${c.recordId}$`));
-    assert.match(params.cancel_url, new RegExp(`/student/extra-hours/${requestId}\\?checkout=cancel&record=${c.recordId}$`));
+    assert.match(params.success_url, new RegExp(`/extra-hours/${requestId}\\?checkout=return&record=${c.recordId}$`));
+    assert.match(params.cancel_url, new RegExp(`/extra-hours/${requestId}\\?checkout=cancel&record=${c.recordId}$`));
     assert.equal(params.line_items[0].price_data.unit_amount, 240000);
     // While the student is on Stripe's page nothing is settled, and it still blocks processing (R81).
     assert.equal((await FinancialRecord.findById(c.recordId).lean()).status, 'initiated');

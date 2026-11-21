@@ -705,32 +705,76 @@ test('R60 the project takes every normal hour; later mandatory courses become ex
   assert.equal(covered.body.credit.uncoveredHours, 0);
 });
 
-test('R60 + R59 probation: no course can be taken with the project (no extra hours on probation)', async () => {
+test('R60 + R59 (TA): a probation student is not eligible for the bachelor project', async () => {
   const off = async (c) => (await CourseOffering.findOne({ term: T._id, course: c._id }))._id;
-  // Probation semester 8: 24 * 0.75 = 18 hours, all taken by the project.
+  const add = (who, s) => post(who, projectPath(s), { termId: String(T._id), season: 'winter' });
+
+  // Complete record and an empty draft: still refused, the reason names probation, and nothing is written.
   const p = await bachelorStudent({ gpa: 3.8 });
-  await makeSchedule(p, T, 'draft', [item(C.E1, T, { offering: await off(C.E1) })]);
-  const refused = await post(advisor, projectPath(p), { termId: String(T._id), season: 'winter' });
-  assert.equal(refused.status, 409);
-  assert.match(refused.body.message, /Probation students cannot receive extra hours/);
+  for (const who of [advisor, coordinator]) {
+    const refused = await add(who, p);
+    assert.equal(refused.status, 409, refused.body?.message);
+    assert.match(refused.body.message, /is not eligible for the bachelor project/);
+    assert.match(refused.body.message, /Probation students are not eligible for the bachelor project/);
+  }
+  assert.equal(await Schedule.countDocuments({ student: p._id }), 0, 'a refused request opens no draft');
 
-  // Probation is the reason even when the companions would also break the 2-core limit: removing one
-  // course would not be enough, so the limit message must not be the one shown.
+  // R59 profile shows the same verdict and why.
+  const profile = await get(advisor, `/students/${p._id}/advising-profile?termId=${T._id}`);
+  assert.equal(profile.status, 200, profile.body?.message);
+  assert.equal(profile.body.creditAllowance.isProbation, true);
+  assert.equal(profile.body.creditAllowance.allowance, 18, 'semester 8 on probation: 24 * 0.75');
+  assert.equal(profile.body.creditAllowance.canReceiveExtraHours, false);
+  assert.equal(profile.body.bachelorProject.eligible, false);
+  assert.equal(profile.body.bachelorProject.onProbation, true);
+  assert.deepEqual(profile.body.bachelorProject.reasons, ['Probation students are not eligible for the bachelor project']);
+  assert.equal(profile.body.bachelorProject.inSchedule, null);
+
+  // With three core courses in the draft, probation (not the 2-core limit) is the reason, and the draft is untouched.
   const p3 = await bachelorStudent({ gpa: 3.8 });
-  await makeSchedule(p3, T, 'draft', await Promise.all(['E1', 'E2', 'E3'].map(async (k) => item(C[k], T, { offering: await off(C[k]) }))));
-  const threeCore = await post(advisor, projectPath(p3), { termId: String(T._id), season: 'winter' });
+  const draft = await makeSchedule(p3, T, 'draft', await Promise.all(['E1', 'E2', 'E3'].map(async (k) => item(C[k], T, { offering: await off(C[k]) }))));
+  const threeCore = await add(advisor, p3);
   assert.equal(threeCore.status, 409);
-  assert.match(threeCore.body.message, /Probation students cannot receive extra hours/);
+  assert.match(threeCore.body.message, /Probation students are not eligible/);
   assert.doesNotMatch(threeCore.body.message, /At most/);
+  const after = await Schedule.findById(draft._id).lean();
+  assert.equal(after.items.length, 3);
+  assert.equal(after.items.some((i) => i.source === 'bachelor_project'), false);
 
-  const p2 = await bachelorStudent({ gpa: 3.8 });
-  const ok = await post(advisor, projectPath(p2), { termId: String(T._id), season: 'winter' });
+  // Boundary: GPA 3.70 is probation, 3.69 is not.
+  const atThreshold = await add(advisor, await bachelorStudent({ gpa: 3.7 }));
+  assert.equal(atThreshold.status, 409);
+  assert.match(atThreshold.body.message, /Probation/);
+  const below = await add(advisor, await bachelorStudent({ gpa: 3.69 }));
+  assert.equal(below.status, 201, below.body?.message);
+  assert.equal(below.body.schedule.items[0].creditHours, 24, 'good standing: the project takes the full 24 hours');
+
+  // The GPA decides, not the cached academicStanding (Req 59).
+  const cachedGood = await add(advisor, await bachelorStudent({ gpa: 3.9, academicStanding: 'good' }));
+  assert.equal(cachedGood.status, 409);
+  assert.match(cachedGood.body.message, /Probation/);
+  const cachedProbation = await add(advisor, await bachelorStudent({ gpa: 2.0, academicStanding: 'probation' }));
+  assert.equal(cachedProbation.status, 201, cachedProbation.body?.message);
+});
+
+test('R60 + R59: a student who goes on probation after the project was added can take nothing with it', async () => {
+  const s = await bachelorStudent();
+  const ok = await post(advisor, projectPath(s), { termId: String(T._id), season: 'winter' });
   assert.equal(ok.status, 201, ok.body?.message);
-  assert.equal(ok.body.schedule.items[0].creditHours, 18, 'the project takes the probation allowance');
-  await attempt(p2, C.A, 'failed');
-  const mandatory = await post(advisor, mandatoryPath(p2), { termId: String(T._id), courseIds: [String(C.A._id)] });
+  assert.equal(ok.body.schedule.items[0].creditHours, 24);
+
+  // The GPA is updated later (probation). The project stays; companions would be extra hours, which probation forbids.
+  await Student.updateOne({ _id: s._id }, { $set: { gpa: 3.8 } });
+  await attempt(s, C.A, 'failed');
+  const mandatory = await post(advisor, mandatoryPath(s), { termId: String(T._id), courseIds: [String(C.A._id)] });
   assert.equal(mandatory.status, 409);
+  assert.match(mandatory.body.message, /Probation students cannot receive extra hours/);
   assert.match(mandatory.body.message, /Request the removal \(deferral\)/);
+
+  const profile = await get(advisor, `/students/${s._id}/advising-profile?termId=${T._id}`);
+  assert.equal(profile.body.bachelorProject.eligible, false);
+  assert.equal(profile.body.bachelorProject.onProbation, true);
+  assert.deepEqual(profile.body.bachelorProject.inSchedule, { courseCode: C.PROJ.code, season: 'winter' });
 });
 
 /* ================================================================== */

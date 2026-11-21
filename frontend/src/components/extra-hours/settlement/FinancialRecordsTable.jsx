@@ -43,7 +43,7 @@ export default function FinancialRecordsTable({ records, showRequest = false, on
                 {showRequest && (
                   <td className="px-5 py-4">
                     <Link
-                      to={`/student/extra-hours/${record.requestId}`}
+                      to={`/extra-hours/${record.requestId}`}
                       className="font-medium text-indigo-700 hover:text-indigo-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                     >
                       {record.term?.name || 'Term unavailable'}

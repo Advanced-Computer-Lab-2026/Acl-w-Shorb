@@ -1,9 +1,40 @@
 import mongoose from 'mongoose';
 import Notification from '../models/Notification.js';
 import httpError from '../utils/httpError.js';
+import { notificationPresentation, resolveNotificationLinks } from '../services/notificationService.js';
+import { ExtraHoursRequest, ExitExamRequest, FinancialRecord, GraduationPlan, MandatoryCourseRemovalRequest, SlotChangeRequest, Schedule } from '../models/index.js';
+import { financialReversalNeedsAction } from '../services/financialReversalService.js';
 
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 100;
+
+// Resolve pending work from its source, so read receipts cannot approve or dismiss a task.
+async function pendingEntities(notifications) {
+  const sources = [
+    [ExtraHoursRequest, 'extra_hours_requested', { 'decision.status': 'pending' }],
+    [ExitExamRequest, 'exit_exam_requested', { 'decision.status': 'pending' }],
+    [GraduationPlan, 'graduation_plan_submitted', { status: 'submitted' }],
+    [MandatoryCourseRemovalRequest, 'mandatory_removal_requested', { 'decision.status': 'pending' }],
+    [SlotChangeRequest, 'slot_change_submitted', { status: 'pending' }],
+    [Schedule, 'schedule_ready_for_review', { state: 'ready_for_review' }],
+  ];
+  const pending = new Set();
+  await Promise.all(sources.map(async ([Model, type, filter]) => {
+    const ids = notifications.filter((n) => n.type === type).map((n) => n.entity?.id).filter(Boolean);
+    if (!ids.length) return;
+    const found = await Model.find({ _id: { $in: ids }, ...filter }).select('_id').lean();
+    found.forEach((entity) => pending.add(`${type}:${entity._id}`));
+  }));
+  const reversalIds = notifications.filter((n) => n.type === 'financial_reversal_requested').map((n) => n.entity?.id).filter(Boolean);
+  if (reversalIds.length) {
+    const records = await FinancialRecord.find({ _id: { $in: reversalIds } }).lean();
+    const requests = await ExtraHoursRequest.find({ _id: { $in: records.map((r) => r.extraHoursRequest) } }).lean();
+    const byId = new Map(requests.map((request) => [String(request._id), request]));
+    records.filter((record) => financialReversalNeedsAction(record, byId.get(String(record.extraHoursRequest))))
+      .forEach((record) => pending.add(`financial_reversal_requested:${record._id}`));
+  }
+  return pending;
+}
 
 function notificationView(notification) {
   return {
@@ -16,6 +47,7 @@ function notificationView(notification) {
     readAt: notification.readAt,
     isRead: Boolean(notification.readAt),
     createdAt: notification.createdAt,
+    ...notificationPresentation(notification.type),
   };
 }
 
@@ -33,33 +65,90 @@ export async function listMyNotifications(req, res) {
   const limit = readLimit(req.query.limit);
   const filter = { recipient: req.user._id };
   if (req.query.unreadOnly === 'true') filter.readAt = null;
+  const search = typeof req.query.search === 'string' ? req.query.search.trim() : '';
+  if (search.length > 200) throw httpError(400, 'Search must be 200 characters or fewer');
+  if (search) {
+    const literal = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    filter.$and = [{ $or: [{ title: { $regex: literal, $options: 'i' } }, { message: { $regex: literal, $options: 'i' } }] }];
+  }
+  if (req.query.cursor) {
+    let cursor;
+    try { cursor = JSON.parse(Buffer.from(req.query.cursor, 'base64url').toString()); } catch { /* validated below */ }
+    if (!cursor || !mongoose.isValidObjectId(cursor.id) || !Number.isFinite(Date.parse(cursor.createdAt))) {
+      throw httpError(400, 'Invalid notification cursor');
+    }
+    const createdAt = new Date(cursor.createdAt);
+    filter.$or = [{ createdAt: { $lt: createdAt } }, { createdAt, _id: { $lt: cursor.id } }];
+  }
 
-  const notifications = await Notification.find(filter)
-    .sort({ createdAt: -1 })
-    .limit(limit)
-    .lean();
+  const actionRequiredOnly = req.query.actionRequiredOnly === 'true';
+  let notifications;
+  let pending;
+  if (actionRequiredOnly) {
+    // Filter against live task status before pagination, including older pending work.
+    notifications = [];
+    pending = new Set();
+    const scan = { ...filter };
+    while (notifications.length <= limit) {
+      const batch = await Notification.find(scan).sort({ createdAt: -1, _id: -1 }).limit(MAX_LIMIT).lean();
+      const batchPending = await pendingEntities(batch);
+      batchPending.forEach((key) => pending.add(key));
+      notifications.push(...batch.filter((n) => batchPending.has(`${n.type}:${n.entity?.id}`)));
+      if (batch.length < MAX_LIMIT) break;
+      const last = batch.at(-1);
+      scan.$or = [{ createdAt: { $lt: last.createdAt } }, { createdAt: last.createdAt, _id: { $lt: last._id } }];
+    }
+  } else {
+    notifications = await Notification.find(filter).sort({ createdAt: -1, _id: -1 }).limit(limit + 1).lean();
+  }
 
+  const hasMore = notifications.length > limit;
+  const page = notifications.slice(0, limit);
+  const last = page.at(-1);
+  pending ??= await pendingEntities(page);
+  res.set('Cache-Control', 'private, no-store');
   res.json({
-    notifications: notifications.map(notificationView),
+    notifications: (await resolveNotificationLinks(page)).map((notification) => ({ ...notificationView(notification),
+      actionRequired: pending.has(`${notification.type}:${notification.entity?.id}`) })),
+    unreadCount: await Notification.countDocuments({ recipient: req.user._id, readAt: null }),
+    nextCursor: hasMore ? Buffer.from(JSON.stringify({ id: last._id, createdAt: last.createdAt })).toString('base64url') : null,
     limit,
     unreadOnly: req.query.unreadOnly === 'true',
+    actionRequiredOnly,
   });
+}
+
+export async function getUnreadCount(req, res) {
+  res.set('Cache-Control', 'private, no-store');
+  res.json({ unreadCount: await Notification.countDocuments({ recipient: req.user._id, readAt: null }) });
 }
 
 // PATCH /api/notifications/:id/read
 export async function markNotificationRead(req, res) {
+  return setNotificationReadState(req, res, true);
+}
+
+// PATCH /api/notifications/:id/unread
+export async function markNotificationUnread(req, res) {
+  return setNotificationReadState(req, res, false);
+}
+
+async function setNotificationReadState(req, res, read) {
   if (!mongoose.isValidObjectId(req.params.id)) {
     throw httpError(400, 'Notification ID is invalid');
   }
 
   const notification = await Notification.findOneAndUpdate(
-    { _id: req.params.id, recipient: req.user._id },
-    { $set: { readAt: new Date() } },
+    { _id: req.params.id, recipient: req.user._id, ...(read ? { readAt: null } : {}) },
+    { $set: { readAt: read ? new Date() : null } },
     { new: true },
   ).lean();
 
-  if (!notification) throw httpError(404, 'Notification not found');
-  res.json(notificationView(notification));
+  const existing = notification || await Notification.findOne({ _id: req.params.id, recipient: req.user._id }).lean();
+  if (!existing) throw httpError(404, 'Notification not found');
+  const pending = await pendingEntities([existing]);
+  const [linked] = await resolveNotificationLinks([existing]);
+  res.json({ ...notificationView(linked), actionRequired: pending.has(`${existing.type}:${existing.entity?.id}`) });
 }
 
 // PATCH /api/notifications/read-all

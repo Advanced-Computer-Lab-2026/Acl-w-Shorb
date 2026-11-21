@@ -16,3 +16,7 @@ export async function getAllFinancialRecords(params = {}, config = {}) {
 }
 
 export const getFinancialRecord = (id, config = {}) => api.get(`/financial-records/${encodeURIComponent(id)}`, config).then((response) => response.data.financialRecord);
+
+export const reverseFinancialRecord = (id, reason) => api
+  .post(`/financial-records/${encodeURIComponent(id)}/reversal`, { reason })
+  .then((response) => response.data.financialRecord);

@@ -17,6 +17,8 @@
 //   - Exit exam: an approved request for a remaining failed course leaves that course out of the terms.
 //   - A new plan is a draft (submitted in Req 107).
 import * as E from '../constants/index.js';
+import mongoose from 'mongoose';
+import { notify } from './notificationService.js';
 import {
   AcademicTerm, Course, CourseAttempt, ExitExamRequest, ExtraHoursRequest, GraduationPlan,
   Student,
@@ -522,23 +524,29 @@ export async function submitGraduationPlan(advisor, planId) {
   }
 
   // The status check is part of the write, so two submits (or a submit and a delete) cannot both win.
-  const submitted = await GraduationPlan.findOneAndUpdate(
-    { _id: plan._id, 'createdBy.user': advisor._id, status: E.GRADUATION_PLAN_STATUS.DRAFT, __v: plan.__v },
-    {
-      $set: { status: E.GRADUATION_PLAN_STATUS.SUBMITTED, submittedAt: new Date() },
-      $inc: { __v: 1 },
-      $push: {
-        history: {
-          from: E.GRADUATION_PLAN_STATUS.DRAFT, to: E.GRADUATION_PLAN_STATUS.SUBMITTED, by: personOf(advisor), note: 'Plan submitted',
+  return mongoose.connection.transaction(async (session) => {
+    const submitted = await GraduationPlan.findOneAndUpdate(
+      { _id: plan._id, 'createdBy.user': advisor._id, status: E.GRADUATION_PLAN_STATUS.DRAFT, __v: plan.__v },
+      {
+        $set: { status: E.GRADUATION_PLAN_STATUS.SUBMITTED, submittedAt: new Date() },
+        $inc: { __v: 1 },
+        $push: {
+          history: {
+            from: E.GRADUATION_PLAN_STATUS.DRAFT, to: E.GRADUATION_PLAN_STATUS.SUBMITTED, by: personOf(advisor), note: 'Plan submitted',
+          },
         },
       },
-    },
-    { returnDocument: 'after' },
-  );
-  if (!submitted) throw httpError(409, 'This plan is no longer a draft and cannot be submitted.');
+      { returnDocument: 'after', session },
+    );
+    if (!submitted) throw httpError(409, 'This plan is no longer a draft and cannot be submitted.');
 
-  if (submitted.exitExamRequest) {
-    await ExitExamRequest.updateOne({ _id: submitted.exitExamRequest }, { $set: { graduationPlan: submitted._id } });
-  }
-  return submitted;
+    if (submitted.exitExamRequest) {
+      await ExitExamRequest.updateOne({ _id: submitted.exitExamRequest }, { $set: { graduationPlan: submitted._id } }, { session });
+    }
+    await notify(E.NOTIFICATION_TYPES.GRADUATION_PLAN_SUBMITTED, {
+      studentId: student._id, entity: { kind: 'GraduationPlan', id: submitted._id }, occurrence: submitted.submittedAt.toISOString(),
+      message: `${student.fullName} (${student.studentId}) has a graduation plan awaiting your decision.`,
+    }, { session });
+    return submitted;
+  });
 }

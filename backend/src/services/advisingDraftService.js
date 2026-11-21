@@ -20,7 +20,7 @@ import { curriculumFor, loadAdvisingContext } from './advisingProfileService.js'
 import { getEligibleAdvisingCourses } from './advisingCourseEligibilityService.js';
 import {
   DEFAULT_BACHELOR_RULES, bachelorCompanionProblems, bachelorEligibility, creditSummary, eligibleAdditionProblems,
-  isBachelorProjectItem, liveItems, mandatoryAdditionProblems, probationCompanionProblems, unselectedMandatory,
+  isBachelorProjectItem, liveItems, mandatoryAdditionProblems, unselectedMandatory,
 } from './advisingRules.js';
 
 const MAX_COURSES_PER_REQUEST = 20;
@@ -411,8 +411,10 @@ export async function addBachelorProject(user, studentId, { termId, season } = {
   }
 
   const rules = { ...DEFAULT_BACHELOR_RULES, ...(ctx.program?.bachelorEligibility || {}) };
+  // Req 59, 60: probation students are not eligible (checked here, so the R60 refusal names it).
   const eligibility = bachelorEligibility({
     student: ctx.student, attempts: ctx.attempts, curriculumCourses: await curriculumFor(ctx.student.major), rules,
+    isProbation: ctx.isProbation,
   });
   if (!eligibility.eligible) {
     throw httpError(409, `${ctx.student.fullName} is not eligible for the bachelor project. ${eligibility.reasons.join('. ')}.`, eligibility.reasons);
@@ -428,12 +430,8 @@ export async function addBachelorProject(user, studentId, { termId, season } = {
   if (hasBachelorProject(draft)) throw httpError(409, 'The bachelor project is already in this draft schedule.');
   assertMandatorySelectedFirst(ctx, draft);
 
-  // Req 60 + 59: the courses already in the draft become extra hours; probation students cannot have any.
-  // Checked before the companion limits: for a probation student no number of companions is allowed, so
-  // "at most 2 core courses" would wrongly suggest that removing one course is enough.
-  const probationProblems = probationCompanionProblems(liveItems(draft), ctx.isProbation);
-  if (probationProblems.length) throw httpError(409, probationProblems.join(' '), probationProblems);
-
+  // Req 60: the courses already in the draft become extra hours, within the companion limits. Probation
+  // students never get here (not eligible above), so these extra hours can be requested (Req 83).
   const limitProblems = bachelorCompanionProblems(await companionCourses(draft), ctx.policy.companionLimits);
   if (limitProblems.length) throw httpError(409, limitProblems.join(' '), limitProblems);
 

@@ -1,5 +1,6 @@
 /** Req 80: publish a completed advising draft for the student's review. */
 import mongoose from 'mongoose';
+import { notify } from './notificationService.js';
 import * as E from '../constants/index.js';
 import { Schedule, ScheduleActivity } from '../models/index.js';
 import httpError from '../utils/httpError.js';
@@ -47,6 +48,10 @@ export async function markReadyForStudentReview(scheduleId, staff) {
       schedule.readyForReviewAt = now;
       schedule.readyForReviewBy = actor;
       await schedule.save({ session });
+      await notify(E.NOTIFICATION_TYPES.SCHEDULE_READY_FOR_REVIEW, {
+        studentId: schedule.student, entity: { kind: 'Schedule', id: schedule._id }, occurrence: schedule.revision,
+        message: 'Your advising schedule is ready. Review your courses and assigned slots in the system.',
+      }, { session });
 
       await ScheduleActivity.create([{
         student: idOf(schedule.student),

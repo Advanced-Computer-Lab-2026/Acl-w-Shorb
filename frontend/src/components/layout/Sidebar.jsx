@@ -1,7 +1,7 @@
 // Left navigation for every logged-in area. Links come from constants/navigation.js.
-// Always visible on large screens; on small screens it slides in when `open` is true.
+// The compact desktop rail expands over the page when the menu is opened.
 import { NavLink } from 'react-router-dom';
-import { GraduationCap, X, BookOpen, ChevronDown, ChevronUp, Loader2 } from 'lucide-react';
+import { GraduationCap, BookOpen, ChevronDown, ChevronUp, Loader2 } from 'lucide-react';
 import useAuth from '../../context/useAuth';
 import { navLinksFor } from '../../constants/navigation';
 import { courseApi } from '../../api/courseApi';
@@ -63,7 +63,7 @@ function RegisteredCoursesSection({ userId, collapsed, onNavigate }) {
                   <NavLink
                     key={course._id}
                     to={`/courses/${course.term}/${course.course}`}
-                    onClick={onNavigate} // closes the mobile menu, like the other links
+                    onClick={onNavigate}
                     className={({ isActive }) => `flex items-center gap-3 rounded-lg px-3 py-2 text-xs transition-colors ${
                       isActive ? 'bg-white/10 text-white' : 'text-indigo-300 hover:bg-white/5 hover:text-white'
                     }`}
@@ -83,33 +83,20 @@ function RegisteredCoursesSection({ userId, collapsed, onNavigate }) {
   );
 }
 
-function SidebarContent({ onNavigate, onClose, collapsed = false }) {
+function SidebarContent({ onNavigate, collapsed }) {
   const { user } = useAuth();
-  const links = navLinksFor(user);
+  const links = navLinksFor(user).filter((link) => !link.to.endsWith('/notifications'));
 
   return (
-    <div className="flex h-full flex-col bg-indigo-900">
-      <div className={`flex items-center gap-3 px-5 py-5 ${collapsed ? 'lg:justify-center lg:px-3' : 'justify-between'}`}>
-        <div className="flex items-center gap-3">
-          <div className="bg-white/10 p-2 rounded-xl">
-            <GraduationCap className="w-6 h-6 text-white" />
-          </div>
-          <span className={`text-lg font-bold text-white ${collapsed ? 'lg:hidden' : ''}`}>GUC Portal</span>
+    <>
+      <div className={`flex items-center gap-3 px-5 py-5 ${collapsed ? 'lg:justify-center lg:px-3' : ''}`}>
+        <div className="rounded-xl bg-white/10 p-2">
+          <GraduationCap className="h-6 w-6 text-white" />
         </div>
-        {onClose && (
-          <button
-            type="button"
-            onClick={onClose}
-            autoFocus
-            aria-label="Close menu"
-            className="p-2 rounded-lg text-indigo-200 hover:bg-white/10 hover:text-white transition-colors lg:hidden"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        )}
+        <span className={`text-lg font-bold text-white ${collapsed ? 'lg:hidden' : ''}`}>GUC Portal</span>
       </div>
 
-      <nav className="flex-1 space-y-1 px-3 py-2" aria-label="Main">
+      <nav className="space-y-1 px-3 py-2" aria-label="Main">
         {links.map(({ to, label, icon: Icon, end }) => (
           <NavLink
             key={to}
@@ -122,7 +109,7 @@ function SidebarContent({ onNavigate, onClose, collapsed = false }) {
               isActive ? 'bg-white/10 text-white' : 'text-indigo-200 hover:bg-white/5 hover:text-white'
             }`}
           >
-            <Icon className="w-5 h-5" />
+            <Icon className="w-5 h-5 shrink-0" />
             <span className={collapsed ? 'lg:sr-only' : ''}>{label}</span>
           </NavLink>
         ))}
@@ -131,40 +118,20 @@ function SidebarContent({ onNavigate, onClose, collapsed = false }) {
           <RegisteredCoursesSection userId={user._id} collapsed={collapsed} onNavigate={onNavigate} />
         )}
       </nav>
-    </div>
+    </>
   );
 }
 
-export default function Sidebar({ open, onClose, expanded, onExpand, onCollapse }) {
-  const collapsed = !expanded;
-
+export default function Sidebar({ open, onClose, onNavigate }) {
   return (
-    <>
+    <div className="pointer-events-none absolute inset-x-0 top-full h-[calc(100dvh-100%)]">
+      {open && <div className="pointer-events-auto absolute inset-0 bg-gray-900/50 lg:hidden" onClick={onClose} aria-hidden="true" />}
       <aside
-        onMouseEnter={onExpand}
-        onMouseLeave={(event) => {
-          const keyboardFocusedItem = event.currentTarget.querySelector(':focus-visible');
-          if (!keyboardFocusedItem) onCollapse();
-        }}
-        onFocusCapture={onExpand}
-        onBlurCapture={(event) => {
-          const focusRemainsInside = event.currentTarget.contains(event.relatedTarget);
-          const pointerRemainsInside = event.currentTarget.matches(':hover');
-          if (!focusRemainsInside && !pointerRemainsInside) onCollapse();
-        }}
-        className={`hidden overflow-hidden transition-[width] duration-200 ease-out lg:fixed lg:inset-y-0 lg:left-0 lg:block ${collapsed ? 'lg:w-20' : 'lg:w-64'}`}
+        id="app-sidebar"
+        className={`pointer-events-auto relative h-full max-w-full overflow-y-auto overscroll-contain bg-indigo-900 motion-safe:transition-[width] motion-safe:duration-200 motion-safe:ease-out ${open ? 'w-64 shadow-lg' : 'hidden w-20 lg:block'}`}
       >
-        <SidebarContent collapsed={collapsed} />
+        <SidebarContent collapsed={!open} onNavigate={onNavigate} />
       </aside>
-
-      {open && (
-        <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label="Menu">
-          <div className="absolute inset-0 bg-gray-900/50 animate-fade-in" onClick={onClose} />
-          <aside className="relative h-full w-64 animate-step-in">
-            <SidebarContent onNavigate={onClose} onClose={onClose} />
-          </aside>
-        </div>
-      )}
-    </>
+    </div>
   );
 }
