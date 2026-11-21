@@ -2,13 +2,80 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import mongoose from 'mongoose';
 import { Notification, SlotChangeRequest, FinancialRecord, ExtraHoursRequest } from '../models/index.js';
-import { listMyNotifications, getUnreadCount, markNotificationRead, markAllNotificationsRead } from './notificationController.js';
+import { listMyNotifications, getUnreadCount, markNotificationRead, markNotificationUnread, markAllNotificationsRead } from './notificationController.js';
 
 const id = () => new mongoose.Types.ObjectId();
 const owner = id();
 const query = (value) => ({ sort() { return this; }, limit() { return this; }, select() { return this; }, lean: async () => value });
 const response = () => ({ body: null, set() {}, json(value) { this.body = value; } });
 const note = (overrides = {}) => ({ _id: id(), recipient: owner, type: 'payment_succeeded', title: 'Payment received', message: 'Your payment succeeded.', createdAt: new Date('2026-11-16T12:00:00Z'), readAt: null, ...overrides });
+
+test('search is literal, case insensitive, recipient-scoped and combined with unread/cursor filters', async (t) => {
+  const previous = note();
+  t.mock.method(Notification, 'find', (filter) => {
+    assert.equal(filter.recipient, owner);
+    assert.equal(filter.readAt, null);
+    assert.equal(filter.$or[1]._id.$lt, String(previous._id));
+    const fields = filter.$and[0].$or;
+    for (const [field, condition] of fields.map((entry) => Object.entries(entry)[0])) {
+      assert.ok(['title', 'message'].includes(field));
+      const regex = new RegExp(condition.$regex, condition.$options);
+      assert.ok(regex.test('Paid (USD) [10]+.*?'));
+      assert.ok(!regex.test('Paid USD 100'));
+    }
+    return query([]);
+  });
+  t.mock.method(Notification, 'countDocuments', async () => 7);
+  const res = response();
+  await listMyNotifications({ user: { _id: owner }, query: { search: '  (usd) [10]+.*?  ', unreadOnly: 'true',
+    cursor: Buffer.from(JSON.stringify({ id: previous._id, createdAt: previous.createdAt })).toString('base64url') } }, res);
+  assert.equal(res.body.unreadCount, 7);
+  await assert.rejects(listMyNotifications({ user: { _id: owner }, query: { search: 'a'.repeat(201) } }, response()), { status: 400 });
+});
+
+test('action-required pagination scans past resolved work and includes read pending requests', async (t) => {
+  const rows = Array.from({ length: 104 }, (_, index) => note({ type: 'slot_change_submitted', entity: { id: id() },
+    createdAt: new Date(Date.UTC(2026, 10, 16, 12, 0, 104 - index)), readAt: new Date() }));
+  const pendingRows = [rows[99], rows[101], rows[103]];
+  t.mock.method(Notification, 'find', (filter) => {
+    assert.equal(filter.recipient, owner);
+    let result = rows;
+    if (filter.$or) result = rows.filter((row) => row.createdAt < filter.$or[0].createdAt.$lt);
+    return { ...query(null), limit(size) { return query(result.slice(0, size)); } };
+  });
+  t.mock.method(SlotChangeRequest, 'find', (filter) => query(pendingRows.filter((row) => filter._id.$in.includes(row.entity.id)).map((row) => ({ _id: row.entity.id }))));
+  t.mock.method(Notification, 'countDocuments', async () => 0);
+  const res = response();
+  const req = { user: { _id: owner }, query: { actionRequiredOnly: 'true', limit: '2' } };
+  await listMyNotifications(req, res);
+  assert.deepEqual(res.body.notifications.map((row) => row.id), pendingRows.slice(0, 2).map((row) => row._id));
+  assert.ok(res.body.notifications.every((row) => row.actionRequired && row.isRead));
+  assert.ok(res.body.nextCursor);
+  await listMyNotifications({ ...req, query: { ...req.query, cursor: res.body.nextCursor } }, res);
+  assert.deepEqual(res.body.notifications.map((row) => row.id), [rows[103]._id]);
+  assert.equal(res.body.nextCursor, null);
+});
+
+test('mark-unread is recipient-scoped, idempotent, and preserves pending action state', async (t) => {
+  const existing = note({ type: 'slot_change_submitted', entity: { id: id() } });
+  t.mock.method(Notification, 'findOneAndUpdate', (filter, update) => {
+    assert.deepEqual(filter, { _id: String(existing._id), recipient: owner });
+    assert.deepEqual(update, { $set: { readAt: null } });
+    return query(existing);
+  });
+  t.mock.method(SlotChangeRequest, 'find', () => query([{ _id: existing.entity.id }]));
+  const req = { user: { _id: owner }, params: { id: String(existing._id) } };
+  for (let index = 0; index < 2; index++) {
+    const res = response();
+    await markNotificationUnread(req, res);
+    assert.equal(res.body.isRead, false);
+    assert.equal(res.body.actionRequired, true);
+  }
+  t.mock.method(Notification, 'findOneAndUpdate', () => query(null));
+  t.mock.method(Notification, 'findOne', () => query(null));
+  await assert.rejects(markNotificationUnread(req, response()), { status: 404 });
+  await assert.rejects(markNotificationUnread({ ...req, params: { id: 'invalid' } }, response()), { status: 400 });
+});
 
 test('inbox pagination is stable for equal timestamps and unread count spans all pages', async (t) => {
   const notes = [note(), note(), note()].sort((a, b) => String(b._id).localeCompare(String(a._id)));
