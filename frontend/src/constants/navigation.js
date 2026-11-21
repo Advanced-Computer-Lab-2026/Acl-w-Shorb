@@ -2,7 +2,6 @@
 // studentType (optional) shows a student link only to normal or only to advising students.
 import {
   ArrowLeftRight,
-  Bell,
   BookOpen,
   CalendarCheck,
   CalendarClock,
@@ -16,7 +15,6 @@ import {
   Repeat,
   ReceiptText,
   UserCog,
-  UserRound,
   UserCheck,
   UsersRound,
   WalletCards,
@@ -25,11 +23,8 @@ import {
 import { ROLES } from './roles';
 import { STUDENT_TYPES } from './student';
 
-// Every role gets these at the bottom of its sidebar (Req 4, 5).
-const COMMON_LINKS = [
-  { to: '/profile', label: 'Profile', icon: UserRound, end: true },
-  { to: '/notifications', label: 'Notifications', icon: Bell, end: true },
-];
+// Profile (Req 4) opens from the user's name at the bottom of the sidebar and notifications (Req 5) from the
+// bell in the top bar, so they are not listed here.
 
 export const NAV_LINKS = Object.freeze({
   [ROLES.ADMINISTRATOR]: [
@@ -41,7 +36,6 @@ export const NAV_LINKS = Object.freeze({
     { to: '/admin/users', label: 'User Accounts', icon: UserCog, end: true },
     { to: '/financial-records', label: 'Financial Records', icon: ReceiptText, end: true },
     { to: '/schedule-activity', label: 'Schedule Activity', icon: History, end: true },
-    ...COMMON_LINKS,
   ],
   [ROLES.STUDENT]: [
     { to: '/student', label: 'Dashboard', icon: LayoutDashboard, end: true },
@@ -57,7 +51,6 @@ export const NAV_LINKS = Object.freeze({
     { to: '/extra-hours', label: 'Extra-hours Requests', icon: BookOpen, end: false, studentType: STUDENT_TYPES.ADVISING },
     { to: '/student/exit-exams', label: 'Exit Exam Requests', icon: ClipboardCheck, end: true, studentType: STUDENT_TYPES.ADVISING },
     { to: '/student/graduation-plan', label: 'Graduation Plan', icon: GraduationCap, end: true, studentType: STUDENT_TYPES.ADVISING },
-    ...COMMON_LINKS,
   ],
   [ROLES.ADVISOR]: [
     { to: '/slot-change-requests', label: 'Slot-change Requests', icon: CalendarClock, end: false },
@@ -65,7 +58,6 @@ export const NAV_LINKS = Object.freeze({
     { to: '/extra-hours', label: 'Extra-hours Requests', icon: BookOpen, end: false },
     { to: '/students', label: 'Advising Students', icon: UsersRound, end: false },
     { to: '/advisor/graduation-plans', label: 'Graduation Plans', icon: GraduationCap, end: false },
-    ...COMMON_LINKS,
   ],
   [ROLES.COORDINATOR]: [
     { to: '/slot-change-requests', label: 'Slot-change Requests', icon: CalendarClock, end: false },
@@ -79,7 +71,6 @@ export const NAV_LINKS = Object.freeze({
     { to: '/coordinator/templates', label: 'Schedule Templates', icon: LayoutTemplate, end: false },
     { to: '/financial-records', label: 'Financial Records', icon: ReceiptText, end: true },
     { to: '/schedule-activity', label: 'Schedule Activity', icon: History, end: true },
-    ...COMMON_LINKS,
   ],
 });
 
