@@ -1,4 +1,12 @@
-# React + Vite
+# GUC Academic Advising & Scheduling Portal
+
+The role-switchable, light-mode UI preview is available at `/demo`. It uses illustrative records; demo actions do not update live data or process payments.
+
+## Development
+
+Run `npm run dev` from `frontend/` to start the application.
+
+## React + Vite
 
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
 

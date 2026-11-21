@@ -81,7 +81,7 @@ const StudentTable = ({
     <div className={`relative overflow-x-auto rounded-xl border border-gray-200 bg-white transition-opacity ${loading ? 'opacity-60' : ''}`}>
       <table className="min-w-full divide-y divide-gray-200">
         <caption className="sr-only">Students matching your search. Select a row or a name to open the student&apos;s pages.</caption>
-        <thead className="bg-indigo-900 text-white">
+        <thead className="bg-gray-50 text-gray-700">
           <tr>
             <th scope="col" className={th}>Student</th>
             <th scope="col" className={th}>Programme</th>

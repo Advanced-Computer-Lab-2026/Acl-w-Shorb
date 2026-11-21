@@ -145,16 +145,16 @@ const CourseDetails = () => {
 
       <div className="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden mb-8">
         {/* Header */}
-        <div className="bg-indigo-900 p-6 text-white">
+        <div className="border-b border-gray-200 bg-blue-50 p-6 text-gray-900">
           <div className="flex items-center gap-3 mb-2">
-            <BookOpen className="w-6 h-6 text-indigo-300" />
+            <BookOpen className="w-6 h-6 text-blue-700" />
             <h1 className="text-3xl font-bold">{displayCode}</h1>
           </div>
-          <p className="text-indigo-100 text-lg">{displayName}</p>
-          <div className="mt-4 flex items-center gap-4 text-sm text-indigo-200">
+          <p className="text-gray-600 text-lg">{displayName}</p>
+          <div className="mt-4 flex items-center gap-4 text-sm text-gray-600">
             <span className="flex items-center gap-1.5">
               <Award className="w-4 h-4" />
-              Credits: <strong className="text-white">{displayCredits}</strong>
+              Credits: <strong className="text-gray-900">{displayCredits}</strong>
             </span>
           </div>
         </div>

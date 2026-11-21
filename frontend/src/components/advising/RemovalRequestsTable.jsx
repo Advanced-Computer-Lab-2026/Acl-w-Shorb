@@ -42,7 +42,7 @@ export default function RemovalRequestsTable({ list, listSearch, hasFilters }) {
     <div className={`relative overflow-x-auto rounded-xl border border-gray-200 bg-white transition-opacity ${list.loading ? 'opacity-60' : ''}`}>
       <table aria-busy={list.loading} className="min-w-full divide-y divide-gray-200">
         <caption className="sr-only">Mandatory-course removal requests, newest first. Select a row to open the request.</caption>
-        <thead className="bg-indigo-900 text-white">
+        <thead className="bg-gray-50 text-gray-700">
           <tr>
             <th scope="col" className={th}>Student</th>
             <th scope="col" className={th}>Course</th>

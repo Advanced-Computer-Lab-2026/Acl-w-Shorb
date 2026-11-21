@@ -115,21 +115,21 @@ export default function TransactionHistoryPage() {
 
   return (
     <div className="min-h-screen bg-gray-50 text-gray-900">
-      <header className="bg-indigo-950 text-white">
+      <header className="border-b border-gray-200 bg-white">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-7 lg:px-10">
           <div className="flex items-center gap-4">
-            <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-white/10 bg-white/10">
-              <WalletCards aria-hidden="true" className="h-6 w-6 text-indigo-100" />
+            <div className="flex h-12 w-12 items-center justify-center rounded-lg border border-gray-200 bg-blue-50">
+              <WalletCards aria-hidden="true" className="h-6 w-6 text-blue-700" />
             </div>
             <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-indigo-300">Student portal</p>
-              <h1 className="mt-1 text-2xl font-bold tracking-tight">Wallet</h1>
+              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-blue-700">Student portal</p>
+              <h1 className="mt-1 text-2xl font-bold tracking-tight text-gray-900">Wallet</h1>
             </div>
           </div>
           <button
             type="button"
             onClick={() => navigate('/student')}
-            className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/5 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-indigo-950"
+            className="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 transition-colors hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
           >
             <ArrowLeft aria-hidden="true" className="h-4 w-4" />
             Back to dashboard
@@ -138,21 +138,21 @@ export default function TransactionHistoryPage() {
       </header>
 
       <main className="mx-auto max-w-7xl space-y-8 px-6 py-8 lg:px-10">
-        <section aria-labelledby="wallet-balance-title" className="overflow-hidden rounded-2xl border border-indigo-900/10 bg-white shadow-sm">
-          <div className="flex flex-col gap-5 bg-gradient-to-r from-indigo-950 to-indigo-800 px-7 py-7 text-white sm:flex-row sm:items-center sm:justify-between sm:px-9">
+        <section aria-labelledby="wallet-balance-title" className="overflow-hidden rounded-xl border border-gray-200 bg-white">
+          <div className="flex flex-col gap-5 bg-blue-50 px-7 py-7 text-gray-900 sm:flex-row sm:items-center sm:justify-between sm:px-9">
             <div>
-              <h2 id="wallet-balance-title" className="text-sm font-medium text-indigo-100">Current wallet balance</h2>
+              <h2 id="wallet-balance-title" className="text-sm font-medium text-gray-600">Current wallet balance</h2>
               <p className="mt-2 text-4xl font-bold tracking-tight tabular-nums" aria-live="polite">
                 {loading && balance == null ? (
-                  <span className="inline-flex items-center gap-3 text-2xl font-medium text-indigo-200">
+                  <span className="inline-flex items-center gap-3 text-2xl font-medium text-gray-600">
                     <Loader2 aria-hidden="true" className="h-5 w-5 animate-spin" />
                     Loading balance
                   </span>
                 ) : balance == null ? '—' : formatAmount(balance)}
               </p>
             </div>
-            <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-white/15 bg-white/10">
-              <WalletCards aria-hidden="true" className="h-7 w-7 text-indigo-100" />
+            <div className="flex h-14 w-14 items-center justify-center rounded-lg border border-gray-200 bg-white">
+              <WalletCards aria-hidden="true" className="h-7 w-7 text-blue-700" />
             </div>
           </div>
         </section>

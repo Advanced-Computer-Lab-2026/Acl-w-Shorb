@@ -157,11 +157,11 @@ function AdvisingSummary({ student, currentUserId }) {
     ['Pending requests', pending.join(', ') || 'None'],
   ];
   return (
-    <dl aria-label="Advising summary" className="grid gap-px border-t border-white/15 bg-white/10 sm:grid-cols-2 lg:grid-cols-5">
+    <dl aria-label="Advising summary" className="grid gap-px border-t border-gray-200 bg-gray-200 sm:grid-cols-2 lg:grid-cols-5">
       {items.map(([name, value]) => (
-        <div key={name} className="bg-indigo-900 px-6 py-4 sm:px-8 lg:px-6">
-          <dt className="text-xs font-semibold uppercase tracking-wider text-indigo-300">{name}</dt>
-          <dd className="mt-1 break-words text-sm font-medium text-white">{value}</dd>
+        <div key={name} className="bg-white px-6 py-4 sm:px-8 lg:px-6">
+          <dt className="text-xs font-semibold uppercase tracking-wider text-gray-500">{name}</dt>
+          <dd className="mt-1 break-words text-sm font-medium text-gray-900">{value}</dd>
         </div>
       ))}
     </dl>

@@ -29,7 +29,7 @@ export default function TermsTable({ terms, onEdit }) {
   return (
     <div className="relative overflow-x-auto">
       <table className="w-full min-w-[60rem] divide-y divide-gray-200 text-sm">
-        <thead className="whitespace-nowrap bg-indigo-900 text-left text-xs font-medium uppercase tracking-wider text-white">
+        <thead className="whitespace-nowrap bg-gray-50 text-left text-xs font-medium uppercase tracking-wider text-gray-700">
           <tr>
             <th scope="col" className="py-3 pl-5 pr-4">Term</th>
             <th scope="col" className="px-4 py-3">Term dates</th>

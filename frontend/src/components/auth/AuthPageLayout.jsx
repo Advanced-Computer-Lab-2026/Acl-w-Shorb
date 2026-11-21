@@ -3,31 +3,24 @@ import { GraduationCap } from 'lucide-react';
 export default function AuthPageLayout({ children, contentClassName = '' }) {
   return (
     <div className="min-h-screen w-full flex bg-white">
-      {/* LEFT SIDE: Branding & Visuals */}
-      <div className="hidden lg:flex lg:w-1/2 bg-indigo-900 relative overflow-hidden items-center justify-center p-12">
-        {/* Decorative Background Elements */}
-        <div className="absolute top-0 left-0 w-full h-full opacity-20">
-          <div className="absolute -top-24 -left-24 w-96 h-96 bg-indigo-500 rounded-full blur-3xl"></div>
-          <div className="absolute bottom-0 right-0 w-64 h-64 bg-blue-400 rounded-full blur-3xl"></div>
-        </div>
-
-        <div className="relative z-10 text-center max-w-lg">
+      <div className="hidden items-center justify-center bg-blue-50 p-12 lg:flex lg:w-1/2">
+        <div className="max-w-lg text-center">
           <div className="flex justify-center mb-6">
-            <div className="bg-white/10 p-4 rounded-2xl backdrop-blur-sm">
-              <GraduationCap className="w-16 h-16 text-white" />
+            <div className="rounded-xl border border-gray-200 bg-white p-4">
+              <GraduationCap className="h-16 w-16 text-blue-700" />
             </div>
           </div>
-          <h1 className="text-4xl md:text-5xl font-bold text-white mb-6 leading-tight">
+          <h1 className="mb-6 text-4xl font-bold leading-tight text-gray-900 md:text-5xl">
             Unlock Your Academic <br />
-            <span className="text-indigo-300">Potential</span>
+            <span className="text-blue-700">Potential</span>
           </h1>
-          <p className="text-indigo-100 text-lg mb-8 leading-relaxed">
+          <p className="mb-8 text-lg leading-relaxed text-gray-600">
             Access your courses, grades, and university resources in one unified portal.
           </p>
-          <div className="flex gap-4 justify-center text-indigo-200 text-sm font-medium">
-            <span className="px-3 py-1 bg-indigo-800/50 rounded-full border border-indigo-700">Student Portal</span>
-            <span className="px-3 py-1 bg-indigo-800/50 rounded-full border border-indigo-700">Faculty Access</span>
-            <span className="px-3 py-1 bg-indigo-800/50 rounded-full border border-indigo-700">Staff Login</span>
+          <div className="flex justify-center gap-2 text-sm font-medium text-gray-600">
+            <span className="rounded-full border border-gray-200 bg-white px-3 py-1">Student Portal</span>
+            <span className="rounded-full border border-gray-200 bg-white px-3 py-1">Faculty Access</span>
+            <span className="rounded-full border border-gray-200 bg-white px-3 py-1">Staff Login</span>
           </div>
         </div>
       </div>

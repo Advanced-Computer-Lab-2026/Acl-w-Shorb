@@ -45,21 +45,21 @@ export default function StudentSchedulePage() {
 
   return (
     <div className="min-h-screen bg-gray-50 text-gray-900">
-      <header className="bg-indigo-900 text-white">
-        <div className="mx-auto flex max-w-[1440px] items-center justify-between px-12 py-7">
+      <header className="border-b border-gray-200 bg-white">
+        <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-4 px-4 py-6 sm:px-8 lg:px-12">
           <div className="flex items-center gap-4">
-            <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-white/10 bg-white/10">
-              <UserRound aria-hidden="true" className="h-6 w-6 text-indigo-100" />
+            <div className="flex h-12 w-12 items-center justify-center rounded-lg border border-gray-200 bg-blue-50">
+              <UserRound aria-hidden="true" className="h-6 w-6 text-blue-700" />
             </div>
             <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-indigo-300">Student portal</p>
-              <h1 className="mt-1 text-2xl font-bold tracking-tight">My Weekly Schedule</h1>
+              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-blue-700">Student portal</p>
+              <h1 className="mt-1 text-2xl font-bold tracking-tight text-gray-900">My Weekly Schedule</h1>
             </div>
           </div>
           <button
             type="button"
             onClick={() => navigate('/student')}
-            className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/5 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-indigo-900"
+            className="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 transition-colors hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
           >
             <ArrowLeft aria-hidden="true" className="h-4 w-4" />
             Back to dashboard
@@ -67,7 +67,7 @@ export default function StudentSchedulePage() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-[1440px] space-y-8 px-12 py-8">
+      <main className="mx-auto max-w-[1440px] space-y-8 px-4 py-8 sm:px-8 lg:px-12">
         <section className="space-y-6">
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
             <div>

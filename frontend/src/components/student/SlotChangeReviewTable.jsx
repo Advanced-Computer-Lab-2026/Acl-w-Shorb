@@ -27,7 +27,7 @@ export default function SlotChangeReviewTable({ list, listSearch, hasFilters }) 
     <div className={`relative overflow-x-auto rounded-xl border border-gray-200 bg-white transition-opacity ${list.loading ? 'opacity-60' : ''}`}>
       <table aria-busy={list.loading} className="min-w-full divide-y divide-gray-200">
         <caption className="sr-only">Slot-change requests matching your search. Select a row or student name to open request details.</caption>
-        <thead className="bg-indigo-900 text-white"><tr>
+        <thead className="bg-gray-50 text-gray-700"><tr>
           <th scope="col" className={th}>Student</th><th scope="col" className={th}>Course / component</th><th scope="col" className={th}>Status</th><th scope="col" className={`${th} hidden lg:table-cell`}>Submitted (UTC)</th><th scope="col" className="w-10 px-2"><span className="sr-only">Open request</span></th>
         </tr></thead>
         <tbody className="divide-y divide-gray-100">{list.requests.map((request) => (

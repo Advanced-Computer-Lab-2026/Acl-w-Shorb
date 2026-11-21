@@ -1,0 +1,165 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-21T21:25:04.3625547Z",
+  "title": "Design System: GUC Academic Advising & Scheduling Portal",
+  "extensions": {
+    "colorMeta": {
+      "primary": {"role":"primary","displayName":"Cobalt","canonical":"#2556AE","tonalRamp":["#1E242F","#273959","#2B4C88","#285EBD","#4277D7","#7799D4","#BBC7DD","#F1F2F4"]},
+      "deep-blue": {"role":"primary","displayName":"Deep blue","canonical":"#1E3A8A","tonalRamp":["#1E222F","#273458","#2B4387","#294FBD","#4269D6","#7890D4","#BCC4DC","#F1F1F4"]},
+      "primary-container": {"role":"primary","displayName":"Ice blue","canonical":"#EBF1FF","tonalRamp":["#192134","#193066","#123DA1","#0045E6","#1A5EFF","#5E89ED","#B3C2E6","#F0F1F5"]},
+      "primary-hover": {"role":"primary","displayName":"Cobalt hover","canonical":"#1D4693","tonalRamp":["#1D242F","#263859","#294B89","#265BC0","#3F75D9","#7697D6","#BBC7DD","#F1F2F4"]},
+      "workspace": {"role":"neutral","displayName":"Light slate workspace","canonical":"#F8FAFC","tonalRamp":["#21262C","#30404F","#3D5976","#4573A1","#5E8CBA","#89A6C2","#C2CCD6","#F1F2F3"]},
+      "surface": {"role":"neutral","displayName":"White surface","canonical":"#FFFFFF","tonalRamp":["#262626","#404040","#595959","#737373","#8C8C8C","#A6A6A6","#CCCCCC","#F2F2F2"]},
+      "border": {"role":"neutral","displayName":"Soft slate border","canonical":"#E2E8F0","tonalRamp":["#22262B","#343E4C","#435670","#4E6E97","#6887B1","#8FA3BC","#C4CBD4","#F1F2F3"]},
+      "border-strong": {"role":"neutral","displayName":"Control border","canonical":"#CBD5E1","tonalRamp":["#23262A","#353F4A","#46586C","#547092","#6D89AB","#93A4B9","#C5CBD3","#F2F2F3"]},
+      "text-primary": {"role":"neutral","displayName":"Ink","canonical":"#0F172A","tonalRamp":["#20242D","#2E3852","#374B7B","#3C5DA9","#5676C3","#8498C8","#C0C7D8","#F1F2F3"]},
+      "text-secondary": {"role":"neutral","displayName":"Slate text","canonical":"#475569","tonalRamp":["#242629","#383E47","#4B5767","#5D6F89","#7688A2","#98A3B4","#C7CBD1","#F2F2F3"]},
+      "muted": {"role":"neutral","displayName":"Muted slate","canonical":"#64748B","tonalRamp":["#242628","#3A3F46","#4E5765","#606F85","#7A899F","#9AA4B1","#C8CBD0","#F2F2F3"]},
+      "success-bg": {"role":"success","displayName":"Success wash","canonical":"#DCFCE7","tonalRamp":["#1B3223","#206036","#1D9546","#12D355","#2CED6E","#6AE293","#B7E1C5","#F0F4F2"]},
+      "success-text": {"role":"success","displayName":"Success ink","canonical":"#166534","tonalRamp":["#1E2F24","#27583A","#2B874E","#29BC61","#43D67B","#78D49B","#BCDCC8","#F1F4F2"]},
+      "warning-bg": {"role":"warning","displayName":"Warning wash","canonical":"#FEF3C7","tonalRamp":["#332E19","#65561B","#9E8314","#E1B504","#FBCF1E","#EBCF61","#E5DBB3","#F5F4F0"]},
+      "warning-text": {"role":"warning","displayName":"Warning ink","canonical":"#92400E","tonalRamp":["#31241B","#5F3820","#944B1E","#D15C14","#EB752E","#E1976B","#E1C7B7","#F4F2F0"]},
+      "danger-bg": {"role":"danger","displayName":"Danger wash","canonical":"#FEE2E2","tonalRamp":["#331A1A","#631C1C","#9C1717","#DE0808","#F72121","#E86363","#E4B4B4","#F5F0F0"]},
+      "danger-text": {"role":"danger","displayName":"Danger ink","canonical":"#991B1B","tonalRamp":["#301D1D","#5B2525","#8B2727","#C32222","#DD3C3C","#D87474","#DEBABA","#F4F0F0"]},
+      "neutral-bg": {"role":"neutral","displayName":"Neutral wash","canonical":"#F1F5F9","tonalRamp":["#21262C","#30404F","#3D5976","#4573A1","#5E8CBA","#89A6C2","#C2CCD6","#F1F2F3"]},
+      "lecture-bg": {"role":"tertiary","displayName":"Lecture indigo","canonical":"#E0E7FF","tonalRamp":["#191F34","#192B66","#1232A1","#0034E6","#1A4DFF","#5E7FED","#B3BEE6","#F0F1F5"]},
+      "lecture-text": {"role":"tertiary","displayName":"Lecture ink","canonical":"#1E3A8A","tonalRamp":["#1E222F","#273458","#2B4387","#294FBD","#4269D6","#7890D4","#BCC4DC","#F1F1F4"]},
+      "tutorial-bg": {"role":"tertiary","displayName":"Tutorial mint","canonical":"#D1FAE5","tonalRamp":["#1B3126","#215E3F","#209358","#16CF71","#30E88A","#6CDFA4","#B8E1CC","#F0F4F2"]},
+      "tutorial-text": {"role":"tertiary","displayName":"Tutorial ink","canonical":"#065F46","tonalRamp":["#1A322B","#1E614F","#1A9875","#0ED89F","#27F1B9","#67E5C1","#B6E2D6","#F0F4F3"]},
+      "lab-bg": {"role":"tertiary","displayName":"Lab amber","canonical":"#FEF3C7","tonalRamp":["#332E19","#65561B","#9E8314","#E1B504","#FBCF1E","#EBCF61","#E5DBB3","#F5F4F0"]},
+      "lab-text": {"role":"tertiary","displayName":"Lab ink","canonical":"#92400E","tonalRamp":["#31241B","#5F3820","#944B1E","#D15C14","#EB752E","#E1976B","#E1C7B7","#F4F2F0"]}
+    },
+    "typographyMeta": {
+      "headline": {"displayName":"Page headline","purpose":"Page titles and the first scan point."},
+      "body": {"displayName":"Operational body","purpose":"Readable instructions, form content, and table cells."},
+      "mono": {"displayName":"Academic identifiers","purpose":"Student IDs, course codes, times, and measured credit values."}
+    },
+    "shadows": [
+      {"name":"selected-control","value":"0 1px 2px rgb(15 23 42 / 8%)","purpose":"Subtle separation for selected role and view controls."},
+      {"name":"detail-drawer","value":"0 8px 24px rgb(15 23 42 / 10%)","purpose":"Separate the coordinator detail drawer from the dimmed page."}
+    ],
+    "motion": [
+      {"name":"control-state","value":"140ms ease-out","purpose":"Background, border, and text color feedback on buttons."},
+      {"name":"reduced-motion","value":"0.01ms","purpose":"Respect the user's reduced-motion preference."}
+    ],
+    "breakpoints": [
+      {"name":"wide-tablet","value":"1180px"},
+      {"name":"tablet","value":"1023px"},
+      {"name":"agenda-layout","value":"860px"},
+      {"name":"mobile","value":"640px"}
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The single decisive action in a task view.",
+      "html": "<button class=\"ds-button ds-button-primary\">Mark ready for student review</button>",
+      "css": ".ds-button-primary{min-height:38px;padding:8px 12px;border:1px solid #2556AE;border-radius:6px;color:#FFFFFF;background:#2556AE;font:600 14px/20px Inter,system-ui,sans-serif;cursor:pointer;transition:background-color 140ms ease-out,border-color 140ms ease-out,color 140ms ease-out}.ds-button-primary:hover{border-color:#1D4693;background:#1D4693}.ds-button-primary:focus-visible{outline:2px solid #2556AE;outline-offset:2px}"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "A quiet alternative that does not compete with the primary action.",
+      "html": "<button class=\"ds-button ds-button-secondary\">Save draft</button>",
+      "css": ".ds-button-secondary{min-height:38px;padding:8px 12px;border:1px solid #CBD5E1;border-radius:6px;color:#475569;background:#FFFFFF;font:600 14px/20px Inter,system-ui,sans-serif;cursor:pointer}.ds-button-secondary:hover{border-color:#94A3B8;background:#F8FAFC}.ds-button-secondary:focus-visible{outline:2px solid #2556AE;outline-offset:2px}"
+    },
+    {
+      "name": "Search Field",
+      "kind": "input",
+      "refersTo": "search-field",
+      "description": "A wide directory search with a restrained control border.",
+      "html": "<label class=\"ds-search\"><span>Search students</span><input type=\"search\" placeholder=\"Student ID, name, or email\"></label>",
+      "css": ".ds-search{display:grid;gap:6px;color:#475569;font:600 12px/16px Inter,system-ui,sans-serif}.ds-search input{min-height:40px;padding:8px 10px;border:1px solid #CBD5E1;border-radius:6px;color:#0F172A;background:#FFFFFF;font:400 14px/21px Inter,system-ui,sans-serif}.ds-search input:focus-visible{outline:2px solid #2556AE;outline-offset:2px}"
+    },
+    {
+      "name": "Warning Status",
+      "kind": "chip",
+      "refersTo": "status-warning",
+      "description": "A readable status pill for work awaiting a decision.",
+      "html": "<span class=\"ds-status-warning\">Pending approval</span>",
+      "css": ".ds-status-warning{display:inline-flex;align-items:center;padding:4px 8px;border-radius:999px;color:#92400E;background:#FEF3C7;font:600 12px/16px Inter,system-ui,sans-serif}"
+    },
+    {
+      "name": "Active Student Tab",
+      "kind": "nav",
+      "refersTo": "student-tab-active",
+      "description": "The selected student area is identified by cobalt text and an underline.",
+      "html": "<button class=\"ds-tab\" aria-current=\"page\">My Schedule</button>",
+      "css": ".ds-tab{position:relative;min-height:44px;padding:8px 0;border:0;color:#2556AE;background:transparent;font:600 14px/20px Inter,system-ui,sans-serif}.ds-tab:after{position:absolute;right:0;bottom:-1px;left:0;height:2px;border-radius:2px 2px 0 0;background:#2556AE;content:\"\"}.ds-tab:focus-visible{outline:2px solid #2556AE;outline-offset:2px}"
+    },
+    {
+      "name": "Lecture Block",
+      "kind": "custom",
+      "refersTo": "lecture-block",
+      "description": "A course block with type, code, name, and time in one scan.",
+      "html": "<div class=\"ds-lecture\"><span>Lecture</span><strong>CSEN704</strong><span>Advanced Computer Lab</span><small>8:15–10:00 · C7.202</small></div>",
+      "css": ".ds-lecture{display:flex;min-height:64px;flex-direction:column;gap:2px;padding:6px 7px;border-radius:6px;color:#1E3A8A;background:#E0E7FF;font:500 11px/15px Inter,system-ui,sans-serif}.ds-lecture strong{font-weight:700}.ds-lecture small{font-size:10px}"
+    },
+    {
+      "name": "Day Off Cell",
+      "kind": "custom",
+      "refersTo": "day-off-cell",
+      "description": "A neutral calendar cell that makes a no-class day discoverable.",
+      "html": "<div class=\"ds-day-off\">Day off</div>",
+      "css": ".ds-day-off{padding:10px 8px;border:1px solid #E2E8F0;border-radius:8px;color:#64748B;background:#F1F5F9;font:600 11px/16px Inter,system-ui,sans-serif}"
+    },
+    {
+      "name": "KPI Panel",
+      "kind": "card",
+      "refersTo": "surface-card",
+      "description": "A comparable workflow count with a clear label and tabular value.",
+      "html": "<article class=\"ds-kpi\"><span>Pending slot changes</span><strong>12</strong><small>Across active terms</small></article>",
+      "css": ".ds-kpi{display:grid;align-content:start;gap:4px;min-height:132px;padding:16px;border:1px solid #E2E8F0;border-radius:8px;color:#0F172A;background:#FFFFFF;font-family:Inter,system-ui,sans-serif}.ds-kpi span,.ds-kpi small{color:#64748B;font-size:12px}.ds-kpi strong{margin-top:4px;font-size:28px;line-height:32px;font-variant-numeric:tabular-nums}"
+    },
+    {
+      "name": "Active Role Segment",
+      "kind": "nav",
+      "refersTo": "role-switcher-active",
+      "description": "The selected demo role is visible without a dark or high-contrast container.",
+      "html": "<button class=\"ds-role-active\" aria-pressed=\"true\">Advising Student</button>",
+      "css": ".ds-role-active{min-height:36px;padding:8px 12px;border:0;border-radius:6px;color:#2556AE;background:#EBF1FF;font:600 12px/18px Inter,system-ui,sans-serif}.ds-role-active:focus-visible{outline:2px solid #2556AE;outline-offset:2px}"
+    },
+    {
+      "name": "Student Summary Item",
+      "kind": "custom",
+      "refersTo": "summary-item",
+      "description": "A single student fact in a flat summary strip; dividers and whitespace replace nested cards.",
+      "html": "<div class=\"ds-summary-item\"><span>Student ID</span><strong class=\"ds-mono\">64-12345</strong></div>",
+      "css": ".ds-summary-item{display:flex;min-width:0;min-height:72px;flex-direction:column;justify-content:center;gap:6px;padding:12px 16px;border-left:1px solid #E2E8F0;color:#0F172A;background:transparent;font:400 14px/20px Inter,system-ui,sans-serif}.ds-summary-item>span{color:#64748B;font-size:11px;font-weight:600}.ds-mono{font-family:'JetBrains Mono',ui-monospace,monospace;font-variant-numeric:tabular-nums}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Campus Signal Grid",
+    "overview": "The interface treats academic work like a clear signal path: role, student context, and schedule are easy to scan in order. Cobalt and deep blue establish a confident campus identity; the bright workspace, precise grid, and generous whitespace keep it practical rather than decorative.\n\nThe student dashboard starts with one flat summary strip, not a profile card, then moves directly into a weekly timetable. Comparable queue metrics may use cards elsewhere, but single-entity details stay open and divider-led. This is an original light-mode interface using the requested blue-tech cues, not a reproduction of a specific template.",
+    "keyCharacteristics": [
+      "Deep-blue identity against cobalt actions and bright, cool neutral surfaces.",
+      "A segmented role switcher with a soft ice-blue active state.",
+      "A divider-led student summary above the weekly schedule.",
+      "Pastel course blocks distinguish lectures, tutorials, labs, and days off.",
+      "Academic identifiers and measured values use tabular, monospace styling.",
+      "Thin borders and clear spacing carry hierarchy before shadows do."
+    ],
+    "rules": [
+      {"name":"The Status Pairing Rule","body":"Every status fill keeps its matching semantic foreground; color never carries the status meaning alone.","section":"colors"},
+      {"name":"The Light Surface Rule","body":"Navigation, work areas, panels, and controls remain light in every role and state.","section":"colors"},
+      {"name":"The Measured Data Rule","body":"Monospace marks actual identifiers and measurements, not decorative emphasis.","section":"typography"},
+      {"name":"The Border-First Rule","body":"Use a light border or a tonal surface change for structure; do not stack a heavy shadow on a bordered card.","section":"elevation"}
+    ],
+    "dos": [
+      "Do keep the sticky role switcher visible and label all sample records as illustrative.",
+      "Do keep student identity and status in the flat divider-led summary strip.",
+      "Do use the single primary action to advance the current task; keep secondary actions outlined.",
+      "Do keep timetable and workflow content within the centered work-area frame.",
+      "Do make empty, conflict, and success states explain the next available action."
+    ],
+    "donts": [
+      "Don't introduce a dark theme, dark sidebar, or theme toggle.",
+      "Don't nest cards around a single profile or request detail.",
+      "Don't hide row actions behind hover or force horizontal page scrolling.",
+      "Don't imply that illustrative demo actions persist or move money."
+    ]
+  }
+}

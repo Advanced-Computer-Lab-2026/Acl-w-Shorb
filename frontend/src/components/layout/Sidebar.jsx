@@ -30,10 +30,10 @@ function RegisteredCoursesSection({ userId, collapsed, onNavigate }) {
   }, [isOpen, userId]);
 
   return (
-    <div className="mt-4 pt-4 border-t border-indigo-800">
+    <div className="mt-4 border-t border-gray-200 pt-4">
       <button
         onClick={() => setIsOpen(!isOpen)}
-        className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 text-indigo-200 hover:bg-white/5 hover:text-white ${collapsed ? 'lg:justify-center lg:px-2' : ''}`}
+        className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-semibold text-gray-600 transition-colors hover:bg-gray-50 hover:text-[#2556AE] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2556AE] ${collapsed ? 'lg:justify-center lg:px-2' : ''}`}
       >
         <BookOpen className="w-5 h-5" />
         <span className={collapsed ? 'lg:sr-only' : ''}>Registered Courses</span>
@@ -47,15 +47,15 @@ function RegisteredCoursesSection({ userId, collapsed, onNavigate }) {
       {isOpen && !collapsed && (
         <div className="mt-2 space-y-1 px-3">
           {loading ? (
-            <div className="flex items-center gap-2 py-2 text-xs text-indigo-300">
+            <div className="flex items-center gap-2 py-2 text-xs text-gray-500">
               <Loader2 className="w-3 h-3 animate-spin" />
               <span>Loading...</span>
             </div>
           ) : error ? (
-            <div className="py-2 text-xs text-red-300">{error}</div>
+            <div className="py-2 text-xs text-red-700">{error}</div>
           ) : (
             <>
-              <div className="px-3 py-1 text-[10px] uppercase tracking-wider text-indigo-400 font-bold">
+              <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-gray-500">
                 Total Credits: {data.totalCreditHours}
               </div>
               <div className="space-y-1">
@@ -65,14 +65,14 @@ function RegisteredCoursesSection({ userId, collapsed, onNavigate }) {
                     to={`/courses/${course.term}/${course.course}`}
                     onClick={onNavigate} // closes the mobile menu, like the other links
                     className={({ isActive }) => `flex items-center gap-3 rounded-lg px-3 py-2 text-xs transition-colors ${
-                      isActive ? 'bg-white/10 text-white' : 'text-indigo-300 hover:bg-white/5 hover:text-white'
+                      isActive ? 'bg-[#EBF1FF] text-[#2556AE]' : 'text-gray-600 hover:bg-gray-50 hover:text-[#2556AE]'
                     }`}
                   >
                     {course.courseCode}
                   </NavLink>
                 ))}
                 {data.courses.length === 0 && (
-                  <div className="px-3 py-2 text-xs text-indigo-400 italic">No courses registered</div>
+                  <div className="px-3 py-2 text-xs italic text-gray-500">No courses registered</div>
                 )}
               </div>
             </>
@@ -88,13 +88,13 @@ function SidebarContent({ onNavigate, onClose, collapsed = false }) {
   const links = navLinksFor(user);
 
   return (
-    <div className="flex h-full flex-col bg-indigo-900">
+    <div className="flex h-full flex-col border-r border-gray-200 bg-white">
       <div className={`flex items-center gap-3 px-5 py-5 ${collapsed ? 'lg:justify-center lg:px-3' : 'justify-between'}`}>
         <div className="flex items-center gap-3">
-          <div className="bg-white/10 p-2 rounded-xl">
-            <GraduationCap className="w-6 h-6 text-white" />
+          <div className="rounded-lg bg-blue-50 p-2">
+            <GraduationCap className="h-6 w-6 text-[#2556AE]" />
           </div>
-          <span className={`text-lg font-bold text-white ${collapsed ? 'lg:hidden' : ''}`}>GUC Portal</span>
+          <span className={`text-lg font-bold text-gray-900 ${collapsed ? 'lg:hidden' : ''}`}>GUC Portal</span>
         </div>
         {onClose && (
           <button
@@ -102,7 +102,7 @@ function SidebarContent({ onNavigate, onClose, collapsed = false }) {
             onClick={onClose}
             autoFocus
             aria-label="Close menu"
-            className="p-2 rounded-lg text-indigo-200 hover:bg-white/10 hover:text-white transition-colors lg:hidden"
+            className="rounded-lg p-2 text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-800 lg:hidden"
           >
             <X className="w-5 h-5" />
           </button>
@@ -118,8 +118,8 @@ function SidebarContent({ onNavigate, onClose, collapsed = false }) {
             onClick={onNavigate}
             title={collapsed ? label : undefined}
             aria-label={label}
-            className={({ isActive }) => `flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 ${collapsed ? 'lg:justify-center lg:px-2' : ''} ${
-              isActive ? 'bg-white/10 text-white' : 'text-indigo-200 hover:bg-white/5 hover:text-white'
+            className={({ isActive }) => `flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2556AE] ${collapsed ? 'lg:justify-center lg:px-2' : ''} ${
+              isActive ? 'bg-[#EBF1FF] text-[#2556AE]' : 'text-gray-600 hover:bg-gray-50 hover:text-[#2556AE]'
             }`}
           >
             <Icon className="w-5 h-5" />

@@ -68,7 +68,7 @@ export default function TutorialTimetables({ tutorials, issues = [], description
           <div className="overflow-x-auto">
             <table className="w-full min-w-[48rem] divide-y divide-gray-200 text-sm">
               <caption className="sr-only">{tutorialName(current.number)}</caption>
-              <thead className="whitespace-nowrap bg-indigo-900 text-left text-xs font-medium uppercase tracking-wider text-white">
+              <thead className="whitespace-nowrap bg-gray-50 text-left text-xs font-medium uppercase tracking-wider text-gray-700">
                 <tr>
                   <th scope="col" className="py-3 pl-5 pr-4">Course</th>
                   {COMPONENTS.map((t) => <th key={t} scope="col" className="px-4 py-3">{SLOT_TYPE_LABELS[t]}</th>)}

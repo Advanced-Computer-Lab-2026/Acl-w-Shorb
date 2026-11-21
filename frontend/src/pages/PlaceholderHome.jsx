@@ -63,15 +63,15 @@ export default function PlaceholderHome() {
         aria-labelledby="profile-panel-title"
         className="overflow-hidden border border-gray-200 bg-white shadow-sm"
       >
-        <div className="flex min-h-40 items-center gap-4 bg-indigo-900 px-6 py-7 text-white sm:px-8">
-          <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full border border-white/30 bg-white/10 text-lg font-semibold text-white">
+        <div className="flex min-h-40 items-center gap-4 border-b border-gray-200 bg-blue-50 px-6 py-7 text-gray-900 sm:px-8">
+          <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full border border-gray-200 bg-white text-lg font-semibold text-blue-700">
             {initialsFor(name) || <UserRound aria-hidden="true" className="h-7 w-7" />}
           </div>
           <div className="min-w-0">
             <h1 id="profile-panel-title" className="mt-1 break-words text-xl font-semibold tracking-tight sm:text-2xl">
               {name}
             </h1>
-            <p className="mt-1 text-sm text-indigo-100">{role}</p>
+            <p className="mt-1 text-sm text-gray-600">{role}</p>
           </div>
         </div>
 

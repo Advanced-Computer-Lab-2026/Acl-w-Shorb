@@ -167,7 +167,7 @@ export default function WorkflowDashboardPage() {
 
       <section className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm" aria-label="Pending-work students">
         <div className="space-y-4 border-b border-gray-100 p-4 sm:p-5">
-          <div className="flex items-center gap-2"><ClipboardList className="h-5 w-5 text-indigo-700" /><h2 className="text-lg font-bold text-gray-900">Workflow queue</h2><span className="text-sm text-gray-500">({rows.length})</span></div>
+          <div className="flex items-center gap-2"><ClipboardList className="h-5 w-5 text-[#2556AE]" /><h2 className="text-lg font-bold text-gray-900">Workflow queue</h2><span className="text-sm text-gray-500">({rows.length})</span></div>
           <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_repeat(3,minmax(10rem,14rem))]">
             <label className="sr-only" htmlFor="workflow-search">Search pending work</label>
             <input id="workflow-search" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search by student ID, name or email" className="rounded-xl border border-gray-300 px-3 py-2.5 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200" />
@@ -181,7 +181,7 @@ export default function WorkflowDashboardPage() {
           {rows.length ? (
             <table className="min-w-[1100px] divide-y divide-gray-200">
               <caption className="sr-only">Students and their current workflow blockers</caption>
-              <thead className="bg-indigo-900 text-left text-xs font-semibold uppercase tracking-wider text-white"><tr><th className="px-4 py-3">Student</th><th className="px-4 py-3">Programme</th><th className="px-4 py-3">Advisor</th><th className="px-4 py-3">Workflow</th><th className="px-4 py-3">Awaiting action</th><th className="px-4 py-3">Last update</th></tr></thead>
+              <thead className="bg-gray-50 text-left text-xs font-semibold uppercase tracking-wider text-gray-700"><tr><th className="px-4 py-3">Student</th><th className="px-4 py-3">Programme</th><th className="px-4 py-3">Advisor</th><th className="px-4 py-3">Workflow</th><th className="px-4 py-3">Awaiting action</th><th className="px-4 py-3">Last update</th></tr></thead>
               <tbody className="divide-y divide-gray-100">{rows.map((student) => <DashboardRow key={student.id} student={student} />)}</tbody>
             </table>
           ) : <div className="p-6"><EmptyState icon={UsersRound} title="No pending-work records match" description="Try clearing one of the filters or searching for a different student." /></div>}
