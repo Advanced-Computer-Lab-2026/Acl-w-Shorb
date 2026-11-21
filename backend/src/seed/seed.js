@@ -378,7 +378,7 @@ async function buildDocuments() {
         method: spec.payment.method,
         attempt: 1,
         ...(spec.payment.method === E.PAYMENT_METHODS.GATEWAY
-          ? { gatewayProvider: 'sandbox', gatewayTransactionId: spec.payment.gatewayTransactionId } : {}),
+          ? { gatewayProvider: 'stripe_test', gatewayTransactionId: spec.payment.gatewayTransactionId } : {}),
         ...(paid ? { paidAt: spec.payment.at } : {}),
         failureReason: spec.payment.failureReason,
       },
@@ -1055,6 +1055,127 @@ async function buildDocuments() {
     return request;
   });
   assertNone(removalProblems, 'mandatory-course removal requests');
+
+  /* ---------------------------------------------------------------- */
+  /* Current-term approved extra-hours requests (Req 87-93, 117)       */
+  /* ---------------------------------------------------------------- */
+  // Approved and not settled yet, so the student can choose, pay, defer or retry (Req 90-93).
+  // Same Req 83 checks as extraHoursService on the student's current advising schedule.
+  const settlementProblems = [];
+  (data.currentExtraHoursRequests || []).forEach((spec) => {
+    const student = studentOf(spec.studentId);
+    const course = courseOf(spec.course);
+    const schedule = advisingScheduleOf.get(spec.studentId);
+    const advisor = advisors.find((a) => String(a._id) === String(student.assignedAdvisor));
+    const fail = (message) => settlementProblems.push(`${spec.studentId} ${spec.course}: ${message}`);
+    if (!schedule || schedule.state === E.SCHEDULE_STATES.PROCESSED) { fail('needs an unprocessed advising schedule this term (Req 83)'); return; }
+    if (!advisor) { fail('needs an assigned Advisor in the advising system (Req 83)'); return; }
+    if (student.academicStanding === E.ACADEMIC_STANDING.PROBATION) fail('probation students can never get extra hours (Req 83)');
+    const offering = offeringByCode.get(course.code);
+    if (!isPublished(course.code) || !offering.eligibleGroups.some((g) => g.semester === student.currentSemester && [student.major, 'ALL'].includes(g.major))) {
+      fail(`needs a published offering for ${student.major} ${student.currentSemester} (Req 83)`);
+    }
+    const history = attemptsByStudent.get(String(student._id)) || [];
+    const passedCodes = new Set(history.filter((a) => a.result === E.ATTEMPT_RESULTS.PASSED).map((a) => a.courseCode.toUpperCase()));
+    if (passedCodes.has(course.code.toUpperCase())) fail('course was already passed');
+    courses.filter((c) => course.prerequisites.some((p) => String(p) === String(c._id)))
+      .filter((pre) => !passedCodes.has(pre.code.toUpperCase()))
+      .forEach((pre) => fail(`needs ${pre.code} first`));
+    if (schedule.items.some((i) => i.courseCode === course.code)) fail('course is already in the schedule');
+    const standardAllowance = creditAllowance(student);
+    const scheduledHours = schedule.items.reduce((sum, i) => sum + i.creditHours, 0);
+    const resultingTotalHours = scheduledHours + course.creditHours;
+    const maxTotalHours = Math.min(setting('creditHours.maxTotal'), standardAllowance + setting('creditHours.maxExtraIfNotGraduating'));
+    if (resultingTotalHours <= standardAllowance) fail('the schedule stays within the allowance, so these are not extra hours');
+    if (resultingTotalHours > maxTotalHours) fail(`${resultingTotalHours} hours is over the ${maxTotalHours}-hour limit (Req 83)`);
+    const requestedAt = hoursAgo(spec.requestedHoursAgo);
+    const approvedAt = hoursAgo(spec.approvedHoursAgo);
+    if (approvedAt <= requestedAt || !spec.note) fail('the approval needs a note and must come after the request (Req 87)');
+    const isRepeated = history.some((a) => a.courseCode === course.code);
+    const pricePerHour = setting(isRepeated ? 'pricing.repeatedCoursePerHour' : 'pricing.newCoursePerHour');
+    const advisorSnap = personSnapshot(advisor);
+    const sSnap = studentSnap(student);
+
+    const request = new ExtraHoursRequest({
+      term: term._id,
+      student: student._id,
+      studentSnapshot: sSnap,
+      schedule: schedule._id,
+      requestedBy: advisorSnap,
+      courses: [{
+        course: course._id, courseCode: course.code, courseName: course.name, creditHours: course.creditHours, isRepeated, pricePerHour,
+      }],
+      eligibility: {
+        standardAllowance,
+        isProbation: false,
+        graduatingWithinOneYear: false,
+        bachelorSemester: false,
+        maxTotalHours,
+        resultingTotalHours,
+        passed: true,
+        checks: [
+          { rule: 'probation_blocked', passed: true, message: 'Not on probation' },
+          { rule: 'extra_hours_required', passed: true, message: `${resultingTotalHours} hours is over the ${standardAllowance}-hour allowance` },
+          { rule: 'max_34_hours', passed: true },
+          { rule: 'plus_3_rule', passed: true, message: `${resultingTotalHours} of at most ${maxTotalHours} hours` },
+        ],
+      },
+      decision: { status: E.DECISION_STATUS.APPROVED, note: spec.note, decidedAt: approvedAt, decidedBy: coordinatorSnap },
+      settlement: { status: E.SETTLEMENT_STATUS.AWAITING_PAYMENT_CHOICE },
+      history: [
+        { to: E.DECISION_STATUS.PENDING, by: advisorSnap, at: requestedAt, note: 'Extra-hours request submitted' },
+        { from: E.DECISION_STATUS.PENDING, to: E.DECISION_STATUS.APPROVED, by: coordinatorSnap, at: approvedAt, note: spec.note },
+        { from: E.SETTLEMENT_STATUS.NOT_APPLICABLE, to: E.SETTLEMENT_STATUS.AWAITING_PAYMENT_CHOICE, by: coordinatorSnap, at: approvedAt, note: 'Awaiting the student’s settlement choice; hours are not active.' },
+      ],
+      createdAt: requestedAt,
+    });
+    let lastActionAt = approvedAt;
+
+    // Req 93: a declined / cancelled sandbox payment. Nothing is charged and nothing activates.
+    const attempt = spec.gatewayAttempt;
+    if (attempt) {
+      if (![E.FINANCIAL_RECORD_STATUS.FAILED, E.FINANCIAL_RECORD_STATUS.CANCELLED].includes(attempt.status)) fail('a seeded gateway attempt must be failed or cancelled');
+      const chosenAt = hoursAgo(attempt.chosenHoursAgo);
+      const at = hoursAgo(attempt.hoursAgo);
+      if (!(approvedAt < chosenAt && chosenAt <= at)) fail('the choice and the attempt must come after the approval, in that order');
+      const record = new FinancialRecord({
+        kind: E.FINANCIAL_RECORD_KINDS.PAYMENT,
+        reference: attempt.reference,
+        student: student._id,
+        studentSnapshot: sSnap,
+        extraHoursRequest: request._id,
+        term: term._id,
+        amount: course.creditHours * pricePerHour,
+        status: attempt.status,
+        payment: {
+          method: E.PAYMENT_METHODS.GATEWAY,
+          attempt: 1,
+          gatewayProvider: 'stripe_test',
+          gatewayTransactionId: attempt.gatewayTransactionId,
+          failureReason: attempt.failureReason,
+        },
+        idempotencyKey: `extra-hours:${request._id}:gateway:1`,
+        history: [
+          { to: E.FINANCIAL_RECORD_STATUS.INITIATED, by: sSnap, at },
+          { from: E.FINANCIAL_RECORD_STATUS.INITIATED, to: attempt.status, at, note: attempt.failureReason },
+        ],
+        createdAt: at,
+      });
+      financialRecords.push(record);
+      request.set({ settlement: { option: E.SETTLEMENT_OPTIONS.PAY_NOW, status: attempt.status, chosenAt, settledAt: null, activeRecord: null } });
+      request.history.push({ from: E.SETTLEMENT_STATUS.AWAITING_PAYMENT_CHOICE, to: attempt.status, by: sSnap, at, note: `${attempt.failureReason} (${attempt.reference})` });
+      lastActionAt = at;
+    }
+    extraHoursRequests.push(request);
+    // Req 6, 90: still unsettled (a failed attempt included), so the student must choose or pay.
+    student.workflow = workflowFor(
+      E.WORKFLOW_STATUS.AWAITING_PAYMENT_CHOICE,
+      E.BLOCKING_STEPS.STUDENT_PAYMENT_CHOICE,
+      lastActionAt,
+      [E.PENDING_REQUEST_TYPES.EXTRA_HOURS],
+    );
+  });
+  assertNone(settlementProblems, 'current extra-hours requests');
 
   // Seats (Req 22, 30, 76): every schedule takes one seat in each of its sections; no clashes inside a schedule.
   schedules.forEach((schedule) => {
