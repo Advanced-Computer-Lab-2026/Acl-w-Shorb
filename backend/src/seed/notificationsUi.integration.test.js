@@ -1,0 +1,133 @@
+import 'dotenv/config';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import mongoose from 'mongoose';
+import * as M from '../models/index.js';
+import { main, fixtureId } from './notificationsUi.js';
+import { loadTemplate } from '../services/scheduleGroupService.js';
+import { assertGroupAssignable, assignStudentsToGroup } from '../services/scheduleAssignmentService.js';
+import { createMyRequest, completeMyRequest } from '../services/swapRequestService.js';
+import { markReadyForStudentReview } from '../services/scheduleReadinessService.js';
+import { processAdvisingSchedule } from '../services/scheduleProcessingService.js';
+import { reopenSchedule } from '../services/scheduleService.js';
+import { createMySlotChangeRequest, withdrawMySlotChangeRequestController } from '../controllers/slotChangeRequestController.js';
+import { approveSlotChange, rejectSlotChange } from '../services/slotChangeDecisionService.js';
+import { submitRequest, decideRequest } from '../services/extraHoursService.js';
+import { chooseMyExtraHoursSettlement, payMyExtraHoursRequest, confirmMyExtraHoursDeferral } from '../controllers/extraHoursRequestController.js';
+import { createRemovalRequest, decideRemovalRequest } from '../services/mandatoryRemovalService.js';
+import { submitGraduationPlan } from '../services/graduationPlanService.js';
+import { decidePlan } from '../services/graduationPlanReviewService.js';
+import { createExitExamRequest, decideExitExamRequest } from '../services/exitExamService.js';
+import { reverseFinancialRecord } from '../services/financialReversalService.js';
+import { assignAdvisor } from '../controllers/studentController.js';
+import { generateDeadlineReminders, generateProbationWarnings, generateFinancialReversalNotifications } from '../services/notificationJobs.js';
+
+const response = () => ({ locals: {}, status() { return this; }, set() { return this; }, json(body) { this.body = body; return this; } });
+test('notification UI fixtures support the documented business actions, reset and cleanup', {
+  skip: process.env.NOTIFICATION_UI_INTEGRATION !== '1', timeout: 480000,
+}, async (t) => {
+  const dbName = `usms_notification_ui_seed${randomBytes(6).toString('hex')}`;
+  const keys = ['MONGO_URI', 'NODE_ENV', 'NOTIFICATION_TEST_EMAIL', 'NOTIFICATION_EMAIL_MODE', 'NOTIFICATION_EMAIL_ALLOWLIST'];
+  const previous = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
+  const uri = new URL(process.env.MONGO_URI); uri.pathname = `/${dbName}`;
+  Object.assign(process.env, { MONGO_URI: uri.toString(), NODE_ENV: 'test', NOTIFICATION_TEST_EMAIL: '', NOTIFICATION_EMAIL_MODE: 'allowlist', NOTIFICATION_EMAIL_ALLOWLIST: '' });
+  t.mock.method(console, 'log', () => {}); t.mock.method(console, 'table', () => {});
+  t.after(async () => {
+    try { if (mongoose.connection.readyState === 1) { assert.equal(mongoose.connection.name, dbName); await mongoose.connection.dropDatabase(); } }
+    finally {
+      await mongoose.disconnect();
+      for (const key of keys) { if (previous[key] === undefined) delete process.env[key]; else process.env[key] = previous[key]; }
+    }
+  });
+  await main([]);
+  const student = (key) => M.Student.findById(fixtureId(`student:${key}`));
+  const advisor = await M.Staff.findById(fixtureId('advisor'));
+  const coordinator = await M.Staff.findById(fixtureId('coordinator'));
+  const admin = await M.Staff.findById(fixtureId('admin'));
+  const term = await M.AcademicTerm.findById(fixtureId('term'));
+  await main([]); // A repeat preserves state instead of replaying notifications.
+  assert.equal(await M.Notification.countDocuments({ type: { $ne: 'system' } }), 0);
+
+  await generateProbationWarnings(); await generateDeadlineReminders(); await generateFinancialReversalNotifications();
+  assert.equal(await M.Notification.countDocuments({ type: 'probation_warning' }), 1);
+  assert.equal(await M.Notification.countDocuments({ type: 'advising_deadline_reminder' }), 2);
+  assert.equal(await M.Notification.countDocuments({ type: 'financial_reversal_requested' }), 1);
+  assert.equal(await M.Notification.countDocuments({ 'email.requested': true }), 0, 'no fake email is queued');
+  for (const email of ['notify.idle-advisor@guc.edu.eg', 'notify.advisor@guc.edu.eg']) {
+    await assignAdvisor({ user: coordinator, params: { id: String(fixtureId('student:review')) }, body: { advisorEmail: email } }, response());
+  }
+
+  const group = await loadTemplate(String(fixtureId('group:1')));
+  await assertGroupAssignable(group);
+  await assignStudentsToGroup(group, 1, [await student('normal-assign')], coordinator);
+  const swap = await createMyRequest(String((await student('normal-a'))._id), { desiredGroups: [{ groupId: String(fixtureId('group:2')), tutorialNumber: 2 }] });
+  await completeMyRequest(String((await student('normal-b'))._id), String(swap.requestId));
+  assert.equal(await M.Notification.countDocuments({ type: 'swap_completed' }), 2);
+
+  const reviewer = await student('review');
+  await markReadyForStudentReview(String(fixtureId('schedule:review')), advisor);
+  async function slotRequest(componentType) {
+    const schedule = await M.Schedule.findById(fixtureId('schedule:review'));
+    const section = await M.Section.findById(schedule.items[0].sections[componentType]);
+    await createMySlotChangeRequest({ user: reviewer, body: { scheduleItemId: String(schedule.items[0]._id), componentType,
+      meetingId: String(section.meetings[0]._id), preferenceNote: 'Notification fixture UI workflow.' } }, response());
+    return M.SlotChangeRequest.findOne({ student: reviewer._id, status: 'pending' });
+  }
+  let change = await slotRequest('tutorial');
+  await approveSlotChange(String(change._id), advisor, { approvedSectionId: String(fixtureId('section:NTF 902:tutorial:2')), responseNote: 'Approved tutorial.' });
+  change = await slotRequest('lecture');
+  await withdrawMySlotChangeRequestController({ user: reviewer, params: { id: String(change._id) } }, response());
+  change = await slotRequest('tutorial');
+  await rejectSlotChange(String(change._id), coordinator, { responseNote: 'Keep your current tutorial.' });
+  await processAdvisingSchedule(String(fixtureId('schedule:review')), advisor);
+  await reopenSchedule(String(fixtureId('schedule:review')), 'Notification reopen test.', advisor);
+
+  for (const [key, status] of [['finance-approve', 'approved'], ['finance-reject', 'rejected']]) {
+    const request = await submitRequest(advisor, { student: String(fixtureId(`student:${key}`)), courses: [String(fixtureId('course:904'))], requestedHours: 3 });
+    await decideRequest(coordinator, String(request._id), { status, note: 'Notification extra-hours decision.' });
+  }
+  for (const [key, option] of [['wallet', 'pay_now'], ['defer', 'defer_to_installment']]) {
+    const user = await student(key); const params = { id: String(fixtureId(`extra:${key}`)) };
+    await chooseMyExtraHoursSettlement({ user, params, body: { option } }, response());
+    if (key === 'wallet') await payMyExtraHoursRequest({ user, params, body: { method: 'wallet' } }, response());
+    else await confirmMyExtraHoursDeferral({ user, params }, response());
+  }
+  await main(['--simulate-gateway=failed']);
+  await main(['--simulate-gateway=cancelled']);
+  await payMyExtraHoursRequest({ user: await student('gateway'), params: { id: String(fixtureId('extra:gateway')) }, body: { method: 'gateway' } }, response());
+  for (const key of ['refund', 'reverse-defer', 'pending-reversal']) await reverseFinancialRecord(String(fixtureId(`financial:${key}`)), 'Notification reversal test.', admin);
+
+  const removal = await createRemovalRequest(advisor, { studentId: String(fixtureId('student:removal')), courseId: String(fixtureId('course:905')),
+    termId: String(term._id), reason: 'first_makeup_eligible', details: 'The student can sit a first makeup.' });
+  await decideRemovalRequest(coordinator, String(removal.id), { decision: 'approved', note: 'Approved removal.' });
+  await submitGraduationPlan(advisor, String(fixtureId('plan')));
+  await decidePlan(coordinator, String(fixtureId('plan')), { decision: 'rejected', note: 'Please resubmit for the second decision test.' });
+  await submitGraduationPlan(advisor, String(fixtureId('plan')));
+  await decidePlan(coordinator, String(fixtureId('plan')), { decision: 'approved', note: 'Plan accepted.' });
+  for (const [key, decision] of [['exit-approve', 'approved'], ['exit-reject', 'rejected']]) {
+    const request = await createExitExamRequest(advisor, { studentId: String(fixtureId(`student:${key}`)), justification: 'not_offered', explanation: 'No suitable offering before graduation in this notification fixture.' });
+    await decideExitExamRequest(coordinator, String(request._id), { decision, note: 'Notification exit-exam decision.' });
+  }
+  const expected = ['advisor_assigned_student', 'swap_opened', 'swap_completed', 'schedule_processed', 'schedule_ready_for_review', 'schedule_reopened',
+    'slot_change_submitted', 'slot_change_withdrawn', 'slot_change_decided', 'extra_hours_requested', 'extra_hours_decided',
+    'payment_succeeded', 'payment_failed', 'deferred_charge_created', 'refund_issued', 'deferred_charge_cancelled',
+    'financial_reversal_requested', 'mandatory_removal_requested', 'graduation_plan_submitted', 'graduation_plan_decided',
+    'exit_exam_requested', 'exit_exam_decided', 'probation_warning', 'advising_deadline_reminder'];
+  const types = await M.Notification.distinct('type');
+  expected.forEach((type) => assert.ok(types.includes(type), `${type} is triggerable using the fixtures`));
+  await main(['--preview-emails']);
+  await main(['--reset', '--scenario=no-open']);
+  await generateDeadlineReminders();
+  assert.equal(await M.Notification.countDocuments({ type: 'advising_deadline_reminder' }), 0);
+  await main(['--reset', '--scenario=outside-window']);
+  await generateDeadlineReminders();
+  assert.equal(await M.Notification.countDocuments({ type: 'advising_deadline_reminder' }), 0);
+  await main(['--reset', '--scenario=expired']);
+  await generateDeadlineReminders();
+  assert.equal(await M.Notification.countDocuments({ type: 'advising_deadline_reminder' }), 0);
+  await main(['--cleanup']);
+  assert.equal(await M.User.countDocuments(), 0);
+  assert.equal(await M.Course.countDocuments(), 0);
+  assert.equal(await M.Notification.countDocuments(), 0);
+});

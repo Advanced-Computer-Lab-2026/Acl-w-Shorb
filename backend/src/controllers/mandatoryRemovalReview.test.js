@@ -556,6 +556,17 @@ test('R69 reject leaves pending slot changes on the course open and sends the st
   const r = await requestRemoval(s, C.A);
   const res = await decide(coordinator, r.id, 'rejected');
   assert.equal(res.status, 200, res.body?.message);
+  assert.equal(res.body.closedSlotChangeRequests, 1);
+  const after = await Schedule.findById(sched._id).lean();
+  assert.equal(after.state, 'ready_for_review');
+  assert.deepEqual(after.items.map((i) => String(i._id)), [String(itemB._id)]);
+  const closed = await SlotChangeRequest.findById(onA._id).lean();
+  assert.equal(closed.status, 'rejected');
+  assert.match(closed.responseNote, /removed from the schedule/);
+  assert.equal(closed.reviewedBy.email, coordinator.email);
+  const notice = await Notification.findOne({ recipient: s._id, type: 'slot_change_decided', 'entity.id': onA._id }).lean();
+  assert.match(notice.message, /rejected automatically.*course was removed/);
+  assert.ok(notice.dedupeKey);
   assert.equal(res.body.closedSlotChangeRequests, 0);
   assert.doesNotMatch(res.body.message, /slot-change/);
   assert.equal((await SlotChangeRequest.findById(onA._id).lean()).status, 'pending');

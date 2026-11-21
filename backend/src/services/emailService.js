@@ -15,9 +15,10 @@ export async function sendEmail({ to, subject, text, html }) {
   const t = getTransporter();
   if (!t) {
     console.log(`\n[email] SMTP not configured, printing instead.\nTo: ${to}\nSubject: ${subject}\n${text}\n`);
-    return;
+    return { delivered: false };
   }
   await t.sendMail({ from: `"USMS" <${process.env.SMTP_USER}>`, to, subject, text, html });
+  return { delivered: true };
 }
 
 export function sendPasswordResetCode(user, code, minutes) {

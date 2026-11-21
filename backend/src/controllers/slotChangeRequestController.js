@@ -1,5 +1,6 @@
 // HTTP input/output and persistence for student slot-change requests.
 import mongoose from 'mongoose';
+import { notify } from '../services/notificationService.js';
 import * as E from '../constants/index.js';
 import { AcademicTerm, Course, Schedule, SlotChangeRequest, Student } from '../models/index.js';
 import * as slotChanges from '../services/slotChangeRequestService.js';
@@ -84,6 +85,10 @@ export async function withdrawMySlotChangeRequestController(req, res) {
         slotChanges.assertWithdrawable(existing);
       }
       await WorkflowService.recomputeForTerm([req.user._id], request.term._id, session);
+      await notify(E.NOTIFICATION_TYPES.SLOT_CHANGE_WITHDRAWN, {
+        studentId: req.user._id, entity: { kind: 'SlotChangeRequest', id: request._id },
+        message: `${request.studentSnapshot?.fullName || 'Your assigned student'} withdrew their slot-change request. No review is needed.`,
+      }, { session });
       result = slotChanges.requestView(request);
     });
   } finally {
@@ -113,12 +118,18 @@ export async function createMySlotChangeRequest(req, res) {
   slotChanges.assertNoPendingDuplicate(duplicate);
   let request;
   try {
-    request = await SlotChangeRequest.create(data);
+    await mongoose.connection.transaction(async (session) => {
+      [request] = await SlotChangeRequest.create([data], { session });
+      await notify(E.NOTIFICATION_TYPES.SLOT_CHANGE_SUBMITTED, {
+        studentId: req.user._id, entity: { kind: 'SlotChangeRequest', id: request._id },
+        message: `${req.user.fullName || 'Your assigned student'} submitted a slot-change request for ${request.courseCode}.`,
+      }, { session });
+      await WorkflowService.markSlotChangePending(req.user._id, term._id, request.createdAt, session);
+    });
   } catch (error) {
     if (error?.code === 11000) slotChanges.assertNoPendingDuplicate(true);
     throw error;
   }
-  await WorkflowService.markSlotChangePending(req.user._id, term._id, request.createdAt);
   const item = schedule.items.id(input.scheduleItemId);
   res.status(201).json(slotChanges.submissionView(request, item, item.sections[input.componentType]));
 }

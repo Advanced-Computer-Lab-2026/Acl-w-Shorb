@@ -12,6 +12,7 @@ import {
   SlotChangeRequest,
 } from '../models/index.js';
 import { WorkflowService } from './workflowService.js';
+import { Student, Notification } from '../models/index.js';
 import { liveProcessingProblems, processAdvisingSchedule } from './scheduleProcessingService.js';
 
 const termIdForItems = '000000000000000000000083';
@@ -46,6 +47,11 @@ test('Req 81 reports every live processing blocker', () => {
 });
 
 test('Req 81 records processing and recomputes the workflow in one transaction', async (t) => {
+  t.mock.method(Student, 'findById', (id) => ({ session() { return this; }, lean: async () => ({ _id: id?._id || id, studentType: 'advising', accountStatus: 'active' }) }));
+  t.mock.method(Notification, 'updateOne', async (filter, update, options) => {
+    assert.equal(update.$setOnInsert.type, E.NOTIFICATION_TYPES.SCHEDULE_PROCESSED);
+    assert.ok(options.session);
+  });
   const scheduleId = '000000000000000000000081';
   const studentId = '000000000000000000000082';
   const termId = '000000000000000000000083';

@@ -1,5 +1,6 @@
 /** Req 81: finalize a valid advising schedule after every live blocker is resolved. */
 import mongoose from 'mongoose';
+import { notify } from './notificationService.js';
 import * as E from '../constants/index.js';
 import {
   ExtraHoursRequest,
@@ -83,6 +84,10 @@ export async function processAdvisingSchedule(scheduleId, staff) {
       schedule.processedAt = now;
       schedule.processedBy = actor;
       await schedule.save({ session });
+      await notify(E.NOTIFICATION_TYPES.SCHEDULE_PROCESSED, {
+        studentId: student, entity: { kind: 'Schedule', id: schedule._id }, occurrence: schedule.revision,
+        message: 'Your advising schedule has been processed. You can view your finalized schedule in the system.',
+      }, { session });
 
       await ScheduleActivity.create([{
         student,

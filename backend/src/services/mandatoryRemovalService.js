@@ -9,6 +9,7 @@
  * request never edits the transcript; approval (R69) is what takes the course off the list.
  */
 import mongoose from 'mongoose';
+import { notify } from './notificationService.js';
 import * as E from '../constants/index.js';
 import {
   AcademicTerm, Course, MandatoryCourseRemovalRequest, Notification, Schedule, ScheduleActivity, SlotChangeRequest, Staff,
@@ -479,7 +480,8 @@ async function removeFromUnprocessedSchedules(request, by, at, session) {
     // Req 69 (TA): a pending slot change on the removed course is closed as rejected, and the student is told.
     const pendingFilter = { schedule: schedule._id, scheduleItem: { $in: itemIds }, status: E.SLOT_CHANGE_STATUS.PENDING };
     // eslint-disable-next-line no-await-in-loop
-    const pendingIds = await SlotChangeRequest.find(pendingFilter).distinct('_id').session(session);
+    const pending = await SlotChangeRequest.find(pendingFilter).select('_id student courseCode').session(session).lean();
+    const pendingIds = pending.map((slotChange) => slotChange._id);
     // eslint-disable-next-line no-await-in-loop
     const closed = await SlotChangeRequest.updateMany(
       { ...pendingFilter, _id: { $in: pendingIds } },
@@ -496,16 +498,13 @@ async function removeFromUnprocessedSchedules(request, by, at, session) {
       { session },
     );
     closedSlotChanges += closed.modifiedCount;
-    if (pendingIds.length) {
+    for (const slotChange of pending) {
       // eslint-disable-next-line no-await-in-loop
-      await Notification.create(pendingIds.map((id) => ({
-        recipient: request.student,
-        type: E.NOTIFICATION_TYPES.SLOT_CHANGE_DECIDED,
-        title: `Slot-change request for ${request.courseCode} closed`,
-        message: `Your slot-change request for ${request.courseCode} was closed because ${request.courseCode} was removed from your schedule after its mandatory-course removal was approved.`,
-        entity: { kind: 'SlotChangeRequest', id },
-        link: '/student/schedule',
-      })), { session, ordered: true });
+      await notify(E.NOTIFICATION_TYPES.SLOT_CHANGE_DECIDED, {
+        studentId: slotChange.student, entity: { kind: 'SlotChangeRequest', id: slotChange._id },
+        title: `Slot change rejected: ${slotChange.courseCode}`,
+        message: `Your slot-change request for ${slotChange.courseCode} was rejected automatically. ${SLOT_CHANGE_CLOSED_NOTE}`,
+      }, { session });
     }
 
     // eslint-disable-next-line no-await-in-loop

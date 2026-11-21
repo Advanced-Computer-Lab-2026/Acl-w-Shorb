@@ -1,4 +1,5 @@
 import Schedule from '../models/Schedule.js';
+import { notify } from './notificationService.js';
 import Section from '../models/Section.js';
 import mongoose from 'mongoose';
 import { Student } from '../models/User.js'; // Adjust path
@@ -291,6 +292,10 @@ export async function reopenSchedule(scheduleId, rawReason, actor) {
     schedule.processedAt = undefined;
     schedule.processedBy = undefined;
     await schedule.save({ session });
+    await notify(E.NOTIFICATION_TYPES.SCHEDULE_REOPENED, {
+      studentId: schedule.student, entity: { kind: 'Schedule', id: schedule._id }, occurrence: schedule.revision,
+      message: `Your advising schedule was reopened for changes. Reason: ${reason}. You will be notified when it is ready for review again.`,
+    }, { session });
     await revokeReversedExtraHoursOnReopen(schedule, personSnapshot(actor), at, session);
 
     await ScheduleActivity.create([{
