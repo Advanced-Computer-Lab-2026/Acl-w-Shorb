@@ -142,7 +142,7 @@ These accounts have separate pre-approved requests so one payment choice cannot 
 
 1. Wallet student → **Extra Hours** (`/student/extra-hours`) → open the approved `NTF 904` request.
 2. Choose **Pay now**, then **Pay from wallet**. Cost is 2,400 EGP; opening wallet balance is 10,000 EGP.
-3. Notifications: expect **Your payment succeeded**, amount/reference and a Transaction History link. No email should be sent for this event.
+3. Notifications: expect **Your payment succeeded**, amount/reference and a link to the information-only extra-hours request page. No email should be sent for this event.
 
 ### Sandbox failure and cancellation — one explicit UI limitation
 
@@ -161,7 +161,7 @@ npm run seed:notifications-ui -- --simulate-gateway=failed
 
 1. Defer student → Extra Hours → approved request → choose **Add to next installment**.
 2. Click **Confirm and add to installment**.
-3. Notifications: expect **Your deferred charge was confirmed**, amount/reference and Transaction History link.
+3. Notifications: expect **Your deferred charge was confirmed**, amount/reference and a link to the information-only extra-hours request page.
 
 ## 9. Refunds, deferred-charge cancellation and coordinator action
 

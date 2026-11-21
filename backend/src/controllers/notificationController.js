@@ -1,7 +1,7 @@
 import mongoose from 'mongoose';
 import Notification from '../models/Notification.js';
 import httpError from '../utils/httpError.js';
-import { notificationPresentation } from '../services/notificationService.js';
+import { notificationPresentation, resolveNotificationLinks } from '../services/notificationService.js';
 import { ExtraHoursRequest, ExitExamRequest, FinancialRecord, GraduationPlan, MandatoryCourseRemovalRequest, SlotChangeRequest, Schedule } from '../models/index.js';
 import { financialReversalNeedsAction } from '../services/financialReversalService.js';
 
@@ -86,7 +86,7 @@ export async function listMyNotifications(req, res) {
   const pending = await pendingEntities(page);
   res.set('Cache-Control', 'private, no-store');
   res.json({
-    notifications: page.map((notification) => ({ ...notificationView(notification),
+    notifications: (await resolveNotificationLinks(page)).map((notification) => ({ ...notificationView(notification),
       actionRequired: pending.has(`${notification.type}:${notification.entity?.id}`) })),
     unreadCount: await Notification.countDocuments({ recipient: req.user._id, readAt: null }),
     nextCursor: hasMore ? Buffer.from(JSON.stringify({ id: last._id, createdAt: last.createdAt })).toString('base64url') : null,
@@ -114,7 +114,9 @@ export async function markNotificationRead(req, res) {
 
   const existing = notification || await Notification.findOne({ _id: req.params.id, recipient: req.user._id }).lean();
   if (!existing) throw httpError(404, 'Notification not found');
-  res.json(notificationView(existing));
+  const pending = await pendingEntities([existing]);
+  const [linked] = await resolveNotificationLinks([existing]);
+  res.json({ ...notificationView(linked), actionRequired: pending.has(`${existing.type}:${existing.entity?.id}`) });
 }
 
 // PATCH /api/notifications/read-all

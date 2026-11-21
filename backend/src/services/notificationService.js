@@ -1,10 +1,17 @@
 import Notification from '../models/Notification.js';
+import ExtraHoursRequest from '../models/ExtraHoursRequest.js';
+import FinancialRecord from '../models/FinancialRecord.js';
 import { Student, Staff } from '../models/User.js';
 import * as E from '../constants/index.js';
 
 // One policy table for delivery, recipients and presentation. Call only from trusted workflows.
 const student = (title, label, link, studentType = E.STUDENT_TYPES.ADVISING) => ({ title, label, link, audience: 'student', studentType });
 const staff = (title, label, link, audience = 'coordinators') => ({ title, label, link, audience, studentType: E.STUDENT_TYPES.ADVISING });
+const requestInfoLink = (c) => {
+  const id = c.extraHoursRequestId || (c.entity.kind === 'ExtraHoursRequest' ? c.entity.id : null);
+  return id ? `/extra-hours/${id}` : null;
+};
+const financialRequestEvents = ['payment_succeeded', 'payment_failed', 'deferred_charge_created', 'deferred_charge_cancelled'];
 export const notificationPolicies = Object.freeze({
   swap_opened: student('Your swap request is open', 'View swap request', () => '/student/swaps', E.STUDENT_TYPES.NORMAL),
   swap_completed: student('Your schedule swap is complete', 'View schedule', () => '/student/schedule', E.STUDENT_TYPES.NORMAL),
@@ -12,11 +19,12 @@ export const notificationPolicies = Object.freeze({
   schedule_processed: student('Your schedule has been processed', 'View schedule', () => '/student/schedule', null),
   schedule_reopened: student('Your schedule has been reopened', 'View schedule', () => '/student/schedule'),
   slot_change_decided: student('Your slot-change request was decided', 'View slot-change requests', () => '/student/slot-changes/new'),
-  extra_hours_decided: student('Your extra-hours request was decided', 'View extra-hours request', (c) => `/extra-hours/${c.entity.id}`),
-  payment_succeeded: student('Your payment succeeded', 'View transactions', () => '/student/transaction-history'),
-  payment_failed: student('Your payment did not complete', 'View transactions', () => '/student/transaction-history'),
-  deferred_charge_created: student('Your deferred charge was confirmed', 'View transactions', () => '/student/transaction-history'),
-  deferred_charge_cancelled: student('Your deferred charge was cancelled', 'View transactions', () => '/student/transaction-history'),
+  extra_hours_decided: student('Your extra-hours request was decided', 'View extra-hours request', (c) => c.decision === E.DECISION_STATUS.APPROVED
+    ? `/student/extra-hours/${c.entity.id}` : requestInfoLink(c)),
+  payment_succeeded: student('Your payment succeeded', 'View extra-hours request', requestInfoLink),
+  payment_failed: student('Your payment did not complete', 'View extra-hours request', requestInfoLink),
+  deferred_charge_created: student('Your deferred charge was confirmed', 'View extra-hours request', requestInfoLink),
+  deferred_charge_cancelled: student('Your deferred charge was cancelled', 'View extra-hours request', requestInfoLink),
   refund_issued: student('Your refund was issued', 'View transactions', () => '/student/transaction-history'),
   graduation_plan_decided: student('Your graduation plan was decided', 'View graduation plan', (c) => c.decision === E.DECISION_STATUS.APPROVED ? '/student/graduation-plan' : null),
   exit_exam_decided: student('Your exit-exam request was decided', 'View exit-exam requests', () => '/student/exit-exams'),
@@ -29,6 +37,27 @@ export const notificationPolicies = Object.freeze({
   extra_hours_requested: staff('Extra-hours request needs review', 'Review request', (c) => `/extra-hours/${c.entity.id}`),
   financial_reversal_requested: staff('Financial reversal needs review', 'View financial record', (c) => `/financial-records/${c.entity.id}`),
 });
+
+// Resolve existing inbox entries too; financial record IDs are not extra-hours request IDs.
+export async function resolveNotificationLinks(notifications) {
+  const financialIds = notifications.filter((n) => financialRequestEvents.includes(n.type) && n.entity?.kind === 'FinancialRecord').map((n) => n.entity.id);
+  const records = financialIds.length ? await FinancialRecord.find({ _id: { $in: financialIds } }).select('extraHoursRequest').lean() : [];
+  const requestFor = new Map(records.map((record) => [String(record._id), record.extraHoursRequest]));
+  const decisionIds = notifications.filter((n) => n.type === 'extra_hours_decided' && n.entity?.kind === 'ExtraHoursRequest').map((n) => n.entity.id);
+  const requests = decisionIds.length ? await ExtraHoursRequest.find({ _id: { $in: decisionIds } }).select('decision.status cancellation.cancelledAt revokedAt').lean() : [];
+  const byId = new Map(requests.map((request) => [String(request._id), request]));
+  return notifications.map((notification) => {
+    if (notification.type === 'extra_hours_decided' && notification.entity?.kind === 'ExtraHoursRequest') {
+      const request = byId.get(String(notification.entity.id));
+      const payable = request?.decision?.status === E.DECISION_STATUS.APPROVED && !request.cancellation?.cancelledAt && !request.revokedAt;
+      return { ...notification, link: request ? payable ? `/student/extra-hours/${request._id}` : `/extra-hours/${request._id}` : null };
+    }
+    if (financialRequestEvents.includes(notification.type) && notification.entity?.kind === 'FinancialRecord') {
+      return { ...notification, link: requestInfoLink({ entity: notification.entity, extraHoursRequestId: requestFor.get(String(notification.entity.id)) }) };
+    }
+    return notification;
+  });
+}
 
 export function notificationPresentation(type) {
   const policy = notificationPolicies[type];

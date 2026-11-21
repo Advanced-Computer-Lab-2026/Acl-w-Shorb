@@ -117,6 +117,7 @@ export async function confirmMyExtraHoursDeferral(req, res) {
     };
     await notify(E.NOTIFICATION_TYPES.DEFERRED_CHARGE_CREATED, {
       studentId: student._id, entity: { kind: 'FinancialRecord', id: record._id },
+      extraHoursRequestId: request._id,
       message: `Deferred charge ${record.reference} for ${record.amount} ${record.currency} was added to your next university installment.`,
     }, { session });
   });
@@ -448,6 +449,7 @@ export async function payMyExtraHoursRequest(req, res) {
     };
     await notify(shouldActivate ? E.NOTIFICATION_TYPES.PAYMENT_SUCCEEDED : E.NOTIFICATION_TYPES.PAYMENT_FAILED, {
       studentId: student._id, entity: { kind: 'FinancialRecord', id: record._id },
+      extraHoursRequestId: request._id,
       message: `Payment ${record.reference} for ${record.amount} ${record.currency} ${shouldActivate ? 'succeeded' : `was ${gatewayOutcome}`}.`
         + (shouldActivate ? '' : ' Review the payment details before trying again.'),
     }, { session });

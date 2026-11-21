@@ -134,6 +134,7 @@ export async function decideRequest(user, requestId, body) {
     await request.save({ session });
     await notify(E.NOTIFICATION_TYPES.EXTRA_HOURS_DECIDED, {
       studentId: request.student, entity: { kind: 'ExtraHoursRequest', id: request._id },
+      decision: body.status,
       message: `Your extra-hours request was ${body.status}. ${note}`,
     }, { session });
     result = request;

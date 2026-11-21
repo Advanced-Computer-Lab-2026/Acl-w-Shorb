@@ -65,6 +65,7 @@ test('deferred cancellation notifies the owner once without crediting a wallet',
   const [notice] = rows.values();
   assert.equal(notice.type, 'deferred_charge_cancelled');
   assert.equal(notice.recipient, studentId);
+  assert.equal(notice.link, `/extra-hours/${requestId}`);
   assert.match(notice.message, /2400 EGP.*will not be collected.*Approved course removed/);
   assert.equal(notice.email, undefined);
 });

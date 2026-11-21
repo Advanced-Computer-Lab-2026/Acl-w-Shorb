@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Student, Staff, Notification } from '../models/index.js';
-import { notify, createNotification } from './notificationService.js';
+import { Student, Staff, Notification, FinancialRecord, ExtraHoursRequest } from '../models/index.js';
+import { notify, createNotification, resolveNotificationLinks } from './notificationService.js';
 
-const query = (value) => ({ session() { return this; }, lean: async () => value });
+const query = (value) => ({ session() { return this; }, select() { return this; }, lean: async () => value });
 const owner = { _id: '000000000000000000000001', fullName: 'Student', studentId: '64-12345', studentType: 'advising', accountStatus: 'active', assignedAdvisor: '000000000000000000000002' };
 const context = { studentId: owner._id, entity: { kind: 'ExtraHoursRequest', id: '000000000000000000000003' }, message: 'Your request was approved.' };
 
@@ -92,4 +92,40 @@ test('all student-story events are restricted to the owning student and relevant
     for (const type of new Set([...normalEvents, ...advisingEvents])) await notify(type, context);
     assert.deepEqual(new Set(actual), new Set(expected), `${studentType} only receives relevant events`);
   }
+});
+
+test('extra-hours decisions and financial outcomes link to the correct request view', async (t) => {
+  t.mock.method(Student, 'findById', () => query(owner));
+  const links = [];
+  t.mock.method(Notification, 'updateOne', async (filter, update) => links.push(update.$setOnInsert.link));
+  await notify('extra_hours_decided', { ...context, decision: 'approved' });
+  await notify('extra_hours_decided', { ...context, decision: 'rejected' });
+  assert.equal(links[0], `/student/extra-hours/${context.entity.id}`);
+  assert.equal(links[1], `/extra-hours/${context.entity.id}`);
+  for (const type of ['payment_succeeded', 'payment_failed', 'deferred_charge_cancelled', 'deferred_charge_created']) {
+    await notify(type, { ...context, entity: { kind: 'FinancialRecord', id: 'financial-record-id' }, extraHoursRequestId: 'actual-request-id' });
+    assert.equal(links.at(-1), '/extra-hours/actual-request-id');
+  }
+  await notify('refund_issued', context);
+  assert.equal(links.at(-1), '/student/transaction-history', 'refunds genuinely change transaction history');
+});
+
+test('existing notification links resolve by persisted request state and financial record relationship', async (t) => {
+  const decision = { type: 'extra_hours_decided', entity: { kind: 'ExtraHoursRequest', id: 'request' }, link: '/extra-hours/request' };
+  const payment = { type: 'payment_failed', entity: { kind: 'FinancialRecord', id: 'transaction' }, link: '/student/transaction-history' };
+  const refund = { type: 'refund_issued', link: '/student/transaction-history' };
+  let request = { _id: 'request', decision: { status: 'approved' } };
+  t.mock.method(FinancialRecord, 'find', () => query([{ _id: 'transaction', extraHoursRequest: 'request' }]));
+  t.mock.method(ExtraHoursRequest, 'find', () => query(request ? [request] : []));
+  let linked = await resolveNotificationLinks([decision, payment, refund]);
+  assert.equal(linked[0].link, '/student/extra-hours/request');
+  assert.equal(linked[1].link, '/extra-hours/request');
+  assert.equal(linked[2].link, refund.link);
+  request.cancellation = { cancelledAt: new Date() };
+  linked = await resolveNotificationLinks([decision]);
+  assert.equal(linked[0].link, '/extra-hours/request', 'coordinator cancellation removes the payment destination');
+  request = { _id: 'request', decision: { status: 'rejected' } };
+  assert.equal((await resolveNotificationLinks([decision]))[0].link, '/extra-hours/request');
+  request = null;
+  assert.equal((await resolveNotificationLinks([decision]))[0].link, null, 'removed requests have no broken action link');
 });

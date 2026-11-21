@@ -96,3 +96,19 @@ test('financial reversal alerts stop requiring action after the charge is revers
   await listMyNotifications({ user: { _id: owner }, query: {} }, res);
   assert.equal(res.body.notifications[0].actionRequired, false);
 });
+
+test('mark-read returns current task status: pending work stays highlighted, resolved work clears', async (t) => {
+  const requestId = id();
+  const existing = note({ type: 'slot_change_submitted', entity: { id: requestId }, readAt: new Date() });
+  let pending = true;
+  t.mock.method(Notification, 'findOneAndUpdate', () => query(existing));
+  t.mock.method(SlotChangeRequest, 'find', () => query(pending ? [{ _id: requestId }] : []));
+  const req = { user: { _id: owner }, params: { id: String(existing._id) } };
+  const res = response();
+  await markNotificationRead(req, res);
+  assert.equal(res.body.isRead, true);
+  assert.equal(res.body.actionRequired, true);
+  pending = false;
+  await markNotificationRead(req, res);
+  assert.equal(res.body.actionRequired, false);
+});

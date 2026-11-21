@@ -88,6 +88,7 @@ export async function reverseFinancialRecord(id, rawReason, user) {
     await revokeUnprocessedExtraHours(request, actor, reason, at, session);
     await notify(refund ? E.NOTIFICATION_TYPES.REFUND_ISSUED : E.NOTIFICATION_TYPES.DEFERRED_CHARGE_CANCELLED, {
       studentId: record.student, entity: { kind: 'FinancialRecord', id: record._id },
+      extraHoursRequestId: request._id,
       message: refund
         ? `Your payment ${record.reference} of ${record.amount} ${record.currency || 'EGP'} was refunded to your wallet. Reason: ${reason}`
         : `Your deferred charge ${record.reference} of ${record.amount} ${record.currency || 'EGP'} was cancelled and will not be collected with your installment. Reason: ${reason}`,
