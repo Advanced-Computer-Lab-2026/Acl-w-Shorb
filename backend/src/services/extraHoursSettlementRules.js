@@ -173,3 +173,41 @@ export function sectionCandidates(sections, student) {
   }
   return byType;
 }
+
+const egp = (amount, currency = 'EGP') => `${currency} ${Number(amount).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+const dueDate = (value) => (value
+  ? new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Africa/Cairo' }).format(new Date(value))
+  : null);
+
+/**
+ * R117: the advising student's in-app notification for a settlement event (payment succeeded, payment
+ * declined / cancelled at the gateway, deferral confirmed). Returns { type, title, message, link }.
+ * `outcome`: 'paid' | 'failed' | 'cancelled' | 'deferred'.
+ */
+export function settlementNotification({ outcome, requestId, amount, currency, termName, reference, installment }) {
+  const what = `${egp(amount, currency)} for your ${termName ? `${termName} ` : ''}extra hours`;
+  const link = `/student/extra-hours/${requestId}`;
+  if (outcome === 'paid') {
+    return {
+      type: E.NOTIFICATION_TYPES.PAYMENT_SUCCEEDED,
+      title: 'Extra-hours payment received',
+      message: `Your payment of ${what} succeeded (${reference}). The approved hours and courses are now active, and your receipt is available.`,
+      link,
+    };
+  }
+  if (outcome === 'deferred') {
+    const due = dueDate(installment?.dueDate);
+    return {
+      type: E.NOTIFICATION_TYPES.DEFERRED_CHARGE_CREATED,
+      title: 'Extra hours added to your next installment',
+      message: `${what} was added to ${installment?.label || 'your next university installment'}${due ? `, due ${due}` : ''} (${reference}). The approved hours and courses are now active.`,
+      link,
+    };
+  }
+  return {
+    type: E.NOTIFICATION_TYPES.PAYMENT_FAILED,
+    title: outcome === E.SETTLEMENT_STATUS.CANCELLED ? 'Extra-hours payment cancelled' : 'Extra-hours payment declined',
+    message: `Your payment of ${what} was ${outcome === E.SETTLEMENT_STATUS.CANCELLED ? 'cancelled at the gateway' : 'declined by the gateway'} (${reference}). Nothing was charged and the courses are not active yet. You can retry, pay from your wallet or add the amount to your next installment.`,
+    link,
+  };
+}

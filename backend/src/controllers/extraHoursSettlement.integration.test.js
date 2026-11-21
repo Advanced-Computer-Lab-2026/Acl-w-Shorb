@@ -9,7 +9,7 @@ import { once } from 'node:events';
 import mongoose from 'mongoose';
 import app from '../app.js';
 import models, {
-  AcademicTerm, Course, CourseOffering, ExtraHoursRequest, FinancialRecord, Schedule, ScheduleActivity, Section,
+  AcademicTerm, Course, CourseOffering, ExtraHoursRequest, FinancialRecord, Notification, Schedule, ScheduleActivity, Section,
   Staff, Student, WalletTransaction,
 } from '../models/index.js';
 import { setAuthCookie } from '../utils/tokens.js';
@@ -90,6 +90,7 @@ test('R88, R90-R94, R97 extra-hours settlement', { skip: process.env.EXTRA_HOURS
     return { student, schedule, requestId: created.body._id, cost: decided.body.totalCost };
   };
   const reload = (id) => ExtraHoursRequest.findById(id).lean();
+  const notificationsOf = (student) => Notification.find({ recipient: student._id }).sort({ createdAt: 1, _id: 1 }).lean();
   const balanceOf = async (student) => (await Student.findById(student._id).select('walletBalance').lean()).walletBalance;
 
   /* ---------------- R88 ---------------- */
@@ -144,6 +145,7 @@ test('R88, R90-R94, R97 extra-hours settlement', { skip: process.env.EXTRA_HOURS
     assert.equal(await FinancialRecord.countDocuments({ extraHoursRequest: requestId }), 0);
     assert.equal(await WalletTransaction.countDocuments({ student: student._id }), 0);
     assert.equal((await reload(requestId)).settlement.status, 'awaiting_payment_choice');
+    assert.equal((await notificationsOf(student)).length, 0); // R117: refused attempts notify nobody
   });
 
   let paid;
@@ -184,6 +186,13 @@ test('R88, R90-R94, R97 extra-hours settlement', { skip: process.env.EXTRA_HOURS
     assert.equal((await Section.findById(c1Tut._id)).assignedCount, before.tut + 1);
     assert.equal(await ScheduleActivity.countDocuments({ schedule: schedule._id, action: 'extra_hours_applied' }), 1);
     assert.equal(await ExtraHoursRequest.exists({ _id: requestId, ...unresolvedSettlementFilter() }), null);
+    // R117: the student is told, with a link to the request.
+    const [note] = await notificationsOf(student);
+    assert.equal(note.type, 'payment_succeeded');
+    assert.equal(note.link, `/student/extra-hours/${requestId}`);
+    assert.equal(String(note.entity.id), requestId);
+    assert.match(note.message, new RegExp(record.reference));
+    assert.equal(note.readAt, null);
   });
 
   await t.test('R91/R92: a paid request cannot be paid, deferred or re-chosen again', async () => {
@@ -229,6 +238,9 @@ test('R88, R90-R94, R97 extra-hours settlement', { skip: process.env.EXTRA_HOURS
     assert.deepEqual(records.map((x) => [x.payment.attempt, x.status]), [[1, 'failed'], [2, 'cancelled'], [3, 'succeeded']]);
     assert.ok(records[0].payment.failureReason);
     assert.equal(String(request.settlement.activeRecord), String(records[2]._id));
+    // R117: one notification per attempt, in order.
+    assert.deepEqual((await notificationsOf(student)).map((n) => n.type), ['payment_failed', 'payment_failed', 'payment_succeeded']);
+    assert.match((await notificationsOf(student))[1].title, /cancelled/);
   });
 
   await t.test('R90/R93: after a failed attempt the student may switch to wallet or the installment', async () => {
@@ -279,6 +291,9 @@ test('R88, R90-R94, R97 extra-hours settlement', { skip: process.env.EXTRA_HOURS
     assert.equal((await call(student, 'POST', `/${requestId}/deferred-confirmation`)).status, 409);
     assert.equal((await call(student, 'POST', `/${requestId}/settlement-choice`, { option: 'pay_now' })).status, 409);
     assert.equal(await FinancialRecord.countDocuments({ extraHoursRequest: requestId }), 1);
+    const notes = await notificationsOf(student);
+    assert.deepEqual(notes.map((n) => n.type), ['deferred_charge_created']);
+    assert.match(notes[0].message, new RegExp(`Spring ${year + 1} installment`));
   });
 
   /* ---------------- seats ---------------- */
@@ -293,6 +308,7 @@ test('R88, R90-R94, R97 extra-hours settlement', { skip: process.env.EXTRA_HOURS
     assert.equal(await FinancialRecord.countDocuments({ extraHoursRequest: requestId }), 0);
     assert.equal((await reload(requestId)).settlement.status, 'awaiting_payment_choice');
     assert.equal((await Schedule.findById(schedule._id).lean()).items.length, 1);
+    assert.equal((await notificationsOf(student)).length, 0); // rolled back with the payment
   });
 
   /* ---------------- concurrency ---------------- */
@@ -305,6 +321,7 @@ test('R88, R90-R94, R97 extra-hours settlement', { skip: process.env.EXTRA_HOURS
     assert.equal(await balanceOf(student), 7600);
     assert.equal(await WalletTransaction.countDocuments({ student: student._id }), 1);
     assert.equal(await FinancialRecord.countDocuments({ extraHoursRequest: requestId, status: 'succeeded' }), 1);
+    assert.equal((await notificationsOf(student)).length, 1);
   });
 
   await t.test('R91/R92: a simultaneous payment and deferral settle the request only once', async () => {
@@ -400,6 +417,7 @@ test('R88, R90-R94, R97 extra-hours settlement', { skip: process.env.EXTRA_HOURS
     assert.equal(d.status, 409); assert.match(d.body.message, ended);
     assert.equal(await FinancialRecord.countDocuments({ extraHoursRequest: requestId }), 0);
     assert.equal(await balanceOf(student), 9000);
+    assert.equal((await notificationsOf(student)).length, 0);
     // Still visible in R88 and R97 as history.
     assert.equal((await call(student, 'GET', `/mine/${requestId}`)).status, 200);
     assert.equal((await call(student, 'GET', '/mine/financial-history')).status, 200);

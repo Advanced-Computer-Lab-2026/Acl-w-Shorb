@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import * as E from '../constants/index.js';
 import {
   deferralProblem, hasSettlementDocument, installmentFor, isUnresolvedSettlement, paymentInputProblem,
-  paymentProblem, sectionCandidates, settlementDocument, settlementOptionFor, termEndedProblem, unresolvedSettlementFilter,
+  paymentProblem, sectionCandidates, settlementDocument, settlementNotification, settlementOptionFor, termEndedProblem, unresolvedSettlementFilter,
 } from './extraHoursSettlementRules.js';
 
 const S = E.SETTLEMENT_STATUS;
@@ -155,4 +155,27 @@ test('settlement is refused once the request term has ended (same comparison as 
   assert.equal(termEndedProblem(term, new Date('2026-01-31T00:00:00Z')), null);
   assert.match(termEndedProblem(term, new Date('2026-01-31T00:00:01Z')), /Winter 2025\/2026 has ended/);
   assert.match(termEndedProblem(null), /no longer exists/);
+});
+
+test('R117: settlement notifications name the event, amount, reference and next step', () => {
+  const base = { requestId: 'r1', amount: 4800, currency: 'EGP', termName: 'Winter 2026/2027', reference: 'TXN-1' };
+  const paid = settlementNotification({ ...base, outcome: 'paid' });
+  assert.equal(paid.type, E.NOTIFICATION_TYPES.PAYMENT_SUCCEEDED);
+  assert.match(paid.message, /EGP 4,800 for your Winter 2026\/2027 extra hours succeeded \(TXN-1\)/);
+  assert.match(paid.message, /now active/);
+  assert.equal(paid.link, '/student/extra-hours/r1');
+
+  const failed = settlementNotification({ ...base, outcome: 'failed' });
+  assert.equal(failed.type, E.NOTIFICATION_TYPES.PAYMENT_FAILED);
+  assert.match(failed.title, /declined/);
+  assert.match(failed.message, /Nothing was charged/);
+  assert.doesNotMatch(failed.message, /now active/);
+  assert.match(settlementNotification({ ...base, outcome: 'cancelled' }).title, /cancelled/);
+
+  const deferred = settlementNotification({
+    ...base, outcome: 'deferred', reference: 'DEF-1', installment: { label: 'Spring 2027 installment', dueDate: new Date('2027-02-01T00:00:00Z') },
+  });
+  assert.equal(deferred.type, E.NOTIFICATION_TYPES.DEFERRED_CHARGE_CREATED);
+  assert.match(deferred.message, /added to Spring 2027 installment, due 1 Feb 2027 \(DEF-1\)/);
+  assert.match(settlementNotification({ ...base, outcome: 'deferred', installment: null }).message, /your next university installment \(/);
 });

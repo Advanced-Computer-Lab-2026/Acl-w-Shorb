@@ -15,7 +15,7 @@ const student = {
 };
 const ownRequest = {
   _id: objectId(), student: student._id,
-  term: { _id: objectId(), name: 'Winter 2026/2027' },
+  term: { _id: objectId(), name: 'Winter 2026/2027', termEnd: new Date(Date.now() + 30 * 86400000) },
   decision: { status: E.DECISION_STATUS.APPROVED, decidedAt: '2026-11-10T09:00:00.000Z' },
   requestedHours: 5, totalCost: 4600, currency: 'EGP',
   courses: [
@@ -77,7 +77,7 @@ function queryResult(result, { list = false } = {}) {
     },
     populate(path, fields) {
       assert.equal(path, 'term');
-      assert.equal(fields, 'name');
+      assert.equal(fields, 'name termEnd');
       return this;
     },
     sort(order) {
@@ -139,7 +139,7 @@ test('listing is scoped to the owner and approval, ignoring client attempts to o
     approvedAt: ownRequest.decision.decidedAt,
     requestedHours: 5, totalCost: 4600, currency: 'EGP',
     // R90: the list shows which approved requests still need a settlement choice.
-    settlement: { option: null, status: E.SETTLEMENT_STATUS.AWAITING_PAYMENT_CHOICE, chosenAt: null },
+    settlement: { option: null, status: E.SETTLEMENT_STATUS.AWAITING_PAYMENT_CHOICE, chosenAt: null, actionable: true, blockedReason: null },
   }]);
 });
 
@@ -173,8 +173,26 @@ test('detail includes the current settlement choice without exposing internal pa
     option: null,
     status: E.SETTLEMENT_STATUS.AWAITING_PAYMENT_CHOICE,
     chosenAt: null,
+    actionable: true,
+    blockedReason: null,
   });
   assert.equal(Object.prototype.hasOwnProperty.call(result.body, 'activeRecord'), false);
+});
+
+test('the settlement says when it can no longer be acted on: ended term, cancelled request, settled', async () => {
+  const cases = [
+    [{ term: { ...ownRequest.term, name: 'Winter 2025/2026', termEnd: new Date('2026-01-31') } }, false, /Winter 2025\/2026 has ended/],
+    [{ settlement: { status: E.SETTLEMENT_STATUS.CANCELLED }, revokedAt: new Date() }, false, /was cancelled/],
+    [{ settlement: { status: E.SETTLEMENT_STATUS.FAILED, option: E.SETTLEMENT_OPTIONS.PAY_NOW } }, true, null],
+    [{ settlement: { status: E.SETTLEMENT_STATUS.PAID } }, false, null],
+  ];
+  for (const [change, actionable, reason] of cases) {
+    const find = mock.method(ExtraHoursRequest, 'findOne', () => queryResult({ ...ownRequest, ...change }));
+    const { body } = await get(`/mine/${ownRequest._id}`);
+    assert.equal(body.settlement.actionable, actionable, JSON.stringify(change));
+    if (reason) assert.match(body.settlement.blockedReason, reason); else assert.equal(body.settlement.blockedReason, null);
+    find.mock.restore();
+  }
 });
 
 test('advising students can save a settlement choice while the request awaits payment choice', async () => {

@@ -10,14 +10,14 @@ import mongoose from 'mongoose';
 import { randomUUID } from 'node:crypto';
 import * as E from '../constants/index.js';
 import {
-  AcademicTerm, CourseOffering, ExtraHoursRequest, FinancialRecord, Schedule, ScheduleActivity, Section, Student,
+  AcademicTerm, CourseOffering, ExtraHoursRequest, FinancialRecord, Notification, Schedule, ScheduleActivity, Section, Student,
   WalletTransaction,
 } from '../models/index.js';
 import httpError from '../utils/httpError.js';
 import personSnapshot from '../utils/personSnapshot.js';
 import {
   deferralProblem, hasSettlementDocument, installmentFor, isUnresolvedSettlement, paymentInputProblem,
-  paymentProblem, sectionCandidates, settlementDocument, settlementOptionFor, termEndedProblem,
+  paymentProblem, sectionCandidates, settlementDocument, settlementNotification, settlementOptionFor, termEndedProblem,
   unresolvedSettlementFilter, DOCUMENT_RECORD_STATUSES,
 } from '../services/extraHoursSettlementRules.js';
 
@@ -41,6 +41,23 @@ function settlementSummary(request) {
     chosenAt: request.settlement?.chosenAt ?? null,
   };
 }
+
+/**
+ * List / detail only: whether the student can still act on the settlement (choose, pay, defer), and why not.
+ * Needs decision.status, settlement, revokedAt, cancellation and term { name, termEnd } loaded.
+ */
+function settlementState(request) {
+  const unresolved = isUnresolvedSettlement(request);
+  const termProblem = unresolved ? termEndedProblem(request.term) : null;
+  const cancelled = !unresolved && (request.revokedAt || request.cancellation?.cancelledAt);
+  return {
+    ...settlementSummary(request),
+    actionable: unresolved && !termProblem,
+    blockedReason: termProblem || (cancelled ? 'This extra-hours request was cancelled, so it can no longer be settled.' : null),
+  };
+}
+
+const LIST_FIELDS = 'term decision.status decision.decidedAt requestedHours totalCost currency settlement.option settlement.status settlement.chosenAt revokedAt cancellation.cancelledAt';
 
 function summary(request) {
   return {
@@ -95,6 +112,22 @@ async function openTermOf(request, session = null) {
   const problem = termEndedProblem(term);
   if (problem) throw httpError(409, problem);
   return term;
+}
+
+/**
+ * R117: tell the student about a settlement event. Created in the same transaction as the event, so a
+ * notification exists only if the payment / deferral really happened.
+ */
+async function notifyStudent(studentId, request, details, session) {
+  const { type, title, message, link } = settlementNotification({ requestId: String(request._id), ...details });
+  await Notification.create([{
+    recipient: studentId,
+    type,
+    title,
+    message: message.length > 2000 ? `${message.slice(0, 1997)}...` : message,
+    entity: { kind: 'ExtraHoursRequest', id: request._id },
+    link,
+  }], { session });
 }
 
 const STUDENT_FIELDS = 'studentId fullName email role studentType major currentSemester';
@@ -216,14 +249,14 @@ async function loadStudent(userId, session, extra = '') {
 // Includes approved requests from earlier terms, too. Ownership is never client-supplied.
 export async function listMyApprovedExtraHoursRequests(req, res) {
   const requests = await ExtraHoursRequest.find(approvedRequestsFor(req.user))
-    .select('term decision.decidedAt requestedHours totalCost currency settlement.option settlement.status settlement.chosenAt')
-    .populate('term', 'name')
+    .select(LIST_FIELDS)
+    .populate('term', 'name termEnd')
     .sort({ 'decision.decidedAt': -1, _id: -1 })
     .lean();
 
   res.set('Cache-Control', 'private, no-store');
   // R90: the settlement shows which approved requests still need a choice.
-  res.json(requests.map((request) => ({ ...summary(request), settlement: settlementSummary(request) })));
+  res.json(requests.map((request) => ({ ...summary(request), settlement: settlementState(request) })));
 }
 
 // Displays the approved cost snapshot, without recalculating rates or settling the request.
@@ -232,8 +265,8 @@ export async function getMyApprovedExtraHoursRequest(req, res) {
   assertRequestId(req.params.id);
 
   const request = await ExtraHoursRequest.findOne({ ...filter, _id: req.params.id })
-    .select('term decision.decidedAt courses requestedHours totalCost currency settlement')
-    .populate('term', 'name')
+    .select(`${LIST_FIELDS} courses`)
+    .populate('term', 'name termEnd')
     .lean();
   // Do not reveal whether another student's request exists or an unapproved request was found.
   if (!request) throw httpError(404, NOT_FOUND);
@@ -241,7 +274,7 @@ export async function getMyApprovedExtraHoursRequest(req, res) {
   res.set('Cache-Control', 'private, no-store');
   res.json({
     ...summary(request),
-    settlement: settlementSummary(request),
+    settlement: settlementState(request),
     courses: request.courses.map((course) => ({
       id: String(course._id),
       courseCode: course.courseCode,
@@ -355,6 +388,10 @@ export async function confirmMyExtraHoursDeferral(req, res) {
       note: `Extra-hours amount added to ${installment.label}.`,
     });
     await request.save({ session });
+    await notifyStudent(student._id, request, {
+      outcome: 'deferred', amount: record.amount, currency: record.currency, termName: term.name,
+      reference: record.reference, installment,
+    }, session);
     result = {
       id: String(request._id),
       settlement: settlementSummary(request),
@@ -408,7 +445,7 @@ export async function payMyExtraHoursRequest(req, res) {
     const problem = paymentProblem(request);
     if (problem) throw httpError(409, problem);
     // Also refuses a failed / cancelled sandbox attempt, so nothing is recorded for a finished term.
-    await openTermOf(request, session);
+    const term = await openTermOf(request, session);
 
     const student = await loadStudent(req.user._id, session);
     const previous = await FinancialRecord.findOne({ extraHoursRequest: request._id, kind: E.FINANCIAL_RECORD_KINDS.PAYMENT })
@@ -498,6 +535,9 @@ export async function payMyExtraHoursRequest(req, res) {
         : `${GATEWAY_FAILURE_NOTES[gatewayOutcome]} (${reference})`,
     });
     await request.save({ session });
+    await notifyStudent(student._id, request, {
+      outcome: settlementStatus, amount: record.amount, currency: record.currency, termName: term.name, reference,
+    }, session);
     result = {
       id: String(request._id),
       payment: {
