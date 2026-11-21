@@ -61,3 +61,56 @@ test('Req 85/86: filters combine, search is literal, and role scopes cannot be w
   assert.throws(() => extraHoursFilters({ student: 'bbbbbbbbbbbbbbbbbbbbbbbb' }, { role: 'student', studentType: 'advising', _id: advisorId }), /own requests/);
   assert.throws(() => extraHoursFilters({}, { role: 'student', studentType: 'normal' }), /available/);
 });
+
+/* Req 60 + 83 (TA, 2026-11-20): in the bachelor semester the 34-hour and +3 limits do not apply. */
+const project = { course: 'proj', creditHours: 30, state: 'active', source: 'bachelor_project' };
+const core = (id, hours = 4) => ({ ...course(id, hours), courseType: 'core', discipline: 'cs' });
+const huma = (id, hours = 2) => ({ ...course(id, hours), courseType: 'huma', discipline: 'german' });
+const bachelorQuote = (overrides = {}) => quote({
+  student: { currentSemester: 8, academicStanding: 'good', graduatingWithinOneYear: false },
+  schedule: { items: [{ ...project, creditHours: 24 }] }, ...overrides,
+});
+
+test('Req 60 + 83: with the bachelor project two core + two humanities are allowed above 34 and the +3 limit', () => {
+  const result = bachelorQuote({ courses: [core('701', 6), core('702', 6), huma('H1'), huma('H2')] });
+  assert.equal(result.eligibility.resultingTotalHours, 40, '24 (project) + 16: over 34 and over 24 + 3');
+  assert.equal(result.eligibility.bachelorSemester, true);
+  assert.equal(result.eligibility.maxTotalHours, null);
+  assert.deepEqual(result.eligibility.checks.map((c) => c.rule), ['probation_blocked', 'extra_hours_required', 'bachelor_companions']);
+  assert.ok(result.courses.every((c) => c.isBachelorCompanion));
+  assertEligible(result);
+});
+
+test('Req 60 + 83: the bachelor companion limit replaces the caps, counting the schedule and other requests', () => {
+  assert.throws(() => assertEligible(bachelorQuote({ courses: [core('701'), core('702'), core('703')] })), /At most 2 core/);
+  assert.throws(() => assertEligible(bachelorQuote({ courses: [huma('H1'), huma('H2'), huma('H3')] })), /At most 2 humanities/);
+  // One core course already in the schedule (covered) and one in another active request: one more core is the last.
+  const schedule = { items: [{ ...project, creditHours: 24 }, { course: '701', creditHours: 4, state: 'active', source: 'extra_hours' }] };
+  const reservations = [{ courses: [{ course: '702', creditHours: 4 }] }];
+  const companionCourses = [core('701'), core('702')];
+  assert.throws(() => assertEligible(bachelorQuote({ schedule, reservations, companionCourses, courses: [core('703')] })), /At most 2 core/);
+  assertEligible(bachelorQuote({ schedule, reservations, companionCourses, courses: [huma('H1')] }));
+  // Limits come from the settings.
+  const strict = { ...policy, 'bachelor.maxCompanionCore': 1 };
+  assert.throws(() => assertEligible(bachelorQuote({ policy: strict, courses: [core('701'), core('702')] })), /At most 1 core/);
+  // Probation still blocks extra hours.
+  assert.throws(() => assertEligible(bachelorQuote({ student: { currentSemester: 8, academicStanding: 'probation' } })), /Probation/);
+});
+
+test('Req 60 + 83: a course already in the draft with the project can be requested once, and is counted once', () => {
+  const mandatory = { course: '601', creditHours: 6, state: 'active', source: 'mandatory', isMandatory: true };
+  const schedule = { items: [{ ...project, creditHours: 24 }, mandatory] };
+  const failedCourse = { ...core('601', 6), prerequisites: ['missing'] }; // prerequisites are not re-checked for it
+  const attempts = [{ course: '601', result: 'failed' }];
+  const result = bachelorQuote({ schedule, attempts, companionCourses: [core('601', 6)], courses: [failedCourse] });
+  assert.equal(result.eligibility.resultingTotalHours, 30, 'the in-draft hours are not added twice');
+  assert.deepEqual(result.courses.map((c) => [c.isRepeated, c.pricePerHour, c.subtotal]), [[true, 1000, 6000]]);
+  assert.equal('inSchedule' in result.courses[0], false, 'internal flag is not stored');
+  assertEligible(result);
+  // Once another active request covers it, it cannot be requested again.
+  assert.throws(() => bachelorQuote({ schedule, attempts, reservations: [{ courses: [{ course: '601', creditHours: 6 }] }], courses: [failedCourse] }), /already scheduled/);
+  // Without the project, a scheduled course is never requestable.
+  assert.throws(() => quote({ schedule: { items: [mandatory] }, courses: [core('601', 6)] }), /already scheduled/);
+  // Items added by extra hours are already covered.
+  assert.throws(() => bachelorQuote({ schedule: { items: [{ ...project, creditHours: 24 }, { ...mandatory, source: 'extra_hours' }] }, courses: [core('601', 6)] }), /already scheduled/);
+});

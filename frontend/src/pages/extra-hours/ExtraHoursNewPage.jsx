@@ -39,13 +39,14 @@ function RequestForm({ studentId }) {
       <h2 id="request-student" className="text-xl font-semibold">{report.data.student.fullName} · {report.data.student.studentId}</h2>
       <p className="text-sm text-gray-600">{report.data.term.name} · Schedule version {report.data.schedule.revision}</p>
       <p className="max-w-prose text-sm text-gray-600">Select the additional courses. Prices and eligibility are checked from academic records. Approval alone will not activate these courses.</p>
+      {report.data.bachelorSemester && <p className="max-w-prose text-sm text-gray-600">This schedule has the bachelor project, which takes the whole standard allowance. Courses taken with it are extra hours (at most two core and two humanities courses), including courses already in the draft.</p>}
     </section>
     <fieldset disabled={Boolean(busy)} className="space-y-3">
       <legend className="mb-3 text-lg font-semibold text-gray-900">Additional courses</legend>
       {!report.data.courses.length && <p className="text-gray-600">No eligible published courses are available in this term.</p>}
       <div className="divide-y divide-gray-200 rounded-xl border border-gray-200">{report.data.courses.map((course) => <label key={course.id} className="flex cursor-pointer items-start gap-3 px-4 py-4 hover:bg-gray-50">
         <input type="checkbox" name="courses" value={course.id} checked={selected.includes(course.id)} onChange={(event) => { setSelected((current) => event.target.checked ? [...current, course.id] : current.filter((id) => id !== course.id)); setQuote(null); setError(''); }} className="mt-1 h-4 w-4 shrink-0 rounded border-gray-300 accent-indigo-600 focus-visible:outline-indigo-600" />
-        <span className="min-w-0 flex-1"><span className="font-semibold text-gray-900">{course.code}</span><span className="block text-sm text-gray-600">{course.name}</span></span><span className="shrink-0 text-sm tabular-nums text-gray-700">{course.creditHours} {course.creditHours === 1 ? 'hour' : 'hours'}</span>
+        <span className="min-w-0 flex-1"><span className="font-semibold text-gray-900">{course.code}</span><span className="block text-sm text-gray-600">{course.name}</span>{course.inSchedule && <span className="block text-sm text-gray-600">Already in the draft; needs extra hours with the bachelor project</span>}</span><span className="shrink-0 text-sm tabular-nums text-gray-700">{course.creditHours} {course.creditHours === 1 ? 'hour' : 'hours'}</span>
       </label>)}</div>
       <TextField label="Requested credit hours" name="requestedHours" type="number" readOnly value={hours} hint="Calculated from the selected courses; partial-course hours cannot be requested." />
     </fieldset>

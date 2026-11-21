@@ -14,6 +14,8 @@ import {
 import { deriveWorkflow } from '../services/workflowService.js';
 import { curriculumFor } from '../services/advisingProfileService.js';
 import { populateForValidation, validateAdvisingSchedule } from '../services/scheduleValidationService.js';
+import { getStudentAcademicHistory } from '../services/courseHistoryService.js';
+import { loadContext as loadGraduationContext } from '../services/graduationPlanService.js';
 import {
   api, connectDb, disconnectDb, startTestServer, stopTestServer, tokenFor,
 } from './swapRequestTestUtils.js';
@@ -937,4 +939,68 @@ test('R64/R69 an approved removal takes the course off the mandatory list for th
   // Another term still sees it as mandatory.
   const other = await get(advisor, `${mandatoryPath(s)}?termId=${summerTerm._id}`);
   assert.equal(other.body.courses.some((c) => c.code === C.A.code), true);
+});
+
+/* ================================================================== */
+/* TA answers (2026-11-20)                                             */
+/* ================================================================== */
+test('TA: an approved Winter removal does not carry over; the course is mandatory again the next Winter', async () => {
+  // TA example: Database 1 removed in Winter 2026 is mandatory again in Winter 2027 (its next offering).
+  const year = Number(T.academicYear.slice(0, 4));
+  const nextWinter = await makeTerm('winter', year + 1);
+  await publish(nextWinter, C.A);
+  const s = await mandatoryStudent();
+  const first = await post(advisor, REMOVALS, removal(s, C.A));
+  assert.equal(first.status, 201, first.body?.message);
+  const decided = await api(`${REMOVALS}/${first.body.request.id}/decision`, {
+    token: as(coordinator), method: 'PATCH', json: { decision: 'approved', note: 'Deferred this winter.' },
+  });
+  assert.equal(decided.status, 200, decided.body?.message);
+  assert.equal((await get(advisor, `${mandatoryPath(s)}?termId=${T._id}`)).body.courses.some((c) => c.code === C.A.code), false);
+
+  const next = await get(advisor, `${mandatoryPath(s)}?termId=${nextWinter._id}`);
+  const course = next.body.courses.find((c) => c.code === C.A.code);
+  assert.ok(course, 'mandatory again in the next winter');
+  assert.equal(course.offeredThisTerm, true);
+  // The Advisor has to request another removal for that term.
+  const again = await post(advisor, REMOVALS, removal(s, C.A, { termId: String(nextWinter._id) }));
+  assert.equal(again.status, 201, again.body?.message);
+  assert.equal(again.body.request.status, 'pending');
+});
+
+test('TA: any Advisor in the advising system can request a removal, not only the assigned Advisor', async () => {
+  const otherAdvisor = await makeStaff(E.ROLES.ADVISOR, true);
+  const s = await mandatoryStudent({ assignedAdvisor: advisor._id });
+  const r = await post(otherAdvisor, REMOVALS, removal(s, C.A));
+  assert.equal(r.status, 201, r.body?.message);
+  assert.equal(r.body.request.requestedBy.email, otherAdvisor.email);
+  // An Advisor outside the advising system still cannot.
+  assert.equal((await post(outsider, REMOVALS, removal(s, C.B))).status, 403);
+});
+
+test('TA: academic history and graduation plans do not treat an approval from another term as permanent', async () => {
+  const s = await mandatoryStudent();
+  await MandatoryCourseRemovalRequest.create({
+    term: T._id, student: s._id, course: C.A._id, courseCode: C.A.code, reason: 'other', details: 'approved in test',
+    decision: { status: E.DECISION_STATUS.APPROVED, decidedAt: new Date() },
+  });
+  // T is not the current term, so the student's history still lists A as failed (to repeat).
+  const history = await getStudentAcademicHistory(s._id);
+  assert.ok(history.failed.some((c) => c.code === C.A.code), JSON.stringify(history.failed.map((c) => c.code)));
+
+  const current = await AcademicTerm.findOne({ isCurrent: true }).lean();
+  if (current) {
+    // ...while an approval for the current term hides it there.
+    await MandatoryCourseRemovalRequest.create({
+      term: current._id, student: s._id, course: C.B._id, courseCode: C.B.code, reason: 'other', details: 'approved in test',
+      decision: { status: E.DECISION_STATUS.APPROVED, decidedAt: new Date() },
+    });
+    const now = await getStudentAcademicHistory(s._id);
+    assert.equal(now.failed.some((c) => c.code === C.B.code), false);
+
+    // A graduation plan covers the terms after the current one, so removed courses must still be planned.
+    const ctx = await loadGraduationContext(s);
+    assert.ok(ctx.remaining.has(String(C.A._id)), 'A (removed in another term) is still remaining');
+    assert.ok(ctx.remaining.has(String(C.B._id)), 'B (removed this term) is still remaining');
+  }
 });

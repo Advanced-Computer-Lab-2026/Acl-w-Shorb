@@ -1,5 +1,6 @@
 import * as E from '../constants/index.js';
 import {
+  AcademicTerm,
   Course,
   CourseAttempt,
   MandatoryCourseRemovalRequest,
@@ -225,15 +226,21 @@ export async function getStudentAcademicHistory(authenticatedUserId) {
     .lean();
   if (!student) throw httpError(404, 'Student profile not found');
 
+  // An approved removal applies only to the term it was requested for (Reqs 64, 69; TA 2026-11-20): the
+  // course is mandatory again when it is taught again, so only the current term's approvals hide it here.
+  const currentTerm = await AcademicTerm.findOne({ isCurrent: true }).select('_id').lean();
   const [attempts, termStandings, approvedRemovalCourseIds] = await Promise.all([
     CourseAttempt.find({ student: student._id }).lean(),
     TermStanding.find({ student: student._id })
       .select('academicYear season termGpa creditHoursEarned')
       .lean(),
-    MandatoryCourseRemovalRequest.distinct('course', {
-      student: student._id,
-      'decision.status': E.DECISION_STATUS.APPROVED,
-    }),
+    currentTerm
+      ? MandatoryCourseRemovalRequest.distinct('course', {
+        student: student._id,
+        term: currentTerm._id,
+        'decision.status': E.DECISION_STATUS.APPROVED,
+      })
+      : [],
   ]);
   const applicableMajors = student.major === E.MAJORS.UNDECLARED
     ? ['ALL']
