@@ -116,7 +116,7 @@ export const WorkflowService = {
    * advising-student list shows the new status, blocking step and last update, and the
    * "Pending request: Slot change" filter finds the student.
    */
-  async markSlotChangePending(studentId, termId, at = new Date()) {
+  async markSlotChangePending(studentId, termId, at = new Date(), session = null) {
     await Student.updateOne(
       { _id: studentId, studentType: E.STUDENT_TYPES.ADVISING },
       {
@@ -128,6 +128,7 @@ export const WorkflowService = {
         },
         $addToSet: { 'workflow.pendingRequestTypes': E.PENDING_REQUEST_TYPES.SLOT_CHANGE },
       },
+      { session },
     );
   },
 

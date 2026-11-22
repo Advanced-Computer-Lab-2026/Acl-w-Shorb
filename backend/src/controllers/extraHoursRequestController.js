@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { notify } from '../services/notificationService.js';
 import { randomUUID } from 'node:crypto';
 import * as E from '../constants/index.js';
 import {
@@ -114,6 +115,11 @@ export async function confirmMyExtraHoursDeferral(req, res) {
       ...paymentSummary(record, request),
       recordStatus: record.status,
     };
+    await notify(E.NOTIFICATION_TYPES.DEFERRED_CHARGE_CREATED, {
+      studentId: student._id, entity: { kind: 'FinancialRecord', id: record._id },
+      extraHoursRequestId: request._id,
+      message: `Deferred charge ${record.reference} for ${record.amount} ${record.currency} was added to your next university installment.`,
+    }, { session });
   });
 
   res.json({ id: String(request._id), settlement: settlementSummary(request), confirmation: res.locals.confirmation });
@@ -206,8 +212,19 @@ async function activateExtraHours(request, student, session) {
   }));
 
   const additions = [];
+  const coveredInSchedule = [];
   for (const { course, offering, sections } of courses) {
-    if (existingCodes.has(course.courseCode.toUpperCase())) continue;
+    if (existingCodes.has(course.courseCode.toUpperCase())) {
+      // Req 60 (TA, 2026-11-20): a course taken with the bachelor project that was already in the draft
+      // (e.g. a mandatory course) keeps its item and seats; the paid hours now cover it.
+      const existing = schedule.items.find((item) => String(item.course) === String(course.course)
+        && item.state !== E.SCHEDULE_ITEM_STATES.REVOKED);
+      if (existing) {
+        if (!existing.extraHoursRequest) existing.extraHoursRequest = request._id;
+        coveredInSchedule.push(existing.courseCode);
+      }
+      continue;
+    }
     const selected = Object.fromEntries(E.values(E.COMPONENT_TYPES).map((type) => [type, sectionFor(sections, type, student)?._id || null]));
     for (const sectionId of Object.values(selected).filter(Boolean)) {
       const result = await Section.updateOne(
@@ -233,7 +250,7 @@ async function activateExtraHours(request, student, session) {
     existingCodes.add(course.courseCode.toUpperCase());
   }
 
-  if (additions.length) {
+  if (additions.length || coveredInSchedule.length) {
     schedule.items.push(...additions);
     schedule.credit.approvedExtraHours = (schedule.credit.approvedExtraHours || 0) + request.requestedHours;
     await schedule.save({ session });
@@ -246,7 +263,7 @@ async function activateExtraHours(request, student, session) {
       scheduleRevision: schedule.revision,
       action: E.SCHEDULE_ACTIVITY_ACTIONS.EXTRA_HOURS_APPLIED,
       actor: personSnapshot(student),
-      details: { extraHoursRequest: request._id, courseCodes: additions.map((item) => item.courseCode) },
+      details: { extraHoursRequest: request._id, courseCodes: [...additions.map((item) => item.courseCode), ...coveredInSchedule] },
     }], { session });
   }
   return schedule;
@@ -441,6 +458,12 @@ export async function payMyExtraHoursRequest(req, res) {
       recordStatus: record.status,
       retryable: !shouldActivate,
     };
+    await notify(shouldActivate ? E.NOTIFICATION_TYPES.PAYMENT_SUCCEEDED : E.NOTIFICATION_TYPES.PAYMENT_FAILED, {
+      studentId: student._id, entity: { kind: 'FinancialRecord', id: record._id },
+      extraHoursRequestId: request._id,
+      message: `Payment ${record.reference} for ${record.amount} ${record.currency} ${shouldActivate ? 'succeeded' : `was ${gatewayOutcome}`}.`
+        + (shouldActivate ? '' : ' Review the payment details before trying again.'),
+    }, { session });
   });
 
   res.json({ id: String(request._id), payment: res.locals.payment });

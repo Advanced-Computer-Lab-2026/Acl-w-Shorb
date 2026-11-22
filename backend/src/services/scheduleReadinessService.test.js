@@ -7,6 +7,7 @@ import {
 } from '../models/index.js';
 import { WorkflowService } from './workflowService.js';
 import { markReadyForStudentReview } from './scheduleReadinessService.js';
+import { Student, Notification } from '../models/index.js';
 
 const scheduleId = '000000000000000000000080';
 const studentId = '000000000000000000000081';
@@ -39,6 +40,12 @@ const completeItem = () => ({
 
 /** Mocks the database around markReadyForStudentReview and returns what it recorded. */
 function setUp(t, scheduleOverrides = {}) {
+  t.mock.method(Student, 'findById', () => ({ session() { return this; }, lean: async () => ({ _id: studentId, studentType: 'advising', accountStatus: 'active' }) }));
+  t.mock.method(Notification, 'updateOne', async (filter, update, options) => {
+    assert.equal(update.$setOnInsert.recipient, studentId);
+    assert.equal(update.$setOnInsert.type, E.NOTIFICATION_TYPES.SCHEDULE_READY_FOR_REVIEW);
+    assert.ok(options.session);
+  });
   const session = { async withTransaction(callback) { await callback(); }, async endSession() {} };
   const recorded = { session };
   const schedule = {

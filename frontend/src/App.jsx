@@ -1,8 +1,9 @@
 import { lazy, Suspense } from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate, Outlet } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate, Outlet, useLocation, useParams } from 'react-router-dom';
 const LoginPage = lazy(() => import('./pages/LoginPage'));
 const ForgotPasswordPage = lazy(() => import('./pages/ForgotPasswordPage'));
 const PlaceholderHome = lazy(() => import('./pages/PlaceholderHome'));
+const StudentLandingPage = lazy(() => import('./pages/StudentLandingPage'));
 const ProfilePage = lazy(() => import('./pages/ProfilePage'));
 const NotificationsPage = lazy(() => import('./pages/NotificationsPage'));
 const StudentSwapsPage = lazy(() => import('./pages/StudentSwapsPage'));
@@ -25,7 +26,12 @@ const FinancialRecordsPage = lazy(() => import('./pages/FinancialRecordsPage'));
 const FinancialRecordDetailPage = lazy(() => import('./pages/FinancialRecordDetailPage'));
 const AcademicHistoryPage = lazy(() => import('./pages/AcademicHistoryPage'));
 const SchedulingPreferencesPage = lazy(() => import('./pages/SchedulingPreferencesPage'));
-const ExtraHoursRequestsPage = lazy(() => import('./pages/ExtraHoursRequestsPage'));
+function LegacyExtraHoursRedirect() {
+  const { requestId } = useParams();
+  const { search, hash } = useLocation();
+  const pathname = requestId ? '/extra-hours/' + encodeURIComponent(requestId) : '/extra-hours';
+  return <Navigate to={{ pathname, search, hash }} replace />;
+}
 import AuthProvider from './context/AuthProvider';
 import ProtectedRoute from './components/ProtectedRoute';
 import StudentTypeRoute from './components/StudentTypeRoute';
@@ -80,6 +86,7 @@ function App() {
             <Route path="/financial-records" element={<ProtectedRoute roles={[ROLES.ADMINISTRATOR, ROLES.COORDINATOR]}><FinancialRecordsPage /></ProtectedRoute>} />
             <Route path="/financial-records/:id" element={<ProtectedRoute roles={[ROLES.ADMINISTRATOR, ROLES.COORDINATOR]}><FinancialRecordDetailPage /></ProtectedRoute>} />
             <Route path="/notifications" element={<NotificationsPage />} />
+            <Route path="/student/notifications" element={<ProtectedRoute roles={[ROLES.STUDENT]}><NotificationsPage /></ProtectedRoute>} />
             <Route path="/extra-hours" element={<ProtectedRoute roles={[ROLES.ADVISOR, ROLES.COORDINATOR, ROLES.STUDENT]}><Outlet /></ProtectedRoute>}>
               <Route index element={<ExtraHoursListPage />} />
               <Route path="new" element={<ProtectedRoute roles={[ROLES.ADVISOR]}><ExtraHoursNewPage /></ProtectedRoute>} />
@@ -106,11 +113,12 @@ function App() {
             <Route path="/student/schedule" element={<ProtectedRoute roles={[ROLES.STUDENT]}><StudentSchedulePage /></ProtectedRoute>} />
             <Route path="/schedule/lookup" element={<ProtectedRoute roles={[ROLES.ADVISOR, ROLES.COORDINATOR, ROLES.ADMINISTRATOR]}><StudentScheduleLookup /></ProtectedRoute>} />
             <Route path="/student/transaction-history" element={<ProtectedRoute roles={[ROLES.STUDENT]}><StudentTypeRoute type={STUDENT_TYPES.ADVISING}><TransactionHistoryPage /></StudentTypeRoute></ProtectedRoute>} />
-            <Route path="/student/extra-hours" element={<ProtectedRoute roles={[ROLES.STUDENT]}><StudentTypeRoute type={STUDENT_TYPES.ADVISING}><ExtraHoursRequestsPage /></StudentTypeRoute></ProtectedRoute>} />
-            <Route path="/student/extra-hours/:requestId" element={<ProtectedRoute roles={[ROLES.STUDENT]}><StudentTypeRoute type={STUDENT_TYPES.ADVISING}><ExtraHoursRequestsPage /></StudentTypeRoute></ProtectedRoute>} />
+            <Route path="/student/extra-hours" element={<ProtectedRoute roles={[ROLES.STUDENT]}><StudentTypeRoute type={STUDENT_TYPES.ADVISING}><LegacyExtraHoursRedirect /></StudentTypeRoute></ProtectedRoute>} />
+            <Route path="/student/extra-hours/:requestId" element={<ProtectedRoute roles={[ROLES.STUDENT]}><StudentTypeRoute type={STUDENT_TYPES.ADVISING}><LegacyExtraHoursRedirect /></StudentTypeRoute></ProtectedRoute>} />
             <Route path="/student/academic-history" element={<ProtectedRoute roles={[ROLES.STUDENT]}><AcademicHistoryPage /></ProtectedRoute>} />
             <Route path="/advisor/academic-history" element={<ProtectedRoute roles={[ROLES.ADVISOR]}><Navigate to="/students" replace /></ProtectedRoute>} />
             <Route path="/coordinator/academic-history" element={<ProtectedRoute roles={[ROLES.COORDINATOR]}><Navigate to="/students?studentType=advising" replace /></ProtectedRoute>} />
+            <Route path="/student" element={<ProtectedRoute roles={[ROLES.STUDENT]}><StudentLandingPage /></ProtectedRoute>} />
             <Route path="/student/exit-exams" element={<ProtectedRoute roles={[ROLES.STUDENT]}><StudentTypeRoute type={STUDENT_TYPES.ADVISING}><MyExitExamRequestsPage /></StudentTypeRoute></ProtectedRoute>} />
             <Route path="/student/graduation-plan" element={<ProtectedRoute roles={[ROLES.STUDENT]}><StudentTypeRoute type={STUDENT_TYPES.ADVISING}><MyGraduationPlanPage /></StudentTypeRoute></ProtectedRoute>} />{/* Req 114 */}
             <Route path="/advisor/graduation-plans" element={<ProtectedRoute roles={[ROLES.ADVISOR]}><Outlet /></ProtectedRoute>}>
@@ -119,7 +127,7 @@ function App() {
               <Route path=":planId" element={<GraduationPlanEditorPage />} />
             </Route>
             <Route path="/coordinator/exit-exams" element={<ProtectedRoute roles={[ROLES.COORDINATOR]}><CoordinatorExitExamRequestsPage /></ProtectedRoute>} />
-            <Route path="/student/*" element={<ProtectedRoute roles={[ROLES.STUDENT]}><PlaceholderHome /></ProtectedRoute>} />
+            <Route path="/student/*" element={<ProtectedRoute roles={[ROLES.STUDENT]}><Navigate to="/student" replace /></ProtectedRoute>} />
             <Route path="/advisor/*" element={<ProtectedRoute roles={[ROLES.ADVISOR]}><PlaceholderHome /></ProtectedRoute>} />
             <Route path="/coordinator/templates" element={<ProtectedRoute roles={[ROLES.COORDINATOR]}><Outlet /></ProtectedRoute>}>
               <Route index element={<ScheduleTemplatesPage />} />
@@ -141,7 +149,7 @@ function App() {
             </Route>
             <Route path="/courses/:termId/:courseId" element={<ProtectedRoute roles={[ROLES.STUDENT]}><CourseDetails /></ProtectedRoute>} />
             <Route path="/admin" element={<ProtectedRoute roles={[ROLES.ADMINISTRATOR]}><Outlet /></ProtectedRoute>}>
-              <Route index element={<PlaceholderHome />} />
+              <Route index element={<Navigate to="/admin/courses" replace />} />
               <Route path="courses" element={<CourseCataloguePage />} />
               <Route path="courses/new" element={<CourseFormPage />} />
               <Route path="courses/:id" element={<CourseDetailsPage />} />

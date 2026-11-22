@@ -6,5 +6,5 @@ export const SETTLEMENT_STATUSES = {
 };
 export const statusLabel = (value) => ({ ...DECISIONS, ...SETTLEMENT_STATUSES }[value] || value || 'Not recorded');
 export const optionsFor = (labels) => Object.entries(labels).map(([value, label]) => ({ value, label }));
-export const money = (value) => new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'EGP', maximumFractionDigits: 2 }).format(value ?? 0);
+export const money = (value, currency = 'EGP') => new Intl.NumberFormat('en-GB', { style: 'currency', currency, maximumFractionDigits: 2 }).format(value ?? 0);
 export const dateTime = (value) => value ? new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) : 'Not recorded';

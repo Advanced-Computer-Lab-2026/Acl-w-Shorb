@@ -5,7 +5,6 @@ import {
   CalendarDays,
   CheckCircle2,
   Clock3,
-  Info,
   Pencil,
   Plus,
   Trash2,
@@ -118,15 +117,8 @@ function PreferenceComposer({
 
   return (
     <form onSubmit={onSubmit} className="rounded-2xl border border-indigo-200 bg-white p-5 shadow-sm sm:p-6">
-      <div className="flex flex-col justify-between gap-3 border-b border-gray-100 pb-4 sm:flex-row sm:items-start">
-        <div>
-          <p className="text-xs font-bold uppercase tracking-[0.12em] text-indigo-600">
-            {isEditing ? 'Edit preference' : 'Create preference'}
-          </p>
-          <h2 className="mt-1 text-lg font-semibold text-gray-900">
-            {isEditing ? 'Update this scheduling preference' : 'What should your Advisor know?'}
-          </h2>
-        </div>
+      <div className="flex flex-col justify-between gap-3 border-b border-gray-100 pb-4 sm:flex-row sm:items-center">
+        <h2 className="text-lg font-semibold text-gray-900">{isEditing ? 'Edit preference' : 'New preference'}</h2>
         <label className="flex items-center gap-2 text-sm font-medium text-gray-700">
           Priority
           <select
@@ -249,20 +241,16 @@ function SubmittedPreference({ item, courseOptions, canEdit, deleteConfirmation,
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-semibold text-gray-900">{preferenceDescription(item, courseOptions)}</h3>
-            <div className="flex items-center gap-2">
-              {canEdit ? (
-                <>
-                  <Button type="button" variant="secondary" icon={Pencil} onClick={() => onEdit(item)}>
-                    Edit
-                  </Button>
-                  <Button type="button" variant="danger" icon={Trash2} onClick={() => onDelete(item.key)}>
-                    Delete
-                  </Button>
-                </>
-              ) : (
-                <span className="rounded-full border border-gray-200 bg-white px-2.5 py-1 text-xs font-medium text-gray-500">Read only</span>
-              )}
-            </div>
+            {canEdit && (
+              <div className="flex items-center gap-2">
+                <Button type="button" variant="secondary" icon={Pencil} onClick={() => onEdit(item)}>
+                  Edit
+                </Button>
+                <Button type="button" variant="danger" icon={Trash2} onClick={() => onDelete(item.key)}>
+                  Delete
+                </Button>
+              </div>
+            )}
           </div>
           {item.note && <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-gray-600">{item.note}</p>}
           {deleteConfirmation && (
@@ -336,6 +324,8 @@ export default function SchedulingPreferencesPage() {
   if (loading) return <FullPageLoader />;
 
   const disabled = !canEdit || !term;
+  // The server sets canEdit to false once the term's advising deadline has passed.
+  const deadlinePassed = Boolean(term) && !canEdit;
 
   const openFreshComposer = () => {
     setEditingPreferenceId(null);
@@ -442,37 +432,31 @@ export default function SchedulingPreferencesPage() {
         </Link>
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div>
-            <p className="text-xs font-bold uppercase tracking-[0.14em] text-indigo-600">Advising · Schedule planning</p>
-            <h1 className="mt-2 text-3xl font-bold tracking-tight text-gray-950">Scheduling preferences</h1>
+            <h1 className="text-3xl font-bold tracking-tight text-gray-950">Scheduling preferences</h1>
             <p className="mt-2 max-w-2xl text-sm leading-6 text-gray-600">
-              Tell your Advisor what works best for you. Your preferences guide planning, but they cannot override academic or scheduling requirements.
+              Tell your advisor which days, times and groups suit you. Course requirements and availability come first.
             </p>
+            {deadlineLabel && (
+              <p className={`mt-2 flex items-center gap-2 text-sm font-medium ${deadlinePassed ? 'text-red-700' : 'text-gray-700'}`}>
+                <CalendarDays aria-hidden="true" className="h-4 w-4 shrink-0" />
+                {deadlinePassed ? `The deadline passed on ${deadlineLabel}` : `Submit by ${deadlineLabel}`}
+              </p>
+            )}
           </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="flex items-center gap-3 rounded-2xl border border-indigo-100 bg-indigo-50 px-4 py-3 text-sm text-indigo-950">
-              <CalendarDays aria-hidden="true" className="h-5 w-5 shrink-0 text-indigo-700" />
-              <div>
-                <p className="font-semibold">{term?.name || 'Current advising term'}</p>
-                <p className="mt-0.5 text-xs text-indigo-800">
-                  {deadlineLabel ? `Submit by ${deadlineLabel}` : 'Preferences are accepted before the advising deadline'}
-                </p>
-              </div>
-            </div>
+          {!deadlinePassed && (
             <Button type="button" icon={Plus} disabled={disabled || saving} onClick={openFreshComposer}>
               Add preference
             </Button>
-          </div>
+          )}
         </div>
       </header>
 
-      <Alert variant="notice" icon={Info}>
-        Preferences are considered in priority order when feasible. Required courses, prerequisites, available sections, timetable conflicts, capacity, and credit-hour rules always take precedence.
-      </Alert>
       {error && <Alert variant="error">{error}</Alert>}
       {notice && <Alert variant="success">{notice}</Alert>}
-      {!canEdit && term && (
-        <Alert variant="warning">
-          The advising deadline has passed or preference editing is closed. Your submitted preferences are shown read-only.
+      {deadlinePassed && (
+        <Alert variant="warning" icon={Clock3}>
+          <p className="font-semibold">The advising deadline has passed.</p>
+          <p className="mt-1">You can no longer add, edit or delete preferences. Your advisor still sees the ones you submitted.</p>
         </Alert>
       )}
 
@@ -496,10 +480,7 @@ export default function SchedulingPreferencesPage() {
 
       <section aria-labelledby="submitted-preferences-title" className="space-y-4">
         <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-end">
-          <div>
-            <h2 id="submitted-preferences-title" className="text-lg font-semibold text-gray-900">Submitted preferences</h2>
-            <p className="mt-1 text-sm text-gray-500">Your submitted preferences are ordered by priority.</p>
-          </div>
+          <h2 id="submitted-preferences-title" className="text-lg font-semibold text-gray-900">Submitted preferences</h2>
           {updatedAt && <p className="text-xs text-gray-500">Last updated {formatDeadline(updatedAt)}</p>}
         </div>
 
@@ -512,11 +493,12 @@ export default function SchedulingPreferencesPage() {
 
         {items.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-gray-300 bg-white px-6 py-10 text-center">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-gray-100 text-gray-500">
-              <Clock3 aria-hidden="true" className="h-5 w-5" />
-            </div>
-            <h3 className="mt-3 text-sm font-semibold text-gray-900">No submitted preferences yet</h3>
-            <p className="mt-1 text-sm text-gray-500">Choose Add preference to submit your first scheduling preference.</p>
+            <h3 className="text-sm font-semibold text-gray-900">No preferences submitted</h3>
+            <p className="mt-1 text-sm text-gray-500">
+              {deadlinePassed
+                ? 'You did not submit any preferences before the deadline.'
+                : 'Choose Add preference to submit your first one.'}
+            </p>
           </div>
         ) : (
           <div className="space-y-3">

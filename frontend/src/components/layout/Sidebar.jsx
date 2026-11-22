@@ -85,7 +85,7 @@ function RegisteredCoursesSection({ userId, collapsed, onNavigate }) {
 
 function SidebarContent({ onNavigate, collapsed }) {
   const { user } = useAuth();
-  const links = navLinksFor(user);
+  const links = navLinksFor(user).filter((link) => !link.to.endsWith('/notifications'));
 
   return (
     <>
@@ -109,7 +109,7 @@ function SidebarContent({ onNavigate, collapsed }) {
               isActive ? 'bg-white/10 text-white' : 'text-indigo-200 hover:bg-white/5 hover:text-white'
             }`}
           >
-            <Icon className="w-5 h-5" />
+            <Icon className="w-5 h-5 shrink-0" />
             <span className={collapsed ? 'lg:sr-only' : ''}>{label}</span>
           </NavLink>
         ))}
