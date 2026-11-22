@@ -14,6 +14,7 @@ import personSnapshot from '../utils/personSnapshot.js';
 import { WorkflowService } from './workflowService.js';
 import { assertCanBuildDrafts } from './advisingDraftService.js';
 import { checkCompleteness, populateForValidation } from './scheduleValidationService.js';
+import { unresolvedSettlementFilter } from './extraHoursSettlementRules.js';
 
 const idOf = (value) => value?._id || value;
 
@@ -23,7 +24,7 @@ export function liveProcessingProblems({ pendingSlotChange, pendingApproval, unr
   return [
     ...(pendingSlotChange ? ['Resolve every pending slot-change request before processing this schedule.'] : []),
     ...(pendingApproval ? ['Resolve every required approval before processing this schedule.'] : []),
-    ...(unresolvedPaymentChoice ? ['The student must choose how to settle approved extra hours before this schedule can be processed.'] : []),
+    ...(unresolvedPaymentChoice ? ['The student must settle approved extra hours (choose a payment option, or retry a failed payment) before this schedule can be processed.'] : []),
   ];
 }
 
@@ -61,8 +62,9 @@ export async function processAdvisingSchedule(scheduleId, staff) {
       const pendingExtraHours = await ExtraHoursRequest.exists({
         student, term: schedule.term, 'decision.status': E.DECISION_STATUS.PENDING,
       }).session(session);
+      // R90/R93: a failed or cancelled gateway attempt is still unsettled.
       const unresolvedPaymentChoice = await ExtraHoursRequest.exists({
-        student, term: schedule.term, 'settlement.status': E.SETTLEMENT_STATUS.AWAITING_PAYMENT_CHOICE,
+        student, term: schedule.term, ...unresolvedSettlementFilter(),
       }).session(session);
 
       // Req 79/81: validate now; a stored result can be stale.

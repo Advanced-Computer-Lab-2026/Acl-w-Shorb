@@ -11,6 +11,7 @@ import {
   SwapRequest,
 } from '../models/index.js';
 import { deriveWorkflow } from './workflowService.js';
+import { isUnresolvedSettlement } from './extraHoursSettlementRules.js';
 
 const latestByStudent = (documents, field = 'student') => {
   const result = new Map();
@@ -96,8 +97,12 @@ export function requestContext(studentId, data) {
     });
 
   data.extraHours.filter((r) => String(r.student) === studentId).forEach((r) => {
-    const settlementStatus = r.settlement?.status;
+    // R90/R93: a failed or cancelled gateway attempt still awaits the student's settlement.
+    const settlementStatus = isUnresolvedSettlement(r)
+      ? E.SETTLEMENT_STATUS.AWAITING_PAYMENT_CHOICE
+      : r.settlement?.status;
     if (![E.SETTLEMENT_STATUS.AWAITING_PAYMENT_CHOICE, E.SETTLEMENT_STATUS.DEFERRED].includes(settlementStatus)) return;
+    if (settlementStatus === E.SETTLEMENT_STATUS.DEFERRED && r.revokedAt) return;
     const status = settlementStatus === E.SETTLEMENT_STATUS.DEFERRED
       ? E.WORKFLOW_STATUS.DEFERRED_TO_NEXT_INSTALLMENT
       : E.WORKFLOW_STATUS.AWAITING_PAYMENT_CHOICE;
@@ -150,7 +155,7 @@ export async function buildWorkflowDashboard({ termId } = {}) {
     MandatoryCourseRemovalRequest.find({ term: term._id, student: { $in: ids } })
       .select('student requestedBy decision createdAt updatedAt').lean(),
     ExtraHoursRequest.find({ term: term._id, student: { $in: ids } })
-      .select('student requestedBy decision settlement createdAt updatedAt').lean(),
+      .select('student requestedBy decision settlement revokedAt cancellation createdAt updatedAt').lean(),
     ExitExamRequest.find({ student: { $in: ids } }).select('student requestedBy decision createdAt updatedAt').lean(),
     GraduationPlan.find({ student: { $in: ids } }).select('student createdBy status createdAt updatedAt').lean(),
   ]);

@@ -5,6 +5,7 @@ import PageShell from '../../components/PageShell';
 import Button from '../../components/ui/Button';
 import { SelectField, TextField } from '../../components/ui/FormFields';
 import { DECISIONS, SETTLEMENT_OPTIONS, SETTLEMENT_STATUSES, optionsFor, statusLabel, money, dateTime } from '../../constants/extraHours';
+import { AllSettlementRecords } from '../../components/extra-hours/StudentSettlement';
 
 export default function ExtraHoursListPage() {
   const { user } = useAuth();
@@ -48,5 +49,7 @@ export default function ExtraHoursListPage() {
       </table></div>}
       {report.data.total > report.data.pageSize && <nav aria-label="Request pages" className="flex flex-wrap items-center gap-4"><Button variant="secondary" disabled={report.data.page <= 1} onClick={() => setFilter('page', String(report.data.page - 1))}>Previous</Button><span className="text-sm">Page {report.data.page} of {Math.ceil(report.data.total / report.data.pageSize)}</span><Button variant="secondary" disabled={report.data.page * report.data.pageSize >= report.data.total} onClick={() => setFilter('page', String(report.data.page + 1))}>Next</Button></nav>}
     </>}
+    {/* R97: the student's payment attempts and deferred charges across all requests. */}
+    {user.role === 'student' && <div className="border-t border-gray-200 pt-6"><AllSettlementRecords /></div>}
   </PageShell>;
 }

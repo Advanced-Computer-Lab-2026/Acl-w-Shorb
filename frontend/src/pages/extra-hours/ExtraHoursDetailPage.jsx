@@ -11,7 +11,7 @@ import ExtraHoursSummary from '../../components/extra-hours/ExtraHoursSummary';
 
 import { DecisionBadge, RequestCostSummary, RequestDetailLayout } from '../../components/extra-hours/RequestDetailLayout';
 
-import StudentSettlement, { SettlementHistory } from '../../components/extra-hours/StudentSettlement';
+import StudentSettlement from '../../components/extra-hours/StudentSettlement';
 
 function RequestCost({ request, actions }) {
   const { decision, settlement, requestedBy } = request;
@@ -73,7 +73,9 @@ function RequestDetail({ id }) {
   const report = useExtraHours('detail', id);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState('');
-  const [paymentOpen, setPaymentOpen] = useState(false);
+  // R90-R93: the settlement section reports status changes; the summary shows them without a reload
+  // (a reload would unmount the section and its result message).
+  const [settlementUpdate, setSettlementUpdate] = useState(null);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(location.state?.submitted ? 'Request submitted for Coordinator review.' : '');
   const [confirmWithdraw, setConfirmWithdraw] = useState(false);
@@ -107,24 +109,6 @@ function RequestDetail({ id }) {
       setBusy('');
     }
   };
-
-  const canManagePayment = !request?.cancellation?.cancelledAt && !request?.revokedAt
-    && (request?.settlement.status === 'awaiting_payment_choice'
-      || (request?.settlement.option === 'pay_now' && ['failed', 'cancelled'].includes(request.settlement.status)));
-  const settlementActions = studentCanSettle && canManagePayment && <>
-    <Button size="sm" fullWidth variant={paymentOpen ? 'secondary' : 'primary'}
-      aria-expanded={paymentOpen} aria-controls="extra-hours-payment" onClick={() => setPaymentOpen(!paymentOpen)}>
-      {paymentOpen ? 'Hide payment' : 'Pay'}
-    </Button>
-    <div id="extra-hours-payment" hidden={!paymentOpen} className="space-y-3">
-      {paymentOpen && <StudentSettlement request={{ ...request, id }} onSettlementChange={(settlement) => {
-        setSuccess(settlement.status === 'paid' ? 'Payment completed. Reference: ' + settlement.reference
-          : settlement.status === 'deferred_to_next_installment' ? 'Added to your next installment.'
-          : ['failed', 'cancelled'].includes(settlement.status) ? '' : 'Payment choice saved.');
-        report.reload();
-      }} />}
-    </div>
-  </>;
 
   const actionError = error && <div role="alert" className="space-y-2">
     <p className="text-sm text-red-700">{error}</p>
@@ -161,8 +145,9 @@ function RequestDetail({ id }) {
           {actionError}
         </>}
       </section>}
-      <RequestDetailLayout summary={<RequestCost request={request} actions={settlementActions} />}>
+      <RequestDetailLayout summary={<RequestCost request={settlementUpdate ? { ...request, settlement: { ...request.settlement, ...settlementUpdate } } : request} />}>
           <ExtraHoursSummary request={request} compact />
+          {studentCanSettle && <StudentSettlement request={{ id }} onSettlementChange={setSettlementUpdate} />}
           {canReview && <form onSubmit={(event) => { event.preventDefault(); if (note.trim() && !busy) mutate('approved'); }} className="space-y-3 border-t border-gray-200 pt-4">
             <h2 className="text-xl font-semibold text-gray-900">Review decision</h2>
             <p className="max-w-prose text-sm text-gray-600">Approval rechecks eligibility and pricing. The student must settle the request before the approved hours become usable.</p>
@@ -175,7 +160,6 @@ function RequestDetail({ id }) {
             {actionError}
           </form>}
           <RequestHistory request={request} />
-          {studentCanSettle && <SettlementHistory request={{ ...request, id }} />}
       </RequestDetailLayout>
     </div>}
   </PageShell>;
