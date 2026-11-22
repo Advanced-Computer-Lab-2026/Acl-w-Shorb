@@ -106,8 +106,6 @@ const ScheduleGrid = ({
     return cols;
   }, [majorConfig, editorial]);
 
-  const filteredEvents = events;
-
   // Calculate which days have no events to mark them as "Days Off"
   const daysStatus = useMemo(() => {
     const activeDays = new Set(scheduledEvents.map(e => e.day));
@@ -141,6 +139,69 @@ const ScheduleGrid = ({
     setSelectedEvent(event);
   };
 
+  const renderEvent = (event, index) => {
+    const dayIndex = DAYS_MAP.findIndex((day) => day.code === event.day);
+    const periodIndex = getPeriodColumnIndex(event);
+    if (dayIndex === -1 || periodIndex === -1) return null;
+
+    const row = dayIndex + 2;
+    const column = periodIndex + 2;
+    const color = editorial ? null : generateCourseColor(event.courseCode);
+    const slotType = event.type || event.slotLabel;
+    const highlighted = onEventClick ? event === highlightedEvent : Boolean(highlightedCourseCode && event.courseCode === highlightedCourseCode);
+    const dimmed = onEventClick ? Boolean(highlightedEvent && !highlighted) : Boolean(highlightedCourseCode && event.courseCode !== highlightedCourseCode);
+
+    return (
+      <button
+        type="button"
+        key={`${event.courseCode}-${index}`}
+        onClick={() => handleCardClick(event)}
+        disabled={isEventDisabled?.(event)}
+        aria-pressed={onEventClick ? highlighted : undefined}
+        aria-label={`${event.courseCode}, ${event.courseName || ''}, ${event.type || 'class'}, ${event.day}, ${event.startTime} to ${event.endTime}. ${onEventClick ? 'Select for slot-change request' : 'View course details'}`}
+        style={{
+          gridRowStart: row,
+          gridRowEnd: row + 1,
+          gridColumnStart: column,
+          gridColumnEnd: column + 1,
+        }}
+        className={`z-10 m-0.5 p-2 rounded-lg text-left cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-900 motion-reduce:transition-none flex flex-col justify-between disabled:cursor-not-allowed disabled:saturate-50 ${editorial ? 'schedule-class transition-colors duration-150' : `text-white shadow-xs transition-all duration-150 hover:shadow-md ${color.bg} ${color.hover}`} ${highlighted ? 'ring-2 ring-indigo-950 ring-offset-2' : ''} ${dimmed ? 'opacity-50 hover:opacity-100 focus:opacity-100' : ''}`}
+      >
+        {editorial ? (
+          <>
+            <span className="schedule-class-name">{event.courseName || event.courseCode}</span>
+            <span className="schedule-class-meta">
+              {slotType}
+              {slotType && event.room && ' · '}
+              {event.room && <strong>{event.room}</strong>}
+            </span>
+          </>
+        ) : (
+          <>
+            <div className={simplifiedSlots ? 'min-w-0 w-full' : undefined}>
+              <div className={`flex justify-between items-start gap-1 ${simplifiedSlots ? 'flex-col' : fitToWidth ? 'flex-wrap' : ''}`}>
+                <span className={`min-w-0 font-bold text-[11px] uppercase tracking-wide ${simplifiedSlots ? 'max-w-full truncate' : fitToWidth ? '' : 'truncate'}`}>
+                  {event.courseCode}
+                </span>
+                <span className={`shrink-0 text-[9px] px-1 py-0.5 rounded font-semibold ${color.badge}`}>
+                  {event.type ? event.type.toUpperCase() : event.slotLabel}
+                </span>
+              </div>
+              <p title={simplifiedSlots ? event.courseName : undefined} className={`text-[11px] font-medium opacity-90 mt-0.5 ${simplifiedSlots ? 'truncate' : fitToWidth ? '' : 'line-clamp-1'}`}>
+                {event.courseName}
+              </p>
+            </div>
+
+            {!simplifiedSlots && <div className="text-[10px] opacity-80 flex flex-wrap justify-between items-center gap-x-2 mt-1.5 pt-1 border-t border-white/20 font-medium">
+              <span className={`min-w-0 ${fitToWidth ? '' : 'truncate'}`}>{event.room}</span>
+              <span className={fitToWidth ? '' : 'whitespace-nowrap'}>{event.startTime} - {event.endTime}</span>
+            </div>}
+          </>
+        )}
+      </button>
+    );
+  };
+
   return (
     <div
       className={`flex flex-col gap-4 w-full pb-4 ${fitToWidth ? 'min-w-0' : 'overflow-x-auto'}${editorial ? ' student-timetable-scroll' : ''}`}
@@ -156,7 +217,9 @@ const ScheduleGrid = ({
             .map((c) => (c.isBreak ? (fitToWidth ? '40px' : 'var(--schedule-break-width, 48px)') : (fitToWidth ? 'minmax(0, 1fr)' : 'minmax(var(--schedule-period-min, 150px), 1fr)')))
             .join(' ')}`,
           minWidth: fitToWidth ? 0 : 'var(--schedule-min-width, 960px)',
-          gridTemplateRows: `auto repeat(${DAYS_MAP.length}, minmax(${compact ? 56 : 80}px, auto))`,
+          gridTemplateRows: editorial
+            ? `auto ${daysStatus.map(({ isOff }) => `minmax(${isOff ? 44 : 80}px, auto)`).join(' ')}`
+            : `auto repeat(${DAYS_MAP.length}, minmax(${compact ? 56 : 80}px, auto))`,
         }}
       >
         {/* Header Corner */}
@@ -174,10 +237,19 @@ const ScheduleGrid = ({
                 : 'bg-white border-gray-100 text-gray-700'
             }`}
           >
-            <span className="text-xs font-bold">{col.title}</span>
-            <span className="schedule-period-time text-[10px] text-gray-400 font-medium mt-0.5">
-              {col.startTime} - {col.endTime}
-            </span>
+            {editorial ? (
+              <>
+                <span className="schedule-period-time">{col.startTime}–{col.endTime}</span>
+                <span className="schedule-period-label">Period {idx + 1}</span>
+              </>
+            ) : (
+              <>
+                <span className="text-xs font-bold">{col.title}</span>
+                <span className="text-[10px] text-gray-400 font-medium mt-0.5">
+                  {col.startTime} - {col.endTime}
+                </span>
+              </>
+            )}
           </div>
         ))}
 
@@ -185,7 +257,7 @@ const ScheduleGrid = ({
         {daysStatus.map((dayObj, idx) => (
           <div
             key={dayObj.code}
-            className={`rounded-lg px-2 py-3 text-xs font-bold flex items-center justify-center shadow-2xs border transition-colors ${
+            className={`rounded-lg px-2 py-3 font-bold flex items-center justify-center shadow-2xs border transition-colors ${editorial ? 'text-sm' : 'text-xs'} ${
               dayObj.isOff 
                 ? 'bg-gray-50 text-gray-400 border-gray-200/60' // Dim the day label if it's a day off
                 : 'bg-white text-gray-700 border-gray-100'
@@ -203,7 +275,7 @@ const ScheduleGrid = ({
             return (
               <div
                 key={`day-off-${dayIdx}`}
-                className={`rounded-lg bg-gray-50 border-2 border-dashed border-gray-200 flex items-center justify-center ${compact ? 'min-h-14' : 'min-h-[80px]'}`}
+                className={`rounded-lg bg-gray-50 border-2 border-dashed border-gray-200 flex items-center justify-center ${editorial ? 'min-h-0' : compact ? 'min-h-14' : 'min-h-[80px]'}`}
                 style={{
                   gridRowStart: dayIdx + 2,
                   gridColumnStart: 2,
@@ -234,59 +306,7 @@ const ScheduleGrid = ({
           ));
         })}
 
-        {/* Events Overlay */}
-        {filteredEvents.map((event, index) => {
-          const dayIndex = DAYS_MAP.findIndex((d) => d.code === event.day);
-          const colIndex = getPeriodColumnIndex(event);
-
-          if (dayIndex === -1 || colIndex === -1) return null;
-
-          const rowIndex = dayIndex + 2;
-          const color = generateCourseColor(event.courseCode);
-          const highlighted = onEventClick ? event === highlightedEvent : Boolean(highlightedCourseCode && event.courseCode === highlightedCourseCode);
-          const dimmed = onEventClick ? Boolean(highlightedEvent && !highlighted) : Boolean(highlightedCourseCode && event.courseCode !== highlightedCourseCode);
-
-          return (
-            <button
-              type="button"
-              key={`${event.courseCode}-${index}`}
-              onClick={() => handleCardClick(event)}
-              disabled={isEventDisabled?.(event)}
-              aria-pressed={onEventClick ? highlighted : undefined}
-              aria-label={`${event.courseCode}, ${event.courseName || ''}, ${event.type || 'class'}, ${event.day}, ${event.startTime} to ${event.endTime}. ${onEventClick ? 'Select for slot-change request' : 'View course details'}`}
-              style={{
-                gridRowStart: rowIndex,
-                gridRowEnd: rowIndex + 1,
-                gridColumnStart: colIndex + 2,
-                gridColumnEnd: colIndex + 3,
-              }}
-              className={`z-10 m-0.5 p-2 rounded-lg text-left cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-900 motion-reduce:transition-none flex flex-col justify-between disabled:cursor-not-allowed disabled:saturate-50 ${editorial ? 'schedule-class transition-colors duration-150' : `text-white shadow-xs transition-all duration-150 hover:shadow-md ${color.bg} ${color.hover}`} ${highlighted ? 'ring-2 ring-indigo-950 ring-offset-2' : ''} ${dimmed ? 'opacity-50 hover:opacity-100 focus:opacity-100' : ''}`}
-            >
-              <div className={simplifiedSlots ? 'min-w-0 w-full' : undefined}>
-                <div className={`flex justify-between items-start gap-1 ${simplifiedSlots ? 'flex-col' : fitToWidth ? 'flex-wrap' : ''}`}>
-                  <span className={`min-w-0 font-bold text-[11px] uppercase tracking-wide ${simplifiedSlots ? 'max-w-full truncate' : fitToWidth ? '' : 'truncate'}`}>
-                    {event.courseCode}
-                  </span>
-                  <span className={`shrink-0 text-[9px] px-1 py-0.5 rounded font-semibold ${editorial ? 'schedule-class-type' : color.badge}`}>
-                    {editorial ? event.type || event.slotLabel : event.type ? event.type.toUpperCase() : event.slotLabel}
-                  </span>
-                </div>
-                <p title={simplifiedSlots || editorial ? event.courseName : undefined} className={`schedule-class-name text-[11px] font-medium opacity-90 mt-0.5 ${simplifiedSlots ? 'truncate' : editorial ? 'line-clamp-2' : fitToWidth ? '' : 'line-clamp-1'}`}>
-                  {event.courseName}
-                </p>
-              </div>
-
-              {!simplifiedSlots && <div className="schedule-class-meta text-[10px] opacity-80 flex flex-wrap justify-between items-center gap-x-2 mt-1.5 pt-1 border-t border-white/20 font-medium">
-                <span className={`min-w-0 ${fitToWidth ? '' : 'truncate'}`}>{event.room}</span>
-                {!editorial && (
-                  <span className={fitToWidth ? '' : 'whitespace-nowrap'}>
-                    {event.startTime} - {event.endTime}
-                  </span>
-                )}
-              </div>}
-            </button>
-          );
-        })}
+        {events.map(renderEvent)}
       </div>
 
       <Modal

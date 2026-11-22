@@ -2,7 +2,7 @@
 // Open to normal and advising students.
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { CalendarCheck, Loader2, RefreshCw, Unplug } from 'lucide-react';
+import { ChevronDown, Unplug } from 'lucide-react';
 import { calendarApi } from '../../api/calendarApi';
 import Button from '../ui/Button';
 import Alert from '../ui/Alert';
@@ -18,6 +18,10 @@ const RETURN_MESSAGES = {
 
 const formatDate = (v) => new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(v));
 
+function CalendarLogo() {
+  return <img src="/google-calendar.png" alt="" width="18" height="18" className="shrink-0" />;
+}
+
 export default function CalendarSync() {
   const [params, setParams] = useSearchParams();
   const sectionRef = useRef(null);
@@ -28,6 +32,7 @@ export default function CalendarSync() {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [disconnecting, setDisconnecting] = useState(false);
   const [disconnectError, setDisconnectError] = useState(null);
+  const [detailsOpen, setDetailsOpen] = useState(() => params.get('calendar') === 'connected');
 
   useEffect(() => {
     if (!params.has('calendar')) return;
@@ -60,7 +65,7 @@ export default function CalendarSync() {
       if (name === 'sync') calendarApi.status().then(setInfo).catch(() => {});
       return;
     }
-    if (name !== 'connect') setBusy(null); // connect leaves the page, keep its spinner
+    if (name !== 'connect') setBusy(null); // Connect leaves the page, so keep its loading state.
   };
 
   const connect = () => run('connect', async () => {
@@ -79,6 +84,7 @@ export default function CalendarSync() {
     try {
       const { leftBehind = 0 } = (await calendarApi.disconnect()) || {};
       setInfo({ connected: false, status: null });
+      setDetailsOpen(false);
       setConfirmOpen(false);
       setMessage(leftBehind > 0
         ? ['warning', `Disconnected. Access was already revoked, so ${leftBehind} event${leftBehind === 1 ? '' : 's'} this app added could not be removed. Delete them in Google Calendar.`]
@@ -90,56 +96,65 @@ export default function CalendarSync() {
     }
   };
 
-  return (
-    <section
-      ref={sectionRef}
-      tabIndex={-1}
-      aria-labelledby="calendar-sync-heading"
-      className="scroll-mt-24 space-y-3 border-t border-rule pt-6"
-    >
-      <h2 id="calendar-sync-heading" className="font-serif text-xl font-semibold text-ink">Google Calendar</h2>
-      {message && <Alert variant={message[0]}>{message[1]}</Alert>}
+  const warning = info?.lastError || (info?.status === 'revoked' ? 'Access to your calendar was revoked. Connect it again.' : '');
+  const showCalendarWarning = warning && warning !== message?.[1];
 
-      {loading ? (
-        <div className="flex items-center gap-2 text-sm text-gray-600" role="status">
-          <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin text-indigo-600" />
-          Loading calendar connection…
-        </div>
-      ) : info?.connected ? (
-        <div className="space-y-4">
-          <div>
-            <p className="break-words text-sm font-medium text-gray-900">Connected as {info.accountEmail || 'Google account'}</p>
-            <p className="mt-1 text-sm text-gray-500">
-              {info.lastSyncedAt ? `Last complete sync ${formatDate(info.lastSyncedAt)}` : 'Not synced yet'}
-              {(info.lastSyncedAt || info.eventCount > 0)
-                && ` · ${info.eventCount} weekly event${info.eventCount === 1 ? '' : 's'} from this app in your calendar`}
-            </p>
-          </div>
-          {/* The same text is already shown above right after a failed action; don't repeat it. */}
-          <Alert variant="warning">{info.lastError !== message?.[1] && info.lastError}</Alert>
-          <p className="text-sm text-gray-600">
-            Syncing again replaces the events this app added, so your calendar always matches your current schedule.
-          </p>
-          <div className="flex flex-wrap gap-3">
-            <Button icon={RefreshCw} onClick={sync} loading={busy === 'sync'} loadingText="Syncing…" disabled={Boolean(busy)}>
-              Sync Google Calendar
-            </Button>
-            <Button variant="secondary" icon={Unplug} onClick={() => { setDisconnectError(null); setConfirmOpen(true); }} disabled={Boolean(busy)}>
-              Disconnect
-            </Button>
-          </div>
-        </div>
-      ) : (
-        <div className="space-y-4">
-          {info?.status === 'revoked' && info.lastError !== message?.[1] && (
-            <Alert variant="warning">{info.lastError || 'Access to your calendar was revoked. Connect it again.'}</Alert>
-          )}
-          <p className="text-sm text-gray-600">
-            Connect your Google account to add your processed schedule as weekly events.
-          </p>
-          <Button icon={CalendarCheck} onClick={connect} loading={busy === 'connect'} loadingText="Opening Google…">
-            Connect Google Calendar
+  return (
+    <>
+      <div ref={sectionRef} tabIndex={-1} className="student-timetable-calendar">
+        {loading ? (
+          <span className="student-timetable-action text-muted" role="status">
+            <CalendarLogo />
+            Loading Google Calendar…
+          </span>
+        ) : info?.connected ? (
+          <details
+            className="calendar-disclosure"
+            open={detailsOpen}
+            onToggle={(event) => setDetailsOpen(event.currentTarget.open)}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape' && detailsOpen && !confirmOpen) {
+                setDetailsOpen(false);
+                event.currentTarget.querySelector('summary')?.focus();
+              }
+            }}
+          >
+            <summary className="student-timetable-action">
+              <CalendarLogo />
+              Google Calendar
+              <ChevronDown aria-hidden="true" size={14} />
+            </summary>
+            <div className="calendar-disclosure-panel">
+              <p className="break-words text-sm font-medium text-ink">
+                Connected as {info.accountEmail || 'Google account'}
+              </p>
+              <p className="text-sm text-muted">
+                {info.lastSyncedAt ? `Last synced ${formatDate(info.lastSyncedAt)}` : 'Not synced yet'}
+                {(info.lastSyncedAt || info.eventCount > 0)
+                  && ` · ${info.eventCount ?? 0} weekly event${info.eventCount === 1 ? '' : 's'}`}
+              </p>
+              <p className="text-sm text-muted">Syncing replaces the events added by this app.</p>
+              <div className="flex flex-wrap gap-x-5">
+                <Button className="student-timetable-action" onClick={sync} loading={busy === 'sync'} loadingText="Syncing…" disabled={Boolean(busy)}>
+                  Sync Google Calendar
+                </Button>
+                <Button className="student-timetable-action" onClick={() => { setDisconnectError(null); setConfirmOpen(true); }} disabled={Boolean(busy)}>
+                  Disconnect
+                </Button>
+              </div>
+            </div>
+          </details>
+        ) : (
+          <Button className="student-timetable-action" onClick={connect} loading={busy === 'connect'} loadingText="Opening Google…">
+            <CalendarLogo />
+            Connect to Google Calendar
           </Button>
+        )}
+      </div>
+      {(message || showCalendarWarning) && (
+        <div className="student-timetable-calendar-notice space-y-2">
+          {message && <Alert variant={message[0]}>{message[1]}</Alert>}
+          {showCalendarWarning && <Alert variant="warning">{warning}</Alert>}
         </div>
       )}
 
@@ -155,6 +170,6 @@ export default function CalendarSync() {
       >
         The events this app added will be removed from your Google Calendar, and its access will be revoked.
       </ConfirmDialog>
-    </section>
+    </>
   );
 }

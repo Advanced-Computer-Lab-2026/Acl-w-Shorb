@@ -1,4 +1,4 @@
-﻿import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { scheduleApi } from '../api/scheduleApi';
 import ScheduleGrid from '../components/ScheduleGrid';
 import PrintButton from '../components/PrintButton';
@@ -49,54 +49,49 @@ export default function StudentSchedulePage() {
       {loading ? (
         <p className="mt-6 text-muted" role="status">Loading your schedule…</p>
       ) : (
-        <>
-          {error ? (
-            <p className="mt-6 text-maroon" role="alert">{error}</p>
-          ) : (
-            <section className="mt-6" aria-label="Weekly schedule">
-              {(events.length > 0 || schedule?.state === 'processed') && (
-                <div className="student-timetable-toolbar">
-                  {events.length > 0 && (
-                    <div className="student-timetable-filter">
-                      <label htmlFor="schedule-course-filter">Filter courses</label>
-                      <input
-                        id="schedule-course-filter"
-                        type="search"
-                        placeholder="Course code or name"
-                        value={filter}
-                        onChange={(event) => setFilter(event.target.value)}
-                      />
-                    </div>
-                  )}
-                  {schedule.state === 'processed' ? (
-                    <PrintButton
-                      targetRef={scheduleRef}
-                      documentTitle="My_Weekly_Schedule"
-                      className="student-timetable-print"
-                    />
-                  ) : (
-                    <p className="text-sm text-muted">Printing is available after your schedule is processed.</p>
-                  )}
-                </div>
-              )}
-
-              <div ref={scheduleRef}>
-                <h2 className="hidden print:mb-4 print:block print:text-2xl print:font-semibold">My weekly schedule</h2>
-                {filteredEvents.length > 0 ? (
-                  <ScheduleGrid editorial events={filteredEvents} scheduledEvents={events} />
-                ) : (
-                  <p className="student-timetable-message text-muted" role="status">
-                    {query ? 'No courses match your filter.' : 'No classes are scheduled yet.'}
-                  </p>
-                )}
+        <section className="mt-6" aria-label="Weekly schedule">
+          <div className="student-timetable-toolbar">
+            {events.length > 0 && (
+              <div className="student-timetable-filter">
+                <label htmlFor="schedule-course-filter">Filter courses</label>
+                <input
+                  id="schedule-course-filter"
+                  type="search"
+                  placeholder="Course code or name"
+                  value={filter}
+                  onChange={(event) => setFilter(event.target.value)}
+                />
               </div>
-            </section>
-          )}
-
-          <div className="mt-8">
+            )}
+            {schedule?.state === 'processed' ? (
+              <PrintButton
+                targetRef={scheduleRef}
+                documentTitle="My_Weekly_Schedule"
+                className="student-timetable-action student-timetable-print"
+              />
+            ) : events.length > 0 && (
+              <p className="student-timetable-print text-sm text-muted">
+                Printing is available after your schedule is processed.
+              </p>
+            )}
             <CalendarSync />
           </div>
-        </>
+
+          {error ? (
+            <p className="student-timetable-message text-maroon" role="alert">{error}</p>
+          ) : (
+            <div ref={scheduleRef}>
+              <h2 className="hidden print:mb-4 print:block print:text-2xl print:font-semibold">My weekly schedule</h2>
+              {filteredEvents.length > 0 ? (
+                <ScheduleGrid editorial events={filteredEvents} scheduledEvents={events} />
+              ) : (
+                <p className="student-timetable-message text-muted" role="status">
+                  {query ? 'No courses match your filter.' : 'No classes are scheduled yet.'}
+                </p>
+              )}
+            </div>
+          )}
+        </section>
       )}
     </div>
   );

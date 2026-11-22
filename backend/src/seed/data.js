@@ -842,6 +842,7 @@ export const testNormalStudents = [
   { studentId: '62-2103', fullName: 'Hana Sobhy', email: 'hana.sobhy@student.guc.edu.eg', major: 'DMET', currentSemester: 5, targetGpa: 2.1 },
   { studentId: '61-1105', fullName: 'Nadine Hassan', email: 'nadine.hassan@student.guc.edu.eg', major: 'CS', currentSemester: 7, targetGpa: 1.9 },
   { studentId: '60-1107', fullName: 'Ali Badawy', email: 'ali.badawy@student.guc.edu.eg', major: 'CS', currentSemester: 9, targetGpa: 2.5 },
+  { studentId: '62-1105', fullName: 'Mohamed Wissam', email: 'mohamed.wissam@student.guc.edu.eg', major: 'CS', currentSemester: 5, targetGpa: 2.2 },
 ];
 
 // ---- Standard schedule group assignments (Req 30) ---------------------------
@@ -863,6 +864,7 @@ export const groupAssignments = {
   '62-1104': 4, // Mariam Adel, CS 5 Group 2 Tut 4
   '61-1105': 2, // Nadine Hassan, CS 7 Group 1 Tut 2 (same group as Yahia Hosny)
   '60-1107': 2, // Ali Badawy, CS 9 Group 1 Tut 2 (can also complete Ziad's open request)
+  '62-1105': 5, // Mohamed Wissam, CS 5 Group 2 Tut 5
 };
 
 // ---- Whole-schedule swap requests (Req 34-39) -------------------------------
