@@ -34,7 +34,7 @@ export default function AppLayout({ children }) {
   }, [menuOpen]);
 
   return (
-    <div className="min-h-screen bg-canvas">
+    <div className="app-layout min-h-screen bg-canvas">
       <Sidebar
         open={menuOpen}
         onOpen={() => setMenuOpen(true)}

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { getMyAcademicHistory, getStudentAcademicHistory } from '../api/academicHistoryApi';
 import errorMessage from '../utils/errorMessage';
 import useAuth from '../context/useAuth';
@@ -23,11 +23,10 @@ const EMPTY_MESSAGES = {
 
 const COURSE_COLUMNS = {
   completed: [
-    { key: 'code', label: 'Course code' },
-    { key: 'name', label: 'Course name' },
-    { key: 'creditHours', label: 'Credits' },
-    { key: 'term', label: 'Academic term' },
+    { key: 'code', label: 'Code' },
+    { key: 'name', label: 'Name' },
     { key: 'grade', label: 'Grade' },
+    { key: 'creditHours', label: 'Credits' },
   ],
   'in-progress': [
     { key: 'code', label: 'Course code' },
@@ -150,7 +149,7 @@ function TermTotals({ courses, summary, columnCount }) {
 
 function CourseTable({ tab, courses, semesterSummaries }) {
   const columns = COURSE_COLUMNS[tab.id];
-  const isWide = columns.length > 3;
+  const isWide = columns.length > 4;
   let groups = [{ key: tab.id, courses }];
 
   if (tab.id === 'completed' || tab.id === 'in-progress') {
@@ -209,7 +208,9 @@ export default function AcademicHistoryPage({ studentId, embedded = false }) {
   const { user } = useAuth();
   const titleRef = useRef(null);
   const tabListId = useId();
+  const tabListRef = useRef(null);
   const tabRefs = useRef([]);
+  const indicatorRef = useRef(null);
   const isStudent = user?.role === ROLES.STUDENT;
   const canLoadHistory = isStudent || Boolean(studentId);
   const [activeTab, setActiveTab] = useState('completed');
@@ -283,6 +284,31 @@ export default function AcademicHistoryPage({ studentId, embedded = false }) {
   const isPageLoading = canLoadHistory && loading;
   const canShowHistory = Boolean(history);
 
+  useLayoutEffect(() => {
+    const list = tabListRef.current;
+    const indicator = indicatorRef.current;
+    const tabs = tabRefs.current.filter(Boolean);
+    const tab = tabs.find((element) => element.getAttribute('aria-selected') === 'true');
+    if (!list || !indicator || !tab) return undefined;
+
+    const positionIndicator = () => {
+      const previousRow = indicator.style.top;
+      const row = `${tab.offsetTop + tab.offsetHeight - 2}px`;
+      const transform = `translateX(${tab.offsetLeft}px) scaleX(${tab.offsetWidth})`;
+      if (previousRow === row && indicator.style.transform === transform) return;
+      indicator.dataset.slide = String(previousRow === row);
+      indicator.style.top = row;
+      indicator.style.transform = transform;
+      indicator.dataset.ready = 'true';
+    };
+
+    positionIndicator();
+    const observer = new ResizeObserver(positionIndicator);
+    observer.observe(list);
+    tabs.forEach((element) => observer.observe(element));
+    return () => observer.disconnect();
+  }, [activeTab, canShowHistory, isPageLoading]);
+
   const handleDownloadPdf = () => {
     try {
       // Req 56: the PDF is the transcript as displayed (the chosen year, or the entire transcript).
@@ -302,7 +328,7 @@ export default function AcademicHistoryPage({ studentId, embedded = false }) {
   const CoursesHeading = embedded ? 'h3' : 'h2';
 
   return (
-    <div className="academic-record">
+    <div className={embedded ? 'academic-record' : 'academic-record academic-record--standalone'}>
       <Title className={embedded ? 'academic-title' : 'academic-title academic-title-page'} ref={titleRef} tabIndex={-1}>
         Academic history
       </Title>
@@ -324,8 +350,10 @@ export default function AcademicHistoryPage({ studentId, embedded = false }) {
           <StudentSummary student={history.student} />
 
           <section className="academic-courses" aria-labelledby={`${tabListId}-courses`}>
-            <CoursesHeading id={`${tabListId}-courses`}>Courses</CoursesHeading>
-            <div role="tablist" aria-label="Course categories" className="academic-tabs">
+            <CoursesHeading id={`${tabListId}-courses`} className={embedded ? 'academic-section-title' : 'sr-only'}>
+              Courses
+            </CoursesHeading>
+            <div ref={tabListRef} role="tablist" aria-label="Course categories" className="academic-tabs">
               {TABS.map(({ id, label }, index) => {
                 const selected = activeTab === id;
                 return (
@@ -345,7 +373,29 @@ export default function AcademicHistoryPage({ studentId, embedded = false }) {
                   </button>
                 );
               })}
+              <span ref={indicatorRef} className="academic-tab-indicator" aria-hidden="true" />
             </div>
+
+            <div className="academic-tools">
+              {years.length > 0 && (
+                <div className="academic-year" data-inactive={activeTab !== 'completed'}>
+                  <label htmlFor={`${tabListId}-year`}>Academic year</label>
+                  <select
+                    id={`${tabListId}-year`}
+                    value={shownYear}
+                    disabled={activeTab !== 'completed'}
+                    onChange={(event) => setSelectedYear(event.target.value)}
+                  >
+                    {years.map((year) => <option key={year} value={year}>{year}</option>)}
+                    <option value={ENTIRE_TRANSCRIPT}>Entire transcript</option>
+                  </select>
+                </div>
+              )}
+              <button className="academic-link academic-export" type="button" onClick={handleDownloadPdf}>
+                Download PDF
+              </button>
+            </div>
+            {exportError && <p role="alert" className="academic-error">{exportError}</p>}
 
             {TABS.map((tab) => {
               const selected = activeTab === tab.id;
@@ -360,32 +410,13 @@ export default function AcademicHistoryPage({ studentId, embedded = false }) {
                   hidden={!selected}
                 >
                   {selected && (
-                    <>
-                      <div className="academic-tools">
-                        {tab.id === 'completed' && years.length > 0 && (
-                          <div className="academic-year">
-                            <label htmlFor={`${tabListId}-year`}>Academic year</label>
-                            <select
-                              id={`${tabListId}-year`}
-                              value={shownYear}
-                              onChange={(event) => setSelectedYear(event.target.value)}
-                            >
-                              {years.map((year) => <option key={year} value={year}>{year}</option>)}
-                              <option value={ENTIRE_TRANSCRIPT}>Entire transcript</option>
-                            </select>
-                          </div>
-                        )}
-                        <button className="academic-link academic-export" type="button" onClick={handleDownloadPdf}>
-                          Download PDF
-                        </button>
-                      </div>
-                      {exportError && <p role="alert" className="academic-error">{exportError}</p>}
+                    <div className="academic-results" key={tab.id === 'completed' ? shownYear : tab.id}>
                       {courses.length > 0 ? (
                         <CourseTable tab={tab} courses={courses} semesterSummaries={history.semesterSummaries || []} />
                       ) : (
                         <p className="academic-course-message" role="status">{EMPTY_MESSAGES[tab.id]}</p>
                       )}
-                    </>
+                    </div>
                   )}
                 </div>
               );
