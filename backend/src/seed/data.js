@@ -384,6 +384,45 @@ export const advisingStudents = [
       // His current courses (Req 54) come from his processed schedule (advisingSchedules below).
     ],
   },
+  // Extra-hours settlement test students (Req 88, 90-94, 97, 117). CS 7, good standing ('transfer' adds no
+  // generated failures). CSEN 501 failed in the regular exam and first makeup, so it is their mandatory repeat.
+  // Their schedule (CSEN 501 + CSEN 701, 702, 703 + DMET 502) is 26 of 28 hours, so the approved CSEN 704
+  // (4 h, EGP 3,200) makes 30: extra hours within the +3 limit (Req 83). See currentExtraHoursRequests.
+  // Nour Fathy: EGP 3,200 in her wallet (a refunded payment last year), request awaiting her choice.
+  {
+    studentId: '58-6612',
+    fullName: 'Nour Fathy',
+    major: 'CS',
+    currentSemester: 7,
+    targetGpa: 2.4,
+    advisingReasons: ['transfer'],
+    transfer: { fromMajor: 'Mechatronics', fromUniversity: 'GUC' },
+    advisor: 0, // Dr. Mona Hassan
+    walletBalance: 3200, // the CSEN 915 refund in extraHoursHistory
+    historyCases: [
+      { courseCode: 'CSEN 501', semester: 5, attempts: [
+        { attemptType: 'regular', result: 'failed', grade: { numeric: 5, letter: 'F' } },
+        { attemptType: 'first_makeup', result: 'failed', grade: { numeric: 5, letter: 'F' } },
+      ] },
+    ],
+  },
+  // Youssef Ramy: empty wallet; his sandbox gateway payment was declined, so he can retry or switch (Req 93, 90).
+  {
+    studentId: '58-6613',
+    fullName: 'Youssef Ramy',
+    major: 'CS',
+    currentSemester: 7,
+    targetGpa: 2.4,
+    advisingReasons: ['transfer'],
+    transfer: { fromMajor: 'Computer Engineering', fromUniversity: 'Ain Shams University' },
+    advisor: 1, // Dr. Karim Adel
+    historyCases: [
+      { courseCode: 'CSEN 501', semester: 5, attempts: [
+        { attemptType: 'regular', result: 'failed', grade: { numeric: 5, letter: 'F' } },
+        { attemptType: 'first_makeup', result: 'failed', grade: { numeric: 5, letter: 'F' } },
+      ] },
+    ],
+  },
 ];
 
 /* ------------------------------------------------------------------ */
@@ -427,7 +466,7 @@ export const extraHoursHistory = [
     scheduledHours: 28, // regular hours already in that term's schedule
     requestedAt: new Date('2025-10-01T10:00:00Z'),
     approvedAt: new Date('2025-10-03T09:00:00Z'),
-    payment: { method: 'gateway', at: new Date('2025-10-05T12:30:00Z'), reference: 'TXN-2025-000101', gatewayTransactionId: 'SANDBOX-7F3K2A9Q' },
+    payment: { method: 'gateway', at: new Date('2025-10-05T12:30:00Z'), reference: 'TXN-2025-000101', gatewayTransactionId: 'pi_3QA7fK2eZvKYlo2C1nX7F3K2' },
     reversal: { at: new Date('2025-10-09T11:00:00Z'), reason: 'The faculty cancelled the elective section.' },
   },
   {
@@ -452,7 +491,7 @@ export const extraHoursHistory = [
     semester: 6, advisor: 2, course: 'DMET 909', scheduledHours: 28,
     requestedAt: new Date('2026-02-15T08:00:00Z'),
     approvedAt: new Date('2026-02-17T08:00:00Z'),
-    payment: { method: 'gateway', status: 'succeeded', at: new Date('2026-02-18T12:00:00Z'), reference: 'TXN-2026-000201', gatewayTransactionId: 'SANDBOX-PAID-0201' },
+    payment: { method: 'gateway', status: 'succeeded', at: new Date('2026-02-18T12:00:00Z'), reference: 'TXN-2026-000201', gatewayTransactionId: 'pi_3QhPaid2eZvKYlo2C0Q2010' },
   },
   {
     // Failed card payment; the advisor re-requested DMET 909 and he paid by wallet (TXN-2025-000117).
@@ -461,7 +500,7 @@ export const extraHoursHistory = [
     semester: 5, advisor: 4, course: 'DMET 909', scheduledHours: 28,
     requestedAt: new Date('2025-10-01T08:00:00Z'),
     approvedAt: new Date('2025-10-03T08:00:00Z'),
-    payment: { method: 'gateway', status: 'failed', at: new Date('2025-10-07T20:30:00Z'), reference: 'TXN-2025-000202', gatewayTransactionId: 'SANDBOX-FAILED-0202', failureReason: 'Sandbox gateway declined the payment.' },
+    payment: { method: 'gateway', status: 'failed', at: new Date('2025-10-07T20:30:00Z'), reference: 'TXN-2025-000202', gatewayTransactionId: 'pi_3QBDecl2eZvKYlo2C0Q2020', failureReason: 'The card payment was declined: Your card was declined.' },
   },
   {
     studentId: '58-2210',
@@ -469,7 +508,7 @@ export const extraHoursHistory = [
     semester: 5, advisor: 2, course: 'CSEN 915', scheduledHours: 28,
     requestedAt: new Date('2025-10-01T08:00:00Z'),
     approvedAt: new Date('2025-10-03T08:00:00Z'),
-    payment: { method: 'gateway', status: 'cancelled', at: new Date('2025-10-08T09:00:00Z'), reference: 'TXN-2025-000203', gatewayTransactionId: 'SANDBOX-CANCELLED-0203' },
+    payment: { method: 'gateway', status: 'cancelled', at: new Date('2025-10-08T09:00:00Z'), reference: 'TXN-2025-000203', gatewayTransactionId: 'pi_3QBCanc2eZvKYlo2C0Q2030' },
   },
   {
     studentId: '58-2210',
@@ -488,6 +527,36 @@ export const extraHoursHistory = [
     deferral: { status: 'voided', at: new Date('2025-11-03T10:00:00Z'), reference: 'DEF-2025-000302' },
     reversal: { at: new Date('2025-11-05T10:00:00Z'), reason: 'Deferred extra-hours course was cancelled before the installment was paid.' },
   },
+  {
+    // Refunded gateway payment: Nour Fathy's EGP 3,200 wallet balance, enough to pay this term's CSEN 704 (Req 89, 91).
+    studentId: '58-6612',
+    term: { academicYear: '2025/2026', season: 'winter' },
+    semester: 5, advisor: 0, course: 'CSEN 915', scheduledHours: 28,
+    requestedAt: new Date('2025-10-02T09:00:00Z'),
+    approvedAt: new Date('2025-10-03T10:00:00Z'),
+    payment: { method: 'gateway', at: new Date('2025-10-04T15:00:00Z'), reference: 'TXN-2025-000105', gatewayTransactionId: 'pi_3QA9Rfnd2eZvKYlo2C01050' },
+    reversal: { at: new Date('2025-10-12T09:00:00Z'), reason: 'The elective section was cancelled; refunded to the wallet.' },
+  },
+];
+
+// ---- Current-term approved extra-hours requests (Req 87-93, 117) ------------
+// Approved by the Coordinator and not settled yet, so the student can choose, pay, defer or retry.
+// seed.js applies the Req 83 rules to the student's current advising schedule (published offering for the
+// cohort, prerequisites, total over the allowance and within +3). gatewayAttempt (optional) = a declined or
+// cancelled sandbox payment already made (Req 93). hoursAgo values count back from now.
+export const currentExtraHoursRequests = [
+  {
+    studentId: '58-6612', course: 'CSEN 704', requestedHoursAgo: 30, approvedHoursAgo: 20,
+    note: 'Approved: 30 of at most 31 hours, not on probation. EGP 800 per hour for a new course.',
+  },
+  {
+    studentId: '58-6613', course: 'CSEN 704', requestedHoursAgo: 32, approvedHoursAgo: 22,
+    note: 'Approved: 30 of at most 31 hours, not on probation. EGP 800 per hour for a new course.',
+    gatewayAttempt: {
+      status: 'failed', chosenHoursAgo: 8, hoursAgo: 6, reference: 'TXN-2026-000401',
+      gatewayTransactionId: 'pi_3QXDecl2eZvKYlo2C0Q4010', failureReason: 'The card payment was declined: Your card was declined.',
+    },
+  },
 ];
 
 /* ------------------------------------------------------------------ */
@@ -501,6 +570,10 @@ export const extraHoursHistory = [
 const dayMonthYear = (date) => date.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Africa/Cairo' });
 
 export const notifications = [
+  // Extra-hours settlement students (Req 117): the approval, and Youssef's declined sandbox payment.
+  { to: 'nour.fathy@student.guc.edu.eg', type: 'extra_hours_decided', title: 'Extra-hours request approved', message: 'Your request for CSEN 704 (4 credit hours, EGP 3,200) was approved. Choose how to settle it: pay now or add it to your next installment.', link: '/extra-hours', hoursAgo: 20 },
+  { to: 'youssef.ramy@student.guc.edu.eg', type: 'extra_hours_decided', title: 'Extra-hours request approved', message: 'Your request for CSEN 704 (4 credit hours, EGP 3,200) was approved. Choose how to settle it: pay now or add it to your next installment.', link: '/extra-hours', hoursAgo: 22, read: true },
+  { to: 'youssef.ramy@student.guc.edu.eg', type: 'payment_failed', title: 'Extra-hours payment declined', message: 'Your payment of EGP 3,200 for your Winter 2026/2027 extra hours was declined (TXN-2026-000401). Nothing was charged and the courses are not active yet. You can retry, pay from your wallet or add the amount to your next installment.', link: '/extra-hours', hoursAgo: 6 },
   // Yahia Hosny (team test account, normal student in CS 7 group 1): mix of read and unread.
   { to: 'yahia.hosny@student.guc.edu.eg', type: 'system', title: 'Welcome to the advising portal', message: 'Your account is ready. Check this inbox for updates about your schedule and requests.', hoursAgo: 240, read: true },
   { to: 'yahia.hosny@student.guc.edu.eg', type: 'password_reset', title: 'Your password was changed', message: 'Your password was reset successfully. If this was not you, contact the MET coordinator immediately.', hoursAgo: 72, read: true },
@@ -949,6 +1022,24 @@ export const advisingSchedules = [
     studyGroup: { major: 'CS', semester: 7, group: 2, tutorial: 4 },
     sectionsFrom: { 'MATH 501': { major: 'CS', semester: 5, group: 3, tutorial: 7 } },
     courses: ['MATH 501', 'CSEN 701', 'CSEN 702'],
+  },
+  // Extra-hours settlement students (Req 88-97): 26 of 28 hours with the mandatory CSEN 501; CSEN 704 comes
+  // from the approved extra-hours request once it is paid or deferred.
+  // Nour Fathy: Ready for Student Review, so processing it is blocked until she settles (Req 81).
+  {
+    studentId: '58-6612',
+    state: 'ready_for_review',
+    studyGroup: { major: 'CS', semester: 7, group: 2, tutorial: 4 },
+    sectionsFrom: { 'CSEN 501': { major: 'CS', semester: 5, group: 2, tutorial: 1 } },
+    courses: ['CSEN 501', 'CSEN 701', 'CSEN 702', 'CSEN 703', 'DMET 502'],
+  },
+  // Youssef Ramy: a draft.
+  {
+    studentId: '58-6613',
+    state: 'draft',
+    studyGroup: { major: 'CS', semester: 7, group: 2, tutorial: 4 },
+    sectionsFrom: { 'CSEN 501': { major: 'CS', semester: 5, group: 2, tutorial: 1 } },
+    courses: ['CSEN 501', 'CSEN 701', 'CSEN 702', 'CSEN 703', 'DMET 502'],
   },
 ];
 

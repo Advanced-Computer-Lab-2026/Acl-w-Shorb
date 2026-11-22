@@ -1,280 +1,283 @@
-import { useEffect, useState } from 'react';
+// Advising student's settlement of an approved extra-hours request, shown on the shared request page
+// (/extra-hours/:id): choose (R90), pay by wallet or card through Stripe (R91, R93), add to the next
+// installment (R92), documents (R94) and this request's payment records. The server decides what is still
+// possible (settlement.actionable, from GET /extra-hours-requests/mine/:id).
+import { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { CreditCard, Eye, RefreshCw, XCircle } from 'lucide-react';
 import { extraHoursApi } from '../../api/extraHoursApi';
+import Alert from '../ui/Alert';
 import Button from '../ui/Button';
-import { money } from '../../constants/extraHours';
-import {
-  EXTRA_HOURS_FINANCIAL_STATUS_LABELS,
-  EXTRA_HOURS_PAYMENT_METHODS,
-  EXTRA_HOURS_RECORD_STATUS,
-  EXTRA_HOURS_SETTLEMENT_OPTIONS,
-  EXTRA_HOURS_SETTLEMENT_OPTION_LABELS,
-  EXTRA_HOURS_SETTLEMENT_STATUS,
-} from '../../constants/student';
+import SettlementChoice from './settlement/SettlementChoice';
+import PaymentPanel from './settlement/PaymentPanel';
+import DeferralPanel from './settlement/DeferralPanel';
+import RecordsSection from './settlement/RecordsSection';
+import SettlementDocumentDialog from './settlement/SettlementDocumentDialog';
+import useSettlementDocument from '../../hooks/useSettlementDocument';
 import errorMessage from '../../utils/errorMessage';
+import {
+  afterAction, formatDate, formatMoney, paymentOutcome, settlementMessage, settlementSteps,
+} from '../../utils/extraHoursSettlement';
 
-function financialStatus(value) {
-  return EXTRA_HOURS_FINANCIAL_STATUS_LABELS[value] || value;
+const linkButton = 'inline-flex items-center gap-1.5 font-semibold underline underline-offset-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-60';
+
+function OutcomeAlert({ outcome, onViewDocument, onCheckAgain, checking }) {
+  return (
+    <Alert variant={outcome.tone}>
+      <p>{outcome.text}</p>
+      {(outcome.document || outcome.checkAgain) && (
+        <div className="mt-2 flex flex-wrap gap-4">
+          {outcome.document && (
+            <button type="button" onClick={() => onViewDocument(outcome.document.recordId)} className={linkButton}>
+              <Eye aria-hidden="true" className="h-4 w-4" />{outcome.document.label}
+            </button>
+          )}
+          {outcome.checkAgain && (
+            <button type="button" disabled={checking} onClick={() => onCheckAgain(outcome.checkAgain)} className={linkButton}>
+              <RefreshCw aria-hidden="true" className="h-4 w-4" />Check again
+            </button>
+          )}
+        </div>
+      )}
+    </Alert>
+  );
 }
 
-export function SettlementHistory({ request }) {
-  const [records, setRecords] = useState([]);
-  const [error, setError] = useState('');
-  const [document, setDocument] = useState(null);
+function deferralOutcome(result) {
+  const c = result.confirmation || {};
+  const due = c.installment?.dueDate ? `, due ${formatDate(c.installment.dueDate)}` : '';
+  return {
+    tone: 'success',
+    text: `${formatMoney(c.amountDue)} was added to ${c.installment?.label || 'your next installment'}${due} (${c.reference}). Your approved courses are now active.`,
+    document: c.recordId ? { recordId: c.recordId, label: 'View confirmation' } : null,
+  };
+}
+
+function Settlement({ approved, onSettlementChange, documents }) {
+  const [request, setRequest] = useState(approved);
+  const [outcome, setOutcome] = useState(null); // { tone, text, document?, checkAgain?, top? }
+  const [historyKey, setHistoryKey] = useState(0);
+  const [searchParams, setSearchParams] = useSearchParams();
+  // Back from Stripe: /extra-hours/:id?checkout=return|cancel&record=<attempt id>.
+  const [stripeReturn] = useState(() => {
+    const checkout = searchParams.get('checkout');
+    const recordId = searchParams.get('record');
+    return checkout && recordId ? { recordId, cancelled: checkout === 'cancel' } : null;
+  });
+  const [checking, setChecking] = useState(Boolean(stripeReturn));
+  const [unfinishedCard, setUnfinishedCard] = useState(null); // a card attempt still open on Stripe
+  const handledReturn = useRef(false);
+  const steps = settlementSteps(request.settlement);
+  const banner = settlementMessage(request.settlement);
+
+  const update = (next) => {
+    const settlement = afterAction(request.settlement, next);
+    setRequest((current) => ({ ...current, settlement }));
+    onSettlementChange?.(settlement);
+  };
+  const showPayment = (payment, top = false) => {
+    update(payment);
+    setOutcome({
+      ...paymentOutcome(payment),
+      document: payment.status === 'paid' && payment.recordId ? { recordId: payment.recordId, label: 'View receipt' } : null,
+      top,
+    });
+    setHistoryKey((n) => n + 1);
+  };
+
+  // R91/R93: the server reads the card payment's real outcome from Stripe. Only sets state once it answers.
+  const settleCheck = (recordId, cancelled) => extraHoursApi.confirmCardPayment(request.id, recordId, cancelled)
+    .then((result) => {
+      if (result.pending) {
+        setOutcome({
+          tone: 'notice',
+          text: 'Stripe has not confirmed this card payment yet. If you finished paying, check again in a moment.',
+          checkAgain: recordId,
+          top: true,
+        });
+      } else {
+        showPayment(result.payment, true);
+        setUnfinishedCard(null);
+      }
+    })
+    .catch((error) => {
+      setOutcome({ tone: 'error', text: errorMessage(error, 'The card payment could not be confirmed with Stripe.'), checkAgain: recordId, top: true });
+    })
+    .finally(() => {
+      setChecking(false);
+      setHistoryKey((n) => n + 1);
+    });
+
+  const checkCardPayment = (recordId, cancelled = false) => {
+    setChecking(true);
+    settleCheck(recordId, cancelled);
+  };
+
+  useEffect(() => {
+    if (!stripeReturn || handledReturn.current) return;
+    handledReturn.current = true;
+    setSearchParams({}, { replace: true });
+    settleCheck(stripeReturn.recordId, stripeReturn.cancelled);
+    // Runs once for the return URL; settleCheck only uses the ids passed in.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const outcomeAlert = outcome && (
+    <OutcomeAlert
+      outcome={outcome}
+      checking={checking}
+      onViewDocument={(recordId) => documents.open(request.id, recordId)}
+      onCheckAgain={(recordId) => checkCardPayment(recordId)}
+    />
+  );
+
+  return (
+    <div className="space-y-6">
+      {checking && <Alert variant="notice" icon={RefreshCw}>Checking your card payment with Stripe…</Alert>}
+      {outcome?.top && outcomeAlert}
+      {banner && !outcome?.top && (
+        <Alert variant={banner.tone}>
+          <p className="font-semibold">{banner.title}</p>
+          <p className="mt-0.5">{banner.text}</p>
+        </Alert>
+      )}
+      {unfinishedCard && !checking && !outcome?.checkAgain && (
+        <Alert variant="warning" icon={CreditCard}>
+          <p className="font-semibold">A card payment you started on Stripe is not finished</p>
+          <p className="mt-0.5">Check whether it went through, or cancel it to pay another way.</p>
+          <div className="mt-2 flex flex-wrap gap-4">
+            <button type="button" className={linkButton} onClick={() => checkCardPayment(unfinishedCard)}>
+              <RefreshCw aria-hidden="true" className="h-4 w-4" />Check payment status
+            </button>
+            <button type="button" className={linkButton} onClick={() => checkCardPayment(unfinishedCard, true)}>
+              <XCircle aria-hidden="true" className="h-4 w-4" />Cancel this card payment
+            </button>
+          </div>
+        </Alert>
+      )}
+
+      {steps.canChoose && (
+        <SettlementChoice
+          key={request.settlement?.option || 'none'}
+          request={request}
+          isRetry={steps.isRetry}
+          onSaved={(settlement) => { setOutcome(null); update(settlement); }}
+        />
+      )}
+      {steps.canPay && <PaymentPanel request={request} isRetry={steps.isRetry} onResult={(payment) => showPayment(payment)} />}
+      {steps.canDefer && (
+        <DeferralPanel
+          request={request}
+          onConfirmed={(result) => {
+            update(result.settlement);
+            setOutcome(deferralOutcome(result));
+            setHistoryKey((n) => n + 1);
+          }}
+        />
+      )}
+      {outcome && !outcome.top && outcomeAlert}
+
+      <RecordsSection
+        id="request-records-title"
+        title="Payments and charges for this request"
+        description="Every attempt is kept, including declined and cancelled card payments."
+        load={() => extraHoursApi.financialHistory(request.id)}
+        refreshKey={historyKey}
+        documents={documents}
+        emptyText="No payments or charges for this request yet."
+        onLoaded={(records) => {
+          const open = records.find((record) => record.status === 'initiated' && record.method === 'gateway');
+          setUnfinishedCard(open ? open.id : null);
+        }}
+      />
+    </div>
+  );
+}
+
+/**
+ * Settlement for one approved request. `request` needs `id`; the settlement state, installment and
+ * line items are loaded from the student's own endpoint (GET /extra-hours-requests/mine/:id).
+ */
+export default function StudentSettlement({ request, onSettlementChange }) {
+  const [state, setState] = useState({ loading: true, approved: null, error: '' });
+  const [attempt, setAttempt] = useState(0);
+  const documents = useSettlementDocument();
 
   useEffect(() => {
     let active = true;
-    extraHoursApi.financialHistory(request.id)
-      .then((data) => { if (active) setRecords(data); })
-      .catch((requestError) => { if (active) setError(errorMessage(requestError, 'Settlement history could not be loaded.')); });
+    extraHoursApi.getApproved(request.id)
+      .then((approved) => { if (active) setState({ loading: false, approved, error: '' }); })
+      .catch((error) => { if (active) setState({ loading: false, approved: null, error: errorMessage(error, 'Your payment options could not be loaded.') }); });
     return () => { active = false; };
-  }, [request.id, request.settlement?.status]);
-
-  async function showDocument(record) {
-    try {
-      setDocument(await extraHoursApi.settlementDocument(request.id, record.id));
-    } catch (requestError) {
-      setError(errorMessage(requestError, 'The settlement document could not be loaded.'));
-    }
-  }
-
-  async function downloadDocument(record) {
-    try {
-      const data = await extraHoursApi.settlementDocument(request.id, record.id, true);
-      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const link = window.document.createElement('a');
-      link.href = url;
-      link.download = `${data.type}-${record.reference}.json`;
-      link.click();
-      URL.revokeObjectURL(url);
-    } catch (requestError) {
-      setError(errorMessage(requestError, 'The settlement document could not be downloaded.'));
-    }
-  }
+  }, [request.id, attempt]);
 
   return (
-    <section aria-labelledby="settlement-history-title" className="space-y-3 border-t border-gray-200 pt-4">
-      <div>
-        <h2 id="settlement-history-title" className="text-xl font-semibold text-gray-900">Payment and deferred-charge history</h2>
-        <p className="mt-1 text-gray-600">Every attempt is kept here, including failed and cancelled gateway attempts.</p>
-      </div>
-      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
-      {!records.length ? (
-        <p className="text-sm text-gray-600">No settlement records yet.</p>
-      ) : (
-        <ul className="divide-y divide-gray-200">
-          {records.map((record) => (
-            <li key={record.id} className="space-y-3 py-4">
-              <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-                <div>
-                  <p className="font-semibold text-gray-900">
-                    {record.kind === 'deferred_charge' ? 'Deferred charge' : 'Payment attempt'} {record.attempt ? `· Attempt ${record.attempt}` : ''}
-                  </p>
-                  <p className="mt-1 text-sm text-gray-600">{record.method || '—'} · {record.reference}</p>
-                </div>
-                <p className="font-semibold tabular-nums text-gray-900">{money(record.amount, record.currency)}</p>
-              </div>
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-gray-600">
-                <span>Status: <strong className="text-gray-900">{financialStatus(record.status)}</strong></span>
-                <span>Settlement option: <strong className="text-gray-900">
-                  {EXTRA_HOURS_SETTLEMENT_OPTION_LABELS[record.option] || 'Not recorded'}
-                </strong></span>
-                {record.transactionReference && <span>Transaction: {record.transactionReference}</span>}
-              </div>
-              {[EXTRA_HOURS_RECORD_STATUS.SUCCEEDED, EXTRA_HOURS_RECORD_STATUS.OUTSTANDING].includes(record.status) && (
-                <div className="flex flex-wrap gap-3">
-                  <Button type="button" size="sm" variant="secondary" onClick={() => showDocument(record)}>View document</Button>
-                  <Button type="button" size="sm" variant="secondary" onClick={() => downloadDocument(record)}>Download document</Button>
-                </div>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-      {document && (
-        <div role="dialog" aria-labelledby="settlement-document-title" className="space-y-3 border-t border-gray-200 pt-4">
-          <h3 id="settlement-document-title" className="font-semibold text-gray-900">{document.title}</h3>
-          <p className="text-sm text-gray-700">Reference: {document.reference}</p>
-          <p className="text-sm text-gray-700">Amount: {money(document.amount, document.currency)}</p>
-          {document.paymentMethod && <p className="text-sm text-gray-700">Payment method: {document.paymentMethod}</p>}
-          {document.transactionReference && <p className="text-sm text-gray-700">Transaction reference: {document.transactionReference}</p>}
-          {document.installment?.label && <p className="text-sm text-gray-700">Installment: {document.installment.label}</p>}
-          <Button type="button" variant="secondary" onClick={() => setDocument(null)}>Close document</Button>
+    <section aria-label="Settle this request" className="space-y-6 border-t border-gray-200 pt-6">
+      {state.loading && <p role="status" className="text-gray-600">Loading your payment options…</p>}
+      {state.error && (
+        <div role="alert" className="space-y-3">
+          <p className="text-red-700">{state.error}</p>
+          <Button variant="secondary" onClick={() => { setState({ loading: true, approved: null, error: '' }); setAttempt((n) => n + 1); }}>Try again</Button>
         </div>
       )}
+      {state.approved && <Settlement approved={state.approved} onSettlementChange={onSettlementChange} documents={documents} />}
+      <SettlementDocumentDialog
+        state={documents.state}
+        onClose={documents.close}
+        onDownload={documents.download}
+        downloading={documents.downloading}
+        downloadError={documents.downloadError}
+      />
     </section>
   );
 }
 
-function SettlementChoice({ request, onSaved }) {
-  const currentOption = request.settlement?.option;
-  const [option, setOption] = useState(currentOption || '');
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
-
-  if (request.settlement?.status !== EXTRA_HOURS_SETTLEMENT_STATUS.AWAITING_PAYMENT_CHOICE) return null;
-
-  async function saveChoice(event) {
-    event.preventDefault();
-    if (!option || option === currentOption || saving) return;
-    setSaving(true);
-    setError('');
-    try {
-      const result = await extraHoursApi.chooseSettlement(request.id, option);
-      onSaved(result.settlement);
-    } catch (requestError) {
-      setError(errorMessage(requestError, 'Your payment choice could not be saved. Please try again.'));
-    } finally {
-      setSaving(false);
-    }
-  }
-
+/** This request's payment records with documents (kept as a named export for existing pages). */
+export function SettlementHistory({ request }) {
+  const documents = useSettlementDocument();
   return (
-    <form onSubmit={saveChoice} className="space-y-2 border-t border-gray-200 pt-4">
-      <fieldset disabled={saving} className="divide-y divide-gray-200">
-        <legend className="mb-1 text-base font-semibold text-gray-900">Payment option</legend>
-        {[
-          [EXTRA_HOURS_SETTLEMENT_OPTIONS.PAY_NOW, 'Pay now'],
-          [EXTRA_HOURS_SETTLEMENT_OPTIONS.DEFER, 'Add to next installment'],
-        ].map(([value, label]) => (
-          <label key={value} className="flex cursor-pointer items-center gap-2 py-2 text-sm font-medium text-gray-900">
-            <input type="radio" name="settlement-option" value={value} checked={option === value}
-              onChange={() => setOption(value)} className="h-4 w-4 accent-indigo-600" />
-            {label}
-          </label>
-        ))}
-      </fieldset>
-      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
-      <Button type="submit" size="sm" fullWidth disabled={!option || option === currentOption} loading={saving} loadingText="Saving choice">
-        Save payment choice
-      </Button>
-    </form>
+    <>
+      <RecordsSection
+        id={`records-${request.id}`}
+        title="Payments and charges for this request"
+        description="Every attempt is kept, including declined and cancelled card payments."
+        load={() => extraHoursApi.financialHistory(request.id)}
+        refreshKey={request.settlement?.status}
+        documents={documents}
+        emptyText="No payments or charges for this request yet."
+      />
+      <SettlementDocumentDialog
+        state={documents.state}
+        onClose={documents.close}
+        onDownload={documents.download}
+        downloading={documents.downloading}
+        downloadError={documents.downloadError}
+      />
+    </>
   );
 }
 
-function DeferredConfirmation({ request, onConfirmed }) {
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
-  if (
-    request.settlement?.option !== EXTRA_HOURS_SETTLEMENT_OPTIONS.DEFER
-    || request.settlement?.status !== EXTRA_HOURS_SETTLEMENT_STATUS.AWAITING_PAYMENT_CHOICE
-  ) return null;
-
-  async function confirm() {
-    setSaving(true);
-    setError('');
-    try {
-      const result = await extraHoursApi.confirmDeferral(request.id);
-      onConfirmed(result);
-    } catch (requestError) {
-      setError(errorMessage(requestError, 'The installment confirmation could not be saved.'));
-    } finally {
-      setSaving(false);
-    }
-  }
-
+/** R97: every payment attempt and deferred charge of the logged-in student, across requests. */
+export function AllSettlementRecords() {
+  const documents = useSettlementDocument();
   return (
-    <section aria-labelledby="deferred-confirmation-title" className="space-y-3 border-t border-gray-200 pt-4">
-      <div>
-        <h2 id="deferred-confirmation-title" className="text-base font-semibold text-gray-900">Confirm next installment</h2>
-        <p className="mt-1 text-gray-600">Confirm that {money(request.totalCost, request.currency)} should be added to your next university installment.</p>
-      </div>
-      <Button type="button" size="sm" fullWidth onClick={confirm} loading={saving} loadingText="Saving confirmation">Confirm and add to installment</Button>
-      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
-    </section>
+    <>
+      <RecordsSection
+        id="all-records-title"
+        title="Payment and deferred-charge history"
+        description="Every payment attempt and installment charge across your extra-hours requests, with its settlement option and status."
+        load={() => extraHoursApi.allFinancialHistory()}
+        showRequest
+        documents={documents}
+        emptyText="No payments or deferred charges yet."
+      />
+      <SettlementDocumentDialog
+        state={documents.state}
+        onClose={documents.close}
+        onDownload={documents.download}
+        downloading={documents.downloading}
+        downloadError={documents.downloadError}
+      />
+    </>
   );
-}
-
-function PaymentActions({ request, onPaid }) {
-  const [saving, setSaving] = useState('');
-  const [error, setError] = useState('');
-  if (
-    request.settlement?.option !== EXTRA_HOURS_SETTLEMENT_OPTIONS.PAY_NOW
-    || ![
-      EXTRA_HOURS_SETTLEMENT_STATUS.AWAITING_PAYMENT_CHOICE,
-      EXTRA_HOURS_SETTLEMENT_STATUS.FAILED,
-      EXTRA_HOURS_SETTLEMENT_STATUS.CANCELLED,
-    ].includes(request.settlement?.status)
-  ) return null;
-
-  async function pay(method) {
-    setSaving(method);
-    setError('');
-    try {
-      const result = await extraHoursApi.pay(request.id, method);
-      onPaid(result.payment);
-    } catch (requestError) {
-      setError(errorMessage(requestError, 'Payment could not be completed. Please try again.'));
-    } finally {
-      setSaving('');
-    }
-  }
-
-  return (
-    <section aria-labelledby="payment-title" className="space-y-3 border-t border-gray-200 pt-4">
-      <div>
-        <h2 id="payment-title" className="text-base font-semibold text-gray-900">Pay approved amount</h2>
-        <p className="mt-1 text-sm text-gray-600">
-          {request.settlement?.status === EXTRA_HOURS_SETTLEMENT_STATUS.AWAITING_PAYMENT_CHOICE
-            ? 'Choose one payment method. The approved courses activate only after payment succeeds.'
-            : 'The previous gateway attempt did not complete. Try the sandbox gateway again.'}
-        </p>
-      </div>
-      <div className="grid gap-2">
-        {request.settlement?.status === EXTRA_HOURS_SETTLEMENT_STATUS.AWAITING_PAYMENT_CHOICE && <Button
-          type="button"
-          size="sm"
-          fullWidth
-          onClick={() => pay(EXTRA_HOURS_PAYMENT_METHODS.WALLET)}
-          loading={saving === EXTRA_HOURS_PAYMENT_METHODS.WALLET}
-          loadingText="Paying from wallet"
-          disabled={Boolean(saving)}
-        >
-          Pay from wallet
-        </Button>}
-        <Button
-          type="button"
-          size="sm"
-          fullWidth
-          variant={request.settlement?.status === EXTRA_HOURS_SETTLEMENT_STATUS.AWAITING_PAYMENT_CHOICE ? 'secondary' : 'primary'}
-          onClick={() => pay(EXTRA_HOURS_PAYMENT_METHODS.GATEWAY)}
-          loading={saving === EXTRA_HOURS_PAYMENT_METHODS.GATEWAY}
-          loadingText="Opening sandbox gateway"
-          disabled={Boolean(saving)}
-        >
-          {request.settlement?.status === EXTRA_HOURS_SETTLEMENT_STATUS.AWAITING_PAYMENT_CHOICE ? 'Pay with sandbox gateway' : 'Retry sandbox payment'}
-        </Button>
-      </div>
-      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
-    </section>
-  );
-}
-
-export default function StudentSettlement({ request, onSettlementChange }) {
-  const [payment, setPayment] = useState(null);
-  return <>
-      <SettlementChoice
-        request={request}
-        onSaved={(settlement) => onSettlementChange(settlement)}
-      />
-      <DeferredConfirmation
-        request={request}
-        onConfirmed={(result) => onSettlementChange(result.settlement)}
-      />
-      <PaymentActions
-        request={request}
-        onPaid={(result) => {
-          setPayment(result);
-          onSettlementChange(result);
-        }}
-      />
-      {payment && payment.status === EXTRA_HOURS_SETTLEMENT_STATUS.PAID && (
-        <section role="status" className="space-y-2 border-t border-gray-200 pt-4">
-          <h2 className="text-xl font-semibold text-gray-900">Payment completed</h2>
-          <p className="text-gray-600">
-            Your approved courses are now active. Payment reference: <span className="font-medium text-gray-900">{payment.reference}</span>.
-          </p>
-        </section>
-      )}
-  </>;
 }

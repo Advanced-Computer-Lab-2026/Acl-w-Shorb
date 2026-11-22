@@ -26,7 +26,7 @@ export function RequestCostSummary({ totalCost, currency, requestedHours, costSt
   return <aside aria-labelledby="request-cost" className={`min-w-0 self-start border-y border-gray-200 py-3 lg:col-start-2 lg:row-start-1 lg:border-y-0 lg:border-l lg:py-0 lg:pl-5 ${actions ? '' : 'lg:sticky lg:top-6'}`}>
     <h2 id="request-cost" className="text-base font-semibold text-gray-900">Total cost</h2>
     <p className="mt-1 text-3xl font-bold tracking-tight text-gray-900 tabular-nums">{money(totalCost, currency)}</p>
-    <p className="mt-1 text-sm text-gray-700">{costStatus} ? {requestedHours} credit hours</p>
+    <p className="mt-1 text-sm text-gray-700">{costStatus} · {requestedHours} credit hours</p>
     <dl className="mt-3 space-y-2 border-t border-gray-200 pt-3 text-sm">
       {settlementStatus && settlementStatus !== 'not_applicable' && <div><dt className="text-gray-600">Settlement status</dt><dd className="font-semibold">{statusLabel(settlementStatus)}</dd></div>}
       {children}
