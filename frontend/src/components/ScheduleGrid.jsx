@@ -84,6 +84,8 @@ const ScheduleGrid = ({
   fitToWidth = false,
   simplifiedSlots = false,
   compact = false,
+  editorial = false,
+  scheduledEvents = events,
   majorConfig = MAJOR_PERIOD_CONFIGS.engineering
 }) => {
   const [selectedEvent, setSelectedEvent] = useState(null);
@@ -93,7 +95,7 @@ const ScheduleGrid = ({
   const columns = useMemo(() => {
     const cols = [];
     const periods = majorConfig.periods;
-    const breaks = majorConfig.breaks || [];
+    const breaks = editorial ? [] : (majorConfig.breaks || []);
     periods.forEach((period, idx) => {
       cols.push({ ...period, isBreak: false });
       const breakAfter = breaks.find((b) => b.afterPeriodIndex === idx);
@@ -102,18 +104,18 @@ const ScheduleGrid = ({
       }
     });
     return cols;
-  }, [majorConfig]);
+  }, [majorConfig, editorial]);
 
   const filteredEvents = events;
 
   // Calculate which days have no events to mark them as "Days Off"
   const daysStatus = useMemo(() => {
-    const activeDays = new Set(filteredEvents.map(e => e.day));
+    const activeDays = new Set(scheduledEvents.map(e => e.day));
     return DAYS_MAP.map(day => ({
       ...day,
       isOff: !activeDays.has(day.code)
     }));
-  }, [filteredEvents]);
+  }, [scheduledEvents]);
 
   // Helper to match an event to a period column
   const getPeriodColumnIndex = (event) => {
@@ -140,10 +142,15 @@ const ScheduleGrid = ({
   };
 
   return (
-    <div className={`flex flex-col gap-4 w-full pb-4 ${fitToWidth ? 'min-w-0' : 'overflow-x-auto'}`}>
+    <div
+      className={`flex flex-col gap-4 w-full pb-4 ${fitToWidth ? 'min-w-0' : 'overflow-x-auto'}${editorial ? ' student-timetable-scroll' : ''}`}
+      role={editorial ? 'region' : undefined}
+      aria-label={editorial ? 'Weekly timetable' : undefined}
+      tabIndex={editorial ? 0 : undefined}
+    >
       {/* Grid Container */}
       <div
-        className={`schedule-grid grid gap-1 bg-gray-100 p-1.5 rounded-xl border border-gray-200 w-full ${fitToWidth ? '[&>*]:min-w-0 [&>*]:break-words' : ''}`}
+        className={`schedule-grid grid gap-1 bg-gray-100 p-1.5 rounded-xl border border-gray-200 w-full ${fitToWidth ? '[&>*]:min-w-0 [&>*]:break-words' : ''}${editorial ? ' student-timetable-grid' : ''}`}
         style={{
           gridTemplateColumns: `${fitToWidth ? '72px' : '100px'} ${columns
             .map((c) => (c.isBreak ? (fitToWidth ? '40px' : 'var(--schedule-break-width, 48px)') : (fitToWidth ? 'minmax(0, 1fr)' : 'minmax(var(--schedule-period-min, 150px), 1fr)')))
@@ -154,7 +161,7 @@ const ScheduleGrid = ({
       >
         {/* Header Corner */}
         <div className="bg-white rounded-lg p-2 flex items-center justify-center font-semibold text-xs text-gray-400 border border-gray-100">
-          Day / Period
+          
         </div>
 
         {/* X-Axis Header: Periods & Breaks */}
@@ -168,7 +175,7 @@ const ScheduleGrid = ({
             }`}
           >
             <span className="text-xs font-bold">{col.title}</span>
-            <span className="text-[10px] text-gray-400 font-medium mt-0.5">
+            <span className="schedule-period-time text-[10px] text-gray-400 font-medium mt-0.5">
               {col.startTime} - {col.endTime}
             </span>
           </div>
@@ -203,8 +210,8 @@ const ScheduleGrid = ({
                   gridColumnEnd: columns.length + 2,
                 }}
               >
-                <span className="text-gray-400 font-semibold tracking-[0.2em] uppercase text-sm bg-white/50 px-4 py-1 rounded-full border border-gray-100">
-                  Day Off
+                <span className="schedule-day-off text-gray-400 font-semibold tracking-[0.2em] uppercase text-sm bg-white/50 px-4 py-1 rounded-full border border-gray-100">
+                  {editorial ? 'No classes' : 'Day Off'}
                 </span>
               </div>
             );
@@ -253,27 +260,29 @@ const ScheduleGrid = ({
                 gridColumnStart: colIndex + 2,
                 gridColumnEnd: colIndex + 3,
               }}
-              className={`z-10 m-0.5 p-2 rounded-lg text-left text-white shadow-xs cursor-pointer transition-all duration-150 hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-900 motion-reduce:transition-none flex flex-col justify-between disabled:cursor-not-allowed disabled:saturate-50 ${color.bg} ${color.hover} ${highlighted ? 'ring-2 ring-indigo-950 ring-offset-2' : ''} ${dimmed ? 'opacity-50 hover:opacity-100 focus:opacity-100' : ''}`}
+              className={`z-10 m-0.5 p-2 rounded-lg text-left cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-900 motion-reduce:transition-none flex flex-col justify-between disabled:cursor-not-allowed disabled:saturate-50 ${editorial ? 'schedule-class transition-colors duration-150' : `text-white shadow-xs transition-all duration-150 hover:shadow-md ${color.bg} ${color.hover}`} ${highlighted ? 'ring-2 ring-indigo-950 ring-offset-2' : ''} ${dimmed ? 'opacity-50 hover:opacity-100 focus:opacity-100' : ''}`}
             >
               <div className={simplifiedSlots ? 'min-w-0 w-full' : undefined}>
                 <div className={`flex justify-between items-start gap-1 ${simplifiedSlots ? 'flex-col' : fitToWidth ? 'flex-wrap' : ''}`}>
                   <span className={`min-w-0 font-bold text-[11px] uppercase tracking-wide ${simplifiedSlots ? 'max-w-full truncate' : fitToWidth ? '' : 'truncate'}`}>
                     {event.courseCode}
                   </span>
-                  <span className={`shrink-0 text-[9px] px-1 py-0.5 rounded font-semibold ${color.badge}`}>
-                    {event.type ? event.type.toUpperCase() : event.slotLabel}
+                  <span className={`shrink-0 text-[9px] px-1 py-0.5 rounded font-semibold ${editorial ? 'schedule-class-type' : color.badge}`}>
+                    {editorial ? event.type || event.slotLabel : event.type ? event.type.toUpperCase() : event.slotLabel}
                   </span>
                 </div>
-                <p title={simplifiedSlots ? event.courseName : undefined} className={`text-[11px] font-medium opacity-90 mt-0.5 ${simplifiedSlots ? 'truncate' : fitToWidth ? '' : 'line-clamp-1'}`}>
+                <p title={simplifiedSlots || editorial ? event.courseName : undefined} className={`schedule-class-name text-[11px] font-medium opacity-90 mt-0.5 ${simplifiedSlots ? 'truncate' : editorial ? 'line-clamp-2' : fitToWidth ? '' : 'line-clamp-1'}`}>
                   {event.courseName}
                 </p>
               </div>
 
-              {!simplifiedSlots && <div className="text-[10px] opacity-80 flex flex-wrap justify-between items-center gap-x-2 mt-1.5 pt-1 border-t border-white/20 font-medium">
+              {!simplifiedSlots && <div className="schedule-class-meta text-[10px] opacity-80 flex flex-wrap justify-between items-center gap-x-2 mt-1.5 pt-1 border-t border-white/20 font-medium">
                 <span className={`min-w-0 ${fitToWidth ? '' : 'truncate'}`}>{event.room}</span>
-                <span className={fitToWidth ? '' : 'whitespace-nowrap'}>
-                  {event.startTime} - {event.endTime}
-                </span>
+                {!editorial && (
+                  <span className={fitToWidth ? '' : 'whitespace-nowrap'}>
+                    {event.startTime} - {event.endTime}
+                  </span>
+                )}
               </div>}
             </button>
           );

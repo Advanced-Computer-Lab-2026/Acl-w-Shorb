@@ -1,0 +1,153 @@
+.app-layout:has(.student-timetable) {
+  background-color: #fff;
+}
+
+.student-timetable {
+  color: theme('colors.ink');
+}
+
+.student-timetable-title {
+  font-size: 2.75rem;
+  line-height: 1.15;
+}
+
+.student-timetable-toolbar,
+.student-timetable-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.875rem;
+}
+
+.student-timetable-toolbar {
+  justify-content: space-between;
+  margin-bottom: 0.75rem;
+}
+
+.student-timetable-filter label {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.student-timetable-filter input {
+  width: min(15rem, 100%);
+  min-height: 2.75rem;
+  padding-inline: 0.625rem;
+  border: 1px solid #75818a;
+  border-radius: 0.125rem;
+  font-size: 0.875rem;
+}
+
+.student-timetable-filter input::placeholder {
+  color: theme('colors.muted');
+}
+
+.student-timetable-print {
+  display: inline-flex;
+  min-height: 2.75rem;
+  margin-inline-start: auto;
+  align-items: center;
+  gap: 0.5rem;
+  color: theme('colors.indigo.600');
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.student-timetable-print:hover {
+  text-decoration-thickness: 2px;
+}
+
+.student-timetable-message {
+  padding-block: 1rem;
+  border-top: 1px solid theme('colors.rule');
+}
+
+.student-timetable-scroll {
+  padding-bottom: 0;
+}
+
+.student-timetable-scroll:focus-visible {
+  outline-offset: -2px;
+}
+
+.student-timetable-grid {
+  gap: 0;
+  padding: 0;
+  border: 0;
+  border-top: 2px solid theme('colors.indigo.600');
+  border-radius: 0;
+  background: white;
+}
+
+.student-timetable-grid > div {
+  border: 0;
+  border-bottom: 1px solid theme('colors.rule');
+  border-radius: 0;
+  background: white;
+  box-shadow: none;
+  color: theme('colors.ink');
+}
+
+.student-timetable-grid .schedule-period-time {
+  color: theme('colors.muted');
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.student-timetable-grid .schedule-day-off {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: theme('colors.muted');
+  font-size: 0.75rem;
+  font-weight: 400;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.student-timetable-grid .schedule-class {
+  min-width: 0;
+  margin: 0.25rem;
+  padding: 0.5rem;
+  border-left: 2px solid theme('colors.indigo.500');
+  border-radius: 0.125rem;
+  background: theme('colors.indigo.50');
+  color: theme('colors.ink');
+}
+
+.student-timetable-grid .schedule-class:hover {
+  background: theme('colors.indigo.100');
+}
+
+.student-timetable-grid .schedule-class-type {
+  padding-inline: 0;
+  color: theme('colors.indigo.600');
+  font-size: 0.6875rem;
+  text-transform: capitalize;
+}
+
+.student-timetable-grid .schedule-class-name {
+  font-size: 0.75rem;
+}
+
+.student-timetable-grid .schedule-class-meta {
+  border-color: theme('colors.indigo.100');
+  color: theme('colors.muted');
+  font-size: 0.6875rem;
+  opacity: 1;
+}
+
+@media screen {
+  .student-timetable-grid {
+    --schedule-min-width: 56rem;
+    --schedule-period-min: 8.25rem;
+  }
+}
+
+@media print {
+  .student-timetable-scroll {
+    overflow: visible;
+  }
+}

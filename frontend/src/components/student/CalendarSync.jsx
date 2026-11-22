@@ -95,9 +95,9 @@ export default function CalendarSync() {
       ref={sectionRef}
       tabIndex={-1}
       aria-labelledby="calendar-sync-heading"
-      className="scroll-mt-24 space-y-4 rounded-2xl border border-gray-200 bg-white p-5 focus:outline-none sm:p-6"
+      className="scroll-mt-24 space-y-3 border-t border-rule pt-6"
     >
-      <h2 id="calendar-sync-heading" className="font-semibold text-gray-900">Google Calendar</h2>
+      <h2 id="calendar-sync-heading" className="font-serif text-xl font-semibold text-ink">Google Calendar</h2>
       {message && <Alert variant={message[0]}>{message[1]}</Alert>}
 
       {loading ? (
