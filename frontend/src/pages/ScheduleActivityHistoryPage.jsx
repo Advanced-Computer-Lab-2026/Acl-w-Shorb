@@ -4,10 +4,12 @@ import { scheduleActivityApi } from '../api/scheduleActivityApi';
 import Button from '../components/ui/Button';
 import EmptyState from '../components/ui/EmptyState';
 import errorMessage from '../utils/errorMessage';
+import { recentHistoryDates, scheduleActivityCsv } from '../utils/scheduleActivity';
 
 const dateFormatter = new Intl.DateTimeFormat('en-GB', {
   dateStyle: 'medium',
   timeStyle: 'short',
+  timeZone: 'Africa/Cairo',
 });
 
 function formatDate(value) {
@@ -65,9 +67,7 @@ function ActivityTable({ activities }) {
 }
 
 export default function ScheduleActivityHistoryPage({ studentId = null, studentName = null }) {
-  const [activities, setActivities] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [result, setResult] = useState(null);
   const [attempt, setAttempt] = useState(0);
   const [search, setSearch] = useState('');
   const [action, setAction] = useState('');
@@ -75,64 +75,49 @@ export default function ScheduleActivityHistoryPage({ studentId = null, studentN
   const [customDatesOpen, setCustomDatesOpen] = useState(false);
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
-  const [exporting, setExporting] = useState(false);
-  const [exportError, setExportError] = useState('');
-
-  const filterParams = useMemo(() => {
-    if (dateRange === 'custom') return { action, search: search.trim(), from, to };
-    if (dateRange === 'all') return { action, search: search.trim() };
-    const start = new Date();
-    start.setDate(start.getDate() - Number(dateRange));
-    return {
+  const request = useMemo(() => ({
+    studentId,
+    attempt,
+    params: {
       action,
       search: search.trim(),
-      from: start.toISOString().slice(0, 10),
-      to: new Date().toISOString().slice(0, 10),
-    };
-  }, [action, dateRange, from, search, to]);
+      ...(dateRange === 'custom' ? { from, to } : {}),
+      ...(dateRange !== 'all' && dateRange !== 'custom' ? recentHistoryDates(Number(dateRange)) : {}),
+    },
+  }), [action, attempt, dateRange, from, search, studentId, to]);
+  const currentResult = result?.request === request ? result : null;
+  const loading = !currentResult;
+  const error = currentResult?.error;
+  const activities = currentResult?.activities || [];
 
   useEffect(() => {
     const controller = new AbortController();
-    const request = studentId
-      ? scheduleActivityApi.getForStudent(studentId, filterParams)
-      : scheduleActivityApi.getAll(filterParams);
+    const response = request.studentId
+      ? scheduleActivityApi.getForStudent(request.studentId, request.params, controller.signal)
+      : scheduleActivityApi.getAll(request.params, controller.signal);
 
-    request
-      .then((result) => {
-        if (!controller.signal.aborted) setActivities(result.activities || []);
+    response
+      .then((data) => {
+        if (!controller.signal.aborted) setResult({ request, activities: data.activities || [] });
       })
       .catch((requestError) => {
-        if (!controller.signal.aborted) setError(errorMessage(requestError, 'Schedule activity history could not be loaded.'));
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
+        if (!controller.signal.aborted) {
+          setResult({ request, error: errorMessage(requestError, 'Schedule activity history could not be loaded.') });
+        }
       });
 
     return () => controller.abort();
-  // Filter state is intentionally part of the request identity so the server returns the
-  // same filtered result that the table displays.
-  }, [filterParams, studentId, attempt]);
+  }, [request]);
 
-  async function exportHistory() {
-    setExporting(true);
-    setExportError('');
-    try {
-      const response = studentId
-        ? await scheduleActivityApi.exportForStudent(studentId, filterParams)
-        : await scheduleActivityApi.exportAll(filterParams);
-      const url = URL.createObjectURL(response.data);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = studentId ? 'student-schedule-activity-history.csv' : 'schedule-activity-history.csv';
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      URL.revokeObjectURL(url);
-    } catch (requestError) {
-      setExportError(errorMessage(requestError, 'The schedule history export could not be downloaded.'));
-    } finally {
-      setExporting(false);
-    }
+  function exportHistory() {
+    const url = URL.createObjectURL(new Blob([scheduleActivityCsv(activities)], { type: 'text/csv;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = studentId ? 'student-schedule-activity-history.csv' : 'schedule-activity-history.csv';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 0);
   }
 
   const title = studentId ? `${studentName || 'Student'} schedule history` : 'Schedule activity history';
@@ -150,7 +135,7 @@ export default function ScheduleActivityHistoryPage({ studentId = null, studentN
         {!loading && !error && (
           <div className="flex items-center gap-4">
             <p className="text-sm text-gray-500">{activities.length} {activities.length === 1 ? 'entry' : 'entries'}</p>
-            <Button variant="secondary" icon={Download} loading={exporting} loadingText="Exporting…" onClick={exportHistory}>Export CSV</Button>
+            <Button variant="secondary" icon={Download} onClick={exportHistory}>Export CSV</Button>
           </div>
         )}
       </header>
@@ -248,7 +233,6 @@ export default function ScheduleActivityHistoryPage({ studentId = null, studentN
           </div>
         )}
       </section>
-      {exportError && <p role="alert" className="text-sm text-red-700">{exportError}</p>}
 
       {loading ? (
         <div role="status" className="flex min-h-64 items-center justify-center gap-3 rounded-2xl border border-gray-200 bg-white text-sm text-gray-600">
@@ -263,11 +247,7 @@ export default function ScheduleActivityHistoryPage({ studentId = null, studentN
           <Button
             variant="secondary"
             icon={Activity}
-            onClick={() => {
-              setLoading(true);
-              setError('');
-              setAttempt((value) => value + 1);
-            }}
+            onClick={() => setAttempt((value) => value + 1)}
           >
             Try again
           </Button>

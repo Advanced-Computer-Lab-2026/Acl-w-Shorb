@@ -13,6 +13,13 @@ const GROUP_LABELS = {
   requestType: PENDING_REQUEST_LABELS,
 };
 
+const AWAITING_LABELS = {
+  student: 'Awaiting student',
+  coordinator: 'Awaiting Coordinator',
+  advisor_or_coordinator: 'Awaiting Advisor or Coordinator',
+  swap_partner: 'Awaiting swap partner',
+};
+
 const formatDate = (value) => value
   ? new Date(value).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
   : 'No activity recorded';
@@ -21,7 +28,7 @@ const GroupSummary = ({ title, groups, labels }) => (
   <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm" aria-labelledby={`${title}-heading`}>
     <div className="flex items-center justify-between gap-3">
       <h2 id={`${title}-heading`} className="text-sm font-bold uppercase tracking-wide text-gray-700">{title}</h2>
-      <span className="text-xs text-gray-500">{Object.values(groups).reduce((total, items) => total + items.length, 0)} students</span>
+      <span className="text-xs text-gray-500">{new Set(Object.values(groups).flat().map((student) => student.id)).size} students</span>
     </div>
     <div className="mt-4 space-y-3">
       {Object.entries(groups).length === 0 ? (
@@ -37,9 +44,7 @@ const GroupSummary = ({ title, groups, labels }) => (
 );
 
 function DashboardRow({ student }) {
-  const requests = student.requestsAwaitingAction || [];
-  const firstSlotChange = requests.findIndex((request) => request.type === 'slot_change');
-  const actionRows = requests.filter((request, index) => request.type !== 'slot_change' || index === firstSlotChange);
+  const requests = student.requests || [];
   const slotChangesUrl = `/slot-change-requests?${new URLSearchParams({ student: student.id, search: student.studentId, status: 'pending' })}`;
   return (
     <tr className="align-top transition-colors hover:bg-indigo-50/50">
@@ -64,19 +69,30 @@ function DashboardRow({ student }) {
           <span className="font-semibold text-gray-800">Blocking step:</span>{' '}
           {labelFor(BLOCKING_STEP_LABELS, student.blockingStep)}
         </p>
+        {student.processingReadiness && (student.processingReadiness.ready
+          ? <p className="mt-2 text-xs font-semibold text-emerald-800">Ready to process</p>
+          : <div className="mt-2 text-xs text-gray-700">
+              <p className="font-semibold">Processing blockers</p>
+              <ul className="mt-1 list-disc space-y-1 pl-4">
+                {student.processingReadiness.problems.map((problem) => <li key={problem}>{problem}</li>)}
+              </ul>
+            </div>)}
       </td>
       <td className="min-w-[18rem] px-4 py-4">
+        {!student.requestsAwaitingAction?.length && <p className="mb-2 text-sm text-gray-500">No request awaiting action</p>}
         {requests.length ? (
           <div className="space-y-2">
-            {actionRows.map((request) => (
-              <div key={`${request.type}-${request.id}`} className="flex items-start gap-2">
-                {request.type === 'slot_change' ? <Link to={slotChangesUrl} className="rounded text-xs font-semibold leading-5 text-indigo-700 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500">View slot changes<span className="sr-only"> for {student.fullName}</span></Link> : <span className="text-xs leading-5 text-gray-700">
-                  Awaiting {request.awaitingRole === 'student' ? 'student' : request.awaitingRole === 'coordinator' ? 'Coordinator' : 'Advisor action'}
-                </span>}
+            {requests.map((request) => (
+              <div key={`${request.type}-${request.id}`} className="text-xs leading-5 text-gray-700">
+                {request.type === 'slot_change'
+                  ? <Link to={slotChangesUrl} className="rounded font-semibold text-indigo-700 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500">Slot change<span className="sr-only"> for {student.fullName}</span></Link>
+                  : <span className="font-semibold">{labelFor(PENDING_REQUEST_LABELS, request.type)}</span>}
+                <span className="ml-2">{labelFor({}, request.status)}</span>
+                {request.awaitingRole && <div>{AWAITING_LABELS[request.awaitingRole]}</div>}
               </div>
             ))}
           </div>
-        ) : <span className="text-sm text-gray-400">No request awaiting action</span>}
+        ) : null}
       </td>
       <td className="whitespace-nowrap px-4 py-4 text-xs text-gray-500">{formatDate(student.lastUpdate)}</td>
     </tr>
@@ -119,7 +135,7 @@ export default function WorkflowDashboardPage() {
     return all.filter((student) => {
       const matchesSearch = !query || [student.fullName, student.studentId, student.email].some((value) => String(value || '').toLowerCase().includes(query));
       const matchesType = !studentType || student.studentType === studentType;
-      const matchesRequest = !requestType || (student.pendingRequestTypes || []).includes(requestType);
+      const matchesRequest = !requestType || (student.requestTypes || []).includes(requestType);
       const matchesAdvisor = !advisor || String(student.assignedAdvisor?._id || '') === advisor;
       return matchesSearch && matchesType && matchesRequest && matchesAdvisor;
     });
@@ -181,7 +197,7 @@ export default function WorkflowDashboardPage() {
           {rows.length ? (
             <table className="min-w-[1100px] divide-y divide-gray-200">
               <caption className="sr-only">Students and their current workflow blockers</caption>
-              <thead className="bg-indigo-900 text-left text-xs font-semibold uppercase tracking-wider text-white"><tr><th className="px-4 py-3">Student</th><th className="px-4 py-3">Programme</th><th className="px-4 py-3">Advisor</th><th className="px-4 py-3">Workflow</th><th className="px-4 py-3">Awaiting action</th><th className="px-4 py-3">Last update</th></tr></thead>
+              <thead className="bg-indigo-900 text-left text-xs font-semibold uppercase tracking-wider text-white"><tr><th className="px-4 py-3">Student</th><th className="px-4 py-3">Programme</th><th className="px-4 py-3">Advisor</th><th className="px-4 py-3">Workflow</th><th className="px-4 py-3">Requests</th><th className="px-4 py-3">Last update</th></tr></thead>
               <tbody className="divide-y divide-gray-100">{rows.map((student) => <DashboardRow key={student.id} student={student} />)}</tbody>
             </table>
           ) : <div className="p-6"><EmptyState icon={UsersRound} title="No pending-work records match" description="Try clearing one of the filters or searching for a different student." /></div>}
