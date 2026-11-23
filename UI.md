@@ -1,10 +1,16 @@
 # Portal UI guide
 
-Use this guide when updating any portal page. Lead with the information or action the user came for. Put timetable controls directly above the grid and give course names, times, and rooms room to breathe. For a ledger, put the current balance above the records on the same surface and align amounts so they are easy to compare.
+Use this guide when updating the desktop version of any portal page. Lead with the information or action the user came for. Put timetable controls directly above the grid and give course names, times, and rooms room to breathe. For a ledger, put the current balance above the records on the same surface and align amounts so they are easy to compare.
 
 ## Use the impeccable skill
 
-Before designing, reviewing, or changing the portal UI, apply the repository’s [impeccable skill](.agents/skills/impeccable/SKILL.md). This applies in Codex, Copilot, Claude, and other coding assistants. If your assistant does not load repository skills automatically, open `SKILL.md` directly or provide it as context, then follow the workflow relevant to the task. Use the skill for the design and review workflow and `UI.md` for the portal’s design conventions.
+Before designing, reviewing, or changing the portal UI, apply the repository’s [impeccable skill](.agents/skills/impeccable/SKILL.md). This applies in Codex, Copilot, Claude, and other coding assistants. If your assistant does not load repository skills automatically, open `SKILL.md` directly or provide it as context. Follow the relevant parts of the skill within the desktop scope and verification checklist in this guide.
+
+## Scope UI changes to the frontend
+
+- Keep UI changes in the frontend. Work with the existing API contracts and leave backend code, database schemas, seed data, and business rules untouched. Flag backend requirements separately.
+- Put page-specific styles in the page and styles for reusable UI in the shared component. Avoid changes to global entry files, stylesheets, resets, and theme defaults unless the work requires them. For example, apply the type scale to the relevant headings, labels, and tables. Do not set a new default font size on `html`, `body`, or `:root` to style a page. When a global change is necessary, keep it as small as possible and explain what requires it and which screens it affects.
+- Installing dependencies needed for the UI work is fine. Add them to the frontend package when they are part of the application.
 
 ## Visual direction
 
@@ -18,7 +24,7 @@ Use **Source Serif 4** with `Georgia, serif` fallbacks for page titles and major
 
 | Role | Size | Weight and line height |
 | --- | --- | --- |
-| Page title | 32px on narrow screens, 36–40px on wider screens | 600, 1.15 |
+| Page title | 36–40px | 600, 1.15 |
 | Key value, such as a wallet balance | 32px | 600, 1.2 |
 | Major section heading | 24px | 600, 1.25 |
 | Body text and prominent data | 16px | 400 for prose, 600 for emphasis, 1.5 for prose |
@@ -42,11 +48,11 @@ Use sentence case and a single visible `h1`. Keep headings in document order. Al
 | Navy tint | `#EEF0FA` | Quiet hover or selected surface, with a visible state cue |
 | Maroon | `#8F2732` | Errors and destructive emphasis |
 
-Define these roles in shared theme tokens. Use CSS custom properties where plain CSS needs the palette, and keep them in sync with the shared tokens. Keep lazy-loaded stylesheets free of `theme()` lookups that can block a route when its Tailwind config is unavailable. Use warning and success styles sparingly, with text that communicates the status. Check contrast on the actual surface. Decorative rules can be lighter than the borders that identify inputs.
+Reuse existing theme tokens that match these roles. For values needed only by the affected page or component, use scoped CSS custom properties. Keep lazy-loaded stylesheets free of `theme()` lookups that can block a route when its Tailwind config is unavailable. Use warning and success styles sparingly, with text that communicates the status. Check contrast on the actual surface. Decorative rules can be lighter than the borders that identify inputs.
 
 ## Layout and spacing
 
-- Use the shared app shell with side gutters of 16px on narrow screens, 24px on medium screens, and 32px on wide screens. Keep the title, toolbar, and main content aligned. Give wide data views room and keep prose narrower.
+- Use the shared app shell with 32px desktop side gutters. Keep the title, toolbar, and main content aligned. Give wide data views room and keep prose narrower.
 - Use a 4px spacing rhythm. Start with 4–8px inside a tight group, 12–16px between related elements, and 24–32px between sections. Use larger gaps where the page actually changes subject. Keep a heading closer to its content than to the preceding group.
 - Use flat surfaces, thin neutral dividers, and small control corners around 2–4px. A single 2px navy rule can mark the start of a dense table or grid. Reserve elevation for overlays that need to read as a separate layer.
 - Keep filters, print, export, and integration controls directly beside or above the data they affect. Let toolbars wrap in reading order. Keep the overall page within the viewport. Give a wide grid or table its own labelled, keyboard-scrollable region, with a visible scroll cue when columns extend off-screen.
@@ -91,5 +97,5 @@ Keep inline messages for errors that affect one field, action, or section while 
 
 1. Name the user’s main task and the information they need first. Choose a layout using the rules in this guide and identify shared controls and tokens you can reuse.
 2. Establish the reading order, then remove duplicated copy, unnecessary containers, and purposeless decoration. Preserve feature behavior, permissions, data, and business rules during visual changes.
-3. Open the actual route in the browser at narrow and desktop widths. Check zoom, realistic data, keyboard navigation, visible focus, and the relevant loading, empty, error, read-only, and page-level unavailable states. For timetable and ledger views, check scroll containment and any implemented print or export behavior.
-4. Run the frontend build and lint checks. Confirm the route’s styles load in development, especially when the page is lazy-loaded.
+3. Review the implementation for keyboard navigation, visible focus, realistic data, and the relevant loading, empty, error, read-only, and page-level unavailable states. Check that wide timetables and ledgers contain their overflow and retain any existing print or export controls.
+4. Run the frontend build and lint checks. Verify that the build includes the route’s styles, especially when the page is lazy-loaded.

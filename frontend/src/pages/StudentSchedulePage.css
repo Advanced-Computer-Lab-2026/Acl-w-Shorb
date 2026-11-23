@@ -1,0 +1,8 @@
+main:has(> .student-schedule-view) {
+  max-width: 100rem;
+}
+
+.student-schedule-view > .record-view {
+  padding-block-start: 0.75rem;
+  padding-inline: 0.5rem;
+}
