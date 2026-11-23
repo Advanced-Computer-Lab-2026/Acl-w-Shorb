@@ -12,7 +12,7 @@ import MandatoryCoursesPanel from './MandatoryCoursesPanel';
 import BachelorProjectPanel from './BachelorProjectPanel';
 import RemovalRequestDialog from './RemovalRequestDialog';
 import EligibleCoursesPanel from '../student/EligibleCoursesPanel';
-import { formatCairoDate, pairCandidates } from '../../utils/advising';
+import { canWorkInAdvising, formatCairoDate, pairCandidates } from '../../utils/advising';
 
 export default function AdvisingDraftTools({
   student, termId, scheduleId, scheduleItems = [], scheduleState, onScheduleChanged,
@@ -36,7 +36,7 @@ export default function AdvisingDraftTools({
 
   const { profile, mandatory } = draft;
   const isAdvisor = user.role === ROLES.ADVISOR;
-  const member = user.role === ROLES.COORDINATOR || (isAdvisor && Boolean(user.advising?.isMember));
+  const member = canWorkInAdvising(user);
   const open = mandatory.term.advisingOpen;
   // Req 62-64: the server refuses every draft change and removal request for a student who is not enrolled.
   const enrolled = profile.student.enrollmentStatus !== 'inactive';

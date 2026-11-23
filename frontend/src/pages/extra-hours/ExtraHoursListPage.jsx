@@ -1,5 +1,6 @@
 import { Link, useSearchParams } from 'react-router-dom';
 import useAuth from '../../context/useAuth';
+import { canWorkInAdvising } from '../../utils/advising';
 import useExtraHours from '../../hooks/useExtraHours';
 import PageShell from '../../components/PageShell';
 import Button from '../../components/ui/Button';
@@ -21,7 +22,7 @@ export default function ExtraHoursListPage() {
   });
   return <PageShell title="Extra-hours requests" backTo={advisor || coordinator ? '/students' : '/student'} backLabel={advisor || coordinator ? 'Open student management' : 'Back to dashboard'}
     description={coordinator ? 'Review requests, eligibility and costs before making a decision.' : advisor ? 'Track requests you submitted and withdraw them before approval.' : 'Track your requests and open an approved request to pay or confirm an installment.'}
-    actions={advisor && <Link to="/extra-hours/new" className="rounded-xl bg-indigo-600 px-4 py-3 font-semibold text-white hover:bg-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600">Request extra hours</Link>}>
+    actions={advisor && canWorkInAdvising(user) && <Link to="/extra-hours/new" className="rounded-xl bg-indigo-600 px-4 py-3 font-semibold text-white hover:bg-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600">Request extra hours</Link>}>
     <div className="grid items-end gap-4 sm:grid-cols-2 xl:grid-cols-3">
       {coordinator && <TextField label="Student ID" name="studentId" autoComplete="off" placeholder="e.g. 64-12345" value={params.get('search') || ''} onChange={(value) => setFilter('search', value)} />}
       {coordinator && <SelectField label="Requesting Advisor" name="advisor" placeholder="All Advisors" value={params.get('advisor') || ''} onChange={(value) => setFilter('advisor', value)} options={report.data?.advisors.map((a) => ({ value: a._id, label: `${a.fullName} · ${a.email}` })) || (params.get('advisor') ? [{ value: params.get('advisor'), label: 'Selected Advisor' }] : [])} />}

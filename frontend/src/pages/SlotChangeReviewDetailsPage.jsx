@@ -14,11 +14,14 @@ import { COMPONENT_LABELS, STUDENT_TYPES, labelFor } from '../constants/student'
 import { SLOT_CHANGE_STATUS, SLOT_CHANGE_STATUS_COLORS, SLOT_CHANGE_STATUS_LABELS } from '../constants/slotChanges';
 import { formatReviewDate, reviewBackLink } from '../utils/slotChangeReview';
 import errorMessage from '../utils/errorMessage';
+import useAuth from '../context/useAuth';
+import { canWorkInAdvising } from '../utils/advising';
 
 const linkClass = 'rounded font-semibold text-indigo-700 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500';
 const emptyResult = (id = null) => ({ id, request: null, student: null, studentLoading: false, studentError: '', error: '', unavailable: false });
 
 export default function SlotChangeReviewDetailsPage() {
+  const { user } = useAuth();
   const { id } = useParams();
   const location = useLocation();
   const [revision, setRevision] = useState(0);
@@ -118,7 +121,8 @@ export default function SlotChangeReviewDetailsPage() {
           <SlotChangeReviewOutcome request={request} />
         </div>
 
-        {request.status === SLOT_CHANGE_STATUS.PENDING && (
+        {/* Approving and rejecting need the advising system; a removed Advisor only sees the request. */}
+        {request.status === SLOT_CHANGE_STATUS.PENDING && canWorkInAdvising(user) && (
           <SlotChangeDecisionPanel key={request.id} request={request} onDecided={() => setRevision((value) => value + 1)} />
         )}
 

@@ -97,3 +97,14 @@ test('list query helpers', () => {
   assert.equal(removalListLink('?status=pending'), '/coordinator/mandatory-removal-requests?status=pending');
   assert.equal(removalListLink('javascript:x'), '/coordinator/mandatory-removal-requests');
 });
+
+test('canWorkInAdvising: Coordinators and member Advisors only', async () => {
+  const { canWorkInAdvising } = await import('./advising.js');
+  assert.equal(canWorkInAdvising({ role: 'coordinator' }), true);
+  assert.equal(canWorkInAdvising({ role: 'advisor', advising: { isMember: true } }), true);
+  assert.equal(canWorkInAdvising({ role: 'advisor', advising: { isMember: false } }), false);
+  assert.equal(canWorkInAdvising({ role: 'advisor' }), false);
+  assert.equal(canWorkInAdvising({ role: 'administrator' }), false);
+  assert.equal(canWorkInAdvising({ role: 'student' }), false);
+  assert.equal(canWorkInAdvising(null), false);
+});

@@ -15,6 +15,7 @@ import Alert from '../components/ui/Alert';
 import useAuth from '../context/useAuth';
 import { ROLES } from '../constants/roles';
 import { STUDENT_TYPES } from '../constants/student';
+import { canWorkInAdvising } from '../utils/advising';
 import StudentPendingSlotChanges from '../components/student/StudentPendingSlotChanges';
 
 const STATE_LABELS = {
@@ -84,9 +85,12 @@ export default function StudentRecordSchedulePage() {
 
   const { loading, schedules, schedule, error } = result;
   const hasDraft = schedules.some((item) => item.state === 'draft');
+  // An Advisor removed from the advising system can still view the schedule, but every change below is refused.
+  const canWork = canWorkInAdvising(user);
   const isAdvisingStaff = student.studentType === 'advising'
     && schedule?.kind === 'advising'
-    && [ROLES.ADVISOR, ROLES.COORDINATOR].includes(user?.role);
+    && [ROLES.ADVISOR, ROLES.COORDINATOR].includes(user?.role)
+    && canWork;
   const canMarkReady = isAdvisingStaff && schedule?.state === 'draft';
   const canProcess = isAdvisingStaff && schedule?.state === 'ready_for_review';
   const canReopen = isAdvisingStaff && schedule?.state === 'processed';
@@ -176,7 +180,7 @@ export default function StudentRecordSchedulePage() {
                 </select>
               </div>
             )}
-            {canBuildAdvisingSchedule && (
+            {canBuildAdvisingSchedule && canWork && (
               <Button icon={hasDraft ? RotateCw : Plus} disabled={loading || action.loading} onClick={openDraft}>
                 {action.loading ? 'Opening draft…' : hasDraft ? 'Continue draft' : 'Create draft'}
               </Button>
@@ -228,7 +232,7 @@ export default function StudentRecordSchedulePage() {
             onScheduleChanged={reloadAfterDraftChange}
           />
         )}
-        {canBuildAdvisingSchedule && schedule?.kind === 'advising' && schedule.state === 'draft' && (
+        {canBuildAdvisingSchedule && canWork && schedule?.kind === 'advising' && schedule.state === 'draft' && (
           // Req 75-78. A slot change reloads the schedule in place, so the grid and validation update.
           <DraftCoursesPanel schedule={schedule} onChanged={reloadAfterDraftChange} />
         )}
