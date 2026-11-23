@@ -80,7 +80,8 @@ export default function AdvisingDraftTools({
         canEdit={canEdit}
         onAdded={changed}
       />
-      {scheduleState === 'draft' && scheduleId && (
+      {/* Req 70: the server only lists eligible courses for users who can build the draft. */}
+      {member && scheduleState === 'draft' && scheduleId && (
         <EligibleCoursesPanel
           studentId={student._id}
           scheduleId={scheduleId}
