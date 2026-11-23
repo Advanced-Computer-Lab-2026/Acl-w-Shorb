@@ -69,6 +69,7 @@ function Settlement({ approved, onSettlementChange, documents }) {
   const handledReturn = useRef(false);
   const steps = settlementSteps(request.settlement);
   const banner = settlementMessage(request.settlement);
+  const showBanner = request.installment || !steps.canChoose || request.settlement.status === 'awaiting_payment_choice' && steps.canPay;
 
   const update = (next) => {
     const settlement = afterAction(request.settlement, next);
@@ -77,9 +78,10 @@ function Settlement({ approved, onSettlementChange, documents }) {
   };
   const showPayment = (payment, top = false) => {
     update(payment);
-    setOutcome({
-      ...paymentOutcome(payment),
-      document: payment.status === 'paid' && payment.recordId ? { recordId: payment.recordId, label: 'View receipt' } : null,
+    const message = paymentOutcome(payment);
+    setOutcome(message && {
+      ...message,
+      document: payment.recordStatus === 'succeeded' && payment.recordId ? { recordId: payment.recordId, label: 'View receipt' } : null,
       top,
     });
     setHistoryKey((n) => n + 1);
@@ -135,7 +137,7 @@ function Settlement({ approved, onSettlementChange, documents }) {
     <div className="space-y-6">
       {checking && <Alert variant="notice" icon={RefreshCw}>Checking your card payment with Stripe…</Alert>}
       {outcome?.top && outcomeAlert}
-      {banner && !outcome?.top && (
+      {showBanner && banner && !outcome?.top && (
         <Alert variant={banner.tone}>
           <p className="font-semibold">{banner.title}</p>
           <p className="mt-0.5">{banner.text}</p>
@@ -165,7 +167,7 @@ function Settlement({ approved, onSettlementChange, documents }) {
         />
       )}
       {steps.canPay && <PaymentPanel request={request} isRetry={steps.isRetry} onResult={(payment) => showPayment(payment)} />}
-      {steps.canDefer && (
+      {steps.canDefer && request.installment && (
         <DeferralPanel
           request={request}
           onConfirmed={(result) => {

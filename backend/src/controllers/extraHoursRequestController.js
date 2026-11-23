@@ -36,6 +36,7 @@ function assertRequestId(id) {
   if (!mongoose.isObjectIdOrHexString(id)) throw httpError(400, 'Invalid extra-hours request ID.');
 }
 
+const NO_INSTALLMENT = 'No university installment is configured for this term. Choose Pay now or try again later.';
 const NOT_FOUND = 'Approved extra-hours request not found.';
 
 function settlementSummary(request) {
@@ -315,7 +316,8 @@ export async function chooseMyExtraHoursSettlement(req, res) {
   if (!isUnresolvedSettlement(current)) {
     throw httpError(409, 'This extra-hours request is no longer awaiting a payment choice.');
   }
-  await openTermOf(current);
+  const term = await openTermOf(current);
+  if (option === E.SETTLEMENT_OPTIONS.DEFER && !installmentFor(term)) throw httpError(409, NO_INSTALLMENT);
 
   // Conditional update: a settlement that completed meanwhile is never overwritten.
   const request = await ExtraHoursRequest.findOneAndUpdate(
@@ -351,8 +353,9 @@ export async function confirmMyExtraHoursDeferral(req, res) {
     if (problem) throw httpError(409, problem);
     const term = await openTermOf(request, session);
 
-    const student = await loadStudent(req.user._id, session);
     const installment = installmentFor(term);
+    if (!installment) throw httpError(409, NO_INSTALLMENT);
+    const student = await loadStudent(req.user._id, session);
     const now = new Date();
     const by = personSnapshot(student);
     const previousStatus = request.settlement.status;
