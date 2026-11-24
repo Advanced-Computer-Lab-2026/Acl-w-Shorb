@@ -10,6 +10,7 @@ import Button from '../../components/ui/Button';
 import EmptyState from '../../components/ui/EmptyState';
 import CourseFilterBar from '../../components/courses/CourseFilterBar';
 import CourseTable from '../../components/courses/CourseTable';
+import './CourseCataloguePage.css';
 
 function TableSkeleton() {
   return (
@@ -21,7 +22,7 @@ function TableSkeleton() {
 
 export default function CourseCataloguePage() {
   const catalogue = useCourseCatalogue();
-  const { courses, loading, error, hasFilters, clearFilters, catalogueSearch } = catalogue;
+  const { courses, loading, error, hasFilters, clearFilters, catalogueSearch, pageIndex, goToPage } = catalogue;
   const navigate = useNavigate();
   const location = useLocation();
   const fileInput = useRef(null);
@@ -112,8 +113,7 @@ export default function CourseCataloguePage() {
   } else {
     content = (
       <div aria-busy={loading} className={`space-y-3 transition-opacity ${loading ? 'opacity-60' : ''}`}>
-        <CourseTable courses={courses} catalogueSearch={catalogueSearch} />
-        <p className="text-sm text-gray-500">{courses.length} {courses.length === 1 ? 'course' : 'courses'}</p>
+        <CourseTable courses={courses} catalogueSearch={catalogueSearch} pageIndex={pageIndex} onPageChange={goToPage} />
       </div>
     );
   }
@@ -121,7 +121,7 @@ export default function CourseCataloguePage() {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-3xl font-bold text-gray-900">Course Catalogue</h1>
+        <h1 className="course-catalogue-title">Course Catalogue</h1>
         <div className="flex flex-wrap gap-3">
           <input ref={fileInput} type="file" accept=".csv,text/csv" className="hidden" aria-label="Upload course CSV" onChange={uploadCsv} disabled={importing} />
           <Button variant="secondary" icon={Upload} loading={importing} loadingText="Importing…" onClick={() => fileInput.current?.click()}>Upload CSV</Button>
