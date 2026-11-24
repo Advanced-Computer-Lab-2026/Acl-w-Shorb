@@ -1,8 +1,8 @@
 // Req 116: connect Google Calendar with OAuth and add the processed schedule as weekly events.
 // Open to normal and advising students.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { CalendarCheck, Loader2, RefreshCw, Unplug } from 'lucide-react';
+import { ChevronDown, Unplug } from 'lucide-react';
 import { calendarApi } from '../../api/calendarApi';
 import Button from '../ui/Button';
 import Alert from '../ui/Alert';
@@ -20,7 +20,10 @@ const formatDate = (v) => new Intl.DateTimeFormat(undefined, { dateStyle: 'mediu
 
 export default function CalendarSync() {
   const [params, setParams] = useSearchParams();
-  const sectionRef = useRef(null);
+  const container = useRef(null);
+  const trigger = useRef(null);
+  const panelId = useId();
+  const [expanded, setExpanded] = useState(() => params.get('calendar') === 'connected');
   const [info, setInfo] = useState(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(null); // 'connect' | 'sync'
@@ -34,8 +37,8 @@ export default function CalendarSync() {
     const nextParams = new URLSearchParams(params);
     nextParams.delete('calendar');
     setParams(nextParams, { replace: true, preventScrollReset: true });
-    sectionRef.current?.focus({ preventScroll: true });
-    sectionRef.current?.scrollIntoView({ block: 'start' });
+    container.current?.focus({ preventScroll: true });
+    container.current?.scrollIntoView({ block: 'start' });
   }, [params, setParams]);
 
   useEffect(() => {
@@ -79,6 +82,8 @@ export default function CalendarSync() {
     try {
       const { leftBehind = 0 } = (await calendarApi.disconnect()) || {};
       setInfo({ connected: false, status: null });
+      setExpanded(false);
+      container.current?.focus({ preventScroll: true });
       setConfirmOpen(false);
       setMessage(leftBehind > 0
         ? ['warning', `Disconnected. Access was already revoked, so ${leftBehind} event${leftBehind === 1 ? '' : 's'} this app added could not be removed. Delete them in Google Calendar.`]
@@ -90,57 +95,78 @@ export default function CalendarSync() {
     }
   };
 
-  return (
-    <section
-      ref={sectionRef}
-      tabIndex={-1}
-      aria-labelledby="calendar-sync-heading"
-      className="scroll-mt-24 space-y-4 rounded-2xl border border-gray-200 bg-white p-5 focus:outline-none sm:p-6"
-    >
-      <h2 id="calendar-sync-heading" className="font-semibold text-gray-900">Google Calendar</h2>
+  const warning = info?.status === 'revoked'
+    ? info.lastError || 'Access to your calendar was revoked. Connect it again.'
+    : info?.lastError;
+  const notices = (
+    <>
       {message && <Alert variant={message[0]}>{message[1]}</Alert>}
+      {warning && warning !== message?.[1] && <Alert variant="warning">{warning}</Alert>}
+    </>
+  );
+  const logo = <img src={`${import.meta.env.BASE_URL}google-calendar.png`} alt="" width="18" height="18" className="shrink-0" />;
 
+  return (
+    <div
+      ref={container}
+      tabIndex={-1}
+      className="relative scroll-mt-24"
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || !expanded || confirmOpen) return;
+        event.stopPropagation();
+        setExpanded(false);
+        trigger.current?.focus();
+      }}
+    >
       {loading ? (
-        <div className="flex items-center gap-2 text-sm text-gray-600" role="status">
-          <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin text-indigo-600" />
-          Loading calendar connection…
-        </div>
+        <p className="record-muted flex min-h-11 items-center gap-2 text-sm" role="status">
+          {logo} Checking Google Calendar…
+        </p>
       ) : info?.connected ? (
-        <div className="space-y-4">
-          <div>
-            <p className="break-words text-sm font-medium text-gray-900">Connected as {info.accountEmail || 'Google account'}</p>
-            <p className="mt-1 text-sm text-gray-500">
-              {info.lastSyncedAt ? `Last complete sync ${formatDate(info.lastSyncedAt)}` : 'Not synced yet'}
-              {(info.lastSyncedAt || info.eventCount > 0)
-                && ` · ${info.eventCount} weekly event${info.eventCount === 1 ? '' : 's'} from this app in your calendar`}
-            </p>
+        <>
+          <button
+            ref={trigger}
+            type="button"
+            className="record-action"
+            aria-expanded={expanded}
+            aria-controls={panelId}
+            onClick={() => setExpanded((current) => !current)}
+          >
+            {logo} Google Calendar
+            <ChevronDown aria-hidden="true" className="h-4 w-4" />
+          </button>
+          <div
+            id={panelId}
+            hidden={!expanded}
+            className="absolute right-0 top-full z-20 w-80 max-w-[calc(100vw-2rem)] space-y-3 border border-[var(--record-rule)] bg-white p-4"
+          >
+            {notices}
+            <div>
+              <p className="break-words text-sm font-semibold">Connected as {info.accountEmail || 'Google account'}</p>
+              <p className="record-muted mt-1 text-sm">
+                {info.lastSyncedAt ? `Last synced ${formatDate(info.lastSyncedAt)}` : 'Not synced yet'}
+                {Number.isInteger(info.eventCount) && info.eventCount > 0
+                  && ` · ${info.eventCount} weekly event${info.eventCount === 1 ? '' : 's'}`}
+              </p>
+            </div>
+            <p className="record-muted text-sm">Syncing replaces the events this app added.</p>
+            <div className="flex flex-wrap gap-x-5">
+              <Button className="record-action" onClick={sync} loading={busy === 'sync'} loadingText="Syncing…" disabled={Boolean(busy)}>
+                Sync Google Calendar
+              </Button>
+              <Button className="record-action" onClick={() => { setDisconnectError(null); setConfirmOpen(true); }} disabled={Boolean(busy)}>
+                Disconnect
+              </Button>
+            </div>
           </div>
-          {/* The same text is already shown above right after a failed action; don't repeat it. */}
-          <Alert variant="warning">{info.lastError !== message?.[1] && info.lastError}</Alert>
-          <p className="text-sm text-gray-600">
-            Syncing again replaces the events this app added, so your calendar always matches your current schedule.
-          </p>
-          <div className="flex flex-wrap gap-3">
-            <Button icon={RefreshCw} onClick={sync} loading={busy === 'sync'} loadingText="Syncing…" disabled={Boolean(busy)}>
-              Sync Google Calendar
-            </Button>
-            <Button variant="secondary" icon={Unplug} onClick={() => { setDisconnectError(null); setConfirmOpen(true); }} disabled={Boolean(busy)}>
-              Disconnect
-            </Button>
-          </div>
-        </div>
+        </>
       ) : (
-        <div className="space-y-4">
-          {info?.status === 'revoked' && info.lastError !== message?.[1] && (
-            <Alert variant="warning">{info.lastError || 'Access to your calendar was revoked. Connect it again.'}</Alert>
-          )}
-          <p className="text-sm text-gray-600">
-            Connect your Google account to add your processed schedule as weekly events.
-          </p>
-          <Button icon={CalendarCheck} onClick={connect} loading={busy === 'connect'} loadingText="Opening Google…">
-            Connect Google Calendar
+        <>
+          <Button className="record-action" onClick={connect} loading={busy === 'connect'} loadingText="Opening Google…">
+            {logo} Connect Google Calendar
           </Button>
-        </div>
+          {(message || warning) && <div className="max-w-80 space-y-2">{notices}</div>}
+        </>
       )}
 
       <ConfirmDialog
@@ -155,6 +181,6 @@ export default function CalendarSync() {
       >
         The events this app added will be removed from your Google Calendar, and its access will be revoked.
       </ConfirmDialog>
-    </section>
+    </div>
   );
 }

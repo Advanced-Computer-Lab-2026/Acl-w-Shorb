@@ -1,0 +1,113 @@
+@font-face {
+  font-family: 'Record Inter';
+  src: url('@fontsource/inter/files/inter-latin-400-normal.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Record Inter';
+  src: url('@fontsource/inter/files/inter-latin-600-normal.woff2') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Record Source Serif';
+  src: url('@fontsource/source-serif-4/files/source-serif-4-latin-600-normal.woff2') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+.record-view {
+  --record-ink: #20272e;
+  --record-muted: #53606a;
+  --record-rule: #dddcd7;
+  --record-navy: #121752;
+  --record-navy-hover: #0d1140;
+  --record-tint: #eef0fa;
+  --record-error: #8f2732;
+  --record-control-border: #75818a;
+
+  min-width: 0;
+  padding: 1.5rem 2rem 2rem;
+  background: #fff;
+  color: var(--record-ink);
+  font-family: 'Record Inter', Inter, system-ui, Avenir, Helvetica, Arial, sans-serif;
+}
+
+.record-view .record-header,
+.record-view .record-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem 1.5rem;
+}
+
+.record-view .record-title,
+.record-view .record-heading {
+  font-family: 'Record Source Serif', Georgia, serif;
+  font-weight: 600;
+}
+
+.record-view .record-title { font-size: 2.375rem; line-height: 1.15; }
+.record-view .record-heading { font-size: 1.5rem; line-height: 1.25; }
+.record-view .record-section { margin-top: 2rem; }
+.record-view .record-muted { color: var(--record-muted); }
+.record-view .record-error { color: var(--record-error); }
+.record-view .record-status { margin-top: 1rem; max-width: 65ch; }
+
+.record-view .record-action {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--record-navy);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+
+.record-view .record-action:hover { color: var(--record-navy-hover); text-decoration-thickness: 2px; }
+.record-view .record-action:disabled { color: var(--record-muted); cursor: not-allowed; }
+
+.record-view .record-control {
+  min-height: 2.75rem;
+  max-width: 100%;
+  border: 1px solid var(--record-control-border);
+  border-radius: 0.1875rem;
+  background: #fff;
+  padding: 0.5rem 0.75rem;
+  font-size: 0.875rem;
+}
+
+.record-view .record-control::placeholder { color: var(--record-muted); }
+.record-view :focus-visible { outline: 2px solid var(--record-navy); outline-offset: 2px; }
+.record-view ::selection { background: var(--record-tint); color: var(--record-ink); }
+.record-view .record-scroll { overflow-x: auto; }
+.record-view .record-scroll:focus-visible { outline-offset: -2px; }
+
+.record-view .record-table {
+  width: 100%;
+  text-align: start;
+  font-size: 0.9375rem;
+  border-top: 2px solid var(--record-navy);
+}
+
+.record-view .record-table th,
+.record-view .record-table td {
+  border-bottom: 1px solid var(--record-rule);
+  padding: 0.75rem 0.625rem;
+  vertical-align: top;
+}
+
+.record-view .record-table th { font-weight: 600; }
+.record-view .record-table tr > :first-child { padding-inline-start: 0; }
+.record-view .record-table tr > :last-child { padding-inline-end: 0; }
+.record-view .record-table thead th { color: var(--record-navy); font-size: 0.875rem; }
+.record-view .record-table .record-number { text-align: end; font-variant-numeric: tabular-nums; }
