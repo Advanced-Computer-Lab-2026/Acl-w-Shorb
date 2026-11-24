@@ -9,7 +9,7 @@ import errorMessage, { toProblem } from '../../../utils/errorMessage';
 import { ProblemText } from '../../ui/ProblemAlert';
 import { SLOT_TYPES, SLOT_TYPE_LABELS } from '../../../constants/courseOfferings';
 import { controlClass, fieldLabelClass, textLinkClass } from '../../ui/oxford';
-import { StepFooter, StepHeading } from './StepRail';
+import { StepFooter, StepHeading } from '../../ui/StepRail';
 
 const hoursText = (course) => SLOT_TYPES
   .filter((t) => course.contactHours?.[t] > 0)

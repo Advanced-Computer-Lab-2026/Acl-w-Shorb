@@ -8,7 +8,7 @@ import { ProblemText } from '../../ui/ProblemAlert';
 import InstructorsEditor from '../InstructorsEditor';
 import { instructorsPayload, toInstructorRows, validateInstructors } from '../offeringForm';
 import { courseSlotTypes } from '../../../constants/courseOfferings';
-import { StepHeading } from './StepRail';
+import { StepHeading } from '../../ui/StepRail';
 
 const keyOf = (rows) => rows.map((r) => r.instructorId || r.fullName).sort().join(',');
 

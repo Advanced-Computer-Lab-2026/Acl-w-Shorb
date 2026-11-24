@@ -2,11 +2,13 @@
 // Like PasswordInput, onChange receives the new value, not the event.
 import { useId } from 'react';
 import { ChevronDown } from 'lucide-react';
+import { controlClass, fieldLabelClass } from './oxford';
 import './FormFields.css';
 
 function fieldClasses(error, hasIcon, appearance) {
   const padding = hasIcon ? 'pl-10' : 'pl-3';
   if (appearance === 'filter') return `filter-field__control ${padding}`;
+  if (appearance === 'portal') return `${controlClass(Boolean(error))} ${hasIcon ? 'pl-10' : ''}`;
 
   return `block w-full ${padding} py-3 bg-white border rounded-xl text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:border-transparent transition-all disabled:bg-gray-100 ${
     error ? 'border-red-300 focus:ring-red-500' : 'border-gray-200 focus:ring-indigo-500'
@@ -20,8 +22,8 @@ function Field({ label, icon: Icon, error, hint, appearance, children }) {
   const message = error || hint;
 
   return (
-    <div className={appearance === 'filter' ? 'filter-field' : 'space-y-2'}>
-      <label htmlFor={id} className="text-sm font-semibold text-gray-700 block">{label}</label>
+    <div className={appearance === 'filter' ? 'filter-field' : appearance === 'portal' ? 'space-y-1' : 'space-y-2'}>
+      <label htmlFor={id} className={appearance === 'portal' ? fieldLabelClass : 'text-sm font-semibold text-gray-700 block'}>{label}</label>
       <div className="relative group">
         {Icon && (
           <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-gray-400 group-focus-within:text-indigo-600 transition-colors">
@@ -30,7 +32,7 @@ function Field({ label, icon: Icon, error, hint, appearance, children }) {
         )}
         {children({ id, 'aria-invalid': Boolean(error), 'aria-describedby': message ? messageId : undefined })}
       </div>
-      {message && <p id={messageId} className={`text-sm ${error ? 'text-red-600' : 'text-gray-500'}`}>{message}</p>}
+      {message && <p id={messageId} className={`text-sm ${appearance === 'portal' ? (error ? 'text-maroon' : 'text-muted') : (error ? 'text-red-600' : 'text-gray-500')}`}>{message}</p>}
     </div>
   );
 }

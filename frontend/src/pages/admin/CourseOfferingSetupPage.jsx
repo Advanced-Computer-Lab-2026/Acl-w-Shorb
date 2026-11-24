@@ -10,7 +10,7 @@ import {
 import { ArrowLeft } from 'lucide-react';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
 import { ProblemText } from '../../components/ui/ProblemAlert';
-import StepRail, { StepFooter } from '../../components/offerings/setup/StepRail';
+import { StepFooter, StepNavigation } from '../../components/ui/StepRail';
 import CourseStep, { CourseSummaryStep } from '../../components/offerings/setup/CourseStep';
 import GroupsStep from '../../components/offerings/setup/GroupsStep';
 import StaffStep from '../../components/offerings/setup/StaffStep';
@@ -44,26 +44,6 @@ function Header({
   );
 }
 
-// The steps in a row above the form; below lg they fold into one line ("Step 3 of 7 · Teaching staff")
-// that opens the full list.
-function Steps({
-  steps, current, onSelect, disabled,
-}) {
-  const index = steps.findIndex((s) => s.key === current);
-  return (
-    <>
-      <details className="border-y border-rule lg:hidden">
-        <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-ink">
-          Step {index + 1} of {steps.length} · {steps[index]?.label}
-          <span className="ml-auto font-normal text-indigo-600 underline underline-offset-4">All steps</span>
-        </summary>
-        <div className="pb-4"><StepRail steps={steps} current={current} onSelect={onSelect} disabled={disabled} orientation="vertical" /></div>
-      </details>
-      <div className="hidden lg:block"><StepRail steps={steps} current={current} onSelect={onSelect} disabled={disabled} /></div>
-    </>
-  );
-}
-
 /** /admin/offerings/new: step 1 only; the other steps open once the draft exists. */
 function NewOffering() {
   const navigate = useNavigate();
@@ -93,7 +73,7 @@ function NewOffering() {
     <div className="space-y-8">
       <Header backTo={backTo} title="New course offering" meta="Saved as a draft after the first step. Stop whenever you like and continue later." />
       <div className="space-y-10">
-        <Steps steps={steps} current="course" onSelect={() => {}} disabled />
+        <StepNavigation steps={steps} current="course" onSelect={() => {}} disabled />
         <section aria-labelledby="step-heading" className="min-w-0">
           {terms.error && (
             <p role="alert" className="flex flex-wrap items-center gap-x-3 text-maroon">
@@ -277,7 +257,7 @@ function ExistingSetup({ id, step }) {
       />
 
       <div className="space-y-10">
-        <Steps steps={steps} current={current} onSelect={goStep} disabled={leaving} />
+        <StepNavigation steps={steps} current={current} onSelect={goStep} disabled={leaving} />
         <section aria-labelledby="step-heading" className="min-w-0 space-y-6">
           {notice && <p role="status" className="font-semibold text-emerald-800">{notice}</p>}
           {content}

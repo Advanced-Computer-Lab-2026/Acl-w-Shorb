@@ -5,7 +5,7 @@ import { courseOfferingApi } from '../../../api/courseOfferingApi';
 import { toProblem } from '../../../utils/errorMessage';
 import { ProblemText } from '../../ui/ProblemAlert';
 import EligibleGroupsEditor from '../EligibleGroupsEditor';
-import { StepHeading } from './StepRail';
+import { StepHeading } from '../../ui/StepRail';
 
 const keyOf = (groups) => groups.map((g) => `${g.major}|${g.semester}`).sort().join(',');
 
