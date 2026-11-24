@@ -50,13 +50,13 @@ test('financial records list is limited to coordinators and administrators', asy
     assert.equal(financialRecords[1].student.fullName, 'Omar');
     assert.equal(financialRecords[1].status, 'outstanding');
   }
-  t.mock.method(Student, 'findOne', () => ({ select: () => ({ lean: async () => null }) }));
+  t.mock.method(Student, 'distinct', async () => []);
   const filtered = await fetch(`${url}?search=DEF-1&settlementOption=defer_to_installment&status=outstanding&dateFrom=2026-02-01&dateTo=2026-02-01`, { headers: { cookie } });
   assert.equal(filtered.status, 200);
   assert.equal(lastFilter.kind, 'deferred_charge');
   assert.equal(lastFilter.status, 'outstanding');
   const [dates, search] = lastFilter.$and;
-  assert.deepEqual(search.$or.find((c) => c.reference).reference, { $in: ['DEF-1'] });
+  assert.deepEqual(search.$or.find((c) => c.reference).reference, { $regex: 'DEF-1', $options: 'i' });
   assert.equal(dates.$or.length, 3);
   for (const query of ['status=unknown', 'settlementOption=wallet', 'dateFrom=2026-02-30', 'dateFrom=2026-02-02&dateTo=2026-02-01', 'search=one&search=two', 'page=0', 'pageSize=1000']) {
     assert.equal((await fetch(`${url}?${query}`, { headers: { cookie } })).status, 400, query);

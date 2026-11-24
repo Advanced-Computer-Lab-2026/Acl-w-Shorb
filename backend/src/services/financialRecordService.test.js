@@ -4,31 +4,43 @@ import assert from 'node:assert/strict';
 import { FinancialRecord, Student } from '../models/index.js';
 import { buildFinancialRecordFilter, cairoDayStart, getFinancialRecords } from './financialRecordService.js';
 
-const noStudent = (t) => t.mock.method(Student, 'findOne', () => ({ select: () => ({ lean: async () => null }) }));
+const noStudent = (t) => t.mock.method(Student, 'distinct', async () => []);
 const branch = (filter, key) => filter.$and.flatMap((part) => part.$or).find((cond) => key in cond);
 
-test('R99: search is an exact match on student ID and both reference types', async (t) => {
-  const studentId = '000000000000000000000001';
-  t.mock.method(Student, 'findOne', (query) => {
-    assert.deepEqual(query, { studentId: '58-1106' }, 'exact, indexed lookup instead of a regex scan');
-    return { select: () => ({ lean: async () => ({ _id: studentId }) }) };
+test('R99: a partial student ID matches snapshots and all matching student accounts', async (t) => {
+  const studentIds = ['000000000000000000000001', '000000000000000000000002'];
+  const match = { $regex: '58-1', $options: 'i' };
+  t.mock.method(Student, 'distinct', async (key, query) => {
+    assert.equal(key, '_id');
+    assert.deepEqual(query, { studentId: match });
+    return studentIds;
   });
-  const filter = await buildFinancialRecordFilter({ search: ' 58-1106 ' });
-  assert.equal(branch(filter, 'studentSnapshot.studentId')['studentSnapshot.studentId'], '58-1106');
-  assert.equal(branch(filter, 'student').student, studentId);
-  assert.deepEqual(branch(filter, 'reference').reference, { $in: ['58-1106'] });
-  assert.equal(filter.$and[0].$or.length, 4); // Non-ObjectId searches never cause a cast error.
+  const filter = await buildFinancialRecordFilter({ search: ' 58-1 ' });
+  assert.deepEqual(branch(filter, 'studentSnapshot.studentId')['studentSnapshot.studentId'], match);
+  assert.deepEqual(branch(filter, 'student').student, { $in: studentIds });
+  assert.equal(branch(filter, '$expr'), undefined);
 });
 
-test('R99: a partial ID or year does not match other records; lower-case references are found', async (t) => {
+test('R99: partial references are case-insensitive and treat regex characters literally', async (t) => {
   noStudent(t);
-  const partial = await buildFinancialRecordFilter({ search: '58-1' });
-  assert.equal(branch(partial, 'studentSnapshot.studentId')['studentSnapshot.studentId'], '58-1');
-  assert.ok(!JSON.stringify(partial).includes('$regex'), 'no substring matching');
+  const filter = await buildFinancialRecordFilter({ search: 'eF.[1]' });
+  const match = { $regex: 'eF\\.\\[1\\]', $options: 'i' };
+  assert.deepEqual(branch(filter, 'reference').reference, match);
+  assert.deepEqual(branch(filter, 'payment.gatewayTransactionId')['payment.gatewayTransactionId'], match);
+  assert.equal(branch(filter, '$expr'), undefined);
+});
 
-  const lower = await buildFinancialRecordFilter({ search: 'def-2025-000301' });
-  assert.deepEqual(branch(lower, 'reference').reference.$in, ['def-2025-000301', 'DEF-2025-000301']);
-  assert.deepEqual(branch(lower, 'payment.gatewayTransactionId')['payment.gatewayTransactionId'].$in, ['def-2025-000301', 'DEF-2025-000301']);
+test('R99: a partial request ID can match within the ObjectId string', async (t) => {
+  noStudent(t);
+  const filter = await buildFinancialRecordFilter({ search: 'AbC123' });
+  const expression = branch(filter, '$expr').$expr;
+  assert.deepEqual(expression.$regexMatch, {
+    input: { $convert: { input: '$extraHoursRequest', to: 'string', onNull: '', onError: '' } },
+    regex: 'AbC123',
+    options: 'i',
+  });
+  const query = FinancialRecord.find(filter);
+  assert.deepEqual(query.cast().$and[0].$or.at(-1).$expr, expression);
 });
 
 test('R100: request ID search combines with settlement, status, and inclusive Cairo dates', async (t) => {

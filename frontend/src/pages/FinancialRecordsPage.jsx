@@ -167,7 +167,7 @@ export default function FinancialRecordsPage() {
           <div>
             <label htmlFor="financial-search" className={labelClass}>Search records</label>
             <input id="financial-search" type="search" maxLength={200} className={`${inputClass()} mt-2`} value={filters.search} onChange={(event) => updateFilter('search', event.target.value)} placeholder="Student ID, request ID or reference" aria-describedby="financial-search-help" />
-            <p id="financial-search-help" className="mt-2 text-sm text-gray-600">Enter a full student ID (e.g. 58-2210), full request ID, transaction reference or deferred-charge reference.</p>
+            <p id="financial-search-help" className="mt-2 text-sm text-gray-600">Enter all or part of a student ID, request ID, transaction reference or deferred-charge reference.</p>
           </div>
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <div className="min-w-0"><label htmlFor="financial-date-from" className={labelClass}>From date</label><input id="financial-date-from" type="date" className={`${inputClass()} mt-2 min-w-0`} value={filters.dateFrom} max={filters.dateTo || undefined} onChange={(event) => updateFilter('dateFrom', event.target.value)} /></div>
@@ -188,7 +188,7 @@ export default function FinancialRecordsPage() {
         {error ? (
           <div role="alert" className="px-5 py-10"><h2 className="font-semibold text-gray-900">Unable to load financial records</h2><p className="mt-2 text-gray-600">{error}</p></div>
         ) : !loading && records.length === 0 ? (
-          <div className="px-5 py-12"><h2 className="text-lg font-semibold text-gray-900">{hasFilters ? 'No records match your filters' : 'No financial records yet'}</h2><p className="mt-2 text-gray-600">{hasFilters ? 'Check the full ID or reference, widen the date range, or clear the filters.' : 'Extra-hours payment attempts and deferred charges will appear here once recorded.'}</p></div>
+          <div className="px-5 py-12"><h2 className="text-lg font-semibold text-gray-900">{hasFilters ? 'No records match your filters' : 'No financial records yet'}</h2><p className="mt-2 text-gray-600">{hasFilters ? 'Try a shorter ID or reference, widen the date range, or clear the filters.' : 'Extra-hours payment attempts and deferred charges will appear here once recorded.'}</p></div>
         ) : !loading && (
           <>
             <div className="hidden overflow-x-auto lg:block">

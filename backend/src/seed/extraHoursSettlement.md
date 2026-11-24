@@ -84,12 +84,13 @@ Use `eh.coordinator@guc.edu.eg` and `eh.administrator@guc.edu.eg`. Both roles sh
 
    | Search value | Expected results |
    | --- | --- |
-   | `98-98206` | Three records for the processed student |
-   | The full request ID printed for `eh.processed@student.guc.edu.eg` | The same three records, all with that request ID |
-   | `TXN-EH-PROCESSED` or `pi_eh_staff_processed` | Only the gateway payment |
+   | `98-98206` or `98206` | Three records for the processed student |
+   | The full request ID printed for `eh.processed@student.guc.edu.eg` | The same three records, all with that request ID. Try its last 12 characters to check substring matching. |
+   | `TXN-EH-PROCESSED` or `staff_processed` | Only the gateway payment |
    | `  txN-eh-refund  ` | Only the wallet payment |
-   | `DEF-EH-VOID` | Only the outstanding deferred charge |
-   | `98-9820`, `TXN-EH`, or an unknown full reference | No results, with **Export CSV** disabled |
+   | `DEF-EH-VOID` or `eh-void` | Only the outstanding deferred charge |
+   | `eh-export` | 201 failed attempts across multiple pages |
+   | `NO-MATCH-9988` or `.*` | No results, with **Export CSV** disabled |
 
 3. Search for `98-98206`. Open the gateway payment by clicking the reference or by using Tab and Enter on the reference link. Verify the student, request, term, two courses, attempt 3, gateway reference, paid date, amount, and status history. Use **Back to financial records** and verify the search is still applied. Open the earlier failed attempt and verify the failure reason and absence of reversal controls.
 4. Open `DEF-EH-VOID` from its filtered result. Verify the confirmed date, installment name, installment due date, document number, and **Outstanding** status. As Administrator, open the same detail URL directly and verify it matches. A valid-looking unused detail ID such as `000000000000000000000000` should give **Financial record not found**.
@@ -103,7 +104,7 @@ Use `eh.coordinator@guc.edu.eg` and `eh.administrator@guc.edu.eg`. Both roles sh
    - `DEF-EH-VOID` is included using its **Confirmed** date. The creation date and installment due date are different.
    - `TXN-EH-EXPORT-001` is included at Cairo midnight using its **Created** date. `TXN-EH-BEFORE` and `TXN-EH-AFTER` are excluded.
 3. Clear the search and test open-ended ranges. With only **From date** set to the printed date, expect 210 records, including `TXN-EH-AFTER`. With only **To date** set to that date, expect 210 records, including `TXN-EH-BEFORE`. An end date earlier than the start should be blocked by the form. The same invalid range sent to the API should return 400.
-4. Set the search to `98-98209`, both dates to the printed date, settlement option to **Pay now**, and status to **Failed**. Apply the filters. Expect **201 matches** over five pages. Click **Next** through to the fifth page, which should contain only `TXN-EH-EXPORT-001`. Open it and use **Back to financial records**. Verify the page and all filters are restored.
+4. Set the search to `98209`, both dates to the printed date, settlement option to **Pay now**, and status to **Failed**. Apply the filters. Expect **201 matches** over five pages. Click **Next** through to the fifth page, which should contain only `TXN-EH-EXPORT-001`. Open it and use **Back to financial records**. Verify the page and all filters are restored.
 5. On that fifth page, edit the search field to a nonexistent ID without clicking **Apply filters**. Click **Export CSV**. Verify the downloaded CSV contains **201 data rows**, all for `98-98209`, and exactly one row for each reference from `TXN-EH-EXPORT-001` through `TXN-EH-EXPORT-201`. The before, after, and initiated references should be absent. Check the Arabic name, its literal quote marks and comma, the request ID, EGP amount, settlement option, Cairo date, and **Failed** status. This exercises both the 50-row UI page and the 200-row export fetch limit.
 6. As Administrator, filter for `DEF-EH-SETTLED` and export. Verify one data row with **Settled** status, the deferred settlement option, and the deferred-charge reference. Apply a search that returns no results and confirm export becomes unavailable.
 
