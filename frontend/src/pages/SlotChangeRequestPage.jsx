@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import PageShell from '../components/PageShell';
+import FullPageLoader from '../components/FullPageLoader';
 import SlotChangeSchedule from '../components/student/SlotChangeSchedule';
 import Button from '../components/ui/Button';
 import { SelectField } from '../components/ui/FormFields';
@@ -215,6 +216,8 @@ export default function SlotChangeRequestPage() {
       }}
     />
   );
+
+  if (loading) return <FullPageLoader />;
 
   if (deadlinePassed) {
     return (
