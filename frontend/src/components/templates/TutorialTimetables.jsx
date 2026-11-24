@@ -1,102 +1,91 @@
-// Reqs 28-30: a template's timetables, one per tutorial. Tabs pick the tutorial; below it are its
-// courses with their lecture, tutorial and lab, and the weekly grid students in that tutorial get.
+// Reqs 28-30: a template's timetables, one per tutorial. A segmented switch picks the tutorial; below it are the
+// week that tutorial's students get, and (folded) the slot each course gives them.
 import { useState } from 'react';
-import { AlertCircle } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import ScheduleGrid from '../ScheduleGrid';
+import { StatusFilter } from '../requests/RequestList';
 import { SLOT_TYPE_LABELS } from '../../constants/courseOfferings';
 import {
   COMPONENTS, meetingsText, toGridEvents, tutorialAsChosen, tutorialName,
 } from './templateForm';
 
+const th = 'px-3 py-3 text-left text-sm font-semibold text-indigo-600 first:pl-1 last:pr-1';
+const td = 'px-3 py-3 align-top first:pl-1 last:pr-1';
+
 function SectionCell({ section }) {
-  if (!section) return <span className="text-gray-400">—</span>;
+  if (!section) return <span className="text-muted">—</span>;
   return (
-    <div>
-      <p className="font-semibold text-gray-900">{section.label}</p>
-      <p className="text-gray-500">{meetingsText(section)}</p>
-      {section.instructor && <p className="text-xs text-gray-500">{section.instructor}</p>}
-    </div>
+    <>
+      <span className="block font-semibold text-ink">{section.label}</span>
+      <span className="block text-sm text-ink">{meetingsText(section)}</span>
+      {section.instructor && <span className="block text-sm text-muted">{section.instructor}</span>}
+    </>
   );
 }
 
 const seatsText = (n) => (n == null ? '' : `${n} seat${n === 1 ? '' : 's'} left`);
 
-/**
- * tutorials: [{ number, seatsLeft, courses }]; issues: the template's validation issues (a tutorial
- * with a blocking one is marked); description: the line under the title.
- */
-export default function TutorialTimetables({ tutorials, issues = [], description }) {
+/** tutorials: [{ number, seatsLeft, courses }]; issues: the template's validation issues (a tutorial with a blocking one is marked). */
+export default function TutorialTimetables({ tutorials, issues = [] }) {
   const [picked, setPicked] = useState(null);
   const current = tutorials.find((t) => t.number === picked) || tutorials[0];
   const hasProblem = (n) => issues.some((i) => i.blocking && (i.tutorialNumber ?? null) === n);
-  const events = toGridEvents(tutorialAsChosen(current));
+  const events = current ? toGridEvents(tutorialAsChosen(current)) : [];
 
   return (
-    <section className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm" aria-labelledby="tutorial-timetables">
-      <div className="border-b border-gray-100 p-5">
-        <h2 id="tutorial-timetables" className="font-semibold text-gray-900">Tutorials and weekly timetables</h2>
-        <p className="mt-1 text-sm text-gray-500">{description}</p>
+    <section aria-labelledby="tutorial-timetables" className="space-y-4">
+      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+        <h2 id="tutorial-timetables" className="font-serif text-2xl font-semibold text-ink">Tutorials</h2>
         {tutorials.length > 1 && (
-          <div className="mt-4 flex flex-wrap gap-2" role="tablist" aria-label="Tutorials">
-            {tutorials.map((t) => {
-              const active = t.number === current?.number;
-              return (
-                <button
-                  key={t.number ?? 'none'}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setPicked(t.number)}
-                  className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
-                    active ? 'border-indigo-600 bg-indigo-50 text-indigo-700' : 'border-gray-200 text-gray-700 hover:bg-gray-50'
-                  }`}
-                >
-                  {hasProblem(t.number) && <AlertCircle className="h-4 w-4 text-red-600" aria-label="Has a problem" />}
-                  {tutorialName(t.number)}
-                  {t.seatsLeft != null && <span className="font-normal text-gray-500">· {seatsText(t.seatsLeft)}</span>}
-                </button>
-              );
-            })}
-          </div>
+          <StatusFilter
+            label="Tutorial"
+            options={tutorials.map((t) => ({ value: String(t.number), label: `${tutorialName(t.number)}${hasProblem(t.number) ? ' (needs fixing)' : ''}` }))}
+            value={String(current?.number)}
+            onChange={(value) => setPicked(Number(value))}
+          />
         )}
       </div>
 
       {!current ? (
-        <p className="py-10 text-center text-sm text-gray-400">No tutorials yet.</p>
+        <p className="border-y border-rule py-4 text-muted">No tutorials yet.</p>
       ) : (
         <>
+          <p className="text-muted">
+            <span className="font-semibold text-ink">{tutorialName(current.number)}</span>
+            {current.seatsLeft != null && ` · ${seatsText(current.seatsLeft)}, the fewest in any of its slots`}
+          </p>
+          {events.length
+            ? <div className="overflow-x-auto border-x border-b border-rule bg-white"><ScheduleGrid events={events} /></div>
+            : <p className="border-y border-rule py-4 text-muted">No slots yet.</p>}
+          {/* The grid already shows every class; the slot list (with instructors) is there when needed. */}
+          <details className="group">
+            <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1.5 text-sm font-semibold text-indigo-600 marker:hidden">
+              <ChevronRight aria-hidden="true" className="h-4 w-4 transition-transform group-open:rotate-90" />
+              Slot details by course
+            </summary>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[48rem] divide-y divide-gray-200 text-sm">
-              <caption className="sr-only">{tutorialName(current.number)}</caption>
-              <thead className="whitespace-nowrap bg-indigo-900 text-left text-xs font-medium uppercase tracking-wider text-white">
-                <tr>
-                  <th scope="col" className="py-3 pl-5 pr-4">Course</th>
-                  {COMPONENTS.map((t) => <th key={t} scope="col" className="px-4 py-3">{SLOT_TYPE_LABELS[t]}</th>)}
+            <table className="w-full min-w-[44rem] border-t-2 border-indigo-600 text-[15px]">
+              <caption className="sr-only">{tutorialName(current.number)}: each course&apos;s lecture, tutorial and lab</caption>
+              <thead>
+                <tr className="border-b border-[#75818a]">
+                  <th scope="col" className={th}>Course</th>
+                  {COMPONENTS.map((t) => <th key={t} scope="col" className={th}>{SLOT_TYPE_LABELS[t]}</th>)}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-100 bg-white">
+              <tbody>
                 {current.courses.map(({ course, sections }) => (
-                  <tr key={course.id} className="align-top">
-                    <td className="py-4 pl-5 pr-4">
-                      <p className="font-semibold text-gray-900">{course.code}</p>
-                      <p className="text-gray-500">{course.name}</p>
-                      {course.creditHours != null && <p className="text-xs text-gray-500">{course.creditHours} credit hours</p>}
+                  <tr key={course.id} className="border-b border-rule">
+                    <td className={`${td} min-w-[12rem]`}>
+                      <span className="font-semibold text-ink">{course.code}</span> <span className="text-ink">{course.name}</span>
+                      {course.creditHours != null && <span className="block text-sm text-muted">{course.creditHours} credit hours</span>}
                     </td>
-                    {COMPONENTS.map((t) => <td key={t} className="px-4 py-4"><SectionCell section={sections?.[t]} /></td>)}
+                    {COMPONENTS.map((t) => <td key={t} className={td}><SectionCell section={sections?.[t]} /></td>)}
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-          <div className="border-t border-gray-100 p-5">
-            <h3 className="text-sm font-semibold text-gray-900">
-              {tutorialName(current.number)} week
-              {current.seatsLeft != null && <span className="font-normal text-gray-500"> · {seatsText(current.seatsLeft)} (the fewest in any of its slots)</span>}
-            </h3>
-            <div className="mt-3">
-              {events.length ? <ScheduleGrid events={events} /> : <p className="py-8 text-center text-sm text-gray-400">No slots yet.</p>}
-            </div>
-          </div>
+          </details>
         </>
       )}
     </section>

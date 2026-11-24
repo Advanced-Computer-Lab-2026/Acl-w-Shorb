@@ -3,7 +3,7 @@ import { BookOpen, Loader2, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { scheduleApi } from '../../api/scheduleApi';
 import { advisingApi } from '../../api/advisingApi';
 import Alert from '../ui/Alert';
-import Button from '../ui/Button';
+import Button from '../ui/OxfordButton';
 import errorMessage from '../../utils/errorMessage';
 
 export default function EligibleCoursesPanel({
@@ -59,11 +59,11 @@ export default function EligibleCoursesPanel({
 
   const { loading, data, error } = result;
   return (
-    <section aria-labelledby="eligible-courses-title" className="space-y-4 rounded-xl border border-gray-200 bg-white p-5 sm:p-6">
+    <section aria-labelledby="eligible-courses-title" className="space-y-4 border-t border-rule pt-8">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h3 id="eligible-courses-title" className="text-lg font-semibold text-gray-900">Other eligible courses</h3>
-          <p className="mt-1 text-sm text-gray-500">
+          <h3 id="eligible-courses-title" className="font-serif text-2xl font-semibold text-ink">Other eligible courses</h3>
+          <p className="mt-1 text-sm text-muted">
             Published courses for {data?.term?.name || 'this schedule term'} that match the student’s progression and prerequisites.
           </p>
         </div>
@@ -83,15 +83,15 @@ export default function EligibleCoursesPanel({
       <Alert variant="error">{actionError}</Alert>
 
       {optionalItems.length > 0 && (
-        <div className="space-y-3 border-b border-gray-100 pb-4">
-          <h4 className="text-sm font-semibold text-gray-900">Non-mandatory courses in this draft</h4>
-          <ul className="divide-y divide-gray-100">
+        <div className="space-y-3 border-b border-rule pb-4">
+          <h4 className="text-sm font-semibold text-ink">Non-mandatory courses in this draft</h4>
+          <ul className="divide-y divide-rule">
             {optionalItems.map((item) => (
               <li key={item.id} className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
                 <div className="min-w-0">
-                  <p className="font-semibold text-gray-900">{item.courseCode}</p>
-                  {item.courseName && <p className="mt-1 text-sm text-gray-600">{item.courseName}</p>}
-                  <p className="mt-1 text-xs text-gray-500">{item.creditHours} credit hours</p>
+                  <p className="font-semibold text-ink">{item.courseCode}</p>
+                  {item.courseName && <p className="mt-1 text-sm text-muted">{item.courseName}</p>}
+                  <p className="mt-1 text-xs text-muted">{item.creditHours} credit hours</p>
                 </div>
                 <Button
                   variant="danger"
@@ -109,7 +109,7 @@ export default function EligibleCoursesPanel({
       )}
 
       {loading ? (
-        <div role="status" className="flex items-center gap-2 py-4 text-sm text-gray-500">
+        <div role="status" className="flex items-center gap-2 py-4 text-sm text-muted">
           <Loader2 aria-hidden="true" className="h-5 w-5 animate-spin" />Checking course eligibility…
         </div>
       ) : error ? (
@@ -127,20 +127,20 @@ export default function EligibleCoursesPanel({
           </button>
         </Alert>
       ) : data.courses.length ? (
-        <ul className="divide-y divide-gray-100">
+        <ul className="divide-y divide-rule">
           {data.courses.map((course) => (
             <li key={course.id} className="flex flex-wrap items-center justify-between gap-3 py-4 first:pt-0 last:pb-0">
               <BookOpen aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-indigo-600" />
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-                  <span className="font-semibold text-gray-900">{course.code}</span>
-                  <span className="text-sm text-gray-700">{course.name}</span>
+                  <span className="font-semibold text-ink">{course.code}</span>
+                  <span className="text-sm text-ink">{course.name}</span>
                 </div>
-                <p className="mt-1 text-xs text-gray-500">
+                <p className="mt-1 text-xs text-muted">
                   {course.creditHours} credit hours · {course.courseType} · Recommended semester {course.recommendedSemester}
                 </p>
                 {course.prerequisites.length > 0 && (
-                  <p className="mt-1 text-xs text-gray-500">
+                  <p className="mt-1 text-xs text-muted">
                     Prerequisites: {course.prerequisites.map((prerequisite) => prerequisite.code).join(', ')}
                   </p>
                 )}
@@ -157,9 +157,9 @@ export default function EligibleCoursesPanel({
           ))}
         </ul>
       ) : (
-        <div role="status" className="rounded-lg border border-dashed border-gray-300 px-5 py-8 text-center">
-          <h4 className="font-semibold text-gray-900">No other courses are eligible</h4>
-          <p className="mt-2 text-sm text-gray-500">
+        <div role="status" className="py-2">
+          <h4 className="font-semibold text-ink">No other courses are eligible</h4>
+          <p className="mt-2 text-sm text-muted">
             Completed, mandatory, already selected, unpublished, out-of-season, future-semester, and prerequisite-blocked courses are not listed.
           </p>
         </div>

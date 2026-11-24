@@ -4,10 +4,13 @@
 //   FilterBar     search + Advisor, "More filters" for the rest (dates, settlement), chips for hidden filters
 //   RequestTable  Student · Request · Advisor · Submitted · Status; the whole row opens the request
 //   Pager         Previous / Next with "Page x of y"
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronDown, Loader2, Search, X } from 'lucide-react';
-import { controlClass, textLinkClass } from '../ui/oxford';
+import { textLinkClass } from '../ui/oxford';
+import SharedFilterBar from '../ui/FilterBar';
+import { SelectField, TextField } from '../ui/FormFields';
+import './RequestList.css';
 
 export function StatusFilter({ label = 'Status', options, value, onChange }) {
   return (
@@ -32,47 +35,54 @@ export function StatusFilter({ label = 'Status', options, value, onChange }) {
   );
 }
 
+// Built on the shared filter bar (components/ui/FilterBar.jsx): search on the left, the criteria grid on the right,
+// "More filters" and "Clear filters" underneath. Opening "More filters" adds the less-used filters to the same grid;
+// while it is closed, the ones that are set show as removable chips.
 // search: { value, onChange, label, placeholder }; advisor: { value, onChange, options, error, onRetry } (optional)
 // fields: extra always-visible filters; more: filters behind "More filters"; chips: [{ key, label, onRemove }]
-export function FilterBar({ status, search, advisor, fields, more, moreCount = 0, chips = [], canClear, onClear, dateError }) {
-  const searchId = useId();
-  const advisorId = useId();
-  const moreId = useId();
+// statusBelow: the status row sits under the filter box (the standard on every list); false puts it above.
+export function FilterBar({ status, statusBelow = true, search, advisor, fields, more, moreCount = 0, chips = [], canClear, onClear, dateError, label = 'Filters' }) {
   const [open, setOpen] = useState(moreCount > 0);
   const hiddenChips = open ? [] : chips;
+  const clearButton = (
+    <button type="button" onClick={onClear} disabled={!canClear} aria-hidden={!canClear} tabIndex={canClear ? 0 : -1} className={`${textLinkClass} ml-auto ${canClear ? '' : 'invisible'}`}>Clear filters</button>
+  );
 
   return (
-    <div className="space-y-4">
-      {status}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-        {search && (
-          <div className="min-w-[16rem] flex-[2_1_20rem]">
-            {/* The placeholder says what to type; the label stays for screen readers. */}
-            <label htmlFor={searchId} className="sr-only">{search.label || 'Search'}</label>
-            <div className="relative">
-              <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
-              <input id={searchId} type="search" maxLength={search.maxLength || 100} value={search.value} onChange={(event) => search.onChange(event.target.value)} placeholder={search.placeholder} className={`${controlClass()} pl-9`} />
-            </div>
-          </div>
+    <div className="list-filters space-y-3">
+      {!statusBelow && status}
+      <SharedFilterBar
+        label={label}
+        search={search && (
+          <TextField
+            appearance="filter"
+            type="search"
+            icon={Search}
+            label={search.label || 'Search'}
+            maxLength={search.maxLength || 100}
+            value={search.value}
+            onChange={search.onChange}
+            placeholder={search.placeholder}
+          />
         )}
-        {advisor && (
-          <div className="min-w-[12rem] flex-[1_1_14rem]">
-            <label htmlFor={advisorId} className="sr-only">Advisor</label>
-            <select id={advisorId} value={advisor.value} onChange={(event) => advisor.onChange(event.target.value)} className={controlClass()}>
-              <option value="">All advisors</option>
-              {advisor.options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-            </select>
-          </div>
-        )}
-        {fields}
-        {more && (
-          <button type="button" aria-expanded={open} aria-controls={moreId} onClick={() => setOpen((value) => !value)} className={textLinkClass}>
-            More filters{moreCount > 0 ? ` (${moreCount})` : ''}
+        // Clear filters is our own button, always laid out and only shown when something is set, so the box keeps
+        // one height. With "More filters" it shares that toggle's line; without it, it ends the filter row itself,
+        // so a box with only a few filters stays one row tall.
+        secondaryControls={more && <>
+          <button type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)} className={textLinkClass}>
+            {open ? 'Fewer filters' : `More filters${moreCount > 0 ? ` (${moreCount})` : ''}`}
             <ChevronDown aria-hidden="true" className={`h-4 w-4 transition-transform ${open ? 'rotate-180' : ''}`} />
           </button>
-        )}
-      </div>
-      {more && open && <div id={moreId} className="flex flex-wrap items-start gap-x-4 gap-y-3 [&>*]:w-full sm:[&>*]:w-52">{more}</div>}
+          {clearButton}
+        </>}
+      >
+        {advisor && <SelectField appearance="filter" label="Advisor" value={advisor.value} onChange={advisor.onChange} options={advisor.options} placeholder="All advisors" />}
+        {fields}
+        {/* The extra filters start their own row (see RequestList.css). */}
+        {open && <div className="list-filters__more">{more}</div>}
+        {!more && <div className="flex items-end justify-end self-end">{clearButton}</div>}
+      </SharedFilterBar>
+      {statusBelow && status}
       {dateError && <p role="alert" className="text-sm font-semibold text-maroon">{dateError}</p>}
       {advisor?.error && (
         <p role="alert" className="flex flex-wrap items-center gap-x-3 text-sm text-maroon">
@@ -80,27 +90,31 @@ export function FilterBar({ status, search, advisor, fields, more, moreCount = 0
           <button type="button" onClick={advisor.onRetry} className={textLinkClass}>Try again</button>
         </p>
       )}
-      {(hiddenChips.length > 0 || canClear) && (
-        <div className="flex flex-wrap items-center gap-2">
+      {hiddenChips.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2" aria-label="Active filters">
           {hiddenChips.map((chip) => (
             <button key={chip.key} type="button" onClick={chip.onRemove} className="inline-flex min-h-8 items-center gap-1.5 rounded-sm border border-rule bg-white px-2.5 text-sm text-ink hover:border-[#75818a]">
               {chip.label}<X aria-hidden="true" className="h-3.5 w-3.5 text-muted" /><span className="sr-only">: remove this filter</span>
             </button>
           ))}
-          {canClear && <button type="button" onClick={onClear} className={textLinkClass}>Clear filters</button>}
         </div>
       )}
     </div>
   );
 }
 
+// One labelled dropdown in the filter grid (options: [{ value, label }]).
+export function FilterSelect({ label, value, placeholder = 'All', options, onChange }) {
+  return <SelectField appearance="filter" label={label} value={value || ''} onChange={onChange} options={options} placeholder={placeholder} />;
+}
+
 // "12 requests" / "Loading requests…"; announced to screen readers.
-export function ResultLine({ loading, count, noun = 'request', hidden }) {
+export function ResultLine({ loading, count, noun = 'request', plural = `${noun}s`, hidden }) {
   return (
     <p aria-live="polite" className="flex min-h-6 items-center text-sm text-muted">
       {!hidden && (loading
-        ? <><Loader2 aria-hidden="true" className="mr-1.5 h-4 w-4 motion-safe:animate-spin text-indigo-600" />Loading {noun}s…</>
-        : `${count} ${count === 1 ? noun : `${noun}s`}`)}
+        ? <><Loader2 aria-hidden="true" className="mr-1.5 h-4 w-4 motion-safe:animate-spin text-indigo-600" />Loading {plural}…</>
+        : `${count} ${count === 1 ? noun : plural}`)}
     </p>
   );
 }
@@ -109,6 +123,16 @@ const STATUS_TONES = {
   pending: 'bg-indigo-600', submitted: 'bg-indigo-600',
   approved: 'bg-emerald-700', accepted: 'bg-emerald-700',
   rejected: 'bg-maroon', withdrawn: 'bg-muted',
+  // Student workflow (Req 6): navy = waiting on someone, green = done, maroon = expired, grey = not started.
+  pending_approval: 'bg-indigo-600', change_request_pending: 'bg-indigo-600', awaiting_payment_choice: 'bg-indigo-600',
+  ready_for_student_review: 'bg-indigo-600', ready_to_process: 'bg-indigo-600', swap_request_open: 'bg-indigo-600',
+  processed: 'bg-emerald-700', schedule_assigned: 'bg-emerald-700', swap_completed: 'bg-emerald-700',
+  deferred_to_next_installment: 'bg-emerald-700', swap_expired: 'bg-maroon',
+  // Schedule templates and offerings.
+  published: 'bg-emerald-700', draft: 'bg-indigo-600',
+  // Financial records.
+  initiated: 'bg-indigo-600', succeeded: 'bg-emerald-700', settled: 'bg-emerald-700', outstanding: 'bg-indigo-600',
+  failed: 'bg-maroon', cancelled: 'bg-muted', refunded: 'bg-muted', voided: 'bg-muted',
 };
 
 // Status as text with a small dot: the word carries the meaning, the dot only helps scanning.

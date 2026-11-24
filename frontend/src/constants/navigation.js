@@ -49,8 +49,8 @@ export const NAV_LINKS = Object.freeze({
     { to: '/student/graduation-plan', label: 'Graduation Plan', icon: GraduationCap, end: true, studentType: STUDENT_TYPES.ADVISING },
   ],
   [ROLES.ADVISOR]: [
-    { to: '/slot-change-requests', label: 'Slot-change Requests', icon: CalendarClock, end: false },
     { to: '/advisor', label: 'Dashboard', icon: LayoutDashboard, end: true },
+    { to: '/slot-change-requests', label: 'Slot-change Requests', icon: CalendarClock, end: false },
     { to: '/extra-hours', label: 'Extra-hours Requests', icon: BookOpen, end: false },
     { to: '/students', label: 'Advising Students', icon: UsersRound, end: false },
     { to: '/advisor/graduation-plans', label: 'Graduation Plans', icon: GraduationCap, end: false },

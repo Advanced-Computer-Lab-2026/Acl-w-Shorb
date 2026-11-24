@@ -7,8 +7,8 @@ import { useLocation, useParams } from 'react-router-dom';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
 import { ProblemText } from '../../components/ui/ProblemAlert';
 import {
-  DecisionArea, DecisionForm, DecisionProblem, DecisionRecord, DecisionSaved, Fact, Facts, HistoryDetails, Quote,
-  ReviewBody, ReviewHeader, ReviewLoading, ReviewUnavailable, StudentLinks,
+  DecisionActions, DecisionForm, DecisionProblem, DecisionRecord, DecisionSaved, Fact, Facts, HistoryDetails, Quote, RecordRow, RecordSheet,
+  ReviewBody, ReviewHeader, ReviewLoading, ReviewUnavailable, ReviewFooter, StudentLinks,
 } from '../../components/requests/RequestReview';
 import { mandatoryRemovalApi } from '../../api/mandatoryRemovalApi';
 import { REMOVAL_STATUS, REMOVAL_STATUS_LABELS, REMOVAL_TEXT_MAX } from '../../constants/mandatoryRemovals';
@@ -22,8 +22,8 @@ const CLOSED = { open: false, decision: null, loading: false, problem: null };
 // One line on what approving changes beyond the mandatory list (Req 69), shown above the decision.
 function approvalEffect(request) {
   const changes = request.approvalEffect?.removesFromSchedules || [];
-  if (!changes.length) return `Approving changes only the mandatory list: ${request.course.code} is not in an unprocessed schedule.`;
-  return `Approving also ${changes.map((change) => [
+  if (!changes.length) return `Only the mandatory list changes: ${request.course.code} is not in an unprocessed schedule.`;
+  return `Also ${changes.map((change) => [
     `removes ${hoursLabel(change.creditHours)} from the ${(SCHEDULE_STATE_LABELS[change.state] || change.state).toLowerCase()} schedule`,
     change.assignedSlots ? `frees ${change.assignedSlots} ${change.assignedSlots === 1 ? 'seat' : 'seats'}` : '',
     change.pendingSlotChanges ? `closes ${change.pendingSlotChanges} pending slot-change ${change.pendingSlotChanges === 1 ? 'request' : 'requests'}` : '',
@@ -109,47 +109,47 @@ export default function MandatoryRemovalRequestDetailPage() {
         status={{ value: request.status, label: labelFor(REMOVAL_STATUS_LABELS, request.status) }}
       />
 
-      <div className="space-y-6">
-        <Facts>
-          <Fact label="Reason">
-            {request.reasonLabel}
-            {request.pairedCourse && <span className="text-muted"> · with {request.pairedCourse.code}</span>}
-          </Fact>
-          <Fact label="Mandatory because">{mandatoryReason(request.mandatoryBecause)}</Fact>
-          <Fact label="Requested by">{request.requestedBy?.fullName || 'Not recorded'}</Fact>
-          <Fact label="Submitted"><span className="tabular-nums">{formatCairoDateTime(request.submittedAt)}</span></Fact>
-        </Facts>
-        <Quote label="Advisor's explanation">{request.details}</Quote>
-        <StudentLinks studentId={request.student.id} />
-      </div>
+      <RecordSheet>
+        <RecordRow label="Request">
+          <Facts>
+            <Fact label="Reason">
+              {request.reasonLabel}
+              {request.pairedCourse && <span className="text-muted"> · with {request.pairedCourse.code}</span>}
+            </Fact>
+            <Fact label="Mandatory because">{mandatoryReason(request.mandatoryBecause)}</Fact>
+            <Fact label="Requested by">{request.requestedBy?.fullName || 'Not recorded'}</Fact>
+            <Fact label="Submitted"><span className="tabular-nums">{formatCairoDateTime(request.submittedAt)}</span></Fact>
+          </Facts>
+          <StudentLinks studentId={request.student.id} />
+        </RecordRow>
+        <RecordRow label="Explanation"><Quote>{request.details}</Quote></RecordRow>
+        {pending && <RecordRow label="If approved"><p className="text-ink">{approvalEffect(request)}</p></RecordRow>}
+        <RecordRow label="Decision">
+          <DecisionProblem>{conflict}</DecisionProblem>
+          {decided && <DecisionSaved message={decided} type="mandatory-removals" currentId={request.id} listPath={backTo} />}
+          {pending ? (
+            <DecisionForm
+              note={note}
+              onNote={(value) => { setNote(value); setNoteError(''); }}
+              noteError={noteError}
+              noteRequired
+              noteMax={REMOVAL_TEXT_MAX}
+            />
+          ) : request.decision ? (
+            <DecisionRecord
+              outcome={request.status === REMOVAL_STATUS.APPROVED ? `Approved: ${request.course.code} was removed from the mandatory courses.` : `Rejected: ${request.course.code} stays mandatory.`}
+              by={request.decision.decidedBy?.fullName}
+              at={formatCairoDateTime(request.decision.decidedAt)}
+              note={request.decision.note}
+            />
+          ) : <p className="text-muted">No decision recorded.</p>}
+        </RecordRow>
+      </RecordSheet>
 
-      <DecisionArea>
-        <h2 className="font-serif text-2xl font-semibold text-ink">Decision</h2>
-        <DecisionProblem>{conflict}</DecisionProblem>
-        {decided && <DecisionSaved message={decided} type="mandatory-removals" currentId={request.id} listPath={backTo} />}
-        {pending ? (
-          <DecisionForm
-            hint={approvalEffect(request)}
-            note={note}
-            onNote={(value) => { setNote(value); setNoteError(''); }}
-            noteError={noteError}
-            noteRequired
-            noteMax={REMOVAL_TEXT_MAX}
-            onReject={() => ask(REMOVAL_STATUS.REJECTED)}
-            onApprove={() => ask(REMOVAL_STATUS.APPROVED)}
-            approveLabel="Approve removal"
-          />
-        ) : request.decision ? (
-          <DecisionRecord
-            outcome={request.status === REMOVAL_STATUS.APPROVED ? `Approved: ${request.course.code} was removed from the mandatory courses.` : `Rejected: ${request.course.code} stays mandatory.`}
-            by={request.decision.decidedBy?.fullName}
-            at={formatCairoDateTime(request.decision.decidedAt)}
-            note={request.decision.note}
-          />
-        ) : <p className="text-muted">No decision recorded.</p>}
-      </DecisionArea>
-
-      <HistoryDetails events={history} />
+      <ReviewFooter
+        history={<HistoryDetails events={history} />}
+        actions={pending && <DecisionActions onReject={() => ask(REMOVAL_STATUS.REJECTED)} onApprove={() => ask(REMOVAL_STATUS.APPROVED)} approveLabel="Approve removal" />}
+      />
 
       <ConfirmDialog
         open={confirm.open}

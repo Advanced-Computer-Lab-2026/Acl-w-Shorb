@@ -4,8 +4,8 @@ import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import PageShell from '../components/PageShell';
 import DateField from '../components/ui/DateField';
-import { controlClass, fieldLabelClass, textLinkClass } from '../components/ui/oxford';
-import { FilterBar, Pager, RequestTable, ResultLine, StatusFilter } from '../components/requests/RequestList';
+import { textLinkClass } from '../components/ui/oxford';
+import { FilterBar, FilterSelect, Pager, RequestTable, ResultLine, StatusFilter } from '../components/requests/RequestList';
 import useAuth from '../context/useAuth';
 import { ROLES, homeFor } from '../constants/roles';
 import { COMPONENT_LABELS, labelFor } from '../constants/student';
@@ -78,13 +78,7 @@ export default function SlotChangeReviewPage() {
           onRetry: () => setRevision((value) => value + 1),
         } : null}
         more={<>
-          <div className="min-w-0">
-            <label htmlFor="slot-course-filter" className={fieldLabelClass}>Course</label>
-            <select id="slot-course-filter" value={course} onChange={(event) => list.update('course', event.target.value)} className={`${controlClass()} mt-1.5`}>
-              <option value="">All courses</option>
-              {options.courses.map((option) => <option key={option.id} value={String(option.id)}>{option.code} · {option.name}</option>)}
-            </select>
-          </div>
+          <FilterSelect label="Course" placeholder="All courses" value={course} onChange={(value) => list.update('course', value)} options={options.courses.map((option) => ({ value: String(option.id), label: `${option.code} · ${option.name}` }))} />
           <DateField label="Submitted from (UTC)" value={from} onChange={(value) => list.update('submittedFrom', value)} invalid={Boolean(list.dateError)} />
           <DateField label="Submitted to (UTC)" value={to} onChange={(value) => list.update('submittedTo', value)} invalid={Boolean(list.dateError)} />
         </>}
