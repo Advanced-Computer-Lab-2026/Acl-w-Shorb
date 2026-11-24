@@ -305,7 +305,9 @@ export default function SchedulingPreferencesPage() {
   const [loadError, setLoadError] = useState('');
   const [loadErrorStatus, setLoadErrorStatus] = useState(null);
   const [notice, setNotice] = useState('');
+  const [submittedPreferencesVisible, setSubmittedPreferencesVisible] = useState(false);
   const statusHeadingRef = useRef(null);
+  const submittedPreferencesRef = useRef(null);
 
   const fetchPreferences = useCallback(async () => {
     try {
@@ -345,6 +347,13 @@ export default function SchedulingPreferencesPage() {
     if (statusPageActive) statusHeadingRef.current?.focus();
   }, [statusPageActive]);
 
+  useEffect(() => {
+    if (!deadlinePassed || !submittedPreferencesVisible) return;
+    const section = submittedPreferencesRef.current;
+    section?.scrollIntoView({ block: 'start' });
+    section?.querySelector('#submitted-preferences-title')?.focus({ preventScroll: true });
+  }, [deadlinePassed, submittedPreferencesVisible]);
+
   if (user?.role !== ROLES.STUDENT || user?.studentType !== 'advising') {
     return <Navigate to="/student" replace />;
   }
@@ -376,6 +385,10 @@ export default function SchedulingPreferencesPage() {
     setLoadErrorStatus(null);
     setLoading(true);
     fetchPreferences();
+  };
+
+  const toggleSubmittedPreferences = () => {
+    setSubmittedPreferencesVisible((visible) => !visible);
   };
 
   const openFreshComposer = () => {
@@ -538,6 +551,17 @@ export default function SchedulingPreferencesPage() {
                 ? `The deadline for ${term.name} ${deadlineLabel ? `passed on ${deadlineLabel}` : 'has passed'}. You can no longer submit, edit, or delete preferences for this term.`
                 : 'Tell your advisor which days, times and groups suit you. Course requirements and availability come first.'}
             </p>
+            {deadlinePassed && (
+              <button
+                type="button"
+                aria-expanded={submittedPreferencesVisible}
+                aria-controls="submitted-preferences-panel"
+                onClick={toggleSubmittedPreferences}
+                className="mt-2 inline-flex text-sm font-semibold text-indigo-700 underline underline-offset-4 hover:text-indigo-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600"
+              >
+                {submittedPreferencesVisible ? 'Hide existing preferences' : 'View existing preferences'}
+              </button>
+            )}
             {!deadlinePassed && deadlineLabel && (
               <p className="mt-2 flex items-center gap-2 text-sm font-medium text-gray-700">
                 <CalendarDays aria-hidden="true" className="h-4 w-4 shrink-0" />
@@ -578,9 +602,21 @@ export default function SchedulingPreferencesPage() {
         />
       )}
 
+      <div
+        id="submitted-preferences-panel"
+        ref={submittedPreferencesRef}
+        hidden={deadlinePassed && !submittedPreferencesVisible}
+      >
+      {(!deadlinePassed || submittedPreferencesVisible) && (
       <section aria-labelledby="submitted-preferences-title" className="space-y-3">
         <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-end">
-          <h2 id="submitted-preferences-title" className="text-lg font-semibold text-gray-900">Submitted preferences</h2>
+          <h2
+            id="submitted-preferences-title"
+            tabIndex={deadlinePassed ? -1 : undefined}
+            className={`text-lg font-semibold text-gray-900 ${deadlinePassed ? 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500' : ''}`}
+          >
+            Submitted preferences
+          </h2>
           {updatedAt && <p className="text-xs text-gray-500">Last updated {formatDeadline(updatedAt)}</p>}
         </div>
 
@@ -639,6 +675,8 @@ export default function SchedulingPreferencesPage() {
           </div>
         )}
       </section>
+      )}
+      </div>
     </div>
   );
 }
