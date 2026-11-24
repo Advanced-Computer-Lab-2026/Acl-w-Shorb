@@ -157,7 +157,7 @@ export default function AdvisorManagementPage() {
                 <tr className="border-b border-[#75818a]">
                   <th scope="col" className={th}>Advisor</th>
                   <th scope="col" className={th}>GUC email</th>
-                  <th scope="col" className={`${th} text-right`}>Assigned students</th>
+                  <th scope="col" className={`${th} text-center`}>Assigned students</th>
                   <th scope="col" className={th}>Account</th>
                   <th scope="col" className={th}><span className="sr-only">Action</span></th>
                 </tr>
@@ -169,7 +169,7 @@ export default function AdvisorManagementPage() {
                   <tr key={advisor.id} className="border-b border-rule">
                     <td className={`${td} font-semibold text-ink`}>{advisor.fullName}</td>
                     <td className={`${td} break-all text-ink`}>{advisor.email}</td>
-                    <td className={`${td} text-right tabular-nums`}>
+                    <td className={`${td} text-center tabular-nums`}>
                       {advisor.assignedStudentCount
                         ? <Link to={`/students?advisor=${advisor.id}`} className="font-semibold text-indigo-600 underline decoration-1 underline-offset-4 hover:decoration-2">{advisor.assignedStudentCount}<span className="sr-only"> students: open them in Student Management</span></Link>
                         : <span className="text-muted">0</span>}

@@ -63,41 +63,43 @@ function UnreadMessages() {
           View all <ArrowRight aria-hidden="true" className="h-4 w-4" />
         </Link>
       </div>
-      {loading ? (
-        <p role="status" className="flex items-center gap-2 py-6 text-sm text-gray-500">
-          <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin text-indigo-600" /> Loading messages…
-        </p>
-      ) : error ? (
-        <p role="alert" className="border-t border-red-200 py-5 text-sm text-red-700">{error}</p>
-      ) : notifications.length === 0 ? (
-        <div className="flex items-center gap-3 border-t border-gray-200 py-6">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-700">
-            <Bell aria-hidden="true" className="h-4 w-4" />
-          </span>
-          <div>
-            <p className="font-semibold text-gray-950">You’re all caught up</p>
-            <p className="mt-0.5 text-sm text-gray-500">There are no unread messages.</p>
+      <div className="border-t border-gray-200 pt-3">
+        {loading ? (
+          <p role="status" className="flex items-center gap-2 py-3 text-sm text-gray-500">
+            <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin text-indigo-600" /> Loading messages…
+          </p>
+        ) : error ? (
+          <p role="alert" className="text-sm text-red-700">{error}</p>
+        ) : notifications.length === 0 ? (
+          <div className="flex items-center gap-3 py-3">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-700">
+              <Bell aria-hidden="true" className="h-4 w-4" />
+            </span>
+            <div>
+              <p className="font-semibold text-gray-950">You’re all caught up</p>
+              <p className="mt-0.5 text-sm text-gray-500">There are no unread messages.</p>
+            </div>
           </div>
-        </div>
-      ) : (
-        <div className="divide-y divide-gray-200 border-t border-gray-200">
-          {notifications.map((notification) => (
-            <Link
-              key={notification.id}
-              to={notification.link?.startsWith('/') ? notification.link : '/notifications'}
-              className="group block py-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500"
-            >
-              <div className="flex items-start gap-3">
-                <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-indigo-600" aria-label="Unread" />
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold text-gray-950 group-hover:text-indigo-700">{notification.title}</p>
-                  <p className="mt-0.5 line-clamp-1 text-sm text-gray-600">{notification.message}</p>
+        ) : (
+          <div className="divide-y divide-gray-200">
+            {notifications.map((notification) => (
+              <Link
+                key={notification.id}
+                to={notification.link?.startsWith('/') ? notification.link : '/notifications'}
+                className="group block py-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500"
+              >
+                <div className="flex items-start gap-3">
+                  <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-indigo-600" aria-label="Unread" />
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-gray-950 group-hover:text-indigo-700">{notification.title}</p>
+                    <p className="mt-0.5 line-clamp-1 text-sm text-gray-600">{notification.message}</p>
+                  </div>
                 </div>
-              </div>
-            </Link>
-          ))}
-        </div>
-      )}
+              </Link>
+            ))}
+          </div>
+        )}
+      </div>
     </section>
   );
 }
@@ -201,10 +203,10 @@ export default function StudentLandingPage() {
 
       <UpNext />
 
-      <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12">
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
         {advising && (
           <div className="lg:col-span-5">
-            <AdvisorCard />
+            <AdvisorCard showHeadingDivider />
           </div>
         )}
         <div className={advising ? 'lg:col-span-7' : 'lg:col-span-12'}>

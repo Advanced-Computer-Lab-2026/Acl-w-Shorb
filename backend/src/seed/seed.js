@@ -3,7 +3,6 @@
  *
  *   npm run seed         WIPES every app collection, then inserts the mock data
  *   npm run seed:check   builds + validates every document, touches no database
- *   npm run seed -- --real-deadline   keeps the real advising deadline (by default the seed opens it for 14 days)
  *
  * Seeded accounts share one password: SEED_PASSWORD from .env, or "Password123!".
  * A student in data.js may set its own `password` instead.
@@ -1502,17 +1501,6 @@ async function main() {
     await models[name].insertMany(docs);
   }
   console.log(`Seeded ${counts}.`);
-
-  // DEV: keep advising open so advisors can build drafts (Req 62-82) whenever the seed is run. A valid Winter
-  // deadline must sit in the first 2 teaching weeks (Req 16), so data.js keeps the real date and this writes
-  // "14 days from today" straight to the collection, skipping term validation (same as seed:open-advising).
-  // Pass --real-deadline to keep the real date, e.g. to test "blocked after the deadline".
-  if (!process.argv.includes('--real-deadline')) {
-    const deadline = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000);
-    deadline.setHours(23, 59, 59, 0);
-    await AcademicTerm.collection.updateOne({ _id: groups.AcademicTerm[0]._id }, { $set: { advisingDeadline: deadline } });
-    console.log(`Advising deadline opened until ${deadline.toISOString()} (pass --real-deadline to keep ${data.currentTerm.advisingDeadline.toISOString()}).`);
-  }
   console.log(`Log in as coordinator@guc.edu.eg, admin@guc.edu.eg, any advisor or student. Password: ${PASSWORD}`);
 }
 

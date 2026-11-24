@@ -11,10 +11,12 @@
 //   - One live (pending or approved) request per student and course; a rejected or withdrawn one can be redone.
 import * as E from '../constants/index.js';
 import mongoose from 'mongoose';
-import { notify } from './notificationService.js';
+import { createNotification, notify } from './notificationService.js';
 import { ExitExamRequest, Student } from '../models/index.js';
 import httpError from '../utils/httpError.js';
-import { loadAdvisingStudent, loadContext, personOf } from './graduationPlanService.js';
+import {
+  assertAdvisingMember, loadAdvisingStudent, loadContext, personOf,
+} from './graduationPlanService.js';
 
 const MIN_EXPLANATION = 10;
 const MAX_EXPLANATION = 2000;
@@ -35,6 +37,7 @@ export async function createExitExamRequest(advisor, body = {}) {
   if (explanation.length > MAX_EXPLANATION) throw httpError(400, `The explanation is limited to ${MAX_EXPLANATION} characters.`);
 
   const student = await loadAdvisingStudent(advisor, body.studentId, 'Exit exams are requested by advisors for advising students.');
+  assertAdvisingMember(advisor, 'request exit exams');
   const ctx = await loadContext(student);
 
   const failed = [...ctx.failedIds];
@@ -137,6 +140,21 @@ export async function decideExitExamRequest(coordinator, requestId, body = {}) {
       { returnDocument: 'after', session },
     );
     if (!decided) throw httpError(409, 'This request was already decided.');
+    // The requesting Advisor is told too: after a rejection they must place the course in a valid term (Req 109).
+    if (decided.requestedBy?.user) {
+      const who = `${decided.studentSnapshot?.fullName} (${decided.studentSnapshot?.studentId})`;
+      await createNotification({
+        recipient: decided.requestedBy.user,
+        type: E.NOTIFICATION_TYPES.EXIT_EXAM_DECIDED,
+        title: `Exit exam ${body.decision}: ${decided.studentSnapshot?.fullName}`,
+        message: (body.decision === E.DECISION_STATUS.APPROVED
+          ? `${coordinator.fullName} approved the exit exam for ${decided.courseCode} (${who}). It can now replace the course in the graduation plan. Note: ${note}`
+          : `${coordinator.fullName} rejected the exit exam for ${decided.courseCode} (${who}). Place the course in a valid term before submitting the graduation plan. Note: ${note}`).slice(0, 2000),
+        entity: { kind: 'ExitExamRequest', id: decided._id },
+        link: `/advisor/graduation-plans/new/${decided.student}`,
+        dedupeKey: `exit_exam_decided:ExitExamRequest:${decided._id}:advisor:${decided.requestedBy.user}`,
+      }, { session });
+    }
     await notify(E.NOTIFICATION_TYPES.EXIT_EXAM_DECIDED, {
       studentId: decided.student, entity: { kind: 'ExitExamRequest', id: decided._id },
       message: `Your exit-exam request for ${decided.courseCode} was ${body.decision}. ${note}`,

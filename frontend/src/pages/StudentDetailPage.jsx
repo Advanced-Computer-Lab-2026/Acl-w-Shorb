@@ -134,7 +134,8 @@ export function StudentOverviewPage() {
   const pending = student.workflow?.pendingRequestTypes || [];
   const canViewSlotChanges = advising && (user.role === ROLES.COORDINATOR || (user.role === ROLES.ADVISOR && isMe));
   // Req 103: the advisor's way into a graduation plan for this advising student.
-  const canPlanGraduation = canViewAcademicHistory && user?.role === ROLES.ADVISOR;
+  // Advisors removed from the advising system cannot create plans (the server refuses with 403).
+  const canPlanGraduation = canViewAcademicHistory && user?.role === ROLES.ADVISOR && Boolean(user?.advising?.isMember);
 
   return (
     <>
