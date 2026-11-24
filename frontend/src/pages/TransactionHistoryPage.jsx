@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight } from 'lucide-react';
 import BackLink from '../components/ui/BackLink';
+import RecordPagination from '../components/ui/RecordPagination';
 import { getMyWallet } from '../api/walletApi';
 import errorMessage from '../utils/errorMessage';
 import './RecordView.css';
@@ -138,31 +138,7 @@ export default function TransactionHistoryPage() {
             <p className="record-muted border-t border-[var(--record-rule)] py-4" role="status">No transactions yet.</p>
           )}
           {transactions.length > 0 && (
-            <nav aria-label="Transaction history pages" className="ml-auto mt-3 flex w-fit flex-col items-center gap-0.5">
-              <div className="flex gap-1">
-                <button
-                  type="button"
-                  className="grid size-7 place-items-center text-[var(--record-navy)] enabled:hover:opacity-70 disabled:opacity-40"
-                  aria-label="Previous page"
-                  disabled={currentPage === 0}
-                  onClick={() => setPageIndex(currentPage - 1)}
-                >
-                  <ArrowLeft aria-hidden="true" className="size-3.5" />
-                </button>
-                <button
-                  type="button"
-                  className="grid size-7 place-items-center text-[var(--record-navy)] enabled:hover:opacity-70 disabled:opacity-40"
-                  aria-label="Next page"
-                  disabled={currentPage === lastPage}
-                  onClick={() => setPageIndex(currentPage + 1)}
-                >
-                  <ArrowRight aria-hidden="true" className="size-3.5" />
-                </button>
-              </div>
-              <p role="status" className="record-muted text-xs tabular-nums">
-                <span className="sr-only">Page </span>{currentPage + 1} of {lastPage + 1}
-              </p>
-            </nav>
+            <RecordPagination label="Transaction history pages" pageIndex={currentPage} pageCount={lastPage + 1} onPageChange={setPageIndex} />
           )}
         </section>
       )}
