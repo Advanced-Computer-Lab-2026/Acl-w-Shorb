@@ -2,17 +2,12 @@
 // complete — with Edit and Publish. Req 30: the students in each tutorial, and assigning or
 // reassigning students to one of its tutorials.
 import { useEffect, useState } from 'react';
-import { useLocation, useNavigate, useParams } from 'react-router-dom';
-import {
-  Send, Pencil, Loader2, RotateCw, SearchX, CheckCircle2, AlertCircle, CalendarRange, UsersRound, UserPlus,
-} from 'lucide-react';
-import BackLink from '../../components/ui/BackLink';
-import Button from '../../components/ui/Button';
-import Alert from '../../components/ui/Alert';
-import ProblemAlert, { ProblemText } from '../../components/ui/ProblemAlert';
-import EmptyState from '../../components/ui/EmptyState';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { Pencil, Send, UserPlus } from 'lucide-react';
+import Button from '../../components/ui/OxfordButton';
+import { ProblemText } from '../../components/ui/ProblemAlert';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
-import OfferingStatusBadge from '../../components/offerings/OfferingStatusBadge';
+import { ReviewHeader, ReviewLoading, ReviewUnavailable } from '../../components/requests/RequestReview';
 import TemplateIssues from '../../components/templates/TemplateIssues';
 import TutorialTimetables from '../../components/templates/TutorialTimetables';
 import AssignStudentsDialog from '../../components/templates/AssignStudentsDialog';
@@ -26,15 +21,6 @@ const LIST = '/coordinator/templates';
 const formatDate = (iso) => (iso ? new Date(iso).toLocaleString('en-GB', {
   day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
 }) : '—');
-
-function Stat({ label, value }) {
-  return (
-    <div className="rounded-xl bg-gray-50 px-4 py-3">
-      <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">{label}</p>
-      <p className="mt-1 text-2xl font-bold tabular-nums text-gray-900">{value}</p>
-    </div>
-  );
-}
 
 export default function TemplateDetailPage() {
   const { id } = useParams();
@@ -57,7 +43,6 @@ export default function TemplateDetailPage() {
   }, [location, navigate]);
 
   const backTo = `${LIST}${from ?? (template ? `?term=${template.term.id}` : '')}`;
-  const back = <BackLink to={backTo}>Back to schedule templates</BackLink>;
 
   // Refreshes the template first, so the success message appears together with the new data.
   const done = async (message) => {
@@ -67,22 +52,10 @@ export default function TemplateDetailPage() {
   };
 
   if (!template) {
-    if (loading) {
-      return <p className="flex items-center justify-center gap-2 py-24 text-gray-500"><Loader2 className="h-5 w-5 animate-spin" /> Loading schedule template...</p>;
-    }
-    return (
-      <div className="space-y-6">
-        {back}
-        {notFound ? (
-          <EmptyState icon={SearchX} title="Schedule template not found" description="It may have been removed." action={<BackLink to={LIST}>Back to schedule templates</BackLink>} />
-        ) : (
-          <div className="space-y-4">
-            <Alert icon={AlertCircle}>{error}</Alert>
-            <Button variant="secondary" icon={RotateCw} onClick={retry}>Try again</Button>
-          </div>
-        )}
-      </div>
-    );
+    if (loading) return <><ReviewHeader backTo={backTo} backLabel="Back to schedule templates" /><ReviewLoading label="Loading the template…" /></>;
+    return notFound
+      ? <ReviewUnavailable backTo={LIST} title="Template not found" message="It may have been removed. Go back to the list and open another one." />
+      : <ReviewUnavailable backTo={backTo} title="Couldn't load the template" message={error} onRetry={retry} />;
   }
 
   const published = template.status === TEMPLATE_STATUS.PUBLISHED;
@@ -104,103 +77,74 @@ export default function TemplateDetailPage() {
     }
   };
 
+  const th = 'px-3 py-3 text-left text-sm font-semibold text-indigo-600 first:pl-1 last:pr-1';
+  const td = 'px-3 py-4 align-top first:pl-1 last:pr-1';
+
   return (
-    <div className="space-y-6">
-      {back}
-
-      <header className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
-        <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-3">
-              <span className="text-sm font-bold tracking-wide text-indigo-600">{cohortLabel(template)} · Study group {template.groupNumber} · {tutorialRange(template.tutorialNumbers)}</span>
-              <OfferingStatusBadge status={template.status} />
-              {loading && <Loader2 className="h-4 w-4 animate-spin text-indigo-600" aria-label="Refreshing" />}
+    <div className="min-w-0 space-y-8">
+      <div className="space-y-4">
+        <ReviewHeader
+          backTo={backTo}
+          backLabel="Back to schedule templates"
+          title={template.label}
+          meta={[
+            template.term.name,
+            `${cohortLabel(template)} · Study group ${template.groupNumber} · ${tutorialRange(template.tutorialNumbers)}`,
+            `${courses.length} ${courses.length === 1 ? 'course' : 'courses'} · ${totalHours} hours`,
+            published && template.publishedAt ? `Published ${formatDate(template.publishedAt)}` : null,
+          ]}
+          status={{ value: template.status, label: published ? 'Published' : 'Draft' }}
+          actions={(
+            <div className="flex flex-wrap gap-3">
+              <Button variant="secondary" icon={Pencil} onClick={() => navigate(`${LIST}/${template.id}/edit`, { state: { from } })}>Edit</Button>
+              {/* Same rule as the builder: a template with open issues cannot be published. */}
+              {!published && <Button icon={Send} disabled={issues.length > 0} onClick={() => { setSuccess(null); setConfirmPublish(true); }}>Publish</Button>}
             </div>
-            <h1 className="mt-1 text-3xl font-bold text-gray-900">{template.label}</h1>
-            <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-gray-500">
-              <span className="inline-flex items-center gap-1.5"><CalendarRange className="h-4 w-4" />{template.term.name}</span>
-              <span aria-hidden="true">·</span>
-              <span>{courses.length} {courses.length === 1 ? 'course' : 'courses'}, {totalHours} credit hours</span>
-              {published && template.publishedAt && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span>Published {formatDate(template.publishedAt)}</span>
-                </>
-              )}
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-3">
-            {/* Same rule as the builder: a template with open issues cannot be published, and the issues are listed below. */}
-            {!published && (
-              <Button icon={Send} disabled={issues.length > 0} onClick={() => { setSuccess(null); setConfirmPublish(true); }}>Publish</Button>
-            )}
-            <Button variant="secondary" icon={Pencil} onClick={() => navigate(`${LIST}/${template.id}/edit`, { state: { from } })}>Edit</Button>
-          </div>
-        </div>
-      </header>
+          )}
+        />
+        <TemplateIssues issues={issues} published={published} okMessage={published ? null : 'Complete and clash-free: ready to publish.'} />
+        {success && <p role="status" className="font-semibold text-emerald-800">{success}</p>}
+        {problem && <p role="alert" className="font-semibold text-maroon">{problem.message}</p>}
+      </div>
 
-      {success && <Alert variant="success" icon={CheckCircle2}>{success}</Alert>}
-      <ProblemAlert problem={problem} />
-      <TemplateIssues issues={issues} published={published} okMessage={!published ? 'Complete and clash-free: ready to publish.' : null} />
+      <TutorialTimetables tutorials={template.tutorials} issues={issues} />
 
-      <TutorialTimetables
-        tutorials={template.tutorials}
-        issues={issues}
-        description="Students of this group share its lectures; each tutorial has its own tutorials and labs. A student gets their tutorial's week as their schedule."
-      />
-
-      <section className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm" aria-labelledby="template-students">
-        <div className="flex flex-col gap-4 border-b border-gray-100 p-5 sm:flex-row sm:items-center sm:justify-between">
+      <section aria-labelledby="template-students" className="space-y-3">
+        <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h2 id="template-students" className="font-semibold text-gray-900">Students in this group</h2>
-            <p className="mt-1 text-sm text-gray-500">
-              {published
-                ? 'Assign normal students to one of the tutorials, or move them here from another group or tutorial. Their schedule is that tutorial\'s timetable.'
-                : 'Publish this template before assigning students to it.'}
-            </p>
+            <h2 id="template-students" className="font-serif text-2xl font-semibold text-ink">Students</h2>
+            <p className="mt-1 text-muted">{students.length} {students.length === 1 ? 'student' : 'students'}{published ? '' : ' · publish the template before assigning students'}</p>
           </div>
-          <div className="shrink-0">
-            <Button icon={UserPlus} disabled={!published || issues.length > 0} onClick={() => { setSuccess(null); setAssigning(true); }}>Assign students</Button>
-          </div>
+          <Button icon={UserPlus} disabled={!published || issues.length > 0} onClick={() => { setSuccess(null); setAssigning(true); }}>Assign students</Button>
         </div>
-        <div className="grid max-w-xl grid-cols-3 gap-3 p-5">
-          <Stat label="Students" value={students.length} />
-          <Stat label="Tutorials" value={template.tutorialNumbers.length} />
-          <Stat label="Credit hours each" value={totalHours} />
-        </div>
-        {students.length ? (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[40rem] divide-y divide-gray-200 text-sm">
-              <thead className="whitespace-nowrap bg-indigo-900 text-left text-xs font-medium uppercase tracking-wider text-white">
-                <tr>
-                  <th scope="col" className="py-3 pl-5 pr-4">Student</th>
-                  <th scope="col" className="px-4 py-3">Tutorial</th>
-                  <th scope="col" className="px-4 py-3">Email</th>
-                  <th scope="col" className="px-4 py-3">Credit hours</th>
-                  <th scope="col" className="px-4 py-3">Assigned</th>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[36rem] border-t-2 border-indigo-600 text-[15px]">
+            <caption className="sr-only">Students in this group and their tutorial</caption>
+            <thead>
+              <tr className="border-b border-[#75818a]">
+                <th scope="col" className={th}>Student</th>
+                <th scope="col" className={th}>Tutorial</th>
+                <th scope="col" className={`${th} text-right`}>Credit hours</th>
+                <th scope="col" className={th}>Assigned</th>
+              </tr>
+            </thead>
+            <tbody>
+              {!students.length ? (
+                <tr className="border-b border-rule"><td colSpan={4} className={`${td} text-muted`}>{published ? 'No students yet. Use Assign students to add normal students.' : 'Students can join once the template is published.'}</td></tr>
+              ) : students.map((s) => (
+                <tr key={s.id} className="border-b border-rule">
+                  <td className={td}>
+                    <Link to={`/students/${s.id}`} className="font-semibold text-ink hover:underline hover:underline-offset-4">{s.fullName}</Link>
+                    <span className="mt-0.5 block text-sm tabular-nums text-muted">{s.studentId}</span>
+                  </td>
+                  <td className={`${td} whitespace-nowrap text-ink`}>{tutorialName(s.tutorialNumber)}</td>
+                  <td className={`${td} text-right tabular-nums text-ink`}>{s.creditHours}</td>
+                  <td className={`${td} whitespace-nowrap tabular-nums text-ink`}>{formatDate(s.assignedAt)}</td>
                 </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100 bg-white">
-                {students.map((s) => (
-                  <tr key={s.id}>
-                    <td className="py-3 pl-5 pr-4">
-                      <p className="font-semibold text-gray-900">{s.fullName}</p>
-                      <p className="text-gray-500">{s.studentId}</p>
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-3 font-medium text-gray-900">{tutorialName(s.tutorialNumber)}</td>
-                    <td className="px-4 py-3 text-gray-700 [overflow-wrap:anywhere]">{s.email}</td>
-                    <td className="px-4 py-3 tabular-nums text-gray-700">{s.creditHours}</td>
-                    <td className="whitespace-nowrap px-4 py-3 text-gray-700">{formatDate(s.assignedAt)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <div className="px-5 pb-5">
-            <EmptyState icon={UsersRound} title="No students in this group yet" description={published ? 'Use Assign students to add normal students.' : 'Students can join once the template is published.'} />
-          </div>
-        )}
+              ))}
+            </tbody>
+          </table>
+        </div>
       </section>
 
       <ConfirmDialog

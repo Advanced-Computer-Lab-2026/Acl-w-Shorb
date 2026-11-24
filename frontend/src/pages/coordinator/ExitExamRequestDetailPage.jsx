@@ -5,8 +5,8 @@ import { useEffect, useState } from 'react';
 import { useLocation, useParams } from 'react-router-dom';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
 import {
-  DecisionArea, DecisionForm, DecisionProblem, DecisionRecord, DecisionSaved, Fact, Facts, HistoryDetails, Quote,
-  ReviewBody, ReviewHeader, ReviewLoading, ReviewUnavailable, StudentLinks,
+  DecisionActions, DecisionForm, DecisionProblem, DecisionRecord, DecisionSaved, Fact, Facts, HistoryDetails, Quote, RecordRow, RecordSheet,
+  ReviewBody, ReviewHeader, ReviewLoading, ReviewUnavailable, ReviewFooter, StudentLinks,
 } from '../../components/requests/RequestReview';
 import { exitExamApi } from '../../api/exitExamApi';
 import { JUSTIFICATION_LABELS } from '../../constants/graduationPlans';
@@ -90,41 +90,41 @@ export default function ExitExamRequestDetailPage() {
         status={{ value: request.decision.status, label: STATUS_TEXT[request.decision.status] || request.decision.status }}
       />
 
-      <div className="space-y-6">
-        <Facts>
-          <Fact label="Reason">{JUSTIFICATION_LABELS[request.justification] || request.justification}</Fact>
-          <Fact label="Requested by">{request.requestedBy?.fullName || 'Not recorded'}</Fact>
-          <Fact label="Submitted"><span className="tabular-nums">{formatCairoDateTime(request.createdAt)}</span></Fact>
-        </Facts>
-        <Quote label="Advisor's explanation">{request.explanation}</Quote>
-        {request.student && <StudentLinks studentId={request.student} links={['profile', 'academic-history']} />}
-      </div>
+      <RecordSheet>
+        <RecordRow label="Request">
+          <Facts>
+            <Fact label="Reason">{JUSTIFICATION_LABELS[request.justification] || request.justification}</Fact>
+            <Fact label="Requested by">{request.requestedBy?.fullName || 'Not recorded'}</Fact>
+            <Fact label="Submitted"><span className="tabular-nums">{formatCairoDateTime(request.createdAt)}</span></Fact>
+          </Facts>
+          {request.student && <StudentLinks studentId={request.student} links={['profile', 'academic-history']} />}
+        </RecordRow>
+        <RecordRow label="Explanation"><Quote>{request.explanation}</Quote></RecordRow>
+        <RecordRow label="Decision">
+          <DecisionProblem>{problem}</DecisionProblem>
+          {saved && <DecisionSaved message={saved} type="exit-exams" currentId={request._id} listPath={backTo} />}
+          {pending ? (
+            <DecisionForm
+              note={note}
+              onNote={(value) => { setNote(value); setNoteError(''); }}
+              noteError={noteError}
+              noteRequired
+            />
+          ) : (
+            <DecisionRecord
+              outcome={request.decision.status === 'approved' ? `Approved: ${request.courseCode} is covered by the exit exam.` : request.decision.status === 'rejected' ? `Rejected: ${request.courseCode} must be placed in a term.` : STATUS_TEXT[request.decision.status]}
+              by={request.decision.decidedBy?.fullName}
+              at={request.decision.decidedAt ? formatCairoDateTime(request.decision.decidedAt) : ''}
+              note={request.decision.note}
+            />
+          )}
+        </RecordRow>
+      </RecordSheet>
 
-      <DecisionArea>
-        <h2 className="font-serif text-2xl font-semibold text-ink">Decision</h2>
-        <DecisionProblem>{problem}</DecisionProblem>
-        {saved && <DecisionSaved message={saved} type="exit-exams" currentId={request._id} listPath={backTo} />}
-        {pending ? (
-          <DecisionForm
-            note={note}
-            onNote={(value) => { setNote(value); setNoteError(''); }}
-            noteError={noteError}
-            noteRequired
-            onReject={() => ask('rejected')}
-            onApprove={() => ask('approved')}
-            approveLabel="Approve exit exam"
-          />
-        ) : (
-          <DecisionRecord
-            outcome={request.decision.status === 'approved' ? `Approved: ${request.courseCode} is covered by the exit exam.` : request.decision.status === 'rejected' ? `Rejected: ${request.courseCode} must be placed in a term.` : STATUS_TEXT[request.decision.status]}
-            by={request.decision.decidedBy?.fullName}
-            at={request.decision.decidedAt ? formatCairoDateTime(request.decision.decidedAt) : ''}
-            note={request.decision.note}
-          />
-        )}
-      </DecisionArea>
-
-      <HistoryDetails events={history} />
+      <ReviewFooter
+        history={<HistoryDetails events={history} />}
+        actions={pending && <DecisionActions onReject={() => ask('rejected')} onApprove={() => ask('approved')} approveLabel="Approve exit exam" />}
+      />
 
       <ConfirmDialog
         open={Boolean(confirm.decision)}

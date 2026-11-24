@@ -3,15 +3,13 @@
 // students become unassigned so they can be given a new advisor (Req 14).
 // Req 13: the backend emails the advisor after each add / remove.
 import { useCallback, useEffect, useState } from 'react';
-import {
-  AlertCircle, CheckCircle2, Loader2, Mail, RotateCw, Search, UserMinus, UserPlus, UsersRound,
-} from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Mail, Search, UserMinus, UserPlus } from 'lucide-react';
 import { advisorApi } from '../api/advisorApi';
-import Button from '../components/ui/Button';
-import Alert from '../components/ui/Alert';
-import Badge from '../components/ui/Badge';
+import Button from '../components/ui/OxfordButton';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
-import EmptyState from '../components/ui/EmptyState';
+import { textLinkClass } from '../components/ui/oxford';
+import { StatusText } from '../components/requests/RequestList';
 import { TextField } from '../components/ui/FormFields';
 import errorMessage from '../utils/errorMessage';
 
@@ -100,29 +98,20 @@ export default function AdvisorManagementPage() {
   const found = lookup.advisor;
   const foundInactive = found?.accountStatus === 'inactive';
 
+  const th = 'px-3 py-3 text-left text-sm font-semibold text-indigo-600 first:pl-1 last:pr-1';
+  const td = 'px-3 py-4 align-top first:pl-1 last:pr-1';
+
   return (
     <div className="space-y-6">
-      <div className="max-w-2xl">
-        <h1 className="text-3xl font-bold text-gray-900">Advisor Management</h1>
-        <p className="mt-2 text-gray-500">
-          Add advisors to the advising system or remove them using their GUC email. The advisor is emailed after each change, and removing an advisor keeps their previous actions in the schedule history.
-        </p>
-      </div>
+      <h1 className="font-serif text-4xl font-semibold text-ink">Advisor Management</h1>
+      {success && <p role="status" className="font-semibold text-emerald-800">{success}</p>}
 
-      <Alert variant="success" icon={CheckCircle2}>{success}</Alert>
-
-      <section aria-labelledby="find-advisor-title" className="space-y-4 rounded-2xl border border-gray-200 bg-white p-5 shadow-sm sm:p-6">
-        <div>
-          <h2 id="find-advisor-title" className="text-lg font-semibold text-gray-900">Add or remove by GUC email</h2>
-          <p className="mt-1 text-sm text-gray-500">Enter the advisor’s email to see their full name, then add or remove them.</p>
-        </div>
-        <form
-          noValidate
-          onSubmit={(e) => { e.preventDefault(); findAdvisor(); }}
-          className="flex flex-col gap-3 sm:flex-row sm:items-start"
-        >
-          <div className="flex-1">
+      {/* Req 11-12: find an advisor by GUC email, then add or remove them. */}
+      <section aria-label="Add or remove an advisor" className="space-y-4 border border-rule bg-white p-4 sm:p-5">
+        <form noValidate onSubmit={(e) => { e.preventDefault(); findAdvisor(); }} className="flex flex-wrap items-end gap-3">
+          <div className="min-w-[16rem] flex-1">
             <TextField
+              appearance="filter"
               label="Advisor GUC email"
               type="email"
               icon={Mail}
@@ -133,78 +122,62 @@ export default function AdvisorManagementPage() {
               onChange={(value) => { setEmail(value); setEmailError(''); setLookup({ loading: false, advisor: null, error: '' }); }}
             />
           </div>
-          <div className="sm:pt-7">
-            <Button type="submit" variant="secondary" icon={Search} loading={lookup.loading} loadingText="Finding...">Find advisor</Button>
-          </div>
+          <Button type="submit" variant="secondary" icon={Search} loading={lookup.loading} loadingText="Finding…">Find advisor</Button>
         </form>
-
-        <Alert>{lookup.error}</Alert>
-
+        {lookup.error && <p role="alert" className="font-semibold text-maroon">{lookup.error}</p>}
         {found && (
-          <div className="flex flex-col gap-4 rounded-xl border border-indigo-100 bg-indigo-50 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-4 border-t border-rule pt-4">
             <div className="min-w-0">
-              <p className="text-xs font-semibold uppercase tracking-wider text-indigo-700">Advisor found</p>
-              <p className="mt-1 break-words text-base font-semibold text-gray-900">{found.fullName}</p>
-              <p className="break-all text-sm text-gray-600">{found.email}</p>
-              <div className="mt-2 flex flex-wrap gap-2">
-                <Badge color={found.alreadyMember ? 'indigo' : 'gray'}>{found.alreadyMember ? 'In advising system' : 'Not in advising system'}</Badge>
-                {found.assignedStudentCount > 0 && <Badge color="amber">{found.assignedStudentCount === 1 ? '1 assigned student' : `${found.assignedStudentCount} assigned students`}</Badge>}
-                {foundInactive && <Badge color="red">Account deactivated</Badge>}
-              </div>
+              <p className="font-semibold text-ink">{found.fullName} <span className="font-normal text-muted">· {found.email}</span></p>
+              <p className="mt-0.5 text-sm text-muted">
+                {found.alreadyMember ? 'In the advising system' : 'Not in the advising system'}
+                {found.assignedStudentCount > 0 && ` · ${found.assignedStudentCount === 1 ? '1 assigned student' : `${found.assignedStudentCount} assigned students`}`}
+                {foundInactive && <span className="font-semibold text-maroon"> · account deactivated, so it can&apos;t be added</span>}
+              </p>
             </div>
-            {found.alreadyMember ? (
-              <Button variant="danger" icon={UserMinus} onClick={() => ask('remove', found)}>Remove from advising</Button>
-            ) : (
-              <div className="space-y-1 sm:text-right">
-                <Button icon={UserPlus} disabled={foundInactive} onClick={() => ask('add', found)}>Add to advising</Button>
-                {foundInactive && <p className="text-xs text-gray-600">A deactivated account can’t be added.</p>}
-              </div>
-            )}
+            {found.alreadyMember
+              ? <Button variant="secondary" icon={UserMinus} onClick={() => ask('remove', found)}>Remove from advising</Button>
+              : <Button icon={UserPlus} disabled={foundInactive} onClick={() => ask('add', found)}>Add to advising</Button>}
           </div>
         )}
       </section>
 
-      <section aria-labelledby="members-title" className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 px-5 py-4 sm:px-6">
-          <h2 id="members-title" className="text-lg font-semibold text-gray-900">Advisors in the advising system</h2>
-          {!list.loading && !list.error && <p className="text-sm text-gray-500" aria-live="polite">{members.length} advisor{members.length === 1 ? '' : 's'}</p>}
-        </div>
-        {list.loading ? (
-          <p role="status" className="flex items-center justify-center gap-2 px-6 py-12 text-sm text-gray-500"><Loader2 aria-hidden="true" className="h-5 w-5 animate-spin text-indigo-600" />Loading advisors…</p>
-        ) : list.error ? (
-          <div className="p-6">
-            <Alert icon={AlertCircle}>{list.error}</Alert>
-            <div className="mt-4"><Button variant="secondary" icon={RotateCw} onClick={retry}>Try again</Button></div>
-          </div>
-        ) : members.length === 0 ? (
-          <div className="p-6"><EmptyState icon={UsersRound} title="No advisors in the advising system" description="Add an advisor using their GUC email above." /></div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[48rem] text-left text-sm">
-              <thead className="bg-gray-50 text-xs uppercase tracking-wider text-gray-500">
-                <tr>
-                  <th scope="col" className="px-6 py-3 font-semibold">Full name</th>
-                  <th scope="col" className="px-6 py-3 font-semibold">GUC email</th>
-                  <th scope="col" className="px-6 py-3 text-right font-semibold">Assigned students</th>
-                  <th scope="col" className="px-6 py-3 font-semibold">Account</th>
-                  <th scope="col" className="px-6 py-3 text-right font-semibold">Action</th>
+      <section aria-label="Advisors in the advising system" className="space-y-3">
+        {list.loading && <p role="status" className="text-muted">Loading advisors…</p>}
+        {list.error ? (
+          <p role="alert" className="flex flex-wrap items-center gap-x-4 border-y border-rule py-4 font-semibold text-maroon">
+            {list.error}<button type="button" onClick={retry} className={textLinkClass}>Try again</button>
+          </p>
+        ) : !list.loading && (
+          // relative: keeps the screen-reader-only text inside the scroll area, so phones never scroll the page sideways.
+          <div className="relative overflow-x-auto">
+            <table className="w-full min-w-[44rem] border-t-2 border-indigo-600 text-[15px]">
+              <caption className="sr-only">Advisors in the advising system</caption>
+              <thead>
+                <tr className="border-b border-[#75818a]">
+                  <th scope="col" className={th}>Advisor</th>
+                  <th scope="col" className={th}>GUC email</th>
+                  <th scope="col" className={`${th} text-right`}>Assigned students</th>
+                  <th scope="col" className={th}>Account</th>
+                  <th scope="col" className={th}><span className="sr-only">Action</span></th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-100">
-                {members.map((advisor) => (
-                  <tr key={advisor.id}>
-                    <td className="break-words px-6 py-4 font-medium text-gray-900">{advisor.fullName}</td>
-                    <td className="break-all px-6 py-4 text-gray-600">{advisor.email}</td>
-                    <td className="px-6 py-4 text-right tabular-nums text-gray-700">{advisor.assignedStudentCount ?? 0}</td>
-                    <td className="px-6 py-4"><Badge color={advisor.accountStatus === 'active' ? 'green' : 'red'}>{advisor.accountStatus === 'active' ? 'Active' : 'Deactivated'}</Badge></td>
-                    <td className="px-6 py-4 text-right">
-                      <button
-                        type="button"
-                        onClick={() => ask('remove', advisor)}
-                        aria-label={`Remove ${advisor.fullName} from the advising system`}
-                        className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold text-red-700 transition-colors hover:bg-red-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-                      >
-                        <UserMinus aria-hidden="true" className="h-4 w-4" />Remove
+              <tbody>
+                {!members.length ? (
+                  <tr className="border-b border-rule"><td colSpan={5} className={`${td} text-muted`}>No advisors in the advising system yet. Add one by GUC email above.</td></tr>
+                ) : members.map((advisor) => (
+                  <tr key={advisor.id} className="border-b border-rule">
+                    <td className={`${td} font-semibold text-ink`}>{advisor.fullName}</td>
+                    <td className={`${td} break-all text-ink`}>{advisor.email}</td>
+                    <td className={`${td} text-right tabular-nums`}>
+                      {advisor.assignedStudentCount
+                        ? <Link to={`/students?advisor=${advisor.id}`} className="font-semibold text-indigo-600 underline decoration-1 underline-offset-4 hover:decoration-2">{advisor.assignedStudentCount}<span className="sr-only"> students: open them in Student Management</span></Link>
+                        : <span className="text-muted">0</span>}
+                    </td>
+                    <td className={td}><StatusText status={advisor.accountStatus === 'active' ? 'accepted' : 'rejected'} label={advisor.accountStatus === 'active' ? 'Active' : 'Deactivated'} /></td>
+                    <td className={`${td} text-right`}>
+                      <button type="button" onClick={() => ask('remove', advisor)} className="text-sm font-semibold text-maroon underline decoration-1 underline-offset-4 hover:decoration-2">
+                        Remove<span className="sr-only"> {advisor.fullName} from the advising system</span>
                       </button>
                     </td>
                   </tr>
@@ -232,7 +205,7 @@ export default function AdvisorManagementPage() {
             <>
               {pending?.advisor.email} will leave the advising system. Their previous actions stay in the schedule history, and they will be notified by email.
               {pending?.advisor.assignedStudentCount > 0 && (
-                <span className="mt-2 block font-semibold text-amber-800">
+                <span className="mt-2 block font-semibold text-maroon">
                   {pending.advisor.assignedStudentCount === 1 ? '1 advising student' : `${pending.advisor.assignedStudentCount} advising students`} assigned to them will become unassigned and need a new advisor.
                 </span>
               )}

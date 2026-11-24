@@ -8,8 +8,8 @@ import ConfirmDialog from '../../components/ui/ConfirmDialog';
 import { ProblemText } from '../../components/ui/ProblemAlert';
 import PlanTerms from '../../components/graduation/PlanTerms';
 import {
-  DecisionArea, DecisionForm, DecisionProblem, DecisionRecord, DecisionSaved, Fact, Facts, HistoryDetails,
-  ReviewBody, ReviewHeader, ReviewLoading, ReviewUnavailable, Section, StudentLinks,
+  DecisionActions, DecisionForm, DecisionProblem, DecisionRecord, DecisionSaved, Fact, Facts, HistoryDetails, RecordRow, RecordSheet,
+  ReviewBody, ReviewHeader, ReviewLoading, ReviewUnavailable, ReviewFooter, StudentLinks,
 } from '../../components/requests/RequestReview';
 import { graduationPlanApi } from '../../api/graduationPlanApi';
 import { PLAN_STATUS_LABELS } from '../../constants/graduationPlans';
@@ -106,44 +106,41 @@ export default function GraduationPlanReviewDetailPage() {
         status={{ value: plan.status, label: PLAN_STATUS_LABELS[plan.status] || plan.status }}
       />
 
-      <div className="space-y-6">
-        <Facts>
-          <Fact label="Advisor">{plan.advisor?.fullName || 'Not recorded'}</Fact>
-          <Fact label="Submitted"><span className="tabular-nums">{formatCairoDateTime(plan.submittedAt)}</span></Fact>
-        </Facts>
-        <StudentLinks studentId={plan.student.id} links={['profile', 'academic-history']} />
-      </div>
+      <RecordSheet>
+        <RecordRow label="Plan">
+          <Facts>
+            <Fact label="Advisor">{plan.advisor?.fullName || 'Not recorded'}</Fact>
+            <Fact label="Submitted"><span className="tabular-nums">{formatCairoDateTime(plan.submittedAt)}</span></Fact>
+          </Facts>
+          <StudentLinks studentId={plan.student.id} links={['profile', 'academic-history']} />
+        </RecordRow>
+        <RecordRow label="Courses"><PlanTerms plan={plan} /></RecordRow>
+        <RecordRow label="Decision">
+          <DecisionProblem>{conflict}</DecisionProblem>
+          {decided && <DecisionSaved message={decided} type="graduation-plans" currentId={plan.id} listPath={backTo} />}
+          {submitted ? (
+            <DecisionForm
+              note={note}
+              onNote={(value) => { setNote(value); setNoteError(''); }}
+              noteError={noteError}
+              noteRequired
+              noteMax={NOTE_MAX}
+            />
+          ) : plan.decision ? (
+            <DecisionRecord
+              outcome={`Accepted: ${plan.student.fullName} can see this plan.`}
+              by={plan.decision.decidedBy?.fullName}
+              at={formatCairoDateTime(plan.decision.decidedAt)}
+              note={plan.decision.note}
+            />
+          ) : <p className="text-muted">No decision recorded.</p>}
+        </RecordRow>
+      </RecordSheet>
 
-      <Section title="Courses by term">
-        <PlanTerms plan={plan} />
-      </Section>
-
-      <DecisionArea>
-        <h2 className="font-serif text-2xl font-semibold text-ink">Decision</h2>
-        <DecisionProblem>{conflict}</DecisionProblem>
-        {decided && <DecisionSaved message={decided} type="graduation-plans" currentId={plan.id} listPath={backTo} />}
-        {submitted ? (
-          <DecisionForm
-            note={note}
-            onNote={(value) => { setNote(value); setNoteError(''); }}
-            noteError={noteError}
-            noteRequired
-            noteMax={NOTE_MAX}
-            onReject={() => ask(REJECT)}
-            onApprove={() => ask(ACCEPT)}
-            approveLabel="Accept plan"
-          />
-        ) : plan.decision ? (
-          <DecisionRecord
-            outcome={`Accepted: ${plan.student.fullName} can see this plan.`}
-            by={plan.decision.decidedBy?.fullName}
-            at={formatCairoDateTime(plan.decision.decidedAt)}
-            note={plan.decision.note}
-          />
-        ) : <p className="text-muted">No decision recorded.</p>}
-      </DecisionArea>
-
-      <HistoryDetails events={history} />
+      <ReviewFooter
+        history={<HistoryDetails events={history} />}
+        actions={submitted && <DecisionActions onReject={() => ask(REJECT)} onApprove={() => ask(ACCEPT)} approveLabel="Accept plan" />}
+      />
 
       <ConfirmDialog
         open={confirm.open}

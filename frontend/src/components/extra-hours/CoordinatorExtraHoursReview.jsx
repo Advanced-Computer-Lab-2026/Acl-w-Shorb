@@ -11,8 +11,8 @@ import { STATUS_TEXT } from '../../constants/requestLists';
 import ConfirmDialog from '../ui/ConfirmDialog';
 import ExtraHoursSummary from './ExtraHoursSummary';
 import {
-  DecisionArea, DecisionForm, DecisionProblem, DecisionRecord, DecisionSaved, Fact, Facts, HistoryDetails,
-  ReviewBody, ReviewHeader, ReviewLoading, ReviewUnavailable, StudentLinks,
+  DecisionActions, DecisionForm, DecisionProblem, DecisionRecord, DecisionSaved, Fact, Facts, HistoryDetails, RecordRow, RecordSheet,
+  ReviewBody, ReviewHeader, ReviewLoading, ReviewUnavailable, ReviewFooter, StudentLinks,
 } from '../requests/RequestReview';
 
 const listPath = (search) => `/extra-hours${typeof search === 'string' && search.startsWith('?') ? search : ''}`;
@@ -82,42 +82,41 @@ export default function CoordinatorExtraHoursReview({ id }) {
         status={{ value: decision.status, label: decisionText }}
       />
 
-      <div className="space-y-6">
-        <Facts>
-          <Fact label="Requested by">{requestedBy?.fullName || 'Not recorded'}</Fact>
-          <Fact label="Submitted"><span className="tabular-nums">{dateTime(request.createdAt)}</span></Fact>
-          {settlement.status !== 'not_applicable' && <Fact label="Settlement">{statusLabel(settlement.status)}{SETTLEMENT_OPTIONS[settlement.option] ? ` · ${SETTLEMENT_OPTIONS[settlement.option]}` : ''}</Fact>}
-        </Facts>
-        {request.student && <StudentLinks studentId={request.student} />}
-      </div>
+      <RecordSheet>
+        <RecordRow label="Request">
+          <Facts>
+            <Fact label="Requested by">{requestedBy?.fullName || 'Not recorded'}</Fact>
+            <Fact label="Submitted"><span className="tabular-nums">{dateTime(request.createdAt)}</span></Fact>
+            {settlement.status !== 'not_applicable' && <Fact label="Settlement">{statusLabel(settlement.status)}{SETTLEMENT_OPTIONS[settlement.option] ? ` · ${SETTLEMENT_OPTIONS[settlement.option]}` : ''}</Fact>}
+          </Facts>
+          {request.student && <StudentLinks studentId={request.student} />}
+        </RecordRow>
+        <RecordRow label="Courses"><ExtraHoursSummary request={request} compact quietHeadings /></RecordRow>
+        <RecordRow label="Decision">
+          <DecisionProblem>{problem}</DecisionProblem>
+          {saved && <DecisionSaved message={saved} type="extra-hours" currentId={id} listPath={backTo} />}
+          {pending ? (
+            <DecisionForm
+              note={note}
+              onNote={(value) => { setNote(value); setNoteError(''); }}
+              noteError={noteError}
+              noteRequired
+            />
+          ) : (
+            <DecisionRecord
+              outcome={decision.status === 'approved' ? `Approved · settlement ${statusLabel(settlement.status).toLowerCase()}.` : decisionText}
+              by={decision.status === 'withdrawn' ? undefined : decision.decidedBy?.fullName}
+              at={decision.decidedAt ? dateTime(decision.decidedAt) : ''}
+              note={decision.note}
+            />
+          )}
+        </RecordRow>
+      </RecordSheet>
 
-      <ExtraHoursSummary request={request} compact />
-
-      <DecisionArea>
-        <h2 className="font-serif text-2xl font-semibold text-ink">Decision</h2>
-        <DecisionProblem>{problem}</DecisionProblem>
-        {saved && <DecisionSaved message={saved} type="extra-hours" currentId={id} listPath={backTo} />}
-        {pending ? (
-          <DecisionForm
-            note={note}
-            onNote={(value) => { setNote(value); setNoteError(''); }}
-            noteError={noteError}
-            noteRequired
-            onReject={() => ask('rejected')}
-            onApprove={() => ask('approved')}
-            approveLabel="Approve request"
-          />
-        ) : (
-          <DecisionRecord
-            outcome={decision.status === 'approved' ? `Approved · settlement ${statusLabel(settlement.status).toLowerCase()}.` : decisionText}
-            by={decision.status === 'withdrawn' ? undefined : decision.decidedBy?.fullName}
-            at={decision.decidedAt ? dateTime(decision.decidedAt) : ''}
-            note={decision.note}
-          />
-        )}
-      </DecisionArea>
-
-      <HistoryDetails events={history} />
+      <ReviewFooter
+        history={<HistoryDetails events={history} />}
+        actions={pending && <DecisionActions onReject={() => ask('rejected')} onApprove={() => ask('approved')} approveLabel="Approve request" />}
+      />
 
       <ConfirmDialog
         open={Boolean(confirm.decision)}
