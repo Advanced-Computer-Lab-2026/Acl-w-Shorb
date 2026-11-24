@@ -1,18 +1,4 @@
-@font-face {
-  font-family: 'Record Inter';
-  src: url('@fontsource/inter/files/inter-latin-400-normal.woff2') format('woff2');
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'Record Inter';
-  src: url('@fontsource/inter/files/inter-latin-600-normal.woff2') format('woff2');
-  font-weight: 600;
-  font-style: normal;
-  font-display: swap;
-}
+@import '../components/ui/RecordTable.css';
 
 @font-face {
   font-family: 'Record Source Serif';
@@ -91,23 +77,3 @@
 .record-view ::selection { background: var(--record-tint); color: var(--record-ink); }
 .record-view .record-scroll { overflow-x: auto; }
 .record-view .record-scroll:focus-visible { outline-offset: -2px; }
-
-.record-view .record-table {
-  width: 100%;
-  text-align: start;
-  font-size: 0.9375rem;
-  border-top: 2px solid var(--record-navy);
-}
-
-.record-view .record-table th,
-.record-view .record-table td {
-  border-bottom: 1px solid var(--record-rule);
-  padding: 0.75rem 0.625rem;
-  vertical-align: top;
-}
-
-.record-view .record-table th { font-weight: 600; }
-.record-view .record-table tr > :first-child { padding-inline-start: 0; }
-.record-view .record-table tr > :last-child { padding-inline-end: 0; }
-.record-view .record-table thead th { color: var(--record-navy); font-size: 0.875rem; }
-.record-view .record-table .record-number { text-align: end; font-variant-numeric: tabular-nums; }

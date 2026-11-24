@@ -120,11 +120,8 @@ export default function CourseCataloguePage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-bold text-gray-900">Course Catalogue</h1>
-          <p className="text-gray-500 mt-2">Manage the courses offered in the MET and DMET curricula.</p>
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <h1 className="text-3xl font-bold text-gray-900">Course Catalogue</h1>
         <div className="flex flex-wrap gap-3">
           <input ref={fileInput} type="file" accept=".csv,text/csv" className="hidden" aria-label="Upload course CSV" onChange={uploadCsv} disabled={importing} />
           <Button variant="secondary" icon={Upload} loading={importing} loadingText="Importing…" onClick={() => fileInput.current?.click()}>Upload CSV</Button>
