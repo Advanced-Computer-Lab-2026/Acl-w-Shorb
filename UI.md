@@ -70,6 +70,17 @@ Reserve cards for independently useful options that benefit from side-by-side co
 - Use a clear 2px navy focus outline. Verify keyboard order, visible focus on scroll regions, and focus return after closing a dialog. Keep hover, focus, selected, disabled, and pending states distinguishable. Use text, a checkmark, a sign, or an underline alongside color where state matters.
 - Keep transitions short and purposeful, around 150–200ms. Respect reduced-motion preferences. Use dialogs for decisions that need dedicated attention, and keep routine editing inline or on the relevant page.
 
+### Record tables and pagination
+
+- Use [Student Academic History](frontend/src/pages/AcademicHistoryPage.jsx) as the reference for record tables. Reuse the [shared table styles](frontend/src/components/ui/RecordTable.css) for quiet headers, thin row dividers, and a navy top rule. Keep the columns users need to scan or compare and put secondary details on the record page.
+- Align values with their headers. The [Course Catalogue](frontend/src/components/courses/CourseTable.jsx) keeps names left-aligned, centers credits and offering seasons, and uses regular-weight course codes with aligned prefix and digit endings.
+- Use a fixed page size for paginated record lists. Default to **10 rows** and choose a different fixed size when the workflow calls for it. Reuse [RecordPagination](frontend/src/components/ui/RecordPagination.jsx) below the table for the previous and next arrows used in [Wallet history](frontend/src/pages/TransactionHistoryPage.jsx). Show the current page and page count, disable the arrows at the first and last pages, and show a separate record count only when users need it.
+
+### Filters and list navigation
+
+- Reuse [FilterBar](frontend/src/components/ui/FilterBar.jsx) where it fits. Each page supplies its own fields and handlers. Preserve every existing filter, including search targets, options, defaults, matching rules, and when results update.
+- Start at page 1 when filters change. Restore the filters and selected page when users return from a record.
+
 ### Update reusable components at the source
 
 Several views reuse the same components, including the schedule grid and transcript. When a design change belongs to a shared component, update the component and its styles directly. Avoid page-specific style overrides, duplicate components, and variants named after individual pages. If consumers genuinely need different behavior, expose a reusable option that describes that difference, such as a selectable schedule for slot-change requests. Keep page-level layout and task-specific controls in the page. Review the component’s existing consumers and verify the affected views before merging.
@@ -98,4 +109,4 @@ Keep inline messages for errors that affect one field, action, or section while 
 1. Name the user’s main task and the information they need first. Choose a layout using the rules in this guide and identify shared controls and tokens you can reuse.
 2. Establish the reading order, then remove duplicated copy, unnecessary containers, and purposeless decoration. Preserve feature behavior, permissions, data, and business rules during visual changes.
 3. Review the implementation for keyboard navigation, visible focus, realistic data, and the relevant loading, empty, error, read-only, and page-level unavailable states. Check that wide timetables and ledgers contain their overflow and retain any existing print or export controls.
-4. Run the frontend build and lint checks. Verify that the build includes the route’s styles, especially when the page is lazy-loaded.
+4. Run the frontend build and lint checks for UI changes. Verify that the intended fonts load on the built route and that the build includes its styles, especially when the page is lazy-loaded.
