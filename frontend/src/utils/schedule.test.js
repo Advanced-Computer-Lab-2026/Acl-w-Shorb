@@ -17,8 +17,8 @@ test('deadline status fails closed when the deadline is missing or invalid', () 
   });
 });
 
-test('deadline status distinguishes future and expired deadlines', () => {
+test('deadline status stays open through the deadline instant', () => {
   assert.equal(getDeadlineStatus('2026-10-08T12:00:01.000Z', now).isPassed, false);
-  assert.equal(getDeadlineStatus('2026-10-08T12:00:00.000Z', now).isPassed, true);
+  assert.equal(getDeadlineStatus('2026-10-08T12:00:00.000Z', now).isPassed, false);
   assert.equal(getDeadlineStatus('2026-10-08T11:59:59.000Z', now).isPassed, true);
 });

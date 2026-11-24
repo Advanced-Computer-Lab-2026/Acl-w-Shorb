@@ -9,6 +9,8 @@ import { SelectField } from '../components/ui/FormFields';
 import SlotComponentChoices from '../components/student/SlotComponentChoices';
 import SlotChangeHistory from '../components/student/SlotChangeHistory';
 import useSlotChangeRequests from '../hooks/useSlotChangeRequests';
+import useDeadlineStatus from '../hooks/useDeadlineStatus';
+import useAuth from '../context/useAuth';
 import { entityId, getDeadlineStatus, scheduleItems } from '../utils/schedule';
 import { meetingChoices, selectableEvents } from '../utils/slotMeetingSelection';
 import { hasPendingSlotRequest } from '../utils/slotChanges';
@@ -45,9 +47,11 @@ function isDeadlineConflict(error) {
 }
 
 export default function SlotChangeRequestPage() {
+  const { user } = useAuth();
+  const workflowTermId = entityId(user?.workflow?.term);
   const history = useSlotChangeRequests();
   const [schedule, setSchedule] = useState(null);
-  const [deadline, setDeadline] = useState(null);
+  const [term, setTerm] = useState(null);
   const [deadlineRejected, setDeadlineRejected] = useState(false);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -60,54 +64,56 @@ export default function SlotChangeRequestPage() {
   const [scheduleItemId, setScheduleItemId] = useState('');
   const [meetingValue, setMeetingValue] = useState('');
   const [preferenceNote, setPreferenceNote] = useState('');
-  const [referenceTime, setReferenceTime] = useState(Date.now);
   const [loadVersion, setLoadVersion] = useState(0);
   const deadlineHeadingRef = useRef(null);
   const requestHistoryRef = useRef(null);
   const preferenceNoteRef = useRef(null);
+  const deadline = term?.advisingClosesAt ?? term?.advisingDeadline;
+  const deadlineStatus = useDeadlineStatus(deadline);
+  const { refreshDeadline } = deadlineStatus;
 
   useEffect(() => {
     let ignore = false;
     async function loadAvailability() {
-      const [scheduleResult] = await Promise.allSettled([scheduleApi.getMySchedule()]);
-      if (ignore) return;
-      const scheduleValue = scheduleResult.status === 'fulfilled' ? scheduleResult.value : null;
-      const deadlineRequest = scheduleValue?.term
-        ? termApi.getById(scheduleValue.term)
-        : termApi.getCurrent();
-      const [termResult] = await Promise.allSettled([deadlineRequest]);
-      if (ignore) return;
-      setSchedule(scheduleValue);
-      // Match the deadline to the schedule term used when the backend validates a request.
-      if (termResult.status === 'fulfilled') {
-        setDeadline(termResult.value?.advisingClosesAt ?? termResult.value?.advisingDeadline);
+      let failureMessage = 'Could not load your schedule.';
+      try {
+        const scheduleValue = await scheduleApi.getMySchedule().catch((requestError) => {
+          if (requestError.response?.status === 404) return null;
+          throw requestError;
+        });
+        if (ignore) return;
+        setSchedule(scheduleValue);
+        failureMessage = 'Could not load the advising deadline.';
+        // Match the student's active term even before an advising schedule is published.
+        const termId = entityId(scheduleValue?.term) || workflowTermId;
+        const termValue = termId
+          ? await termApi.getById(termId)
+          : await termApi.getCurrent();
+        if (ignore) return;
+        const cutoff = termValue?.advisingClosesAt ?? termValue?.advisingDeadline;
+        if (termValue?.advisingOpen !== false && !getDeadlineStatus(cutoff).isKnown) {
+          setLoadError(failureMessage);
+          setTerm(null);
+          return;
+        }
+        setTerm(termValue);
         setDeadlineRejected(false);
-      } else {
-        setDeadline(null);
+        refreshDeadline();
+      } catch (requestError) {
+        if (ignore) return;
+        setLoadError(errorMessage(requestError, failureMessage));
+        setTerm(null);
+      } finally {
+        if (!ignore) setLoading(false);
       }
-      const messages = [];
-      if (scheduleResult.status === 'rejected' && scheduleResult.reason.response?.status !== 404) {
-        messages.push(errorMessage(scheduleResult.reason, 'Could not load your schedule.'));
-      }
-      if (termResult.status === 'rejected') messages.push(errorMessage(termResult.reason, 'Could not load the advising deadline.'));
-      setLoadError(messages.join(' '));
-      setReferenceTime(Date.now());
-      setLoading(false);
     }
     loadAvailability();
     return () => { ignore = true; };
-  }, [loadVersion]);
+  }, [loadVersion, refreshDeadline, workflowTermId]);
 
-  const deadlineStatus = getDeadlineStatus(deadline, referenceTime);
-  const deadlinePassed = deadlineStatus.isPassed || deadlineRejected;
+  const deadlinePassed = deadlineRejected || term?.advisingOpen === false || deadlineStatus.isPassed;
   const deadlineLabel = formatDeadline(deadline);
-  const passedDeadlineLabel = deadlineStatus.isPassed ? deadlineLabel : null;
-  useEffect(() => {
-    if (!deadlineStatus.isKnown || deadlinePassed) return undefined;
-    const remaining = deadlineStatus.timestamp - Date.now();
-    const timeout = window.setTimeout(() => setReferenceTime(Date.now()), Math.min(Math.max(remaining + 50, 0), 2_147_483_647));
-    return () => window.clearTimeout(timeout);
-  }, [deadlineStatus.isKnown, deadlinePassed, deadlineStatus.timestamp, referenceTime]);
+  const passedDeadlineLabel = deadlinePassed && !deadlineRejected ? deadlineLabel : null;
   useEffect(() => {
     if (!requestHistoryVisible) return;
     const section = requestHistoryRef.current;
@@ -138,11 +144,9 @@ export default function SlotChangeRequestPage() {
       ? 'No advising schedule is available yet. You can request a change after your schedule is ready for review.'
       : schedule.state === SCHEDULE_STATES.PROCESSED
         ? 'Your schedule has been processed. You can no longer submit a new slot-change request.'
-        : !scheduleReady
-          ? 'You can submit a slot-change request after your schedule is ready for student review.'
-          : 'The advising deadline is unavailable. Retry loading it before submitting a request.'
+        : 'You can submit a slot-change request after your schedule is ready for student review.'
     : '';
-  const canRetryAvailability = !schedule || schedule.state !== SCHEDULE_STATES.PROCESSED || !deadlineStatus.isKnown;
+  const canRetryAvailability = schedule?.state !== SCHEDULE_STATES.PROCESSED;
 
   useEffect(() => {
     if (!loading && (deadlinePassed || loadError || !canRequest)) deadlineHeadingRef.current?.focus();
@@ -156,9 +160,8 @@ export default function SlotChangeRequestPage() {
 
   async function handleSubmit(event) {
     event.preventDefault();
-    const currentDeadline = getDeadlineStatus(deadline);
+    const currentDeadline = getDeadlineStatus(deadline, refreshDeadline());
     if (!selectedItem || !currentSection || !canRequest || duplicate || busy || history.loading || history.error || currentDeadline.isPassed) {
-      setReferenceTime(Date.now());
       return;
     }
     setSubmitting(true);
@@ -185,7 +188,6 @@ export default function SlotChangeRequestPage() {
       if (isDeadlineConflict(err)) {
         setDeadlineRejected(true);
         setComposerOpen(false);
-        setReferenceTime(Date.now());
         retrySchedule();
       } else {
         setError(errorMessage(err, 'Could not send your slot-change request. Your note has been kept. Try again.'));

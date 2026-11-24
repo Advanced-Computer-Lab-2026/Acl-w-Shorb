@@ -12,9 +12,12 @@ import {
 import useAuth from '../context/useAuth';
 import { ROLES } from '../constants/roles';
 import { schedulingPreferenceApi } from '../api/schedulingPreferenceApi';
+import { termApi } from '../api/termApi';
+import useDeadlineStatus from '../hooks/useDeadlineStatus';
 import Button from '../components/ui/Button';
 import FullPageLoader from '../components/FullPageLoader';
 import errorMessage from '../utils/errorMessage';
+import { getDeadlineStatus } from '../utils/schedule';
 import { DAYS, COMPONENT_TYPES, minuteToTime, preferenceDescription } from '../utils/schedulingPreferences';
 
 const PREFERENCE_TYPES = [
@@ -291,7 +294,7 @@ export default function SchedulingPreferencesPage() {
   const [term, setTerm] = useState(null);
   const [courseOptions, setCourseOptions] = useState([]);
   const [updatedAt, setUpdatedAt] = useState(null);
-  const [canEdit, setCanEdit] = useState(false);
+  const [serverCanEdit, setServerCanEdit] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [composerOpen, setComposerOpen] = useState(false);
@@ -308,13 +311,28 @@ export default function SchedulingPreferencesPage() {
   const [submittedPreferencesVisible, setSubmittedPreferencesVisible] = useState(false);
   const statusHeadingRef = useRef(null);
   const submittedPreferencesRef = useRef(null);
+  const deadline = term?.advisingClosesAt ?? term?.advisingDeadline;
+  const deadlineStatus = useDeadlineStatus(deadline);
+  const { refreshDeadline } = deadlineStatus;
 
   const fetchPreferences = useCallback(async () => {
+    let data;
     try {
-      const data = await schedulingPreferenceApi.getMyPreferences();
+      data = await schedulingPreferenceApi.getMyPreferences();
+      // The preferences response has the stored date. The term gives the effective cutoff.
+      const termDetails = await termApi.getById(data.term.id);
+      const advisingClosesAt = termDetails.advisingClosesAt ?? termDetails.advisingDeadline ?? data.term.advisingDeadline;
+      const canEdit = termDetails.advisingOpen ?? Boolean(data.canEdit);
+      if (canEdit && !getDeadlineStatus(advisingClosesAt).isKnown) {
+        setLoadError('Could not load the advising deadline.');
+        setLoadErrorStatus(null);
+        setServerCanEdit(false);
+        return null;
+      }
+      refreshDeadline();
       setLoadError('');
       setLoadErrorStatus(null);
-      setTerm(data.term || null);
+      setTerm({ ...data.term, advisingClosesAt });
       setItems((data.items || [])
         .map(itemFromApi)
         .sort((left, right) => left.priority - right.priority));
@@ -322,25 +340,26 @@ export default function SchedulingPreferencesPage() {
       setLegacyNote(data.note || '');
       setCourseOptions(data.courseOptions || []);
       setUpdatedAt(data.updatedAt || null);
-      setCanEdit(Boolean(data.canEdit));
-      return data;
+      setServerCanEdit(canEdit);
+      return { ...data, canEdit };
     } catch (requestError) {
-      setLoadError(errorMessage(requestError, 'We could not load your scheduling preferences.'));
-      setLoadErrorStatus(requestError?.response?.status || null);
-      setCanEdit(false);
+      setLoadError(errorMessage(requestError, data ? 'Could not load the advising deadline.' : 'We could not load your scheduling preferences.'));
+      setLoadErrorStatus(data ? null : requestError?.response?.status || null);
+      setServerCanEdit(false);
       return null;
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [refreshDeadline]);
 
   useEffect(() => {
     const request = window.setTimeout(() => fetchPreferences(), 0);
     return () => window.clearTimeout(request);
   }, [fetchPreferences]);
 
-  const deadlineLabel = useMemo(() => formatDeadline(term?.advisingDeadline), [term?.advisingDeadline]);
-  const deadlinePassed = Boolean(term) && !canEdit;
+  const deadlineLabel = useMemo(() => formatDeadline(deadline), [deadline]);
+  const deadlinePassed = Boolean(term) && (!serverCanEdit || deadlineStatus.isPassed);
+  const canEdit = Boolean(term) && !deadlinePassed;
   const statusPageActive = !loading && (Boolean(loadError) || deadlinePassed);
 
   useEffect(() => {
@@ -360,7 +379,7 @@ export default function SchedulingPreferencesPage() {
 
   if (loading) return <FullPageLoader />;
 
-  const disabled = !canEdit || !term;
+  const disabled = !canEdit;
 
   const refreshAfterForbiddenWrite = async (requestError, fallback) => {
     if (requestError?.response?.status !== 403) return false;
@@ -385,6 +404,15 @@ export default function SchedulingPreferencesPage() {
     setLoadErrorStatus(null);
     setLoading(true);
     fetchPreferences();
+  };
+
+  const updateAvailability = (data) => {
+    if (data.term?.id !== term.id || data.term?.advisingDeadline !== term.advisingDeadline) {
+      retryLoading();
+      return;
+    }
+    setServerCanEdit(Boolean(data.canEdit));
+    refreshDeadline();
   };
 
   const toggleSubmittedPreferences = () => {
@@ -423,6 +451,7 @@ export default function SchedulingPreferencesPage() {
 
   const submitPreference = async (event) => {
     event.preventDefault();
+    if (disabled || saving || getDeadlineStatus(deadline, refreshDeadline()).isPassed) return;
     setError('');
     setNotice('');
     setSaving(true);
@@ -439,10 +468,9 @@ export default function SchedulingPreferencesPage() {
         .map(itemFromApi)
         .sort((left, right) => left.priority - right.priority));
       setLegacyNote(data.note || '');
-      setTerm(data.term || term);
       setCourseOptions(data.courseOptions || courseOptions);
       setUpdatedAt(data.updatedAt || new Date().toISOString());
-      setCanEdit(Boolean(data.canEdit));
+      updateAvailability(data);
       setComposerOpen(false);
       setEditingPreferenceId(null);
       setDraft(makeItem());
@@ -463,6 +491,7 @@ export default function SchedulingPreferencesPage() {
   };
 
   const deletePreference = async (preferenceId, confirmed = false) => {
+    if (disabled || getDeadlineStatus(deadline, refreshDeadline()).isPassed) return;
     if (!confirmed) {
       setDeleteConfirmationId(preferenceId);
       return;
@@ -476,6 +505,7 @@ export default function SchedulingPreferencesPage() {
       setLegacyNote(data.note || '');
       setUpdatedAt(data.updatedAt || new Date().toISOString());
       setCourseOptions(data.courseOptions || courseOptions);
+      updateAvailability(data);
       if (editingPreferenceId === preferenceId) {
         setComposerOpen(false);
         setEditingPreferenceId(null);
@@ -641,7 +671,7 @@ export default function SchedulingPreferencesPage() {
             {[...items]
               .sort((left, right) => left.priority - right.priority)
               .map((item) => (
-                editingPreferenceId === item.key ? (
+                canEdit && editingPreferenceId === item.key ? (
                   <PreferenceComposer
                     key={item.key}
                     item={draft}
@@ -664,7 +694,7 @@ export default function SchedulingPreferencesPage() {
                     item={item}
                     courseOptions={courseOptions}
                     canEdit={canEdit}
-                    deleteConfirmation={deleteConfirmationId === item.key}
+                    deleteConfirmation={canEdit && deleteConfirmationId === item.key}
                     deleting={deletingPreferenceId === item.key}
                     onEdit={openEditComposer}
                     onDelete={deletePreference}
