@@ -68,10 +68,17 @@ export default function SlotChangeRequestPage() {
 
   useEffect(() => {
     let ignore = false;
-    Promise.allSettled([scheduleApi.getMySchedule(), termApi.getCurrent()]).then(([scheduleResult, termResult]) => {
+    async function loadAvailability() {
+      const [scheduleResult] = await Promise.allSettled([scheduleApi.getMySchedule()]);
       if (ignore) return;
-      setSchedule(scheduleResult.status === 'fulfilled' ? scheduleResult.value : null);
-      // advisingClosesAt = when requests really close (the deadline, unless the backend's dev override keeps it open).
+      const scheduleValue = scheduleResult.status === 'fulfilled' ? scheduleResult.value : null;
+      const deadlineRequest = scheduleValue?.term
+        ? termApi.getById(scheduleValue.term)
+        : termApi.getCurrent();
+      const [termResult] = await Promise.allSettled([deadlineRequest]);
+      if (ignore) return;
+      setSchedule(scheduleValue);
+      // Match the deadline to the schedule term used when the backend validates a request.
       if (termResult.status === 'fulfilled') {
         setDeadline(termResult.value?.advisingClosesAt ?? termResult.value?.advisingDeadline);
         setDeadlineRejected(false);
@@ -86,7 +93,8 @@ export default function SlotChangeRequestPage() {
       setLoadError(messages.join(' '));
       setReferenceTime(Date.now());
       setLoading(false);
-    });
+    }
+    loadAvailability();
     return () => { ignore = true; };
   }, [loadVersion]);
 
@@ -101,14 +109,11 @@ export default function SlotChangeRequestPage() {
     return () => window.clearTimeout(timeout);
   }, [deadlineStatus.isKnown, deadlinePassed, deadlineStatus.timestamp, referenceTime]);
   useEffect(() => {
-    if (deadlinePassed && !loading) deadlineHeadingRef.current?.focus();
-  }, [deadlinePassed, loading]);
-  useEffect(() => {
-    if (!requestHistoryVisible || !deadlinePassed) return;
+    if (!requestHistoryVisible) return;
     const section = requestHistoryRef.current;
     section?.scrollIntoView({ block: 'start' });
     section?.querySelector('#slot-history-title')?.focus({ preventScroll: true });
-  }, [requestHistoryVisible, deadlinePassed]);
+  }, [requestHistoryVisible]);
   useEffect(() => {
     const textarea = preferenceNoteRef.current;
     if (!textarea) return;
@@ -137,6 +142,11 @@ export default function SlotChangeRequestPage() {
           ? 'You can submit a slot-change request after your schedule is ready for student review.'
           : 'The advising deadline is unavailable. Retry loading it before submitting a request.'
     : '';
+  const canRetryAvailability = !schedule || schedule.state !== SCHEDULE_STATES.PROCESSED || !deadlineStatus.isKnown;
+
+  useEffect(() => {
+    if (!loading && (deadlinePassed || loadError || !canRequest)) deadlineHeadingRef.current?.focus();
+  }, [deadlinePassed, loadError, loading, canRequest]);
 
   function handleOpenComposer() {
     if (!canRequest) return;
@@ -216,6 +226,22 @@ export default function SlotChangeRequestPage() {
       }}
     />
   );
+  const requestHistoryToggle = (
+    <button
+      type="button"
+      aria-expanded={requestHistoryVisible}
+      aria-controls="slot-change-history"
+      onClick={handleViewRequests}
+      className="inline-flex text-sm font-semibold text-indigo-700 underline underline-offset-4 hover:text-indigo-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600"
+    >
+      {requestHistoryVisible ? 'Hide existing requests' : 'View existing requests'}
+    </button>
+  );
+  const requestHistoryPanel = (
+    <div id="slot-change-history" ref={requestHistoryRef} hidden={!requestHistoryVisible}>
+      {requestHistoryVisible && requestHistory}
+    </div>
+  );
 
   if (loading) return <FullPageLoader />;
 
@@ -243,31 +269,75 @@ export default function SlotChangeRequestPage() {
               : 'The advising deadline has passed. You can no longer submit a slot-change request for this term.'}
             {' '}You can still view existing requests, and pending requests can still be withdrawn.
           </p>
-          <button
-            type="button"
-            aria-expanded={requestHistoryVisible}
-            aria-controls="slot-change-history"
-            onClick={handleViewRequests}
-            className="inline-flex text-sm font-semibold text-indigo-700 underline underline-offset-4 hover:text-indigo-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600"
-          >
-            {requestHistoryVisible ? 'Hide existing requests' : 'View existing requests'}
-          </button>
+          {requestHistoryToggle}
         </header>
-        <div id="slot-change-history" ref={requestHistoryRef} hidden={!requestHistoryVisible}>
-          {requestHistoryVisible && requestHistory}
-        </div>
+        {requestHistoryPanel}
+      </div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <div className="min-w-0 space-y-4">
+        <header className="space-y-3">
+          <Link
+            to="/student"
+            className="inline-flex items-center gap-2 text-sm font-medium text-indigo-700 transition-colors hover:text-indigo-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600"
+          >
+            <ArrowLeft aria-hidden="true" className="h-4 w-4" />
+            Student home
+          </Link>
+          <h1
+            ref={deadlineHeadingRef}
+            tabIndex={-1}
+            className="font-serif text-4xl font-semibold leading-tight text-gray-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 focus-visible:outline-offset-2"
+          >
+            Couldn’t load slot-change requests
+          </h1>
+          <p role="alert" className="max-w-2xl text-base leading-6 text-red-700">{loadError}</p>
+          <Button variant="secondary" onClick={retrySchedule}>Try again</Button>
+          {requestHistoryToggle}
+        </header>
+        {requestHistoryPanel}
+      </div>
+    );
+  }
+
+  if (!canRequest) {
+    return (
+      <div className="min-w-0 space-y-4">
+        <header className="space-y-3">
+          <Link
+            to="/student"
+            className="inline-flex items-center gap-2 text-sm font-medium text-indigo-700 transition-colors hover:text-indigo-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600"
+          >
+            <ArrowLeft aria-hidden="true" className="h-4 w-4" />
+            Student home
+          </Link>
+          <h1
+            ref={deadlineHeadingRef}
+            tabIndex={-1}
+            className="font-serif text-4xl font-semibold leading-tight text-gray-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 focus-visible:outline-offset-2"
+          >
+            Slot changes are unavailable
+          </h1>
+          {deadlineStatus.isKnown && (
+            <p className="text-sm font-medium text-gray-700">The advising deadline is still open until {deadlineLabel}.</p>
+          )}
+          <p role="status" className="max-w-2xl text-base leading-6 text-gray-600">{requestUnavailableReason}</p>
+          {canRetryAvailability && <Button variant="secondary" onClick={retrySchedule}>Check availability again</Button>}
+          {requestHistoryToggle}
+        </header>
+        {requestHistoryPanel}
       </div>
     );
   }
 
   return (
-    <PageShell compact title="Slot-change requests" description="Request a different lecture, tutorial, or lab and track your advisor or coordinator's response." backTo="/student" backLabel="Back to student home" actions={!(composerOpen && canRequest) ? <Button onClick={handleOpenComposer} disabled={loading || busy || !canRequest}>Request a change</Button> : null}>
+    <PageShell compact title="Slot-change requests" description="Request a different lecture, tutorial, or lab and track your advisor or coordinator's response." backTo="/student" backLabel="Back to student home" actions={!composerOpen ? <Button onClick={handleOpenComposer} disabled={busy}>Request a change</Button> : null}>
       <div className="min-w-0 space-y-4 [&_button]:shadow-none motion-reduce:[&_button]:transition-none">
         {error && !(composerOpen && canRequest) && <p role="alert" className="border-y border-red-200 py-3 text-sm leading-6 text-red-700">{error}</p>}
         {!(composerOpen && canRequest) && requestHistory}
-        {loading && <p role="status" className="text-sm text-gray-600">Checking your schedule and advising deadline…</p>}
-        {loadError && !composerOpen && <div className="space-y-3"><p role="alert" className="text-sm text-red-700">{loadError}</p><Button variant="secondary" onClick={retrySchedule}>Retry schedule and deadline</Button></div>}
-        {requestUnavailableReason && <p role="status" className="border-y border-gray-200 py-3 text-sm text-gray-700">{requestUnavailableReason}</p>}
         {composerOpen && canRequest && (
         <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[20rem_minmax(0,1fr)]">
         <section aria-labelledby="new-slot-request-title" className="min-w-0">
