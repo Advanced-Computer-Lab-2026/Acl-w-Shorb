@@ -46,6 +46,7 @@ const CourseDetailsPage = lazy(() => import('./pages/admin/CourseDetailsPage'));
 const CourseFormPage = lazy(() => import('./pages/admin/CourseFormPage'));
 const CourseOfferingsPage = lazy(() => import('./pages/admin/CourseOfferingsPage'));
 const CourseOfferingDetailPage = lazy(() => import('./pages/admin/CourseOfferingDetailPage'));
+const CourseOfferingSetupPage = lazy(() => import('./pages/admin/CourseOfferingSetupPage'));
 const AcademicTermsPage = lazy(() => import('./pages/admin/AcademicTermsPage'));
 const UserAccountsPage = lazy(() => import('./pages/admin/UserAccountsPage'));
 const AdvisorManagementPage = lazy(() => import('./pages/AdvisorManagementPage'));
@@ -169,7 +170,10 @@ function App() {
               <Route path="courses/:id" element={<CourseDetailsPage />} />
               <Route path="courses/:id/edit" element={<CourseFormPage />} />
               <Route path="offerings" element={<CourseOfferingsPage />} />
+              {/* Req 22, 25: step-by-step setup; "new" is matched before ":id" by React Router's ranking */}
+              <Route path="offerings/new" element={<CourseOfferingSetupPage />} />
               <Route path="offerings/:id" element={<CourseOfferingDetailPage />} />
+              <Route path="offerings/:id/setup/:step?" element={<CourseOfferingSetupPage />} />
               <Route path="terms" element={<AcademicTermsPage />} />
               <Route path="users" element={<UserAccountsPage />} />
               <Route path="*" element={<Navigate to="/admin/courses" replace />} />
