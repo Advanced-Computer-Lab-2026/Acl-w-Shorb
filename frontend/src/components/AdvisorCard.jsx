@@ -4,7 +4,7 @@ import { Loader2, RotateCw, UserRound } from 'lucide-react';
 import { studentApi } from '../api/studentApi';
 import errorMessage from '../utils/errorMessage';
 
-export default function AdvisorCard() {
+export default function AdvisorCard({ showHeadingDivider = false }) {
   const [result, setResult] = useState({ loading: true, advisor: null, error: '' });
   const [attempt, setAttempt] = useState(0);
 
