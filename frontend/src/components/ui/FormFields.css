@@ -1,0 +1,50 @@
+.filter-field {
+  display: grid;
+  min-width: 0;
+  gap: 0.25rem;
+}
+
+.filter-field label {
+  color: #20272e;
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
+.filter-field svg {
+  width: 1rem;
+  height: 1rem;
+  color: #53606a;
+}
+
+.filter-field__control {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 2.75rem;
+  border: 1px solid #75818a;
+  border-radius: 0.1875rem;
+  padding-block: 0.5rem;
+  background: #fff;
+  color: #20272e;
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
+.filter-field__control::placeholder {
+  color: #53606a;
+}
+
+.filter-field__control:disabled {
+  background: #f2f6fb;
+  color: #53606a;
+  cursor: not-allowed;
+}
+
+.filter-field__control[aria-invalid='true'] {
+  border-color: #8f2732;
+}
+
+.filter-field__control:focus-visible {
+  outline: 2px solid #121752;
+  outline-offset: 2px;
+}

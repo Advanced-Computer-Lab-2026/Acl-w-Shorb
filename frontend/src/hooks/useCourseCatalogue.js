@@ -9,7 +9,11 @@ const FILTER_KEYS = ['search', 'courseType', 'major', 'semester', 'season', 'inc
 
 export default function useCourseCatalogue() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const query = searchParams.toString(); // changes whenever any filter changes
+  const listParams = new URLSearchParams(searchParams);
+  listParams.delete('page'); // pagination only affects the displayed slice
+  const query = listParams.toString();
+  const pageNumber = Number(searchParams.get('page'));
+  const pageIndex = Number.isSafeInteger(pageNumber) && pageNumber > 0 ? pageNumber - 1 : 0;
   const urlSearch = searchParams.get('search') || '';
   const [searchText, setSearchText] = useState(urlSearch); // what is typed, before the delay
   const [result, setResult] = useState({ query: null, courses: [], error: '' });
@@ -20,6 +24,7 @@ export default function useCourseCatalogue() {
       const next = new URLSearchParams(prev);
       if (value) next.set(key, value);
       else next.delete(key);
+      next.delete('page');
       return next;
     }, { replace: true });
   }, [setSearchParams]);
@@ -55,6 +60,13 @@ export default function useCourseCatalogue() {
     setSearchParams({}, { replace: true });
   };
 
+  const goToPage = (index) => {
+    const next = new URLSearchParams(searchParams);
+    if (index > 0) next.set('page', String(index + 1));
+    else next.delete('page');
+    setSearchParams(next, { replace: true });
+  };
+
   const filters = Object.fromEntries(FILTER_KEYS.map((k) => [k, searchParams.get(k) || '']));
 
   return {
@@ -63,12 +75,14 @@ export default function useCourseCatalogue() {
     searchText,
     setSearchText,
     clearFilters,
+    pageIndex,
+    goToPage,
     restore,
     refresh: () => setReloadKey((k) => k + 1),
     hasFilters: FILTER_KEYS.some((k) => filters[k]),
     courses: result.courses,
     error: result.error,
     loading: result.query !== query, // the shown result is for older filters (or none yet)
-    catalogueSearch: query ? `?${query}` : '', // passed to course pages so "Back to catalogue" keeps the filters
+    catalogueSearch: searchParams.size ? `?${searchParams}` : '', // preserve filters and page when returning from a course
   };
 }
