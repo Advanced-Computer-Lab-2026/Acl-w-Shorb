@@ -4,13 +4,13 @@ import { ProblemText } from '../../ui/ProblemAlert';
 import OfferingRecord from '../OfferingRecord';
 import { publishBlockers, setupSteps } from '../offeringSteps';
 import { OFFERING_STATUS } from '../../../constants/courseOfferings';
-import { primaryButtonClass, secondaryButtonClass, textLinkClass } from '../../ui/oxford';
+import { textLinkClass } from '../../ui/oxford';
 import { StepHeading } from './StepRail';
 
 const formatDate = (value) => new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
 
 export default function ReviewStep({
-  offering, readOnly, onGo, onPublish, onUnpublish, publishing, problem,
+  offering, readOnly, onGo, problem,
 }) {
   const published = offering.status === OFFERING_STATUS.PUBLISHED;
   const blockers = publishBlockers(offering);
@@ -44,18 +44,7 @@ export default function ReviewStep({
         </section>
       )}
 
-      {!readOnly && (
-        <div className="flex flex-wrap items-center gap-4">
-          {published ? (
-            <button type="button" onClick={onUnpublish} disabled={publishing} className={secondaryButtonClass}>{publishing ? 'Unpublishing…' : 'Unpublish'}</button>
-          ) : (
-            <button type="button" onClick={onPublish} disabled={publishing || blockers.length > 0} className={primaryButtonClass}>{publishing ? 'Publishing…' : 'Publish'}</button>
-          )}
-          {!published && blockers.length > 0 && <p className="text-sm text-muted">Fix the items above to publish.</p>}
-        </div>
-      )}
-
-      <div className="border-t border-rule pt-8">
+      <div className={blockers.length ? 'border-t border-rule pt-8' : ''}>
         <OfferingRecord offering={offering} headingLevel="h3" editable={!readOnly} />
       </div>
     </div>

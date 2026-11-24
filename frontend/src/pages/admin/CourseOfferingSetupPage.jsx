@@ -16,7 +16,9 @@ import GroupsStep from '../../components/offerings/setup/GroupsStep';
 import StaffStep from '../../components/offerings/setup/StaffStep';
 import ClassesStep from '../../components/offerings/setup/ClassesStep';
 import ReviewStep from '../../components/offerings/setup/ReviewStep';
-import { nextOpenStep, setupPath, setupSteps } from '../../components/offerings/offeringSteps';
+import {
+  nextOpenStep, publishBlockers, setupPath, setupSteps,
+} from '../../components/offerings/offeringSteps';
 import useOfferingDetails from '../../hooks/useOfferingDetails';
 import { courseOfferingApi } from '../../api/courseOfferingApi';
 import errorMessage, { toProblem } from '../../utils/errorMessage';
@@ -42,7 +44,8 @@ function Header({
   );
 }
 
-// Below lg the step list folds into one line ("Step 3 of 7 · Teaching staff") that opens the full list.
+// The steps in a row above the form; below lg they fold into one line ("Step 3 of 7 · Teaching staff")
+// that opens the full list.
 function Steps({
   steps, current, onSelect, disabled,
 }) {
@@ -54,7 +57,7 @@ function Steps({
           Step {index + 1} of {steps.length} · {steps[index]?.label}
           <span className="ml-auto font-normal text-indigo-600 underline underline-offset-4">All steps</span>
         </summary>
-        <div className="pb-4"><StepRail steps={steps} current={current} onSelect={onSelect} disabled={disabled} /></div>
+        <div className="pb-4"><StepRail steps={steps} current={current} onSelect={onSelect} disabled={disabled} orientation="vertical" /></div>
       </details>
       <div className="hidden lg:block"><StepRail steps={steps} current={current} onSelect={onSelect} disabled={disabled} /></div>
     </>
@@ -89,7 +92,7 @@ function NewOffering() {
   return (
     <div className="space-y-8">
       <Header backTo={backTo} title="New course offering" meta="Saved as a draft after the first step. Stop whenever you like and continue later." />
-      <div className="grid gap-x-12 gap-y-6 lg:grid-cols-[16rem_minmax(0,1fr)]">
+      <div className="space-y-10">
         <Steps steps={steps} current="course" onSelect={() => {}} disabled />
         <section aria-labelledby="step-heading" className="min-w-0">
           {terms.error && (
@@ -219,23 +222,48 @@ function ExistingSetup({ id, step }) {
   const shared = {
     ref: stepRef, offering, readOnly: false, onSaved, onError: reload,
   };
+  const prev = steps[index - 1];
   let content;
   if (current === 'course') {
-    content = <CourseSummaryStep offering={offering} onContinue={() => goStep(next.key)} onExit={() => navigate(backTo)} onDelete={published ? null : () => setDeleting({ open: true, loading: false, problem: null })} />;
+    content = <CourseSummaryStep offering={offering} onDelete={published ? null : () => setDeleting({ open: true, loading: false, problem: null })} />;
   } else if (current === 'review') {
-    content = <ReviewStep offering={offering} onGo={goStep} onPublish={() => setPublished(true)} onUnpublish={() => setPublished(false)} publishing={publishing} problem={publishProblem} />;
+    content = <ReviewStep offering={offering} onGo={goStep} problem={publishProblem} />;
   } else {
     const Step = { groups: GroupsStep, staff: StaffStep }[current] || ClassesStep;
-    content = (
-      <div className="space-y-10">
-        <Step key={`${current}-${id}`} {...shared} type={SLOT_TYPES.includes(current) ? current : undefined} />
-        <StepFooter
-          onContinue={() => goStep(next.key)}
-          continueLabel={next.key === 'review' ? 'Save and review' : `Save and continue to ${next.label.toLowerCase()}`}
-          onExit={exit}
-          busy={leaving}
-        />
-      </div>
+    content = <Step key={`${current}-${id}`} {...shared} type={SLOT_TYPES.includes(current) ? current : undefined} />;
+  }
+
+  // One footer for every step, laid out the same way: the previous step on the left, stopping and the main action
+  // on the right. On the review the main action is Publish (or Unpublish once it is published).
+  const back = prev ? { onBack: () => goStep(prev.key), backLabel: prev.label } : {};
+  let footer;
+  if (current === 'review') {
+    const blocked = !published && publishBlockers(offering).length > 0;
+    footer = (
+      <StepFooter
+        {...back}
+        onExit={() => navigate(backTo)}
+        exitLabel="Back to offerings"
+        onContinue={() => setPublished(!published)}
+        continueLabel={published ? 'Unpublish' : 'Publish'}
+        continueDisabled={blocked}
+        busy={publishing}
+        busyLabel={published ? 'Unpublishing…' : 'Publishing…'}
+        primary={!published}
+        arrow={false}
+        note={blocked ? 'Fix the items above to publish.' : null}
+      />
+    );
+  } else {
+    footer = (
+      <StepFooter
+        {...back}
+        onExit={current === 'course' ? () => navigate(backTo) : exit}
+        exitLabel={current === 'course' ? 'Back to offerings' : 'Save and exit'}
+        onContinue={() => goStep(next.key)}
+        continueLabel={current === 'course' ? 'Continue' : 'Save and continue'}
+        busy={leaving}
+      />
     );
   }
 
@@ -248,11 +276,12 @@ function ExistingSetup({ id, step }) {
         aside={<Link to={`/admin/offerings/${id}`} className={textLinkClass}>View offering</Link>}
       />
 
-      <div className="grid gap-x-12 gap-y-6 lg:grid-cols-[16rem_minmax(0,1fr)]">
+      <div className="space-y-10">
         <Steps steps={steps} current={current} onSelect={goStep} disabled={leaving} />
         <section aria-labelledby="step-heading" className="min-w-0 space-y-6">
           {notice && <p role="status" className="font-semibold text-emerald-800">{notice}</p>}
           {content}
+          <div className="pt-4">{footer}</div>
         </section>
       </div>
 

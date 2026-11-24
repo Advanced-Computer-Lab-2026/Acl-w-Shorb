@@ -1,5 +1,5 @@
 // Step 3, Req 22 / 25: the doctors and TAs who teach the offering. Doctors teach lectures, TAs tutorials and labs.
-// People can also be picked while adding classes; they are added here automatically. Saved when moving on.
+// Only the people added here can be given classes (lectures need a doctor, tutorials and labs a TA). Saved when moving on.
 import { useImperativeHandle, useState } from 'react';
 import { courseOfferingApi } from '../../../api/courseOfferingApi';
 import useInstructorAccounts from '../../../hooks/useInstructorAccounts';
@@ -47,7 +47,7 @@ export default function StaffStep({
   return (
     <div className="space-y-8">
       <StepHeading title="Teaching staff">
-        Doctors teach the lectures and TAs teach the tutorials and labs. You can also pick people while adding classes.
+        Doctors teach the lectures and TAs teach the tutorials and labs. Only the people added here can be given classes.
       </StepHeading>
       {problem && <div role="alert" className="max-w-prose text-maroon"><ProblemText problem={problem} /></div>}
       <InstructorsEditor value={rows} onChange={(next) => { setRows(next); setErrors({}); setProblem(null); }} errors={errors} accounts={accounts} disabled={readOnly} />

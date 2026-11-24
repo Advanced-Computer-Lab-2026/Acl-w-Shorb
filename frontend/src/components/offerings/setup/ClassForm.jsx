@@ -1,19 +1,20 @@
 // Req 22: add a lecture / tutorial / lab group to an offering. Req 25: update one. Shown inline on its setup step.
 // A group meets as often as its course needs (2 contact hours = 1 meeting a week), so exactly that many
 // meeting rows are shown. The backend re-checks everything, including room and instructor clashes.
-// Any active doctor (lectures) or TA (tutorials, labs) can be picked: someone who is not yet one of the
-// offering's instructors is added to it first, and removed again if the group then cannot be saved.
+// Req 22, 25: only the offering's own instructors of the right kind can teach a group: its doctors for a lecture,
+// its TAs for a tutorial or lab. People are added to the offering on the Teaching staff step.
 // Reqs 28-30: a group can be tagged with the major + semester and study group it is for.
 // The parent reads isDirty() / save() through `ref`, so leaving the step can save a finished form first.
 import { useImperativeHandle, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { ChevronDown, Plus, X } from 'lucide-react';
+import { setupPath } from '../offeringSteps';
 import { courseOfferingApi } from '../../../api/courseOfferingApi';
-import useInstructorAccounts from '../../../hooks/useInstructorAccounts';
 import { toProblem } from '../../../utils/errorMessage';
 import { ProblemText } from '../../ui/ProblemAlert';
 import {
   SLOT_TYPE_LABELS, WEEK_DAYS, requiredMeetings, slotName,
-  INSTRUCTOR_KIND_FOR_SLOT, INSTRUCTOR_KIND_PLURALS, cohortKey, parseCohortKey,
+  INSTRUCTOR_KIND_FOR_SLOT, cohortKey, parseCohortKey,
 } from '../../../constants/courseOfferings';
 import {
   controlClass, fieldLabelClass, primaryButtonClass, secondaryButtonClass, textLinkClass,
@@ -50,8 +51,6 @@ function initialInstructor(slot, offering) {
   return match ? idOf(match) : LEGACY;
 }
 
-// How the offering's current instructors are sent back when one is added (older entries have only an email).
-const instructorRefs = (list) => list.map((i) => (i.instructorId ? { instructorId: i.instructorId } : { email: i.email, fullName: i.fullName }));
 
 const sameMeetings = (rows, original) => rows.length === original.length && rows.every((r, i) => (
   r.day === original[i].day && r.startTime === original[i].startTime
@@ -87,7 +86,6 @@ export default function ClassForm({
 }) {
   const editing = Boolean(slot);
   const { course } = offering;
-  const accounts = useInstructorAccounts();
   const [start] = useState(() => initialState(offering, type, slot, template));
 
   const [groupNumber, setGroupNumber] = useState(slot ? String(slot.groupNumber) : '');
@@ -115,10 +113,8 @@ export default function ClassForm({
   const nextGroup = 1 + Math.max(0, ...offering.sections
     .filter((s) => s.type === type && cohortKey(s) === cohort && s._id !== slot?._id).map((s) => s.groupNumber));
 
+  // Only the offering's own doctors (lectures) or TAs (tutorials, labs).
   const teaching = onOffering(offering, type);
-  const teachingIds = new Set(teaching.map(idOf));
-  const others = accounts.accounts.filter((a) => a.kind === kind && !teachingIds.has(idOf(a)));
-  const pickedNew = instructor && instructor !== LEGACY && !teachingIds.has(instructor);
 
   // A field's error goes away as soon as it is changed; the rest stay until the next save.
   const clearError = (name, meetingKey) => setErrors((e) => {
@@ -150,8 +146,8 @@ export default function ClassForm({
       else if (m.endTime <= m.startTime) e.meetings[m.key] = 'The end time must be after the start time.';
       else if (m.startTime < TEACHING_DAY.start || m.endTime > TEACHING_DAY.end) e.meetings[m.key] = `Classes run between ${TEACHING_DAY.start} and ${TEACHING_DAY.end}.`;
     });
-    if (!instructor) e.instructor = `Choose a ${kindWord}.`;
-    else if (instructor === LEGACY) e.instructor = `Choose a ${kindWord} from the list.`;
+    if (!instructor) e.instructor = teaching.length ? `Choose a ${kindWord}.` : `${offering.courseCode} has no ${kindWord}s yet.`;
+    else if (instructor === LEGACY) e.instructor = `Choose one of ${offering.courseCode}'s ${kindWord}s.`;
     if (required && meetings.length !== required) e.meetingCount = `${typeLabel}s meet ${required} time${required === 1 ? '' : 's'} a week.`;
     if (!Object.keys(e.meetings).length) delete e.meetings;
     if (e.groupNumber) setMoreOpen(true);
@@ -201,13 +197,7 @@ export default function ClassForm({
 
     setSaving(true);
     setProblem(null);
-    const before = offering.instructors;
-    let addedInstructor = false;
     try {
-      if (pickedNew) {
-        await courseOfferingApi.update(offering._id, { instructors: [...instructorRefs(before), { instructorId: instructor }] });
-        addedInstructor = true;
-      }
       const result = editing
         ? await courseOfferingApi.updateSlot(offering._id, slot._id, body)
         : await courseOfferingApi.addSlot(offering._id, body);
@@ -226,9 +216,6 @@ export default function ClassForm({
       }
       return true;
     } catch (err) {
-      if (addedInstructor) {
-        try { await courseOfferingApi.update(offering._id, { instructors: instructorRefs(before) }); } catch { /* the refresh below shows the real state */ }
-      }
       setProblem(toProblem(err, 'Could not save the group.'));
       setSaving(false);
       onError?.(); // the page may be out of date (e.g. another admin changed it): refresh it
@@ -256,22 +243,17 @@ export default function ClassForm({
         <div>
           <label htmlFor="class-instructor" className={fieldLabelClass}>{kind === 'doctor' ? 'Doctor' : 'TA'}</label>
           <select id="class-instructor" value={instructor} onChange={change(setInstructor, 'instructor')} aria-invalid={Boolean(errors.instructor)} className={`${controlClass(Boolean(errors.instructor))} mt-1`}>
-            <option value="" disabled>{accounts.loading && !teaching.length ? 'Loading…' : `Choose a ${kindWord}`}</option>
-            {teaching.length > 0 && (
-              <optgroup label={`Teaching ${offering.courseCode}`}>
-                {teaching.map((ins) => <option key={idOf(ins)} value={idOf(ins)}>{ins.fullName}</option>)}
-              </optgroup>
-            )}
-            {others.length > 0 && (
-              <optgroup label={`Other ${INSTRUCTOR_KIND_PLURALS[kind].toLowerCase()}`}>
-                {others.map((a) => <option key={idOf(a)} value={idOf(a)}>{a.fullName}{a.department ? ` · ${a.department}` : ''}</option>)}
-              </optgroup>
-            )}
+            <option value="" disabled>{teaching.length ? `Choose a ${kindWord}` : `No ${kindWord}s on the teaching staff`}</option>
+            {teaching.map((ins) => <option key={idOf(ins)} value={idOf(ins)}>{ins.fullName}</option>)}
             {originalInstructor === LEGACY && <option value={LEGACY}>{slot.instructor.fullName} (not on this course)</option>}
           </select>
           <FieldError>{errors.instructor}</FieldError>
-          {!errors.instructor && pickedNew && <p className="mt-1 text-sm text-muted">Added to the teaching staff when you save.</p>}
-          {!errors.instructor && accounts.error && <p className="mt-1 text-sm text-muted">Only current staff are listed. {accounts.error}</p>}
+          {!teaching.length && (
+            <p className="mt-1 text-sm text-muted">
+              Add a {kindWord} to {offering.courseCode} on the{' '}
+              <Link to={setupPath(offering._id, 'staff')} className="font-semibold text-indigo-600 underline underline-offset-4">Teaching staff</Link> step first.
+            </p>
+          )}
         </div>
         <div>
           <label htmlFor="class-capacity" className={fieldLabelClass}>Seats</label>

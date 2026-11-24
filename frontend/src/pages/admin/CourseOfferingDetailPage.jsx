@@ -105,12 +105,10 @@ export default function CourseOfferingDetailPage() {
   }
 
   const facts = [
-    ['Term', offering.term.name],
     ['Credit hours', course.creditHours],
     ['Weekly hours', SLOT_TYPES.filter((t) => course.contactHours?.[t]).map((t) => `${SLOT_TYPE_LABELS[t]} ${course.contactHours[t]}h`).join(', ') || 'None'],
-    ['Seats taken', sections.length ? `${totals.assigned} of ${totals.capacity} · ${totals.left} left` : 'No groups yet'],
-    published && offering.publishedAt && ['Published', formatDate(offering.publishedAt)],
-  ].filter(Boolean);
+    ['Seats taken', sections.length ? `${totals.assigned.toLocaleString()} of ${totals.capacity.toLocaleString()} · ${totals.left.toLocaleString()} left` : 'No groups yet'],
+  ];
 
   return (
     <div className="space-y-10">
@@ -121,6 +119,8 @@ export default function CourseOfferingDetailPage() {
             <h1 className="break-words font-serif text-4xl font-semibold leading-tight text-ink">{offering.courseCode} {course?.name}</h1>
             <p className="mt-2 flex flex-wrap items-center gap-x-3 text-muted">
               <Status published={published} />
+              {published && offering.publishedAt && <><span aria-hidden="true">·</span><span>since {formatDate(offering.publishedAt)}</span></>}
+              <span aria-hidden="true">·</span><span>{offering.term.name}</span>
               {readOnly && <><span aria-hidden="true">·</span><span>{offering.term.name} has ended, so it is read-only</span></>}
               {loading && <><span aria-hidden="true">·</span><span role="status">Refreshing…</span></>}
             </p>

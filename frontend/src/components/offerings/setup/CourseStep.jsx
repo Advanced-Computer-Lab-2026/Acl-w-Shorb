@@ -37,7 +37,7 @@ function CourseFacts({ offering }) {
 }
 
 /** The course of an existing draft: shown, not changed. */
-export function CourseSummaryStep({ offering, onContinue, onExit, onDelete }) {
+export function CourseSummaryStep({ offering, onDelete }) {
   return (
     <div className="space-y-8">
       <StepHeading title="Course">The course and term can&apos;t change once the draft exists.</StepHeading>
@@ -48,7 +48,6 @@ export function CourseSummaryStep({ offering, onContinue, onExit, onDelete }) {
           <button type="button" onClick={onDelete} className={textLinkClass.replace('text-indigo-600', 'text-maroon')}>Delete this draft</button>
         </p>
       )}
-      <StepFooter onContinue={onContinue} continueLabel="Continue" onExit={onExit} exitLabel="Back to offerings" />
     </div>
   );
 }
@@ -125,7 +124,7 @@ export default function CourseStep({
 
       {problem && <div role="alert" className="max-w-prose text-maroon"><ProblemText problem={problem} /></div>}
 
-      <div className="grid max-w-3xl gap-4 sm:grid-cols-[14rem_minmax(0,1fr)]">
+      <div className="grid gap-4 sm:grid-cols-[16rem_minmax(0,1fr)]">
         <div>
           <label htmlFor="new-offering-term" className={fieldLabelClass}>Term</label>
           <select id="new-offering-term" value={termId} onChange={(e) => { setTermId(e.target.value); setCourseId(''); }} className={`${controlClass()} mt-1`}>
@@ -141,7 +140,7 @@ export default function CourseStep({
         </div>
       </div>
 
-      <fieldset className="max-w-3xl">
+      <fieldset>
         <legend className="sr-only">Catalogue courses taught in {term?.season}</legend>
         <div className="max-h-[26rem] overflow-y-auto border-y-2 border-t-indigo-600 border-b-rule" role="region" aria-label="Catalogue courses" tabIndex={0}>
           {loading && <p role="status" className="py-6 text-muted">Loading the catalogue…</p>}

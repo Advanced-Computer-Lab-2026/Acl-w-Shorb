@@ -30,16 +30,10 @@ function Groups({ offering }) {
 
 function Status({ offering }) {
   const published = offering.status === OFFERING_STATUS.PUBLISHED;
-  const missing = offering.missingComponents;
   return (
-    <span className="block whitespace-nowrap">
-      <span className="inline-flex items-center gap-2 text-ink">
-        <span aria-hidden="true" className={`h-2 w-2 rounded-full ${published ? 'bg-emerald-700' : 'bg-muted'}`} />
-        {published ? 'Published' : 'Draft'}
-      </span>
-      {!published && missing.length > 0 && (
-        <span className="block text-sm text-muted">Needs {missing.map((t) => SLOT_TYPE_PLURALS[t].toLowerCase()).join(', ')}</span>
-      )}
+    <span className="inline-flex items-center gap-2 whitespace-nowrap text-ink">
+      <span aria-hidden="true" className={`h-2 w-2 rounded-full ${published ? 'bg-emerald-700' : 'bg-muted'}`} />
+      {published ? 'Published' : 'Draft'}
     </span>
   );
 }

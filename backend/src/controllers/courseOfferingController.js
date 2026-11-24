@@ -41,10 +41,14 @@ export async function createOffering(req, res) {
   res.status(201).json({ message: `${offering.courseCode} offering was created as an unpublished draft`, offering });
 }
 
-// PATCH /api/course-offerings/:id  { instructors?, eligibleGroups? }  (Req 25)
+// PATCH /api/course-offerings/:id  { instructors?, eligibleGroups?, removeTaughtSlots? }  (Req 25)
+// removeTaughtSlots (drafts only): also delete the slots taught by the instructors being removed.
 export async function updateOffering(req, res) {
-  const offering = await offerings.updateOffering(req.params.id, bodyOf(req), req.user);
-  res.json({ message: `${offering.courseCode} offering was updated`, offering });
+  const { removedSlots, ...offering } = await offerings.updateOffering(req.params.id, bodyOf(req), req.user);
+  const message = removedSlots?.length
+    ? `${offering.courseCode} offering was updated; ${removedSlots.join(', ')} ${removedSlots.length === 1 ? 'was' : 'were'} deleted`
+    : `${offering.courseCode} offering was updated`;
+  res.json({ message, offering });
 }
 
 // DELETE /api/course-offerings/:id  (Req 26)
