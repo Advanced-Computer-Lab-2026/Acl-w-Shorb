@@ -60,8 +60,8 @@ export default function useCourseOfferings() {
   }, [searchText, filters.q, setParam]);
 
   const query = useMemo(() => {
+    // Status is filtered below, not by the API, so the status tabs can show their counts.
     const q = { term: termId };
-    if (filters.status) q.status = filters.status;
     if (filters.major) q.major = filters.major;
     if (filters.semester) q.semester = filters.semester;
     if (filters.q) q.search = filters.q;
@@ -81,6 +81,12 @@ export default function useCourseOfferings() {
   // Previous results stay on screen (dimmed) while the next ones load.
   const loading = Boolean(termId) && result.key !== key;
   const hasFilters = FILTER_KEYS.some((k) => filters[k]);
+  const all = result.data?.offerings ?? [];
+  const counts = {
+    all: all.length,
+    draft: all.filter((o) => o.status === OFFERING_STATUS.DRAFT).length,
+    published: all.filter((o) => o.status === OFFERING_STATUS.PUBLISHED).length,
+  };
 
   return {
     terms: terms.list,
@@ -96,7 +102,8 @@ export default function useCourseOfferings() {
     setSearchText,
     hasFilters,
     clearFilters: () => { setSearchText(''); setParam({ status: '', major: '', semester: '', q: '' }); },
-    offerings: result.data?.offerings ?? [],
+    offerings: filters.status ? all.filter((o) => o.status === filters.status) : all,
+    counts,
     hasResult: Boolean(result.data) && result.data.term?._id === termId,
     loading,
     error: result.key === key ? result.error : null,

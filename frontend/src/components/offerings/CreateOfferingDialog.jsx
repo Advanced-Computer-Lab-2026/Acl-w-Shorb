@@ -1,20 +1,16 @@
-// Req 22: create a course offering for the selected term. It starts as an unpublished draft;
-// its lecture, tutorial and lab slots are added on the offering's page right after.
+// Req 22: create a course offering for the selected term. It starts as an unpublished draft.
+// Only the course is chosen here; eligible groups come from the catalogue placements, and the
+// instructors are added together with the slots on the offering's page.
 import { useEffect, useMemo, useState } from 'react';
-import { Loader2, Search, CalendarRange, RotateCw, AlertCircle } from 'lucide-react';
+import { Loader2, Search, RotateCw, Check } from 'lucide-react';
 import Dialog from '../ui/Dialog';
 import Button from '../ui/Button';
-import Badge from '../ui/Badge';
-import Alert from '../ui/Alert';
 import ProblemAlert from '../ui/ProblemAlert';
-import InstructorsEditor from './InstructorsEditor';
 import EligibleGroupsEditor from './EligibleGroupsEditor';
 import { courseOfferingApi } from '../../api/courseOfferingApi';
-import useInstructorAccounts from '../../hooks/useInstructorAccounts';
 import errorMessage, { toProblem } from '../../utils/errorMessage';
-import { validateInstructors, instructorsPayload } from './offeringForm';
 import { SLOT_TYPES, SLOT_TYPE_LABELS } from '../../constants/courseOfferings';
-import { inputClass, labelClass } from './fieldStyles';
+import { inputClass } from './fieldStyles';
 
 const hoursText = (course) => SLOT_TYPES
   .filter((t) => course.contactHours?.[t] > 0)
@@ -28,12 +24,10 @@ export default function CreateOfferingDialog({ term, onClose, onCreated }) {
   const [attempt, setAttempt] = useState(0);
   const [query, setQuery] = useState('');
   const [course, setCourse] = useState(null);
-  const [instructors, setInstructors] = useState([]);
   const [groups, setGroups] = useState([]);
-  const [errors, setErrors] = useState({});
+  const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState(null);
-  const accounts = useInstructorAccounts();
 
   // Active catalogue courses offered in this term's season, and which already have an offering here.
   useEffect(() => {
@@ -55,31 +49,30 @@ export default function CreateOfferingDialog({ term, onClose, onCreated }) {
     setAttempt((n) => n + 1);
   };
 
+  // Courses that can still be offered come first.
   const matches = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return catalogue.courses;
-    return catalogue.courses.filter((c) => c.code.toLowerCase().includes(q) || c.name.toLowerCase().includes(q));
-  }, [catalogue.courses, query]);
+    const found = q
+      ? catalogue.courses.filter((c) => c.code.toLowerCase().includes(q) || c.name.toLowerCase().includes(q))
+      : catalogue.courses;
+    return [...found].sort((a, b) => Number(catalogue.offered.has(a._id)) - Number(catalogue.offered.has(b._id)));
+  }, [catalogue, query]);
 
   const pick = (c) => {
     setCourse(c);
     setGroups(placementsOf(c));
-    setErrors((e) => ({ ...e, course: undefined }));
+    setError('');
   };
 
   const submit = async () => {
-    const instructorErrors = validateInstructors(instructors);
-    const next = { course: course ? undefined : 'Choose a course from the catalogue', instructors: instructorErrors };
-    setErrors(next);
-    if (next.course || Object.keys(instructorErrors).length) return;
-
+    if (!course) { setError('Choose a course.'); return; }
     setSaving(true);
     setProblem(null);
     try {
-      const { offering, message } = await courseOfferingApi.create({
-        term: term._id, course: course._id, instructors: instructorsPayload(instructors), eligibleGroups: groups,
+      const { offering } = await courseOfferingApi.create({
+        term: term._id, course: course._id, instructors: [], eligibleGroups: groups,
       });
-      onCreated(offering, message);
+      onCreated(offering);
     } catch (err) {
       setProblem(toProblem(err, 'Could not create the offering.'));
       setSaving(false);
@@ -89,57 +82,51 @@ export default function CreateOfferingDialog({ term, onClose, onCreated }) {
   return (
     <Dialog
       open
-      title="New course offering"
-      description={`Offer a catalogue course in ${term.name}. It is saved as an unpublished draft; you add its lecture, tutorial and lab slots next.`}
-      size="xl"
+      title="Offer a course"
+      description={term.name}
+      size="lg"
       busy={saving}
       onClose={onClose}
       onSubmit={submit}
       footer={(
         <>
           <Button variant="secondary" onClick={onClose} disabled={saving}>Cancel</Button>
-          <Button type="submit" loading={saving} loadingText="Creating..." disabled={catalogue.loading}>Create offering</Button>
+          <Button type="submit" loading={saving} loadingText="Creating…" disabled={!course}>
+            {course ? `Offer ${course.code}` : 'Offer course'}
+          </Button>
         </>
       )}
     >
       <ProblemAlert problem={problem} />
 
-      <div className="flex items-center gap-2 rounded-xl bg-indigo-50 px-4 py-3 text-sm text-indigo-700">
-        <CalendarRange className="h-4 w-4 shrink-0" />
-        <span>Academic term: <span className="font-semibold">{term.name}</span></span>
-      </div>
-
-      <fieldset className="space-y-3">
-        <legend className={labelClass}>Course</legend>
+      <div className="space-y-2">
         <div className="relative">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
           <input
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search by course code or name"
+            placeholder="Search the catalogue"
             aria-label="Search the course catalogue"
-            className={`${inputClass(errors.course)} pl-9`}
+            className={`${inputClass(error)} pl-9`}
           />
         </div>
 
-        <div className={`max-h-64 overflow-y-auto rounded-xl border ${errors.course ? 'border-red-300' : 'border-gray-200'}`}>
+        <div className={`max-h-72 min-h-[7rem] overflow-y-auto rounded-xl border ${error ? 'border-red-300' : 'border-gray-200'}`}>
           {catalogue.loading && (
-            <p className="flex items-center justify-center gap-2 px-4 py-8 text-sm text-gray-500">
-              <Loader2 className="h-4 w-4 animate-spin" /> Loading the course catalogue...
+            <p role="status" className="flex items-center justify-center gap-2 px-4 py-10 text-sm text-gray-500">
+              <Loader2 className="h-4 w-4 animate-spin text-indigo-600" /> Loading catalogue…
             </p>
           )}
           {!catalogue.loading && catalogue.error && (
-            <div className="space-y-3 p-4">
-              <Alert icon={AlertCircle}>{catalogue.error}</Alert>
-              <Button variant="secondary" icon={RotateCw} onClick={retry}>Try again</Button>
+            <div className="space-y-3 p-4 text-sm">
+              <p role="alert" className="text-red-700">{catalogue.error}</p>
+              <Button size="sm" variant="secondary" icon={RotateCw} onClick={retry}>Try again</Button>
             </div>
           )}
           {!catalogue.loading && !catalogue.error && matches.length === 0 && (
-            <p className="px-4 py-8 text-center text-sm text-gray-500">
-              {catalogue.courses.length
-                ? `No course matches "${query.trim()}".`
-                : `No active catalogue course is offered in the ${term.season} season.`}
+            <p className="px-4 py-10 text-center text-sm text-gray-500">
+              {catalogue.courses.length ? `Nothing matches “${query.trim()}”.` : `No catalogue course is offered in ${term.season}.`}
             </p>
           )}
           {!catalogue.loading && !catalogue.error && matches.length > 0 && (
@@ -149,28 +136,18 @@ export default function CreateOfferingDialog({ term, onClose, onCreated }) {
                 const selected = course?._id === c._id;
                 return (
                   <li key={c._id}>
-                    <label
-                      className={`flex items-center gap-3 px-4 py-3 transition-colors ${
-                        taken ? 'cursor-not-allowed bg-gray-50' : selected ? 'cursor-pointer bg-indigo-50' : 'cursor-pointer hover:bg-gray-50'
-                      }`}
+                    <label className={`flex items-center gap-3 px-4 py-2.5 transition-colors focus-within:bg-indigo-50 ${
+                      taken ? 'cursor-not-allowed' : selected ? 'cursor-pointer bg-indigo-50' : 'cursor-pointer hover:bg-gray-50'
+                    }`}
                     >
-                      <input
-                        type="radio"
-                        name="course"
-                        value={c._id}
-                        checked={selected}
-                        disabled={taken}
-                        onChange={() => pick(c)}
-                        className="h-4 w-4 shrink-0 accent-indigo-600"
-                      />
+                      <input type="radio" name="course" value={c._id} checked={selected} disabled={taken} onChange={() => pick(c)} className="sr-only" />
                       <span className="min-w-0 flex-1">
-                        <span className={`block text-sm font-semibold ${taken ? 'text-gray-500' : 'text-gray-900'}`}>
-                          {c.code}
-                          <span className="font-normal"> {c.name}</span>
+                        <span className={`block text-sm ${taken ? 'text-gray-400' : 'text-gray-900'}`}>
+                          <span className="font-semibold">{c.code}</span> {c.name}
                         </span>
-                        <span className="block text-xs text-gray-500">{c.creditHours} credit hours · {hoursText(c)}</span>
+                        <span className="block text-xs text-gray-500">{taken ? 'Already offered this term' : `${c.creditHours} credit hours · ${hoursText(c) || 'no class hours'}`}</span>
                       </span>
-                      {taken && <Badge>Already offered</Badge>}
+                      <Check className={`h-5 w-5 shrink-0 text-indigo-600 ${selected ? '' : 'invisible'}`} aria-hidden="true" />
                     </label>
                   </li>
                 );
@@ -178,16 +155,12 @@ export default function CreateOfferingDialog({ term, onClose, onCreated }) {
             </ul>
           )}
         </div>
-        {errors.course && <p className="text-sm text-red-600">{errors.course}</p>}
-      </fieldset>
+        {error && <p className="text-sm text-red-600">{error}</p>}
+      </div>
 
       {course && (
-        <div className="space-y-6 animate-fade-in">
-          <InstructorsEditor value={instructors} onChange={setInstructors} errors={errors.instructors} accounts={accounts} />
-          <div className="space-y-2">
-            <EligibleGroupsEditor value={groups} onChange={setGroups} />
-            <p className="text-sm text-gray-500">Filled in from {course.code}&apos;s catalogue placements. Adjust them if this term differs.</p>
-          </div>
+        <div className="border-t border-gray-100 pt-5 animate-fade-in">
+          <EligibleGroupsEditor value={groups} onChange={setGroups} legend={`Who takes ${course.code}`} />
         </div>
       )}
     </Dialog>

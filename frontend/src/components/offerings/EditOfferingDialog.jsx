@@ -43,15 +43,15 @@ export default function EditOfferingDialog({
   return (
     <Dialog
       open
-      title={`Edit ${offering.courseCode} offering`}
-      description="Change who teaches this offering and which major / semester groups it is for."
+      title={`${offering.courseCode} details`}
+      description="Who teaches it and who takes it."
       busy={saving}
       onClose={onClose}
       onSubmit={submit}
       footer={(
         <>
           <Button variant="secondary" onClick={onClose} disabled={saving}>Cancel</Button>
-          <Button type="submit" loading={saving} loadingText="Saving...">Save changes</Button>
+          <Button type="submit" loading={saving} loadingText="Saving…">Save</Button>
         </>
       )}
     >
