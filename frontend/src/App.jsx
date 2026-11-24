@@ -19,7 +19,6 @@ const StudentOverviewPage = lazy(() => import('./pages/StudentDetailPage').then(
 const StudentProfilePage = lazy(() => import('./pages/StudentDetailPage').then((module) => ({ default: module.StudentProfilePage })));
 const StudentAcademicHistoryPage = lazy(() => import('./pages/StudentDetailPage').then((module) => ({ default: module.StudentAcademicHistoryPage })));
 const ScheduleActivityHistoryPageForStudent = lazy(() => import('./pages/StudentDetailPage').then((module) => ({ default: module.ScheduleActivityHistoryPageForStudent })));
-const StudentSchedulingPreferencesPage = lazy(() => import('./pages/StudentDetailPage').then((module) => ({ default: module.StudentSchedulingPreferencesPage })));
 const StudentRecordSchedulePage = lazy(() => import('./pages/StudentRecordSchedulePage'));
 const TransactionHistoryPage = lazy(() => import('./pages/TransactionHistoryPage'));
 const FinancialRecordsPage = lazy(() => import('./pages/FinancialRecordsPage'));
@@ -115,7 +114,8 @@ function App() {
                 <Route path="schedule" element={<StudentRecordSchedulePage />} />
                 <Route path="academic-history" element={<StudentAcademicHistoryPage />} />
                 <Route path="schedule-history" element={<ScheduleActivityHistoryPageForStudent />} />
-                <Route path="scheduling-preferences" element={<StudentSchedulingPreferencesPage />} />
+                {/* Preferences now live in the Schedule tab's Requests view; old links land there. */}
+                <Route path="scheduling-preferences" element={<Navigate to="../schedule?view=requests" replace />} />
               </Route>
             </Route>
             <Route path="/schedule-activity" element={<ProtectedRoute roles={[ROLES.COORDINATOR, ROLES.ADMINISTRATOR]}><ScheduleActivityHistoryPage /></ProtectedRoute>} />

@@ -40,8 +40,8 @@ export function StatusFilter({ label = 'Status', options, value, onChange }) {
 // while it is closed, the ones that are set show as removable chips.
 // search: { value, onChange, label, placeholder }; advisor: { value, onChange, options, error, onRetry } (optional)
 // fields: extra always-visible filters; more: filters behind "More filters"; chips: [{ key, label, onRemove }]
-// statusBelow: put the status row under the filter box instead of above it.
-export function FilterBar({ status, statusBelow = false, search, advisor, fields, more, moreCount = 0, chips = [], canClear, onClear, dateError, label = 'Filters' }) {
+// statusBelow: the status row sits under the filter box (the standard on every list); false puts it above.
+export function FilterBar({ status, statusBelow = true, search, advisor, fields, more, moreCount = 0, chips = [], canClear, onClear, dateError, label = 'Filters' }) {
   const [open, setOpen] = useState(moreCount > 0);
   const hiddenChips = open ? [] : chips;
   const clearButton = (

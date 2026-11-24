@@ -147,12 +147,10 @@ export default function StudentRecordSchedulePage() {
     }
   };
 
-  const stateLabel = schedule ? (STATE_LABELS[schedule.state] || schedule.state.replace(/_/g, ' ')) : '';
   const messages = [action.message, success].filter(Boolean);
-  const credit = schedule?.credit;
-  const allowedHours = credit?.standardAllowance == null ? null : Number(credit.standardAllowance) + Number(credit.approvedExtraHours || 0);
   // Req 60, 63, 64: the course tools are there for the open draft, a schedule in student review, or before any schedule exists.
   const showCourses = canBuildAdvisingSchedule && !error && (schedule ? ['draft', 'ready_for_review'].includes(schedule.state) : !loading || attempt > 0);
+  const hasActions = (!loading && schedules.length > 1) || (canBuildAdvisingSchedule && ((!hasDraft && !schedule) || (hasDraft && schedule?.state !== 'draft'))) || canMarkReady || canProcess || canReopen;
   const views = [
     { value: 'timetable', label: 'Timetable' },
     ...(showCourses ? [{ value: 'courses', label: 'Courses' }] : []),
@@ -167,53 +165,49 @@ export default function StudentRecordSchedulePage() {
 
   return (
     <section aria-label={`${student.fullName}'s schedule`} className="min-w-0 space-y-6">
-      {/* One toolbar: which version, its state and hours, and the action that moves it on. */}
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
-          {!loading && schedules.length > 1 && (
-            <div className="w-64 max-w-full">
-              <SelectField
-                appearance="filter"
-                label="Schedule version"
-                value={scheduleId || schedules.find((item) => item.state === 'draft')?._id || schedules[0]._id}
-                onChange={(value) => {
-                  setResult((previous) => ({ ...previous, loading: true, error: '' }));
-                  setSuccess('');
-                  setScheduleId(value);
-                }}
-                options={schedules.map((item, index) => ({
-                  value: item._id,
-                  label: `Version ${item.revision || schedules.length - index} · ${STATE_LABELS[item.state] || item.state.replace(/_/g, ' ')}${item.createdAt ? ` · ${new Date(item.createdAt).toLocaleDateString('en-GB')}` : ''}`,
-                }))}
-              />
+      {/* One row: the view switch on the left; the version and the action that moves the schedule on, on the right. */}
+      {(views.length > 1 || hasActions) && (
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          {views.length > 1 ? <StatusFilter label="Schedule view" options={views} value={view} onChange={setView} /> : <span />}
+          {hasActions && (
+            <div className="flex flex-wrap items-end gap-3">
+              {!loading && schedules.length > 1 && (
+                <div className="w-64 max-w-full">
+                  <SelectField
+                    appearance="filter"
+                    label="Schedule version"
+                    value={scheduleId || schedules.find((item) => item.state === 'draft')?._id || schedules[0]._id}
+                    onChange={(value) => {
+                      setResult((previous) => ({ ...previous, loading: true, error: '' }));
+                      setSuccess('');
+                      setScheduleId(value);
+                    }}
+                    options={schedules.map((item, index) => ({
+                      value: item._id,
+                      label: `Version ${item.revision || schedules.length - index} · ${STATE_LABELS[item.state] || item.state.replace(/_/g, ' ')}${item.createdAt ? ` · ${new Date(item.createdAt).toLocaleDateString('en-GB')}` : ''}`,
+                    }))}
+                  />
+                </div>
+              )}
+              <div className="flex flex-wrap gap-3">
+                {canBuildAdvisingSchedule && !hasDraft && !schedule && (
+                  <Button icon={Plus} disabled={loading || action.loading} onClick={openDraft}>{action.loading ? 'Creating…' : 'Create draft'}</Button>
+                )}
+                {canBuildAdvisingSchedule && hasDraft && schedule?.state !== 'draft' && (
+                  <Button variant="secondary" icon={RotateCw} disabled={loading || action.loading} onClick={openDraft}>{action.loading ? 'Opening…' : 'Open draft'}</Button>
+                )}
+                {canMarkReady && <Button icon={Eye} onClick={() => { setSuccess(''); setReadyDialog({ ...CLOSED_DIALOG, open: true }); }}>Mark ready for student review</Button>}
+                {canProcess && <Button icon={CheckCircle2} onClick={() => { setSuccess(''); setProcessDialog({ ...CLOSED_DIALOG, open: true }); }}>Process schedule</Button>}
+                {canReopen && <Button variant="secondary" icon={RotateCcw} onClick={() => { setSuccess(''); setReopen({ ...EMPTY_REOPEN, open: true }); }}>Reopen schedule</Button>}
+              </div>
             </div>
           )}
-          {schedule && (
-            <p className="pb-2.5 text-ink">
-              <span className="font-semibold">{stateLabel}</span>
-              {credit?.selectedHours != null && allowedHours != null && <span className="tabular-nums text-muted"> · {credit.selectedHours} of {allowedHours} hours</span>}
-              {schedule.groupNumber != null && <span className="text-muted"> · Group {schedule.groupNumber}</span>}
-              {schedule.state === 'draft' && <span className="text-muted"> · saved automatically</span>}
-            </p>
-          )}
         </div>
-        <div className="flex flex-wrap gap-3">
-          {canBuildAdvisingSchedule && !hasDraft && !schedule && (
-            <Button icon={Plus} disabled={loading || action.loading} onClick={openDraft}>{action.loading ? 'Creating…' : 'Create draft'}</Button>
-          )}
-          {canBuildAdvisingSchedule && hasDraft && schedule?.state !== 'draft' && (
-            <Button variant="secondary" icon={RotateCw} disabled={loading || action.loading} onClick={openDraft}>{action.loading ? 'Opening…' : 'Open draft'}</Button>
-          )}
-          {canMarkReady && <Button icon={Eye} onClick={() => { setSuccess(''); setReadyDialog({ ...CLOSED_DIALOG, open: true }); }}>Mark ready for student review</Button>}
-          {canProcess && <Button icon={CheckCircle2} onClick={() => { setSuccess(''); setProcessDialog({ ...CLOSED_DIALOG, open: true }); }}>Process schedule</Button>}
-          {canReopen && <Button variant="secondary" icon={RotateCcw} onClick={() => { setSuccess(''); setReopen({ ...EMPTY_REOPEN, open: true }); }}>Reopen schedule</Button>}
-        </div>
-      </div>
+      )}
       {schedule?.kind === 'advising' && schedule.state === 'draft' && <ScheduleValidationPanel validation={schedule.validation} credit={schedule.credit} />}
       {action.error && <p role="alert" className="font-semibold text-maroon">{action.error}</p>}
       {messages.map((message) => <p key={message} role="status" className="font-semibold text-emerald-800">{message}</p>)}
 
-      {views.length > 1 && <StatusFilter label="Schedule view" options={views} value={view} onChange={setView} />}
 
       {view === 'timetable' && (loading ? (
         <p role="status" className="flex items-center gap-2 py-10 text-muted"><Loader2 aria-hidden="true" className="h-5 w-5 animate-spin" />Loading schedule…</p>

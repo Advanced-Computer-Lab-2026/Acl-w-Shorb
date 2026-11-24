@@ -2,7 +2,7 @@
 // the record's parts. Each tab is its own route, so links and the browser keep the tab:
 //   Overview          record sheet: advising (advisor, reasons), workflow, account
 //   Profile           record sheet: academic facts + the advising profile (Req 59)
-//   Schedule · Academic history · Schedule history · Preferences (what the user's role may see)
+//   Schedule · Academic history · Schedule history (what the user's role may see)
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useOutletContext, useParams } from 'react-router-dom';
 import { userApi } from '../api/userApi';
@@ -13,7 +13,6 @@ import AcademicHistoryPage from './AcademicHistoryPage';
 import {
   ADVISING_REASON_LABELS, BLOCKING_STEP_LABELS, PENDING_REQUEST_LABELS, WORKFLOW_STATUS_LABELS, labelFor,
 } from '../constants/student';
-import StudentSchedulingPreferences from '../components/student/StudentSchedulingPreferences';
 import AccountStatusToggle from '../components/AccountStatusToggle';
 import AssignAdvisorModal from '../components/AssignAdvisorModal';
 import AdvisingProfilePanel from '../components/advising/AdvisingProfilePanel';
@@ -87,7 +86,6 @@ function StudentDetails({ studentId }) {
     { to: `${basePath}/schedule`, label: 'Schedule' },
     ...(access.canViewAcademicHistory ? [{ to: `${basePath}/academic-history`, label: 'Academic history' }] : []),
     ...(access.canViewScheduleHistory ? [{ to: `${basePath}/schedule-history`, label: 'Schedule history' }] : []),
-    ...(access.canViewSchedulingPreferences ? [{ to: `${basePath}/scheduling-preferences`, label: 'Preferences' }] : []),
   ];
   const status = student.calculatedStatus;
 
@@ -238,8 +236,3 @@ export function ScheduleActivityHistoryPageForStudent() {
   return <ScheduleActivityHistoryPage studentId={student._id} studentName={student.fullName} />;
 }
 
-export function StudentSchedulingPreferencesPage() {
-  const { student, canViewSchedulingPreferences } = useOutletContext();
-  if (!canViewSchedulingPreferences) return <NoAccess>You do not have access to scheduling preferences for this student.</NoAccess>;
-  return <StudentSchedulingPreferences key={student._id} studentId={student._id} />;
-}
