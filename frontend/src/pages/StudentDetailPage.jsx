@@ -175,7 +175,8 @@ export function StudentOverviewPage() {
   } = useOutletContext();
   const canViewSlotChanges = student.studentType === 'advising' && (user.role === ROLES.COORDINATOR || (user.role === ROLES.ADVISOR && String(student.assignedAdvisor?._id || student.assignedAdvisor) === String(user._id)));
   // Req 103: the advisor's way into a graduation plan for this advising student.
-  const canPlanGraduation = canViewAcademicHistory && user?.role === ROLES.ADVISOR;
+  // Advisors removed from the advising system cannot create plans (the server refuses with 403).
+  const canPlanGraduation = canViewAcademicHistory && user?.role === ROLES.ADVISOR && Boolean(user?.advising?.isMember);
   const pages = [
     { path: 'profile', title: 'View profile', description: student.studentType === 'advising' ? 'Credit-hour allowance, schedule status and bachelor-project eligibility' : 'Academic information, advisor and workflow status', icon: UserRound },
     { path: 'schedule', title: 'View schedule', description: 'Weekly timetable and available schedule versions', icon: CalendarDays },
