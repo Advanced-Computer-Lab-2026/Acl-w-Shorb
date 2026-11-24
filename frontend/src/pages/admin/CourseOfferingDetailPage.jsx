@@ -1,83 +1,30 @@
-// Req 23: one course offering with all of its details and lecture / tutorial / lab slots.
-// Req 22: add slots. Req 25: update the offering or a slot. Req 26: delete either. Req 27: publish / unpublish.
-// Layout: what's left to do and the publish action on top, slots in the main column, details on the side.
+// Req 23: one course offering with all of its details and lecture / tutorial / lab groups.
+// Req 25: each part links to its setup step to edit it. Req 26: delete the offering. Req 27: publish / unpublish.
+// Reads like the request pages: title and status, the facts on one line, then the record. A draft has one way on:
+// "Continue setup" at the first unfinished step, or "Publish" once nothing blocks it.
 import { useEffect, useState } from 'react';
-import { useLocation, useNavigate, useParams } from 'react-router-dom';
-import {
-  Pencil, Trash2, Loader2, RotateCw, CheckCircle2, AlertCircle, Info, X,
-} from 'lucide-react';
-import BackLink from '../../components/ui/BackLink';
-import Button from '../../components/ui/Button';
-import Alert from '../../components/ui/Alert';
-import ProblemAlert, { ProblemText } from '../../components/ui/ProblemAlert';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { ArrowLeft } from 'lucide-react';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
-import OfferingStatusBadge from '../../components/offerings/OfferingStatusBadge';
-import PublishBar from '../../components/offerings/PublishBar';
-import SlotSection from '../../components/offerings/SlotSection';
-import SlotFormDialog from '../../components/offerings/SlotFormDialog';
-import EditOfferingDialog from '../../components/offerings/EditOfferingDialog';
+import { ProblemText } from '../../components/ui/ProblemAlert';
+import OfferingRecord from '../../components/offerings/OfferingRecord';
+import { nextOpenStep, publishBlockers, setupPath } from '../../components/offerings/offeringSteps';
 import useOfferingDetails from '../../hooks/useOfferingDetails';
 import { courseOfferingApi } from '../../api/courseOfferingApi';
 import { toProblem } from '../../utils/errorMessage';
+import { OFFERING_STATUS, SLOT_TYPES, SLOT_TYPE_LABELS } from '../../constants/courseOfferings';
 import {
-  SLOT_TYPES, SLOT_TYPE_LABELS, INSTRUCTOR_KIND_LABELS, courseSlotTypes, groupLabel, slotName,
-} from '../../constants/courseOfferings';
+  primaryButtonClass, secondaryButtonClass, textLinkClass,
+} from '../../components/ui/oxford';
 
-function Aside({ offering, readOnly, onEdit }) {
-  const { sections } = offering;
-  const totals = sections.reduce((acc, s) => ({
-    capacity: acc.capacity + s.capacity, assigned: acc.assigned + s.assignedCount, remaining: acc.remaining + s.remainingCapacity,
-  }), { capacity: 0, assigned: 0, remaining: 0 });
-  const editButton = !readOnly && (
-    <button type="button" onClick={onEdit} className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-sm font-semibold text-indigo-700 hover:bg-indigo-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
-      <Pencil className="h-3.5 w-3.5" aria-hidden="true" /> Edit<span className="sr-only"> staff and groups</span>
-    </button>
-  );
+const formatDate = (value) => new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
 
+function Status({ published }) {
   return (
-    <aside className="min-w-0 space-y-6 border-t border-gray-200 pt-6 lg:border-l lg:border-t-0 lg:pl-6 lg:pt-0" aria-label="Offering details">
-      <section aria-labelledby="staff-heading">
-        <div className="flex items-center justify-between gap-2">
-          <h2 id="staff-heading" className="text-sm font-semibold text-gray-950">Teaching staff</h2>
-          {editButton}
-        </div>
-        {offering.instructors.length ? (
-          <ul className="mt-2 space-y-1.5 text-sm">
-            {offering.instructors.map((ins) => (
-              <li key={ins.instructorId || ins.email || ins.fullName} className="flex items-baseline justify-between gap-3">
-                <span className="min-w-0 text-gray-900 [overflow-wrap:anywhere]">{ins.fullName}</span>
-                <span className={`shrink-0 text-xs font-medium ${ins.instructorId ? 'text-gray-500' : 'text-red-700'}`}>
-                  {ins.instructorId ? (INSTRUCTOR_KIND_LABELS[ins.kind] || ins.kind) : 'Not a doctor or TA'}
-                </span>
-              </li>
-            ))}
-          </ul>
-        ) : <p className="mt-2 text-sm text-gray-500">Added as you assign slots.</p>}
-      </section>
-
-      <section aria-labelledby="groups-heading" className="border-t border-gray-200 pt-5">
-        <h2 id="groups-heading" className="text-sm font-semibold text-gray-950">Taken by</h2>
-        {offering.eligibleGroups.length ? (
-          <div className="mt-2 flex flex-wrap gap-1.5">
-            {offering.eligibleGroups.map((g) => (
-              <span key={`${g.major}-${g.semester}`} className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700">{groupLabel(g)}</span>
-            ))}
-          </div>
-        ) : <p className="mt-2 text-sm text-gray-500">No groups</p>}
-      </section>
-
-      <section aria-labelledby="seats-heading" className="border-t border-gray-200 pt-5">
-        <h2 id="seats-heading" className="text-sm font-semibold text-gray-950">Seats</h2>
-        <dl className="mt-2 grid grid-cols-3 gap-2 text-sm">
-          {[['Capacity', totals.capacity], ['Taken', totals.assigned], ['Left', totals.remaining]].map(([label, value]) => (
-            <div key={label}>
-              <dt className="text-gray-500">{label}</dt>
-              <dd className="text-xl font-bold tabular-nums text-gray-950">{value}</dd>
-            </div>
-          ))}
-        </dl>
-      </section>
-    </aside>
+    <span className="inline-flex items-center gap-2 text-ink">
+      <span aria-hidden="true" className={`h-2 w-2 rounded-full ${published ? 'bg-emerald-700' : 'bg-muted'}`} />
+      <span className="sr-only">Status: </span>{published ? 'Published' : 'Draft'}
+    </span>
   );
 }
 
@@ -90,220 +37,140 @@ export default function CourseOfferingDetailPage() {
   } = useOfferingDetails(id);
 
   const [from] = useState(() => location.state?.from ?? null);
-  const [success, setSuccess] = useState(() => (location.state?.created ? 'Saved as a draft.' : location.state?.flash || null));
+  const [success, setSuccess] = useState(() => location.state?.flash || null);
   const [problem, setProblem] = useState(null);
   const [publishing, setPublishing] = useState(false);
-  const [slotForm, setSlotForm] = useState(null); // { type, slot?, template? }
-  const [editing, setEditing] = useState(false);
-  const [deleteSlot, setDeleteSlot] = useState(null);
-  const [deletingOffering, setDeletingOffering] = useState(false);
-  const [deleteState, setDeleteState] = useState({ loading: false, error: null });
+  const [deleting, setDeleting] = useState({ open: false, loading: false, problem: null });
 
-  // Show the flash message once; keep where we came from for the back link.
+  // The message passed by the previous page is shown once; where we came from is kept for the back link.
   useEffect(() => {
-    if (location.state?.flash || location.state?.created) navigate(location.pathname, { replace: true, state: { from: location.state.from } });
+    if (location.state?.flash) navigate(location.pathname, { replace: true, state: { from: location.state.from } });
   }, [location, navigate]);
 
   const backTo = `/admin/offerings${from ?? (offering ? `?term=${offering.term._id}` : '')}`;
-  const back = <BackLink to={backTo}>Course offerings</BackLink>;
-
-  // Refreshes the offering first, so the success message appears together with the new data.
-  const done = async (message) => {
-    await reload();
-    setProblem(null);
-    setSuccess(message);
-  };
+  const back = <Link to={backTo} className={textLinkClass}><ArrowLeft aria-hidden="true" className="h-4 w-4" />Course offerings</Link>;
 
   if (!offering) {
-    if (loading) {
-      return <p role="status" className="flex items-center justify-center gap-2 py-24 text-gray-500"><Loader2 className="h-5 w-5 animate-spin text-indigo-600" /> Loading course offering…</p>;
-    }
+    if (loading) return <div className="space-y-4">{back}<p role="status" className="text-muted">Loading the offering…</p></div>;
     return (
-      <div className="space-y-6">
+      <div role="alert" className="space-y-3">
         {back}
-        {notFound ? (
-          <div className="py-12 text-center">
-            <h1 className="text-xl font-bold text-gray-950">Course offering not found</h1>
-            <p className="mt-1 text-gray-500">It may have been deleted.</p>
-          </div>
-        ) : (
-          <div className="space-y-4">
-            <Alert icon={AlertCircle}>{error}</Alert>
-            <Button variant="secondary" icon={RotateCw} onClick={retry}>Try again</Button>
-          </div>
-        )}
+        <h1 className="font-serif text-4xl font-semibold text-ink">{notFound ? 'Offering not found' : "Couldn't load the offering"}</h1>
+        <p className="max-w-prose text-muted">{notFound ? 'It may have been deleted.' : error}</p>
+        {!notFound && <button type="button" onClick={retry} className={textLinkClass}>Try again</button>}
       </div>
     );
   }
 
   const { course, sections } = offering;
   const readOnly = offering.termEnded;
-  const types = SLOT_TYPES.filter((t) => courseSlotTypes(course).includes(t) || sections.some((s) => s.type === t));
+  const published = offering.status === OFFERING_STATUS.PUBLISHED;
+  const blockers = publishBlockers(offering);
+  const totals = sections.reduce((t, s) => ({ capacity: t.capacity + s.capacity, assigned: t.assigned + s.assignedCount, left: t.left + s.remainingCapacity }), { capacity: 0, assigned: 0, left: 0 });
 
   const setPublished = async (publish) => {
     setPublishing(true);
     setSuccess(null);
     setProblem(null);
     try {
-      const { message } = await courseOfferingApi.setPublished(offering._id, publish);
-      await done(message);
+      const { message } = await courseOfferingApi.setPublished(id, publish);
+      await reload();
+      setSuccess(message);
     } catch (err) {
       setProblem(toProblem(err, `Could not ${publish ? 'publish' : 'unpublish'} the offering.`));
-      reload(); // another admin may have changed or deleted it
+      reload(); // another admin may have changed it
     } finally {
       setPublishing(false);
     }
   };
 
-  const confirmDeleteSlot = async () => {
-    setDeleteState({ loading: true, error: null });
+  const remove = async () => {
+    setDeleting((d) => ({ ...d, loading: true, problem: null }));
     try {
-      const { message } = await courseOfferingApi.deleteSlot(offering._id, deleteSlot._id);
-      await done(message);
-      setDeleteSlot(null);
-      setDeleteState({ loading: false, error: null });
-    } catch (err) {
-      setDeleteState({ loading: false, error: toProblem(err, 'Could not delete the slot.') });
-      reload();
-    }
-  };
-
-  const confirmDeleteOffering = async () => {
-    setDeleteState({ loading: true, error: null });
-    try {
-      const { message } = await courseOfferingApi.remove(offering._id);
+      const { message } = await courseOfferingApi.remove(id);
       navigate(backTo, { state: { flash: message } });
     } catch (err) {
-      setDeleteState({ loading: false, error: toProblem(err, 'Could not delete the offering.') });
+      setDeleting({ open: true, loading: false, problem: toProblem(err, 'Could not delete the offering.') });
       reload();
     }
   };
 
-  const closeDelete = () => {
-    setDeleteSlot(null);
-    setDeletingOffering(false);
-    setDeleteState({ loading: false, error: null });
-  };
+  let mainAction = null;
+  if (!readOnly && published) {
+    mainAction = <button type="button" onClick={() => setPublished(false)} disabled={publishing} className={secondaryButtonClass}>{publishing ? 'Unpublishing…' : 'Unpublish'}</button>;
+  } else if (!readOnly && !blockers.length) {
+    mainAction = <button type="button" onClick={() => setPublished(true)} disabled={publishing} className={primaryButtonClass}>{publishing ? 'Publishing…' : 'Publish'}</button>;
+  } else if (!readOnly) {
+    mainAction = <Link to={setupPath(id, nextOpenStep(offering))} className={primaryButtonClass}>Continue setup</Link>;
+  }
 
-  const openSlotForm = (form) => { setSuccess(null); setProblem(null); setSlotForm(form); };
+  const facts = [
+    ['Term', offering.term.name],
+    ['Credit hours', course.creditHours],
+    ['Weekly hours', SLOT_TYPES.filter((t) => course.contactHours?.[t]).map((t) => `${SLOT_TYPE_LABELS[t]} ${course.contactHours[t]}h`).join(', ') || 'None'],
+    ['Seats taken', sections.length ? `${totals.assigned} of ${totals.capacity} · ${totals.left} left` : 'No groups yet'],
+    published && offering.publishedAt && ['Published', formatDate(offering.publishedAt)],
+  ].filter(Boolean);
 
   return (
-    <div className="space-y-6">
-      {back}
-
-      <header className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <span className="text-sm font-bold tracking-wide text-indigo-700">{offering.courseCode}</span>
-            <OfferingStatusBadge status={offering.status} />
-            {loading && <Loader2 className="h-4 w-4 animate-spin text-indigo-600" aria-label="Refreshing" />}
+    <div className="space-y-10">
+      <header className="space-y-4">
+        {back}
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div className="min-w-0">
+            <h1 className="break-words font-serif text-4xl font-semibold leading-tight text-ink">{offering.courseCode} {course?.name}</h1>
+            <p className="mt-2 flex flex-wrap items-center gap-x-3 text-muted">
+              <Status published={published} />
+              {readOnly && <><span aria-hidden="true">·</span><span>{offering.term.name} has ended, so it is read-only</span></>}
+              {loading && <><span aria-hidden="true">·</span><span role="status">Refreshing…</span></>}
+            </p>
           </div>
-          <h1 className="mt-1 text-3xl font-bold tracking-tight text-gray-950">{course?.name}</h1>
-          <p className="mt-1 text-sm text-gray-500">
-            {[
-              offering.term.name,
-              `${course.creditHours} credit hours`,
-              SLOT_TYPES.filter((t) => course.contactHours?.[t]).map((t) => `${SLOT_TYPE_LABELS[t]} ${course.contactHours[t]}h`).join(', '),
-            ].filter(Boolean).join(' · ')}
-          </p>
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+            {!readOnly && (
+              <button type="button" onClick={() => { setSuccess(null); setDeleting({ open: true, loading: false, problem: null }); }} className={textLinkClass.replace('text-indigo-600', 'text-maroon')}>
+                Delete offering
+              </button>
+            )}
+            {mainAction}
+          </div>
         </div>
-        {!readOnly && (
-          <button
-            type="button"
-            onClick={() => { setSuccess(null); setDeletingOffering(true); }}
-            className="inline-flex shrink-0 items-center gap-1.5 self-start rounded-lg px-3 py-2 text-sm font-semibold text-gray-500 transition-colors hover:bg-red-50 hover:text-red-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-          >
-            <Trash2 className="h-4 w-4" aria-hidden="true" /> Delete offering
-          </button>
-        )}
       </header>
 
-      <PublishBar offering={offering} publishing={publishing} onPublish={() => setPublished(true)} onUnpublish={() => setPublished(false)} />
-
-      {success && (
-        <Alert variant="success" icon={CheckCircle2}>
-          <div className="flex items-start justify-between gap-4">
-            <span>{success}</span>
-            <button type="button" onClick={() => setSuccess(null)} aria-label="Dismiss" className="rounded p-0.5 opacity-70 hover:opacity-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"><X className="h-4 w-4" /></button>
+      <dl className="flex flex-wrap gap-x-12 gap-y-4 border-y border-rule py-5">
+        {facts.map(([label, value]) => (
+          <div key={label}>
+            <dt className="text-sm text-muted">{label}</dt>
+            <dd className="mt-0.5 tabular-nums text-ink">{value}</dd>
           </div>
-        </Alert>
-      )}
-      <ProblemAlert problem={problem} />
-      {offering.warnings.length > 0 && (
-        <Alert variant="notice" icon={Info}>
-          {offering.warnings.map((w) => <p key={w}>{w}</p>)}
-        </Alert>
-      )}
+        ))}
+      </dl>
 
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_17rem]">
-        <div className="min-w-0 space-y-8">
-          {types.length === 0 ? (
-            <p className="rounded-xl border border-dashed border-gray-200 px-4 py-6 text-sm text-gray-500">
-              {offering.courseCode} has no class hours, so it needs no slots.
+      {(success || problem || (!readOnly && blockers.length > 0) || offering.warnings.length > 0) && (
+        <div className="-mt-4 space-y-2">
+          {success && <p role="status" className="font-semibold text-emerald-800">{success}</p>}
+          {problem && <div role="alert" className="max-w-prose text-maroon"><ProblemText problem={problem} /></div>}
+          {!readOnly && blockers.length > 0 && (
+            <p className={published ? 'font-semibold text-maroon' : 'text-ink'}>
+              {published ? `${blockers.length} problem${blockers.length === 1 ? '' : 's'} to fix.` : `${blockers.length} thing${blockers.length === 1 ? '' : 's'} left before it can be published.`}
+              {' '}<Link to={setupPath(id, 'review')} className={textLinkClass}>See what&apos;s left</Link>
             </p>
-          ) : types.map((t) => (
-            <SlotSection
-              key={t}
-              type={t}
-              offering={offering}
-              slots={sections.filter((s) => s.type === t)}
-              readOnly={readOnly}
-              onAdd={(type) => openSlotForm({ type })}
-              onDuplicate={(slot) => openSlotForm({ type: slot.type, template: slot })}
-              onEdit={(slot) => openSlotForm({ type: slot.type, slot })}
-              onDelete={(slot) => { setSuccess(null); setDeleteSlot(slot); }}
-            />
-          ))}
+          )}
+          {offering.warnings.map((w) => <p key={w} className="text-sm text-muted">{w}</p>)}
         </div>
-        <Aside offering={offering} readOnly={readOnly} onEdit={() => setEditing(true)} />
-      </div>
-
-      {slotForm && (
-        <SlotFormDialog
-          offering={offering}
-          type={slotForm.type}
-          slot={slotForm.slot}
-          template={slotForm.template}
-          onClose={() => setSlotForm(null)}
-          onSaved={async (message, { keepOpen } = {}) => {
-            await done(message);
-            if (!keepOpen) setSlotForm(null);
-          }}
-          onError={reload}
-        />
       )}
 
-      {editing && (
-        <EditOfferingDialog
-          offering={offering}
-          onClose={() => setEditing(false)}
-          onSaved={async (message) => { await done(message); setEditing(false); }}
-          onError={reload}
-        />
-      )}
+      <OfferingRecord offering={offering} editable={!readOnly} />
 
       <ConfirmDialog
-        open={Boolean(deleteSlot)}
-        title={deleteSlot ? `Delete ${slotName(deleteSlot)}?` : ''}
-        confirmLabel="Delete"
-        loading={deleteState.loading}
-        error={deleteState.error && <ProblemText problem={deleteState.error} />}
-        onConfirm={confirmDeleteSlot}
-        onCancel={closeDelete}
-      >
-        Not possible while students are in it or a schedule uses it.
-      </ConfirmDialog>
-
-      <ConfirmDialog
-        open={deletingOffering}
+        open={deleting.open}
         title={`Delete ${offering.courseCode} from ${offering.term.name}?`}
         confirmLabel="Delete offering"
-        loading={deleteState.loading}
-        error={deleteState.error && <ProblemText problem={deleteState.error} />}
-        onConfirm={confirmDeleteOffering}
-        onCancel={closeDelete}
+        loading={deleting.loading}
+        error={deleting.problem && <ProblemText problem={deleting.problem} />}
+        onConfirm={remove}
+        onCancel={() => setDeleting({ open: false, loading: false, problem: null })}
       >
-        {sections.length ? `Its ${sections.length} slot${sections.length === 1 ? '' : 's'} go with it. ` : ''}This can&apos;t be undone, and isn&apos;t possible while students are assigned.
+        {sections.length ? `Its ${sections.length} group${sections.length === 1 ? '' : 's'} go with it. ` : ''}This can&apos;t be undone, and isn&apos;t possible while students are assigned.
       </ConfirmDialog>
     </div>
   );

@@ -1,23 +1,24 @@
-// Req 22: add a lecture / tutorial / lab slot (group) to an offering. Req 25: update one.
+// Req 22: add a lecture / tutorial / lab group to an offering. Req 25: update one. Shown inline on its setup step.
 // A group meets as often as its course needs (2 contact hours = 1 meeting a week), so exactly that many
 // meeting rows are shown. The backend re-checks everything, including room and instructor clashes.
 // Any active doctor (lectures) or TA (tutorials, labs) can be picked: someone who is not yet one of the
-// offering's instructors is added to it first, and removed again if the slot then cannot be saved.
-// Reqs 28-30: a slot can be tagged with the major + semester and study group it is for.
-import { useState } from 'react';
-import { Plus, X, ChevronDown } from 'lucide-react';
-import Dialog from '../ui/Dialog';
-import Button from '../ui/Button';
-import ProblemAlert from '../ui/ProblemAlert';
-import { courseOfferingApi } from '../../api/courseOfferingApi';
-import useInstructorAccounts from '../../hooks/useInstructorAccounts';
-import { toProblem } from '../../utils/errorMessage';
+// offering's instructors is added to it first, and removed again if the group then cannot be saved.
+// Reqs 28-30: a group can be tagged with the major + semester and study group it is for.
+// The parent reads isDirty() / save() through `ref`, so leaving the step can save a finished form first.
+import { useImperativeHandle, useState } from 'react';
+import { ChevronDown, Plus, X } from 'lucide-react';
+import { courseOfferingApi } from '../../../api/courseOfferingApi';
+import useInstructorAccounts from '../../../hooks/useInstructorAccounts';
+import { toProblem } from '../../../utils/errorMessage';
+import { ProblemText } from '../../ui/ProblemAlert';
 import {
-  SLOT_TYPE_LABELS, WEEK_DAYS, requiredMeetings, slotName, hoursText,
+  SLOT_TYPE_LABELS, WEEK_DAYS, requiredMeetings, slotName,
   INSTRUCTOR_KIND_FOR_SLOT, INSTRUCTOR_KIND_PLURALS, cohortKey, parseCohortKey,
-} from '../../constants/courseOfferings';
-import { inputClass, labelClass, linkButtonClass } from './fieldStyles';
-import { MAJOR_PERIOD_CONFIGS } from '../ScheduleGrid';
+} from '../../../constants/courseOfferings';
+import {
+  controlClass, fieldLabelClass, primaryButtonClass, secondaryButtonClass, textLinkClass,
+} from '../../ui/oxford';
+import { MAJOR_PERIOD_CONFIGS } from '../../ScheduleGrid';
 
 // Must match TEACHING_HOURS in the backend: the timetable grid only draws 08:15-17:15.
 const TEACHING_DAY = Object.freeze({ start: '08:15', end: '17:15' });
@@ -25,7 +26,7 @@ const TEACHING_DAY = Object.freeze({ start: '08:15', end: '17:15' });
 // The periods the timetable grid draws; picking one fills both times.
 const ORDINALS = ['1st', '2nd', '3rd', '4th', '5th'];
 const PERIODS = MAJOR_PERIOD_CONFIGS.engineering.periods.map((p, i) => ({
-  value: p.id, label: `${ORDINALS[i] ?? `${i + 1}th`}  ${p.startTime}–${p.endTime}`, startTime: p.startTime, endTime: p.endTime,
+  value: p.id, label: `${ORDINALS[i] ?? `${i + 1}th`} period, ${p.startTime}–${p.endTime}`, startTime: p.startTime, endTime: p.endTime,
 }));
 const CUSTOM = 'custom';
 const periodOf = (m) => PERIODS.find((p) => p.startTime === m.startTime && p.endTime === m.endTime)?.value
@@ -58,9 +59,8 @@ const sameMeetings = (rows, original) => rows.length === original.length && rows
 ));
 
 /**
- * mode: slot (edit it) | template (a slot to copy, for "Duplicate") | neither (blank).
- * A new slot starts with the capacity and study group of the type's last slot, and the type's only teacher.
- * A copy keeps the times, capacity and study group of its template.
+ * slot: edit it. template: a group to copy ("Duplicate"): same times, seats and study group, another teacher and room.
+ * A new group starts with the seats and study group of the type's last group, and the type's only teacher.
  */
 function initialState(offering, type, slot, template) {
   const source = slot || template;
@@ -71,20 +71,21 @@ function initialState(offering, type, slot, template) {
     capacity: source ? String(source.capacity) : last ? String(last.capacity) : '',
     cohort: source ? cohortKey(source) : cohortKey(last),
     studyGroup: slot?.studyGroup ? String(slot.studyGroup) : '',
-    instructor: slot ? initialInstructor(slot, offering)
-      : template ? '' // a copy usually runs in parallel: same time, another teacher and room
-        : teachers.length === 1 ? idOf(teachers[0]) : '',
+    instructor: slot ? initialInstructor(slot, offering) : template ? '' : teachers.length === 1 ? idOf(teachers[0]) : '',
     meetings: source
       ? source.meetings.map((m) => ({ ...meetingRow(m), room: template ? '' : m.room }))
       : blankMeetings(requiredMeetings(offering.course, type)),
   };
 }
 
-export default function SlotFormDialog({
-  offering, type: givenType, slot, template, onClose, onSaved, onError,
+function FieldError({ children }) {
+  return children ? <p className="mt-1 text-sm font-semibold text-maroon">{children}</p> : null;
+}
+
+export default function ClassForm({
+  ref, offering, type, slot, template, onSaved, onClose, onError,
 }) {
   const editing = Boolean(slot);
-  const type = slot?.type ?? givenType;
   const { course } = offering;
   const accounts = useInstructorAccounts();
   const [start] = useState(() => initialState(offering, type, slot, template));
@@ -99,9 +100,10 @@ export default function SlotFormDialog({
   const [meetings, setMeetings] = useState(start.meetings);
   const [moreOpen, setMoreOpen] = useState(Boolean(slot?.label));
   const [errors, setErrors] = useState({});
-  const [saving, setSaving] = useState(null); // 'save' | 'again'
+  const [touched, setTouched] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState(null);
-  const [savedCount, setSavedCount] = useState(0);
+  const [added, setAdded] = useState('');
 
   const typeLabel = SLOT_TYPE_LABELS[type];
   const required = requiredMeetings(course, type);
@@ -109,7 +111,7 @@ export default function SlotFormDialog({
   const kind = kindFor(type);
   const kindWord = kind === 'doctor' ? 'doctor' : 'TA';
   const assigned = slot?.assignedCount ?? 0;
-  // Numbers count per type, and within the major + semester for tagged slots (CS 5 and DMET 5 both have Tutorial 1).
+  // Numbers count per type, and within the major + semester for tagged groups (CS 5 and DMET 5 both have Tutorial 1).
   const nextGroup = 1 + Math.max(0, ...offering.sections
     .filter((s) => s.type === type && cohortKey(s) === cohort && s._id !== slot?._id).map((s) => s.groupNumber));
 
@@ -126,16 +128,18 @@ export default function SlotFormDialog({
     else delete next[name];
     return next;
   });
-  const edit = (setter, name) => (event) => { setter(event.target.value); clearError(name); };
+  const change = (setter, name) => (event) => { setter(event.target.value); clearError(name); setTouched(true); setAdded(''); };
   const updateMeeting = (key, patch) => {
     setMeetings((rows) => rows.map((r) => (r.key === key ? { ...r, ...patch } : r)));
     clearError(null, key);
+    setTouched(true);
+    setAdded('');
   };
 
   const validate = () => {
     const e = { meetings: {} };
     const cap = Number(capacity);
-    if (capacity === '' || !Number.isInteger(cap) || cap < 1) e.capacity = 'Must be 1 or more.';
+    if (capacity === '' || !Number.isInteger(cap) || cap < 1) e.capacity = 'Enter 1 or more.';
     else if (cap < assigned) e.capacity = `${assigned} students are already in it.`;
     if (groupNumber !== '' && (!Number.isInteger(Number(groupNumber)) || Number(groupNumber) < 1)) e.groupNumber = 'Enter a whole number, 1 or more.';
     if (editing && groupNumber === '') e.groupNumber = 'Required.';
@@ -143,7 +147,7 @@ export default function SlotFormDialog({
     meetings.forEach((m) => {
       const missing = [!m.day && 'day', !(m.startTime && m.endTime) && 'time', !m.room.trim() && 'room'].filter(Boolean);
       if (missing.length) e.meetings[m.key] = `Missing ${missing.join(', ')}.`;
-      else if (m.endTime <= m.startTime) e.meetings[m.key] = 'End time must be after the start time.';
+      else if (m.endTime <= m.startTime) e.meetings[m.key] = 'The end time must be after the start time.';
       else if (m.startTime < TEACHING_DAY.start || m.endTime > TEACHING_DAY.end) e.meetings[m.key] = `Classes run between ${TEACHING_DAY.start} and ${TEACHING_DAY.end}.`;
     });
     if (!instructor) e.instructor = `Choose a ${kindWord}.`;
@@ -187,14 +191,15 @@ export default function SlotFormDialog({
     return body;
   };
 
-  const submit = async (again = false) => {
+  /** Saves the group. Resolves true when saved (or nothing changed), false when it could not be. */
+  const save = async ({ leaving = false } = {}) => {
     const e = validate();
     setErrors(e);
-    if (Object.keys(e).length) return;
+    if (Object.keys(e).length) return false;
     const body = buildBody();
-    if (editing && !Object.keys(body).length) { onClose(); return; }
+    if (editing && !Object.keys(body).length) { onClose(); return true; }
 
-    setSaving(again ? 'again' : 'save');
+    setSaving(true);
     setProblem(null);
     const before = offering.instructors;
     let addedInstructor = false;
@@ -203,73 +208,54 @@ export default function SlotFormDialog({
         await courseOfferingApi.update(offering._id, { instructors: [...instructorRefs(before), { instructorId: instructor }] });
         addedInstructor = true;
       }
-      const { message } = editing
+      const result = editing
         ? await courseOfferingApi.updateSlot(offering._id, slot._id, body)
         : await courseOfferingApi.addSlot(offering._id, body);
-      await onSaved(message, { keepOpen: again }); // resolves once the page shows the saved data
-      if (again) {
-        // Same teacher, capacity and study group; a fresh number, times and rooms.
+      const name = slotName(result.section || { ...body, type, groupNumber: body.groupNumber ?? nextGroup });
+      await onSaved({ message: result.message, keepOpen: !editing && !leaving }); // resolves once the page shows the new data
+      setSaving(false);
+      if (!editing && !leaving) {
+        // Ready for the next group: same teacher, seats and study group; a fresh number, times and rooms.
         setGroupNumber('');
         setLabel('');
         setStudyGroup('');
         setMeetings(blankMeetings(required));
         setErrors({});
-        setSavedCount((n) => n + 1);
+        setTouched(false);
+        setAdded(`${name} added. Add the next one, or close the form.`);
       }
-      setSaving(null);
+      return true;
     } catch (err) {
       if (addedInstructor) {
-        try { await courseOfferingApi.update(offering._id, { instructors: instructorRefs(before) }); } catch { /* the page refresh below shows the real state */ }
+        try { await courseOfferingApi.update(offering._id, { instructors: instructorRefs(before) }); } catch { /* the refresh below shows the real state */ }
       }
-      setProblem(toProblem(err, 'Could not save the slot.'));
-      setSaving(null);
+      setProblem(toProblem(err, 'Could not save the group.'));
+      setSaving(false);
       onError?.(); // the page may be out of date (e.g. another admin changed it): refresh it
+      return false;
     }
   };
 
-  const title = editing ? `Edit ${slotName(slot)}` : `Add ${typeLabel.toLowerCase()}`;
+  useImperativeHandle(ref, () => ({ isDirty: () => touched, save: () => save({ leaving: true }) }));
+
   const autoName = label.trim() || `${typeLabel} ${groupNumber || nextGroup}`;
+  const legend = editing ? `Edit ${slotName(slot)}` : `New ${typeLabel.toLowerCase()}: ${autoName}`;
 
   return (
-    <Dialog
-      open
-      title={title}
-      description={`${offering.courseCode} · ${hoursText(course.contactHours?.[type] || 0)} a week`}
-      size="xl"
-      busy={Boolean(saving)}
-      onClose={onClose}
-      onSubmit={() => submit(false)}
-      footer={(
-        <>
-          {savedCount > 0 && (
-            <p role="status" className="mr-auto self-center text-sm font-medium text-green-700">
-              {savedCount} added
-            </p>
-          )}
-          <Button variant="secondary" onClick={onClose} disabled={Boolean(saving)}>{savedCount ? 'Done' : 'Cancel'}</Button>
-          {!editing && (
-            <Button variant="secondary" icon={Plus} onClick={() => submit(true)} loading={saving === 'again'} disabled={Boolean(saving)}>
-              Save &amp; add another
-            </Button>
-          )}
-          <Button type="submit" loading={saving === 'save'} loadingText="Saving…" disabled={Boolean(saving)}>
-            {editing ? 'Save' : `Add ${autoName}`}
-          </Button>
-        </>
-      )}
+    <form
+      noValidate
+      onSubmit={(event) => { event.preventDefault(); save(); }}
+      aria-labelledby="class-form-title"
+      className="max-w-4xl space-y-6 border-l-2 border-indigo-600 pl-6"
     >
-      <ProblemAlert problem={problem} />
+      <h3 id="class-form-title" className="text-lg font-semibold text-ink">{legend}</h3>
+      {added && <p role="status" className="font-semibold text-emerald-800">{added}</p>}
+      {problem && <div role="alert" className="max-w-prose text-maroon"><ProblemText problem={problem} /></div>}
 
-      <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_10rem]">
-        <div className="space-y-1.5">
-          <label htmlFor="slot-instructor" className={labelClass}>{kind === 'doctor' ? 'Doctor' : 'TA'}</label>
-          <select
-            id="slot-instructor"
-            value={instructor}
-            onChange={edit(setInstructor, 'instructor')}
-            aria-invalid={Boolean(errors.instructor)}
-            className={inputClass(errors.instructor)}
-          >
+      <div className="grid gap-4 sm:grid-cols-[minmax(0,22rem)_8rem]">
+        <div>
+          <label htmlFor="class-instructor" className={fieldLabelClass}>{kind === 'doctor' ? 'Doctor' : 'TA'}</label>
+          <select id="class-instructor" value={instructor} onChange={change(setInstructor, 'instructor')} aria-invalid={Boolean(errors.instructor)} className={`${controlClass(Boolean(errors.instructor))} mt-1`}>
             <option value="" disabled>{accounts.loading && !teaching.length ? 'Loading…' : `Choose a ${kindWord}`}</option>
             {teaching.length > 0 && (
               <optgroup label={`Teaching ${offering.courseCode}`}>
@@ -283,39 +269,37 @@ export default function SlotFormDialog({
             )}
             {originalInstructor === LEGACY && <option value={LEGACY}>{slot.instructor.fullName} (not on this course)</option>}
           </select>
-          {errors.instructor && <p className="text-sm text-red-600">{errors.instructor}</p>}
-          {!errors.instructor && pickedNew && <p className="text-sm text-gray-500">Will be added to {offering.courseCode}&apos;s staff.</p>}
-          {!errors.instructor && accounts.error && <p className="text-sm text-gray-500">Only {offering.courseCode}&apos;s staff are listed: {accounts.error}</p>}
+          <FieldError>{errors.instructor}</FieldError>
+          {!errors.instructor && pickedNew && <p className="mt-1 text-sm text-muted">Added to the teaching staff when you save.</p>}
+          {!errors.instructor && accounts.error && <p className="mt-1 text-sm text-muted">Only current staff are listed. {accounts.error}</p>}
         </div>
-        <div className="space-y-1.5">
-          <label htmlFor="slot-capacity" className={labelClass}>Seats</label>
+        <div>
+          <label htmlFor="class-capacity" className={fieldLabelClass}>Seats</label>
           <input
-            id="slot-capacity"
+            id="class-capacity"
             type="number"
             min={Math.max(1, assigned)}
             inputMode="numeric"
             value={capacity}
-            onChange={edit(setCapacity, 'capacity')}
-            placeholder="e.g. 30"
+            onChange={change(setCapacity, 'capacity')}
             aria-invalid={Boolean(errors.capacity)}
-            className={inputClass(errors.capacity)}
+            className={`${controlClass(Boolean(errors.capacity))} mt-1 tabular-nums`}
           />
-          {(errors.capacity || assigned > 0) && (
-            <p className={`text-sm ${errors.capacity ? 'text-red-600' : 'text-gray-500'}`}>{errors.capacity || `${assigned} taken`}</p>
-          )}
+          <FieldError>{errors.capacity}</FieldError>
+          {!errors.capacity && assigned > 0 && <p className="mt-1 text-sm text-muted">{assigned} taken</p>}
         </div>
       </div>
 
-      <fieldset className="space-y-2">
-        <legend className={labelClass}>When and where</legend>
-        <div className="mt-1.5 space-y-2">
+      <fieldset>
+        <legend className={fieldLabelClass}>When and where</legend>
+        <div className="mt-1 space-y-3">
           {meetings.map((m, i) => {
             const period = m.custom ? CUSTOM : periodOf(m);
             const err = errors.meetings?.[m.key];
             return (
               <div key={m.key}>
-                <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
-                  <select value={m.day} onChange={(e) => updateMeeting(m.key, { day: e.target.value })} aria-label={`Meeting ${i + 1} day`} className={`${inputClass(err && !m.day)} sm:!w-36`}>
+                <div className="flex flex-wrap items-center gap-2">
+                  <select value={m.day} onChange={(e) => updateMeeting(m.key, { day: e.target.value })} aria-label={`Meeting ${i + 1} day`} className={`${controlClass(Boolean(err && !m.day))} !w-40`}>
                     <option value="">Day</option>
                     {WEEK_DAYS.map((d) => <option key={d.value} value={d.value}>{d.label}</option>)}
                   </select>
@@ -327,48 +311,48 @@ export default function SlotFormDialog({
                       else updateMeeting(m.key, { custom: e.target.value === CUSTOM, ...(e.target.value ? {} : { startTime: '', endTime: '' }) });
                     }}
                     aria-label={`Meeting ${i + 1} time`}
-                    className={`${inputClass(err && !m.startTime)} sm:!w-48`}
+                    className={`${controlClass(Boolean(err && !m.startTime))} !w-56`}
                   >
                     <option value="">Time</option>
                     {PERIODS.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
-                    <option value={CUSTOM}>Custom time…</option>
+                    <option value={CUSTOM}>Another time…</option>
                   </select>
                   {period === CUSTOM && (
                     <span className="flex items-center gap-1">
-                      <input type="time" min={TEACHING_DAY.start} max={TEACHING_DAY.end} value={m.startTime} onChange={(e) => updateMeeting(m.key, { startTime: e.target.value, custom: true })} aria-label={`Meeting ${i + 1} start time`} className={`${inputClass(err && !m.startTime)} !w-28`} />
-                      <span className="text-gray-400" aria-hidden="true">–</span>
-                      <input type="time" min={TEACHING_DAY.start} max={TEACHING_DAY.end} value={m.endTime} onChange={(e) => updateMeeting(m.key, { endTime: e.target.value, custom: true })} aria-label={`Meeting ${i + 1} end time`} className={`${inputClass(err && !m.endTime)} !w-28`} />
+                      <input type="time" min={TEACHING_DAY.start} max={TEACHING_DAY.end} value={m.startTime} onChange={(e) => updateMeeting(m.key, { startTime: e.target.value, custom: true })} aria-label={`Meeting ${i + 1} start time`} className={`${controlClass(Boolean(err && !m.startTime))} !w-32 tabular-nums`} />
+                      <span aria-hidden="true" className="text-muted">–</span>
+                      <input type="time" min={TEACHING_DAY.start} max={TEACHING_DAY.end} value={m.endTime} onChange={(e) => updateMeeting(m.key, { endTime: e.target.value, custom: true })} aria-label={`Meeting ${i + 1} end time`} className={`${controlClass(Boolean(err && !m.endTime))} !w-32 tabular-nums`} />
                     </span>
                   )}
-                  <input value={m.room} onChange={(e) => updateMeeting(m.key, { room: e.target.value })} placeholder="Room" aria-label={`Meeting ${i + 1} room`} className={`${inputClass(err && !m.room.trim())} min-w-[6rem] flex-1`} />
+                  <input value={m.room} onChange={(e) => updateMeeting(m.key, { room: e.target.value })} placeholder="Room" aria-label={`Meeting ${i + 1} room`} className={`${controlClass(Boolean(err && !m.room.trim()))} !w-36`} />
                   {meetings.length > Math.max(required, 1) && (
-                    <button type="button" onClick={() => setMeetings((rows) => rows.filter((r) => r.key !== m.key))} aria-label={`Remove meeting ${i + 1}`} className="rounded-lg p-2 text-gray-400 hover:bg-red-50 hover:text-red-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
-                      <X className="h-4 w-4" />
+                    <button type="button" onClick={() => setMeetings((rows) => rows.filter((r) => r.key !== m.key))} aria-label={`Remove meeting ${i + 1}`} className="grid size-11 place-items-center rounded-sm text-muted hover:bg-indigo-50 hover:text-ink">
+                      <X aria-hidden="true" className="h-4 w-4" />
                     </button>
                   )}
                 </div>
-                {err && <p className="mt-1 text-sm text-red-600">{err}</p>}
+                <FieldError>{err}</FieldError>
               </div>
             );
           })}
         </div>
-        {errors.meetingCount && <p className="text-sm text-red-600">{errors.meetingCount}</p>}
+        <FieldError>{errors.meetingCount}</FieldError>
         {meetings.length < required && (
-          <button type="button" onClick={() => setMeetings((rows) => [...rows, meetingRow()])} className={linkButtonClass}>
-            <Plus className="h-4 w-4" /> Add meeting
+          <button type="button" onClick={() => setMeetings((rows) => [...rows, meetingRow()])} className={textLinkClass}>
+            <Plus aria-hidden="true" className="h-4 w-4" />Add meeting
           </button>
         )}
       </fieldset>
 
       {(cohorts.length > 0 || cohort) && (
         <fieldset>
-          <legend className={labelClass}>Study group <span className="font-normal text-gray-400">(optional, used by schedule templates)</span></legend>
-          <div className="mt-1.5 flex flex-wrap items-start gap-2">
+          <legend className={fieldLabelClass}>Study group <span className="font-normal text-muted">(optional, used by schedule templates)</span></legend>
+          <div className="mt-1 flex flex-wrap items-start gap-2">
             <select
               value={cohort}
-              onChange={(e) => { setCohort(e.target.value); clearError('studyGroup'); if (!e.target.value) setStudyGroup(''); }}
+              onChange={(e) => { setCohort(e.target.value); clearError('studyGroup'); setTouched(true); if (!e.target.value) setStudyGroup(''); }}
               aria-label="Major and semester"
-              className={`${inputClass()} sm:!w-44`}
+              className={`${controlClass()} !w-44`}
             >
               <option value="">None</option>
               {cohorts.map((c) => <option key={cohortKey(c)} value={cohortKey(c)}>{cohortKey(c)}</option>)}
@@ -376,18 +360,8 @@ export default function SlotFormDialog({
             </select>
             {cohort && (
               <div>
-                <input
-                  type="number"
-                  min="1"
-                  inputMode="numeric"
-                  value={studyGroup}
-                  onChange={edit(setStudyGroup, 'studyGroup')}
-                  placeholder="Group no."
-                  aria-label="Study group number"
-                  aria-invalid={Boolean(errors.studyGroup)}
-                  className={`${inputClass(errors.studyGroup)} !w-32`}
-                />
-                {errors.studyGroup && <p className="mt-1 text-sm text-red-600">{errors.studyGroup}</p>}
+                <input type="number" min="1" inputMode="numeric" value={studyGroup} onChange={change(setStudyGroup, 'studyGroup')} placeholder="Group no." aria-label="Study group number" aria-invalid={Boolean(errors.studyGroup)} className={`${controlClass(Boolean(errors.studyGroup))} !w-32`} />
+                <FieldError>{errors.studyGroup}</FieldError>
               </div>
             )}
           </div>
@@ -395,38 +369,27 @@ export default function SlotFormDialog({
       )}
 
       <div>
-        <button
-          type="button"
-          onClick={() => setMoreOpen((o) => !o)}
-          aria-expanded={moreOpen}
-          aria-controls="slot-naming"
-          className="inline-flex items-center gap-1 rounded text-sm font-semibold text-gray-600 hover:text-gray-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-        >
-          <ChevronDown className={`h-4 w-4 transition-transform ${moreOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
-          Name: {autoName}
+        <button type="button" onClick={() => setMoreOpen((o) => !o)} aria-expanded={moreOpen} aria-controls="class-naming" className={textLinkClass}>
+          <ChevronDown aria-hidden="true" className={`h-4 w-4 transition-transform ${moreOpen ? 'rotate-180' : ''}`} />
+          Number and label
         </button>
-        <div id="slot-naming" className={moreOpen ? 'mt-3 grid gap-4 sm:grid-cols-2' : 'hidden'}>
-          <div className="space-y-1.5">
-            <label htmlFor="slot-group" className={labelClass}>{typeLabel} number</label>
-            <input
-              id="slot-group"
-              type="number"
-              min="1"
-              inputMode="numeric"
-              value={groupNumber}
-              onChange={edit(setGroupNumber, 'groupNumber')}
-              placeholder={editing ? '' : `${nextGroup} (next free)`}
-              aria-invalid={Boolean(errors.groupNumber)}
-              className={inputClass(errors.groupNumber)}
-            />
-            {errors.groupNumber && <p className="text-sm text-red-600">{errors.groupNumber}</p>}
+        <div id="class-naming" className={moreOpen ? 'mt-2 grid max-w-md gap-4 sm:grid-cols-2' : 'hidden'}>
+          <div>
+            <label htmlFor="class-group" className={fieldLabelClass}>{typeLabel} number</label>
+            <input id="class-group" type="number" min="1" inputMode="numeric" value={groupNumber} onChange={change(setGroupNumber, 'groupNumber')} placeholder={editing ? '' : `${nextGroup} (next free)`} aria-invalid={Boolean(errors.groupNumber)} className={`${controlClass(Boolean(errors.groupNumber))} mt-1`} />
+            <FieldError>{errors.groupNumber}</FieldError>
           </div>
-          <div className="space-y-1.5">
-            <label htmlFor="slot-label" className={labelClass}>Label <span className="font-normal text-gray-400">(optional)</span></label>
-            <input id="slot-label" value={label} onChange={(e) => setLabel(e.target.value)} placeholder="e.g. T07" className={inputClass()} />
+          <div>
+            <label htmlFor="class-label" className={fieldLabelClass}>Label <span className="font-normal text-muted">(optional)</span></label>
+            <input id="class-label" value={label} onChange={change(setLabel, 'label')} placeholder="e.g. T07" className={`${controlClass()} mt-1`} />
           </div>
         </div>
       </div>
-    </Dialog>
+
+      <div className="flex flex-wrap gap-3">
+        <button type="submit" disabled={saving} className={primaryButtonClass}>{saving ? 'Saving…' : editing ? 'Save changes' : `Add ${autoName}`}</button>
+        <button type="button" disabled={saving} onClick={onClose} className={secondaryButtonClass}>{added ? 'Done' : 'Cancel'}</button>
+      </div>
+    </form>
   );
 }

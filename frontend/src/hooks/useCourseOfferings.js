@@ -48,6 +48,7 @@ export default function useCourseOfferings() {
       const next = new URLSearchParams(prev);
       if (termId) next.set('term', termId);
       Object.entries(changes).forEach(([k, v]) => (v ? next.set(k, v) : next.delete(k)));
+      if (!('page' in changes)) next.delete('page'); // any filter change starts again at page 1
       return next;
     }, { replace: true });
   }, [setParams, termId]);
@@ -82,6 +83,8 @@ export default function useCourseOfferings() {
   const loading = Boolean(termId) && result.key !== key;
   const hasFilters = FILTER_KEYS.some((k) => filters[k]);
   const all = result.data?.offerings ?? [];
+  // Page in the URL (1-based), so returning from an offering shows the same page.
+  const pageIndex = Math.max(0, (Number.parseInt(params.get('page'), 10) || 1) - 1);
   const counts = {
     all: all.length,
     draft: all.filter((o) => o.status === OFFERING_STATUS.DRAFT).length,
@@ -96,6 +99,8 @@ export default function useCourseOfferings() {
     termId,
     selectedTerm,
     setTerm: (id) => setParams(id ? { term: id } : {}, { replace: true }),
+    pageIndex,
+    setPageIndex: (index) => setParam({ page: index > 0 ? String(index + 1) : '' }),
     filters,
     setFilter: (name, value) => setParam({ [name]: value }),
     searchText,
