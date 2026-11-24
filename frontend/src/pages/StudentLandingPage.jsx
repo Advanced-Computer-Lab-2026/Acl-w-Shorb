@@ -63,41 +63,43 @@ function UnreadMessages() {
           View all <ArrowRight aria-hidden="true" className="h-4 w-4" />
         </Link>
       </div>
-      {loading ? (
-        <p role="status" className="flex items-center gap-2 py-6 text-sm text-gray-500">
-          <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin text-indigo-600" /> Loading messages…
-        </p>
-      ) : error ? (
-        <p role="alert" className="border-t border-red-200 py-5 text-sm text-red-700">{error}</p>
-      ) : notifications.length === 0 ? (
-        <div className="flex items-center gap-3 border-t border-gray-200 py-6">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-700">
-            <Bell aria-hidden="true" className="h-4 w-4" />
-          </span>
-          <div>
-            <p className="font-semibold text-gray-950">You’re all caught up</p>
-            <p className="mt-0.5 text-sm text-gray-500">There are no unread messages.</p>
+      <div className="border-t border-gray-200 pt-3">
+        {loading ? (
+          <p role="status" className="flex items-center gap-2 py-3 text-sm text-gray-500">
+            <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin text-indigo-600" /> Loading messages…
+          </p>
+        ) : error ? (
+          <p role="alert" className="text-sm text-red-700">{error}</p>
+        ) : notifications.length === 0 ? (
+          <div className="flex items-center gap-3 py-3">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-700">
+              <Bell aria-hidden="true" className="h-4 w-4" />
+            </span>
+            <div>
+              <p className="font-semibold text-gray-950">You’re all caught up</p>
+              <p className="mt-0.5 text-sm text-gray-500">There are no unread messages.</p>
+            </div>
           </div>
-        </div>
-      ) : (
-        <div className="divide-y divide-gray-200 border-t border-gray-200">
-          {notifications.map((notification) => (
-            <Link
-              key={notification.id}
-              to={notification.link?.startsWith('/') ? notification.link : '/notifications'}
-              className="group block py-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500"
-            >
-              <div className="flex items-start gap-3">
-                <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-indigo-600" aria-label="Unread" />
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold text-gray-950 group-hover:text-indigo-700">{notification.title}</p>
-                  <p className="mt-0.5 line-clamp-1 text-sm text-gray-600">{notification.message}</p>
+        ) : (
+          <div className="divide-y divide-gray-200">
+            {notifications.map((notification) => (
+              <Link
+                key={notification.id}
+                to={notification.link?.startsWith('/') ? notification.link : '/notifications'}
+                className="group block py-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500"
+              >
+                <div className="flex items-start gap-3">
+                  <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-indigo-600" aria-label="Unread" />
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-gray-950 group-hover:text-indigo-700">{notification.title}</p>
+                    <p className="mt-0.5 line-clamp-1 text-sm text-gray-600">{notification.message}</p>
+                  </div>
                 </div>
-              </div>
-            </Link>
-          ))}
-        </div>
-      )}
+              </Link>
+            ))}
+          </div>
+        )}
+      </div>
     </section>
   );
 }
@@ -121,8 +123,8 @@ function UpNext() {
   }, []);
 
   return (
-    <section aria-labelledby="up-next-title" className="border-y border-gray-200 py-5">
-      <div className="mb-4 flex items-center justify-between gap-4">
+    <section aria-labelledby="up-next-title" className="border-y border-gray-200 py-4">
+      <div className="mb-3 flex items-center justify-between gap-4">
         <h2 id="up-next-title" className="text-lg font-bold text-gray-950">Up next</h2>
         <Link to="/student/schedule" className="inline-flex items-center gap-1.5 text-sm font-semibold text-indigo-700 hover:text-indigo-900">
           View schedule <ArrowRight aria-hidden="true" className="h-4 w-4" />
@@ -191,7 +193,7 @@ export default function StudentLandingPage() {
   ];
 
   return (
-    <div className="mx-auto max-w-6xl space-y-8">
+    <div className="mx-auto max-w-6xl space-y-6">
       <header>
         <h1 className="text-3xl font-bold tracking-tight text-gray-950">{greeting}, {firstName}</h1>
         {user?.currentSemester != null && (
@@ -201,10 +203,10 @@ export default function StudentLandingPage() {
 
       <UpNext />
 
-      <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12">
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
         {advising && (
           <div className="lg:col-span-5">
-            <AdvisorCard />
+            <AdvisorCard showHeadingDivider />
           </div>
         )}
         <div className={advising ? 'lg:col-span-7' : 'lg:col-span-12'}>
@@ -212,8 +214,8 @@ export default function StudentLandingPage() {
         </div>
       </div>
 
-      <section aria-labelledby="important-actions-title" className="border-t border-gray-200 pt-6">
-        <h2 id="important-actions-title" className="mb-4 text-lg font-bold text-gray-950">Important actions</h2>
+      <section aria-labelledby="important-actions-title" className="border-t border-gray-200 pt-4">
+        <h2 id="important-actions-title" className="mb-3 text-lg font-bold text-gray-950">Important actions</h2>
         <div className="grid grid-cols-1 gap-px overflow-hidden rounded-xl border border-gray-200 bg-gray-200 sm:grid-cols-2 lg:grid-cols-3">
           {actions.map(({ to, label, icon: Icon }) => (
             <Link

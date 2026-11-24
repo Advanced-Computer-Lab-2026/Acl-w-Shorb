@@ -4,7 +4,7 @@ import { Loader2, RotateCw, UserRound } from 'lucide-react';
 import { studentApi } from '../api/studentApi';
 import errorMessage from '../utils/errorMessage';
 
-export default function AdvisorCard() {
+export default function AdvisorCard({ showHeadingDivider = false }) {
   const [result, setResult] = useState({ loading: true, advisor: null, error: '' });
   const [attempt, setAttempt] = useState(0);
 
@@ -19,9 +19,12 @@ export default function AdvisorCard() {
   const { loading, advisor, error } = result;
 
   return (
-    <section aria-labelledby="my-advisor-title" className="border-t border-gray-200 pt-4">
+    <section
+      aria-labelledby="my-advisor-title"
+      className={showHeadingDivider ? '' : 'border-t border-gray-200 pt-4'}
+    >
       <h2 id="my-advisor-title" className="font-bold text-gray-950">My advisor</h2>
-      <div className="mt-4">
+      <div className={showHeadingDivider ? 'mt-3 border-t border-gray-200 pt-3' : 'mt-4'}>
         {loading ? (
           <p role="status" className="flex items-center gap-2 text-sm text-gray-500"><Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />Loading your advisor…</p>
         ) : error ? (
