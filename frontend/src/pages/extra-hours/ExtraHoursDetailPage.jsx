@@ -12,6 +12,7 @@ import ExtraHoursSummary from '../../components/extra-hours/ExtraHoursSummary';
 import { DecisionBadge, RequestCostSummary, RequestDetailLayout } from '../../components/extra-hours/RequestDetailLayout';
 
 import StudentSettlement from '../../components/extra-hours/StudentSettlement';
+import CoordinatorExtraHoursReview from '../../components/extra-hours/CoordinatorExtraHoursReview';
 
 function RequestCost({ request, actions }) {
   const { decision, settlement, requestedBy } = request;
@@ -64,6 +65,9 @@ function RequestHistory({ request }) {
 
 export default function ExtraHoursDetailPage() {
   const { id } = useParams();
+  const { user } = useAuth();
+  // The Coordinator decides, so their view is laid out in the three review steps; students and Advisors keep theirs.
+  if (user.role === 'coordinator') return <CoordinatorExtraHoursReview key={id} id={id} />;
   return <RequestDetail key={id} id={id} />;
 }
 
