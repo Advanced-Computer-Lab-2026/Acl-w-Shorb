@@ -26,6 +26,9 @@ const notificationSchema = new Schema(
       sentAt: Date,
       error: String,
       attempts: { type: Number, default: 0 },
+      nextAttemptAt: Date,
+      claimedUntil: Date,
+      claimToken: String,
     },
 
     dedupeKey: { type: String, trim: true },
@@ -34,6 +37,7 @@ const notificationSchema = new Schema(
 );
 
 notificationSchema.index({ recipient: 1, readAt: 1, createdAt: -1 });
+notificationSchema.index({ recipient: 1, createdAt: -1, _id: -1 });
 notificationSchema.index(
   { dedupeKey: 1 },
   { unique: true, partialFilterExpression: { dedupeKey: { $type: 'string' } } },

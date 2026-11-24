@@ -1,74 +1,114 @@
+// Reqs 43-46: slot-change requests for Advisors (their own students) and the Coordinator (all students).
+// Same list layout as the other request types (components/requests/RequestList.jsx). The Coordinator's list opens on Pending.
 import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import PageShell from '../components/PageShell';
-import Button from '../components/ui/Button';
-import { Loader2, RotateCcw, Search } from 'lucide-react';
-import SlotChangeReviewTable from '../components/student/SlotChangeReviewTable';
-import { inputClass, labelClass } from '../components/offerings/fieldStyles';
+import DateField from '../components/ui/DateField';
+import { controlClass, fieldLabelClass, textLinkClass } from '../components/ui/oxford';
+import { FilterBar, Pager, RequestTable, ResultLine, StatusFilter } from '../components/requests/RequestList';
 import useAuth from '../context/useAuth';
 import { ROLES, homeFor } from '../constants/roles';
-import { optionsFrom } from '../constants/student';
+import { COMPONENT_LABELS, labelFor } from '../constants/student';
 import { SLOT_CHANGE_STATUS_LABELS } from '../constants/slotChanges';
+import { DECISION_STATUS_OPTIONS } from '../constants/requestLists';
 import { getSlotChangeCourseOptions } from '../api/slotChangeApi';
 import { userApi } from '../api/userApi';
 import useSlotChangeReview from '../hooks/useSlotChangeReview';
-import { REVIEW_FILTERS } from '../utils/slotChangeReview';
+import { formatReviewDate } from '../utils/slotChangeReview';
+import { ALL_STATUSES, statusFromParams, chipDate, emptyText } from '../utils/requestStatus';
 import errorMessage from '../utils/errorMessage';
 
 export default function SlotChangeReviewPage() {
   const { user } = useAuth();
   const location = useLocation();
-  const list = useSlotChangeReview();
-  const [options, setOptions] = useState({ courses: [], advisors: [], loading: true, error: '' });
-  const [revision, setRevision] = useState(0);
   const coordinator = user.role === ROLES.COORDINATOR;
+  const defaultStatus = coordinator ? 'pending' : ALL_STATUSES;
+  const list = useSlotChangeReview({ defaultStatus });
+  const [options, setOptions] = useState({ courses: [], advisors: [], error: '' });
+  const [revision, setRevision] = useState(0);
+
   useEffect(() => {
     const controller = new AbortController();
     Promise.all([getSlotChangeCourseOptions({ signal: controller.signal }), coordinator ? userApi.fetchAdvisorFilterOptions({ signal: controller.signal }) : { advisors: [] }])
-      .then(([courses, advisors]) => { if (!controller.signal.aborted) setOptions({ courses: courses.courses, advisors: advisors.advisors, loading: false, error: '' }); })
-      .catch((error) => { if (!controller.signal.aborted) setOptions({ courses: [], advisors: [], loading: false, error: errorMessage(error, 'Could not load filter choices.') }); });
+      .then(([courses, advisors]) => { if (!controller.signal.aborted) setOptions({ courses: courses.courses, advisors: advisors.advisors, error: '' }); })
+      .catch((error) => { if (!controller.signal.aborted) setOptions({ courses: [], advisors: [], error: errorMessage(error, 'Could not load the filter choices.') }); });
     return () => controller.abort();
   }, [coordinator, revision]);
-  const filter = (key, label, choices, placeholder) => (
-    <div className="min-w-0">
-      <label htmlFor={`request-filter-${key}`} className={`${labelClass} mb-1 text-xs`}>{label}</label>
-      <select id={`request-filter-${key}`} value={list.params.get(key) || ''} className={inputClass()} onChange={(event) => list.update(key, event.target.value)}>
-        <option value="">{placeholder}</option>
-        {choices.map((choice) => <option key={choice.value} value={choice.value}>{choice.label}</option>)}
-      </select>
-    </div>
-  );
-  const blocked = list.loading || Boolean(list.dateError);
-  const filtered = Boolean(list.search.trim() || list.params.get('search') || REVIEW_FILTERS.some((key) => list.params.get(key)));
+
+  const get = (key) => list.params.get(key) || '';
+  const course = get('course');
+  const from = get('submittedFrom');
+  const to = get('submittedTo');
+  const courseLabel = options.courses.find((option) => String(option.id) === course);
+  const chips = [
+    course && { key: 'course', label: `Course: ${courseLabel ? courseLabel.code : 'selected'}`, onRemove: () => list.update('course', '') },
+    from && { key: 'from', label: `From ${chipDate(from)}`, onRemove: () => list.update('submittedFrom', '') },
+    to && { key: 'to', label: `To ${chipDate(to)}`, onRemove: () => list.update('submittedTo', '') },
+  ].filter(Boolean);
+  const filtered = Boolean(list.search.trim() || get('search') || get('advisor') || get('student') || chips.length);
+
+  const rows = list.requests.map((request) => ({
+    id: request.id,
+    to: `/slot-change-requests/${request.id}`,
+    state: { listSearch: location.search },
+    student: { name: request.student.fullName, studentId: request.student.studentId },
+    request: { title: `${request.course.code} ${labelFor(COMPONENT_LABELS, request.componentType).toLowerCase()} change`, detail: request.course.name },
+    advisor: request.advisor?.fullName,
+    submitted: request.createdAt ? <time dateTime={request.createdAt}>{formatReviewDate(request.createdAt)}</time> : 'Not recorded',
+    status: { value: request.status, label: labelFor(SLOT_CHANGE_STATUS_LABELS, request.status) },
+    openLabel: `open the ${request.course.code} request`,
+  }));
+
   return (
-    <PageShell title="Slot-change requests" description={coordinator ? 'Search or filter advising-student requests, then select one to view its details.' : 'Search or filter requests from your assigned advising students, then select one to view its details.'} backTo={homeFor(user)} backLabel="Back to home" actions={<Button variant="secondary" onClick={list.refresh} loading={list.loading}>Refresh</Button>}>
-      <section aria-label="Slot-change requests" className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
-        <div className="space-y-4 border-b border-gray-100 p-4 sm:p-5">
-          <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-            <div className="relative flex-1">
-              <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
-              <input type="search" aria-label="Search requests by student ID, name or course code" maxLength={200} value={list.search} onChange={(event) => list.setSearch(event.target.value)} placeholder="Search by student ID (e.g. 64-12345), full name or course code" className={`${inputClass()} pl-9`} />
-            </div>
-            <div className="flex shrink-0 flex-wrap gap-2"><Button variant="secondary" icon={RotateCcw} onClick={list.reset} disabled={!filtered}>Reset all filters</Button></div>
+    <PageShell
+      title="Slot-change requests"
+      description={coordinator ? 'Advising students asking to move to another tutorial or lab.' : 'Requests from your advising students to move to another tutorial or lab.'}
+      backTo={homeFor(user)}
+      backLabel="Back to home"
+      actions={<button type="button" onClick={list.refresh} disabled={list.loading} className={textLinkClass}>Refresh</button>}
+    >
+      <FilterBar
+        status={<StatusFilter label="Request status" options={DECISION_STATUS_OPTIONS} value={statusFromParams(list.params, 'status', defaultStatus)} onChange={(value) => list.update('status', value)} />}
+        search={{ label: 'Search', value: list.search, onChange: list.setSearch, maxLength: 200, placeholder: 'Student ID, name or course code' }}
+        advisor={coordinator ? {
+          value: get('advisor'),
+          onChange: (value) => list.update('advisor', value),
+          options: [...options.advisors.map((advisor) => ({ value: String(advisor.id), label: advisor.inAdvising ? advisor.fullName : `${advisor.fullName} (removed from advising)` })), { value: 'unassigned', label: 'No advisor' }],
+          error: options.error,
+          onRetry: () => setRevision((value) => value + 1),
+        } : null}
+        more={<>
+          <div className="min-w-0">
+            <label htmlFor="slot-course-filter" className={fieldLabelClass}>Course</label>
+            <select id="slot-course-filter" value={course} onChange={(event) => list.update('course', event.target.value)} className={`${controlClass()} mt-1.5`}>
+              <option value="">All courses</option>
+              {options.courses.map((option) => <option key={option.id} value={String(option.id)}>{option.code} · {option.name}</option>)}
+            </select>
           </div>
-          <div role="group" aria-label="Request filters" className={`grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 ${coordinator ? 'xl:grid-cols-5' : 'xl:grid-cols-4'}`}>
-            {filter('status', 'Request status', optionsFrom(SLOT_CHANGE_STATUS_LABELS), 'All statuses')}
-            {coordinator && filter('advisor', 'Advisor', [...options.advisors.map((advisor) => ({ value: String(advisor.id), label: advisor.inAdvising ? advisor.fullName : `${advisor.fullName} (removed from advising)` })), { value: 'unassigned', label: 'Unassigned' }], 'All advisors')}
-            {filter('course', 'Course', options.courses.map((course) => ({ value: String(course.id), label: `${course.code} - ${course.name}` })), 'All courses')}
-            {[['submittedFrom', 'Submitted from (UTC)'], ['submittedTo', 'Submitted to (UTC)']].map(([key, label]) => <div key={key} className="min-w-0"><label htmlFor={`request-filter-${key}`} className={`${labelClass} mb-1 text-xs`}>{label}</label><input id={`request-filter-${key}`} type="date" value={list.params.get(key) || ''} onChange={(event) => list.update(key, event.target.value)} className={inputClass(Boolean(list.dateError))} aria-invalid={Boolean(list.dateError)} aria-describedby={list.dateError ? 'request-date-error' : undefined} /></div>)}
-          </div>
-          {list.dateError && <p id="request-date-error" role="alert" className="text-sm text-red-700">{list.dateError}</p>}
-          {options.error && <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-red-700">{options.error}<Button variant="secondary" onClick={() => setRevision((value) => value + 1)}>Retry filter choices</Button></div>}
-          <p className="flex min-h-5 items-center text-sm text-gray-500" aria-live="polite">
-            {!list.error && !list.dateError && (list.loading ? <><Loader2 aria-hidden="true" className="mr-1 inline h-4 w-4 animate-spin text-indigo-600" />Loading requests...</> : `${list.total} request${list.total === 1 ? '' : 's'}${filtered ? ` match${list.total === 1 ? 'es' : ''} your search` : ''}`)}
-          </p>
-        </div>
-        <div className="p-4 sm:p-5"><SlotChangeReviewTable list={list} listSearch={location.search} hasFilters={filtered} /></div>
-        <div className="flex flex-wrap items-center justify-between gap-4 border-t border-gray-100 p-4 sm:p-5">
-          <div className="flex items-center gap-3"><label htmlFor="request-page-size" className="shrink-0 text-sm font-semibold text-gray-700">Rows per page</label><select id="request-page-size" value={list.params.get('pageSize') || '25'} onChange={(event) => list.update('pageSize', event.target.value)} className={inputClass()}>{[25, 50, 100].map((value) => <option key={value} value={value}>{value}</option>)}</select></div>
-          <div className="flex flex-wrap items-center gap-3 text-sm text-gray-600"><Button variant="secondary" disabled={blocked || list.page <= 1} onClick={() => list.update('page', String(list.page - 1))}>Previous</Button><span>Page {list.totalPages ? list.page : 0} of {list.totalPages}</span><Button variant="secondary" disabled={blocked || list.page >= list.totalPages} onClick={() => list.update('page', String(list.page + 1))}>Next</Button></div>
-        </div>
-      </section>
+          <DateField label="Submitted from (UTC)" value={from} onChange={(value) => list.update('submittedFrom', value)} invalid={Boolean(list.dateError)} />
+          <DateField label="Submitted to (UTC)" value={to} onChange={(value) => list.update('submittedTo', value)} invalid={Boolean(list.dateError)} />
+        </>}
+        moreCount={chips.length}
+        chips={chips}
+        canClear={filtered}
+        onClear={list.reset}
+        dateError={list.dateError}
+      />
+      <div className="space-y-3">
+        <ResultLine loading={list.loading} count={list.total} hidden={Boolean(list.error || list.dateError)} />
+        {!list.dateError && (
+          <RequestTable
+            caption="Slot-change requests, newest first. Open a student's name to review the request."
+            rows={rows}
+            loading={list.loading}
+            error={list.error}
+            onRetry={list.refresh}
+            showAdvisor={coordinator}
+            empty={emptyText(DECISION_STATUS_OPTIONS, statusFromParams(list.params, 'status', defaultStatus), filtered, 'slot-change requests')}
+          />
+        )}
+        <Pager page={list.page} totalPages={list.totalPages} disabled={list.loading} onPage={(page) => list.update('page', String(page))} />
+      </div>
     </PageShell>
   );
 }

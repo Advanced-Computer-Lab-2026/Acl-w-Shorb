@@ -12,8 +12,11 @@ export const EXTRA_HOURS_SETTLEMENT_OPTION_LABELS = Object.freeze({
 });
 export const EXTRA_HOURS_SETTLEMENT_STATUS = Object.freeze({
   AWAITING_PAYMENT_CHOICE: 'awaiting_payment_choice',
+  PAID: 'paid',
   FAILED: 'failed',
   CANCELLED: 'cancelled',
+  DEFERRED: 'deferred_to_next_installment',
+  REFUNDED: 'refunded',
 });
 export const EXTRA_HOURS_RECORD_STATUS = Object.freeze({
   SUCCEEDED: 'succeeded',
@@ -23,8 +26,12 @@ export const EXTRA_HOURS_PAYMENT_METHODS = Object.freeze({
   WALLET: 'wallet',
   GATEWAY: 'gateway',
 });
+export const EXTRA_HOURS_PAYMENT_METHOD_LABELS = Object.freeze({
+  wallet: 'Wallet',
+  gateway: 'Card (Stripe)',
+});
 export const EXTRA_HOURS_FINANCIAL_STATUS_LABELS = Object.freeze({
-  initiated: 'Initiated',
+  initiated: 'In progress',
   succeeded: 'Succeeded',
   failed: 'Failed',
   cancelled: 'Cancelled',

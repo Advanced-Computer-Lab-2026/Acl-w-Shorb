@@ -1,10 +1,12 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { getMyAcademicHistory, getStudentAcademicHistory } from '../api/academicHistoryApi';
+import BackLink from '../components/ui/BackLink';
 import errorMessage from '../utils/errorMessage';
 import useAuth from '../context/useAuth';
 import { ROLES } from '../constants/roles';
 import { downloadAcademicHistoryPdf } from '../utils/academicHistoryPdf';
 import { ENTIRE_TRANSCRIPT, attendedYears, transcriptFor } from '../utils/transcriptYears';
+import './RecordView.css';
 import './AcademicHistoryPage.css';
 
 const TABS = [
@@ -49,22 +51,27 @@ const COURSE_COLUMNS = {
   ],
 };
 
+const METRIC_COLUMNS = new Set(['grade', 'creditHours']);
+
 function displayValue(value) {
   if (value === undefined || value === null || value === '') return '—';
   return value;
 }
 
+const SUMMARY_FIELDS = [
+  ['gpa', 'GPA'],
+  ['completedHours', 'Completed hours'],
+];
+
 function StudentSummary({ student = {} }) {
   return (
     <dl className="academic-facts" aria-label="Academic summary">
-      <div>
-        <dt>GPA</dt>
-        <dd>{displayValue(student.gpa)}</dd>
-      </div>
-      <div>
-        <dt>Completed hours</dt>
-        <dd>{displayValue(student.completedHours)}</dd>
-      </div>
+      {SUMMARY_FIELDS.map(([key, label]) => (
+        <div key={key}>
+          <dt>{label}</dt>
+          <dd>{displayValue(student[key])}</dd>
+        </div>
+      ))}
     </dl>
   );
 }
@@ -113,7 +120,7 @@ function CourseRows({ courses, columns }) {
         const value = course[key];
         if (key === 'code') return <th key={key} scope="row">{displayValue(value)}</th>;
         return (
-          <td key={key} className={key === 'creditHours' ? 'academic-number' : undefined}>
+          <td key={key} className={METRIC_COLUMNS.has(key) ? 'academic-table-metric' : undefined}>
             {Array.isArray(value)
               ? (value.length ? value.join(', ') : key === 'prerequisites' ? '' : '—')
               : displayValue(value)}
@@ -138,7 +145,7 @@ function TermTotals({ courses, summary, columnCount }) {
             <dd>{summary?.gpa == null ? '—' : Number(summary.gpa).toFixed(2)}</dd>
           </div>
           <div>
-            <dt>Total credits</dt>
+            <dt>Semester credits</dt>
             <dd>{summary?.totalCredits ?? earnedCredits}</dd>
           </div>
         </dl>
@@ -169,17 +176,17 @@ function CourseTable({ tab, courses, semesterSummaries }) {
     <div className="academic-table-layout">
       {isWide && <p className="academic-scroll-hint">Scroll across to see all columns.</p>}
       <div
-        className="academic-table-scroll"
+        className="record-scroll"
         role="region"
-        aria-label={`${tab.label} course table`}
+        aria-label={`${tab.label} courses`}
         tabIndex={0}
       >
-        <table className={isWide ? 'academic-table academic-table-wide' : 'academic-table'}>
+        <table className={isWide ? 'record-table academic-table academic-table-wide' : 'record-table academic-table'}>
           <caption className="sr-only">{tab.label} courses</caption>
           <thead>
             <tr>
               {columns.map(({ key, label }) => (
-                <th key={key} scope="col" className={key === 'creditHours' ? 'academic-number' : undefined}>
+                <th key={key} scope="col" className={METRIC_COLUMNS.has(key) ? 'academic-table-metric' : undefined}>
                   {label}
                 </th>
               ))}
@@ -208,7 +215,6 @@ export default function AcademicHistoryPage({ studentId, embedded = false }) {
   const { user } = useAuth();
   const titleRef = useRef(null);
   const tabListId = useId();
-  const tabListRef = useRef(null);
   const tabRefs = useRef([]);
   const indicatorRef = useRef(null);
   const isStudent = user?.role === ROLES.STUDENT;
@@ -285,27 +291,20 @@ export default function AcademicHistoryPage({ studentId, embedded = false }) {
   const canShowHistory = Boolean(history);
 
   useLayoutEffect(() => {
-    const list = tabListRef.current;
     const indicator = indicatorRef.current;
-    const tabs = tabRefs.current.filter(Boolean);
-    const tab = tabs.find((element) => element.getAttribute('aria-selected') === 'true');
-    if (!list || !indicator || !tab) return undefined;
+    const activeButton = tabRefs.current.find((button) => button?.getAttribute('aria-selected') === 'true');
+    if (!indicator || !activeButton) return;
 
     const positionIndicator = () => {
-      const previousRow = indicator.style.top;
-      const row = `${tab.offsetTop + tab.offsetHeight - 2}px`;
-      const transform = `translateX(${tab.offsetLeft}px) scaleX(${tab.offsetWidth})`;
-      if (previousRow === row && indicator.style.transform === transform) return;
-      indicator.dataset.slide = String(previousRow === row);
-      indicator.style.top = row;
-      indicator.style.transform = transform;
-      indicator.dataset.ready = 'true';
+      const x = activeButton.offsetLeft;
+      const y = activeButton.offsetTop + activeButton.offsetHeight - indicator.offsetHeight;
+      indicator.style.transform = `translate(${x}px, ${y}px) scaleX(${activeButton.offsetWidth})`;
     };
 
     positionIndicator();
     const observer = new ResizeObserver(positionIndicator);
-    observer.observe(list);
-    tabs.forEach((element) => observer.observe(element));
+    observer.observe(indicator.parentElement);
+    tabRefs.current.forEach((button) => { if (button) observer.observe(button); });
     return () => observer.disconnect();
   }, [activeTab, canShowHistory, isPageLoading]);
 
@@ -325,105 +324,108 @@ export default function AcademicHistoryPage({ studentId, embedded = false }) {
   };
 
   const Title = embedded ? 'h2' : 'h1';
-  const CoursesHeading = embedded ? 'h3' : 'h2';
 
   return (
-    <div className={embedded ? 'academic-record' : 'academic-record academic-record--standalone'}>
-      <Title className={embedded ? 'academic-title' : 'academic-title academic-title-page'} ref={titleRef} tabIndex={-1}>
-        Academic history
-      </Title>
-
-      {isPageLoading ? (
-        <p className="academic-page-message" role="status">Loading academic history…</p>
-      ) : error && canLoadHistory ? (
-        <div className="academic-page-message">
-          <div role="alert">
-            <p className="academic-error">Couldn’t load academic history.</p>
-            <p>{error}</p>
-          </div>
-          <button className="academic-link" type="button" onClick={fetchHistory}>Try again</button>
+    <>
+      {!embedded && (
+        <div className="mb-3 px-8">
+          <BackLink to="/student">Back to dashboard</BackLink>
         </div>
-      ) : !canShowHistory ? (
-        <p className="academic-page-message" role="status">No academic history is available.</p>
-      ) : (
-        <>
-          <StudentSummary student={history.student} />
+      )}
+      <div className="record-view">
+        <header className="record-header">
+          <Title className={embedded ? 'record-heading' : 'record-title'} ref={titleRef} tabIndex={-1}>
+            {error ? 'Couldn’t load academic history' : 'Academic history'}
+          </Title>
+        </header>
 
-          <section className="academic-courses" aria-labelledby={`${tabListId}-courses`}>
-            <CoursesHeading id={`${tabListId}-courses`} className={embedded ? 'academic-section-title' : 'sr-only'}>
-              Courses
-            </CoursesHeading>
-            <div ref={tabListRef} role="tablist" aria-label="Course categories" className="academic-tabs">
-              {TABS.map(({ id, label }, index) => {
-                const selected = activeTab === id;
+        {isPageLoading ? (
+          <p className="record-status record-muted" role="status">Loading academic history…</p>
+        ) : error && canLoadHistory ? (
+          <div className="record-status">
+            <p className="record-error" role="alert">{error}</p>
+            <button className="record-action mt-2" type="button" onClick={fetchHistory}>Try again</button>
+          </div>
+        ) : !canShowHistory ? (
+          <p className="record-status record-muted" role="status">No academic history is available.</p>
+        ) : (
+          <>
+            <StudentSummary student={history.student} />
+
+            <section className="mt-4" aria-label="Courses">
+              <div role="tablist" aria-label="Course categories" className="academic-tabs">
+                {TABS.map(({ id, label }, index) => {
+                  const selected = activeTab === id;
+                  return (
+                    <button
+                      key={id}
+                      ref={(element) => { tabRefs.current[index] = element; }}
+                      id={`${tabListId}-${id}-tab`}
+                      type="button"
+                      role="tab"
+                      aria-selected={selected}
+                      aria-controls={`${tabListId}-${id}-panel`}
+                      tabIndex={selected ? 0 : -1}
+                      onClick={() => setActiveTab(id)}
+                      onKeyDown={(event) => handleTabKeyDown(event, index)}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+                <span className="academic-tab-indicator" ref={indicatorRef} aria-hidden="true" />
+              </div>
+
+              <div className="record-toolbar academic-tools">
+                {activeTab === 'completed' && years.length > 0 && (
+                  <div className="academic-year">
+                    <label htmlFor={`${tabListId}-year`}>Academic year</label>
+                    <select
+                      id={`${tabListId}-year`}
+                      value={shownYear}
+                      className="record-control"
+                      onChange={(event) => setSelectedYear(event.target.value)}
+                    >
+                      {years.map((year) => <option key={year} value={year}>{year}</option>)}
+                      <option value={ENTIRE_TRANSCRIPT}>Entire transcript</option>
+                    </select>
+                  </div>
+                )}
+                <button className="record-action ml-auto" type="button" onClick={handleDownloadPdf}>
+                  Download PDF
+                </button>
+              </div>
+              {exportError && <p role="alert" className="record-error mb-3">{exportError}</p>}
+
+              {TABS.map((tab) => {
+                const selected = activeTab === tab.id;
+                const courses = coursesByTab[tab.id];
+
                 return (
-                  <button
-                    key={id}
-                    ref={(element) => { tabRefs.current[index] = element; }}
-                    id={`${tabListId}-${id}-tab`}
-                    type="button"
-                    role="tab"
-                    aria-selected={selected}
-                    aria-controls={`${tabListId}-${id}-panel`}
-                    tabIndex={selected ? 0 : -1}
-                    onClick={() => setActiveTab(id)}
-                    onKeyDown={(event) => handleTabKeyDown(event, index)}
+                  <div
+                    key={tab.id}
+                    id={`${tabListId}-${tab.id}-panel`}
+                    role="tabpanel"
+                    aria-labelledby={`${tabListId}-${tab.id}-tab`}
+                    tabIndex={selected ? 0 : undefined}
+                    hidden={!selected}
                   >
-                    {label}
-                  </button>
+                    {selected && (
+                      <div key={tab.id === 'completed' ? shownYear : tab.id}>
+                        {courses.length > 0 ? (
+                          <CourseTable tab={tab} courses={courses} semesterSummaries={history.semesterSummaries || []} />
+                        ) : (
+                          <p className="record-muted border-t border-[var(--record-rule)] py-4" role="status">{EMPTY_MESSAGES[tab.id]}</p>
+                        )}
+                      </div>
+                    )}
+                  </div>
                 );
               })}
-              <span ref={indicatorRef} className="academic-tab-indicator" aria-hidden="true" />
-            </div>
-
-            <div className="academic-tools">
-              {years.length > 0 && (
-                <div className="academic-year" data-inactive={activeTab !== 'completed'}>
-                  <label htmlFor={`${tabListId}-year`}>Academic year</label>
-                  <select
-                    id={`${tabListId}-year`}
-                    value={shownYear}
-                    disabled={activeTab !== 'completed'}
-                    onChange={(event) => setSelectedYear(event.target.value)}
-                  >
-                    {years.map((year) => <option key={year} value={year}>{year}</option>)}
-                    <option value={ENTIRE_TRANSCRIPT}>Entire transcript</option>
-                  </select>
-                </div>
-              )}
-              <button className="academic-link academic-export" type="button" onClick={handleDownloadPdf}>
-                Download PDF
-              </button>
-            </div>
-            {exportError && <p role="alert" className="academic-error">{exportError}</p>}
-
-            {TABS.map((tab) => {
-              const selected = activeTab === tab.id;
-              const courses = coursesByTab[tab.id];
-
-              return (
-                <div
-                  key={tab.id}
-                  id={`${tabListId}-${tab.id}-panel`}
-                  role="tabpanel"
-                  aria-labelledby={`${tabListId}-${tab.id}-tab`}
-                  hidden={!selected}
-                >
-                  {selected && (
-                    <div className="academic-results" key={tab.id === 'completed' ? shownYear : tab.id}>
-                      {courses.length > 0 ? (
-                        <CourseTable tab={tab} courses={courses} semesterSummaries={history.semesterSummaries || []} />
-                      ) : (
-                        <p className="academic-course-message" role="status">{EMPTY_MESSAGES[tab.id]}</p>
-                      )}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </section>
-        </>
-      )}
-    </div>
+            </section>
+          </>
+        )}
+      </div>
+    </>
   );
 }

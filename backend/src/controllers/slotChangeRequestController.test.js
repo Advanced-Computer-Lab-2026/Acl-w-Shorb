@@ -2,7 +2,7 @@ import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import mongoose from 'mongoose';
 import * as E from '../constants/index.js';
-import { AcademicTerm, Schedule, SlotChangeRequest } from '../models/index.js';
+import { AcademicTerm, Schedule, SlotChangeRequest, Student, Staff, Notification } from '../models/index.js';
 import { WorkflowService } from '../services/workflowService.js';
 import { createMySlotChangeRequest, getMySlotChangeRequests, withdrawMySlotChangeRequestController } from '../controllers/slotChangeRequestController.js';
 
@@ -22,6 +22,7 @@ const withdrawMySlotChangeRequest = (user, requestId) => invoke(withdrawMySlotCh
 const id = () => new mongoose.Types.ObjectId();
 const student = { _id: id(), role: E.ROLES.STUDENT };
 const query = (value) => ({
+  lean() { return this; },
   populate() { return this; }, sort() { return this; }, session() { return this; },
   then(resolve, reject) { return Promise.resolve(value).then(resolve, reject); },
 });
@@ -76,6 +77,12 @@ test('submission requires a review-ready schedule before the deadline and an ass
 
 test('withdrawal atomically checks ownership and pending status, records history and recomputes workflow', async (t) => {
   t.after(() => mock.restoreAll());
+  mock.method(Student, 'findById', () => query({ ...student, accountStatus: 'active', studentType: 'advising', assignedAdvisor: id() }));
+  mock.method(Staff, 'find', () => query([{ _id: id() }]));
+  const notification = mock.method(Notification, 'updateOne', async (filter, update, options) => {
+    assert.equal(update.$setOnInsert.type, E.NOTIFICATION_TYPES.SLOT_CHANGE_WITHDRAWN);
+    assert.ok(options.session);
+  });
   const term = id();
   let ended = false;
   const session = { withTransaction: async (fn) => fn(), endSession: async () => { ended = true; } };
@@ -97,6 +104,7 @@ test('withdrawal atomically checks ownership and pending status, records history
   assert.ok(result.withdrawnAt instanceof Date);
   assert.equal(recompute.mock.callCount(), 1);
   assert.ok(ended);
+  assert.equal(notification.mock.callCount(), 1);
 });
 
 test('withdrawal rejects missing, foreign, and terminal requests without updating workflow', async (t) => {
@@ -120,6 +128,13 @@ test('withdrawal rejects missing, foreign, and terminal requests without updatin
 
 test('submission passes exact meeting identity through duplicate lookup, persistence and response', async (t) => {
   t.after(() => mock.restoreAll());
+  mock.method(mongoose.connection, 'transaction', async (fn) => fn({}));
+  mock.method(Student, 'findById', () => query({ ...student, accountStatus: 'active', studentType: 'advising', assignedAdvisor: id() }));
+  mock.method(Staff, 'find', () => query([{ _id: id() }]));
+  mock.method(Notification, 'updateOne', async (filter, update, options) => {
+    assert.equal(update.$setOnInsert.type, E.NOTIFICATION_TYPES.SLOT_CHANGE_SUBMITTED);
+    assert.ok(options.session);
+  });
   const meeting = { _id: id(), day: 'TUE', startMinute: 600, endMinute: 690, room: 'C2' };
   const section = { _id: id(), type: 'tutorial', meetings: [
     { _id: id(), day: 'MON', startMinute: 495, endMinute: 585, room: 'C1' }, meeting,
@@ -133,10 +148,10 @@ test('submission passes exact meeting identity through duplicate lookup, persist
     assert.deepEqual(filter.$or, [{ meetingId: meeting._id }, { meetingId: null }]);
     return query(null);
   });
-  mock.method(SlotChangeRequest, 'create', async (data) => {
+  mock.method(SlotChangeRequest, 'create', async ([data]) => {
     assert.equal(String(data.meetingId), String(meeting._id));
     assert.equal(data.currentMeeting.day, 'TUE');
-    return { ...data, _id: id(), createdAt: new Date() };
+    return [{ ...data, _id: id(), createdAt: new Date() }];
   });
   mock.method(WorkflowService, 'markSlotChangePending', async () => {});
   const result = await createSlotChangeRequest(student._id, {

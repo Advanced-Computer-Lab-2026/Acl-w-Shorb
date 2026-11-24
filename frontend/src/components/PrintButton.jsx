@@ -2,7 +2,7 @@
 import { useReactToPrint } from 'react-to-print';
 import { Printer } from 'lucide-react';
 
-export default function PrintButton({ targetRef, documentTitle = "Document", className }) {
+export default function PrintButton({ targetRef, documentTitle = "Document" }) {
   const handlePrint = useReactToPrint({
     contentRef: targetRef,
     documentTitle: documentTitle,
@@ -19,10 +19,10 @@ export default function PrintButton({ targetRef, documentTitle = "Document", cla
     <button
       type="button"
       onClick={handlePrint}
-      className={className ?? 'inline-flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white text-sm font-medium rounded-lg hover:bg-indigo-700 transition-colors shadow-sm'}
+      className="record-action"
     >
-      <Printer aria-hidden="true" className="w-4 h-4" />
-      Print PDF
+      <Printer aria-hidden="true" className="h-4 w-4" />
+      Print schedule
     </button>
   );
 }

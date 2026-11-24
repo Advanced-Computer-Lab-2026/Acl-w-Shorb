@@ -26,10 +26,7 @@ export default function CoordinatorRequestsPage() {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="font-serif text-4xl font-semibold text-ink">Requests</h1>
-          <p className="mt-2 text-muted">Everything waiting for your decision, by request type. Open a request to approve or reject it.</p>
-        </div>
+        <h1 className="font-serif text-4xl font-semibold text-ink">Requests</h1>
         <button
           type="button"
           onClick={() => setReloads((n) => n + 1)}

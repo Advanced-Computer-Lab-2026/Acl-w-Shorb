@@ -1,9 +1,10 @@
 import mongoose from 'mongoose';
+import { notify } from './notificationService.js';
 import * as E from '../constants/index.js';
 import { AcademicTerm, Course, CourseAttempt, CourseOffering, ExtraHoursRequest, Schedule, Setting, DEFAULT_SETTINGS, Student } from '../models/index.js';
 import httpError from '../utils/httpError.js';
 import personSnapshot from '../utils/personSnapshot.js';
-import { quoteExtraHours, assertEligible } from './extraHoursRules.js';
+import { quoteExtraHours, assertEligible, uncoveredCompanionCourseIds } from './extraHoursRules.js';
 
 export const validId = (value, label = 'id') => {
   if (typeof value !== 'string' || !/^[a-f\d]{24}$/i.test(value)) throw httpError(400, `Invalid ${label}`);
@@ -38,15 +39,40 @@ async function eligibleCourses(context, session) {
   return Course.find({ _id: { $in: offerings.map((o) => o.course) }, isArchived: { $ne: true }, 'placements.major': { $in: [context.student.major, 'ALL'] } })
     .sort({ code: 1 }).session(session).lean();
 }
+/**
+ * Req 60 (TA, 2026-11-20): with the bachelor project, courses already in the draft that are not covered by extra
+ * hours yet can be requested, even without an offering group for the student's semester (e.g. a failed course).
+ */
+async function inScheduleCourses(context, reservations, session) {
+  const ids = [...uncoveredCompanionCourseIds(context.schedule, reservations)];
+  if (!ids.length) return [];
+  return Course.find({ _id: { $in: ids } }).sort({ code: 1 }).session(session).lean();
+}
+/** Courses of the schedule's live items: looked up so the quote can say why they cannot (or can) be requested. */
+async function scheduledCourses(context, session) {
+  const ids = context.schedule.items.filter((item) => item.state !== E.SCHEDULE_ITEM_STATES.REVOKED).map((item) => item.course);
+  return ids.length ? Course.find({ _id: { $in: ids } }).session(session).lean() : [];
+}
+/** Req 60: Course documents of the project's companions (other live items + other active requests). */
+async function companionCourses(context, reservations, session) {
+  const active = context.schedule.items.filter((item) => item.state !== E.SCHEDULE_ITEM_STATES.REVOKED);
+  if (!active.some((item) => item.source === E.SCHEDULE_ITEM_SOURCES.BACHELOR_PROJECT)) return [];
+  const ids = [
+    ...active.filter((item) => item.source !== E.SCHEDULE_ITEM_SOURCES.BACHELOR_PROJECT).map((item) => String(item.course)),
+    ...reservations.flatMap((r) => r.courses.map((c) => String(c.course))),
+  ];
+  return Course.find({ _id: { $in: [...new Set(ids)] } }).select('code courseType discipline').session(session).lean();
+}
 async function buildQuote(context, courseIds, session, excludeId = null) {
   if (!Array.isArray(courseIds) || !courseIds.length || courseIds.length > 30) throw httpError(400, 'Select between 1 and 30 courses');
   courseIds.forEach((value) => validId(value, 'course id'));
   if (new Set(courseIds).size !== courseIds.length) throw httpError(400, 'A course cannot be selected twice');
-  const available = await eligibleCourses(context, session);
+  const reservations = await activeReservations(context, session, excludeId);
+  const available = [...await eligibleCourses(context, session), ...await scheduledCourses(context, session)];
   const courses = courseIds.map((value) => available.find((course) => String(course._id) === value));
   if (courses.some((course) => !course)) throw httpError(400, 'Every course must have a published offering for this student and term');
-  const reservations = await activeReservations(context, session, excludeId);
-  return quoteExtraHours({ ...context, courses, reservations });
+  const companions = await companionCourses(context, reservations, session);
+  return quoteExtraHours({ ...context, courses, reservations, companionCourses: companions });
 }
 function activeReservations(context, session, excludeId = null) {
   return ExtraHoursRequest.find({ student: context.student._id, term: context.term._id,
@@ -66,16 +92,27 @@ export async function requestOptions(user, studentId) {
   const context = await extraHoursContext(studentId);
   const available = await eligibleCourses(context, null);
   const reservations = await activeReservations(context, null);
+  const inSchedule = await inScheduleCourses(context, reservations, null);
+  const bachelorSemester = context.schedule.items
+    .some((c) => c.state !== E.SCHEDULE_ITEM_STATES.REVOKED && c.source === E.SCHEDULE_ITEM_SOURCES.BACHELOR_PROJECT);
   const excluded = new Set([
     ...context.schedule.items.filter((c) => c.state !== E.SCHEDULE_ITEM_STATES.REVOKED).map((c) => String(c.course)),
     ...reservations.flatMap((r) => r.courses.map((c) => String(c.course))),
     ...context.attempts.filter((a) => a.result === E.ATTEMPT_RESULTS.PASSED).map((a) => String(a.course)),
   ]);
+  const option = (course, alreadyInSchedule) => ({
+    id: course._id, code: course.code, name: course.name, creditHours: course.creditHours, inSchedule: alreadyInSchedule,
+  });
   return { student: personSnapshot(context.student), term: { id: context.term._id, name: context.term.name },
     schedule: { id: context.schedule._id, revision: context.schedule.revision, selectedHours: context.schedule.credit?.selectedHours },
-    courses: available.filter((course) => !excluded.has(String(course._id))
-      && course.prerequisites.every((p) => context.attempts.some((a) => String(a.course) === String(p) && a.result === E.ATTEMPT_RESULTS.PASSED)))
-      .map((course) => ({ id: course._id, code: course.code, name: course.name, creditHours: course.creditHours })),
+    bachelorSemester,
+    courses: [
+      // Req 60: courses taken with the project that still need extra hours come first.
+      ...inSchedule.map((course) => option(course, true)),
+      ...available.filter((course) => !excluded.has(String(course._id))
+        && course.prerequisites.every((p) => context.attempts.some((a) => String(a.course) === String(p) && a.result === E.ATTEMPT_RESULTS.PASSED)))
+        .map((course) => option(course, false)),
+    ],
   };
 }
 export async function previewRequest(user, body) {
@@ -96,6 +133,10 @@ export async function submitRequest(user, body) {
       studentSnapshot: personSnapshot(context.student), requestedBy: personSnapshot(user), courses: quote.courses, eligibility: quote.eligibility,
       history: [{ to: E.DECISION_STATUS.PENDING, by: personSnapshot(user), note: 'Extra-hours request submitted' }],
     }], { session });
+    await notify(E.NOTIFICATION_TYPES.EXTRA_HOURS_REQUESTED, {
+      studentId: context.student._id, entity: { kind: 'ExtraHoursRequest', id: result._id },
+      message: `${context.student.fullName} (${context.student.studentId}) has an extra-hours request awaiting your decision.`,
+    }, { session });
   });
   return result;
 }
@@ -127,6 +168,11 @@ export async function decideRequest(user, requestId, body) {
     request.history.push({ from: E.DECISION_STATUS.PENDING, to: body.status, by: personSnapshot(user), at, note });
     if (body.status === E.DECISION_STATUS.APPROVED) request.history.push({ from: E.SETTLEMENT_STATUS.NOT_APPLICABLE, to: E.SETTLEMENT_STATUS.AWAITING_PAYMENT_CHOICE, by: personSnapshot(user), at, note: 'Awaiting the student’s settlement choice; hours are not active.' });
     await request.save({ session });
+    await notify(E.NOTIFICATION_TYPES.EXTRA_HOURS_DECIDED, {
+      studentId: request.student, entity: { kind: 'ExtraHoursRequest', id: request._id },
+      decision: body.status,
+      message: `Your extra-hours request was ${body.status}. ${note}`,
+    }, { session });
     result = request;
   });
   return result;

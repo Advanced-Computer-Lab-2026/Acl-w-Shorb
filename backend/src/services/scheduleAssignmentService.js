@@ -17,6 +17,7 @@
  * updates every student in the group in the same transaction. Reading: groupStudents(), groupCandidates().
  */
 import mongoose from 'mongoose';
+import { notify } from './notificationService.js';
 import * as E from '../constants/index.js';
 import {
   Schedule, ScheduleActivity, ScheduleGroup, Student, SwapRequest,
@@ -236,6 +237,10 @@ export async function assignStudentsToGroup(group, tutorialNumber, students, sta
           r.scheduleId = created._id;
           r.revision = created.revision;
         }
+        await notify(E.NOTIFICATION_TYPES.SCHEDULE_PROCESSED, {
+          studentId: r.student._id, entity: { kind: 'Schedule', id: r.scheduleId }, occurrence: r.revision,
+          message: 'Your group-based schedule has been processed and is available in My Schedule.',
+        }, { session });
       }
 
       await ScheduleActivity.insertMany(moved.map((r) => ({

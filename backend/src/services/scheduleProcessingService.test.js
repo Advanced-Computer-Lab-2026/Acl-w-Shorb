@@ -12,6 +12,7 @@ import {
   SlotChangeRequest,
 } from '../models/index.js';
 import { WorkflowService } from './workflowService.js';
+import { Student, Notification } from '../models/index.js';
 import { liveProcessingProblems, processAdvisingSchedule } from './scheduleProcessingService.js';
 
 const termIdForItems = '000000000000000000000083';
@@ -41,11 +42,16 @@ test('Req 81 reports every live processing blocker', () => {
   }), [
     'Resolve every pending slot-change request before processing this schedule.',
     'Resolve every required approval before processing this schedule.',
-    'The student must choose how to settle approved extra hours before this schedule can be processed.',
+    'The student must settle approved extra hours (choose a payment option, or retry a failed payment) before this schedule can be processed.',
   ]);
 });
 
 test('Req 81 records processing and recomputes the workflow in one transaction', async (t) => {
+  t.mock.method(Student, 'findById', (id) => ({ session() { return this; }, lean: async () => ({ _id: id?._id || id, studentType: 'advising', accountStatus: 'active' }) }));
+  t.mock.method(Notification, 'updateOne', async (filter, update, options) => {
+    assert.equal(update.$setOnInsert.type, E.NOTIFICATION_TYPES.SCHEDULE_PROCESSED);
+    assert.ok(options.session);
+  });
   const scheduleId = '000000000000000000000081';
   const studentId = '000000000000000000000082';
   const termId = '000000000000000000000083';
@@ -119,7 +125,12 @@ test('Req 81 records processing and recomputes the workflow in one transaction',
     term: termId,
     'decision.status': E.DECISION_STATUS.PENDING,
   });
-  assert.deepEqual(extraHoursFilters.map((filter) => Object.keys(filter)[2]), ['decision.status', 'settlement.status']);
+  assert.equal(extraHoursFilters[0]['decision.status'], E.DECISION_STATUS.PENDING);
+  // R90/R93: failed or cancelled gateway attempts are still unsettled and block processing.
+  assert.deepEqual(extraHoursFilters[1]['settlement.status'].$in, [
+    E.SETTLEMENT_STATUS.AWAITING_PAYMENT_CHOICE, E.SETTLEMENT_STATUS.FAILED, E.SETTLEMENT_STATUS.CANCELLED,
+  ]);
+  assert.equal(extraHoursFilters[1].revokedAt, null);
   assert.equal(response.state, E.SCHEDULE_STATES.PROCESSED);
 });
 

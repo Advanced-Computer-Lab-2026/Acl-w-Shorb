@@ -27,7 +27,6 @@ import { STUDENT_TYPES } from './student';
 
 export const NAV_LINKS = Object.freeze({
   [ROLES.ADMINISTRATOR]: [
-    { to: '/admin', label: 'Dashboard', icon: LayoutDashboard, end: true },
     { to: '/admin/courses', label: 'Course Catalogue', icon: BookOpen, end: true },
     { to: '/admin/terms', label: 'Academic Terms', icon: CalendarClock, end: true },
     { to: '/admin/offerings', label: 'Course Offerings', icon: CalendarRange, end: true },
@@ -45,7 +44,6 @@ export const NAV_LINKS = Object.freeze({
     { to: '/student/swaps', label: 'Swap Requests', icon: Repeat, end: true, studentType: STUDENT_TYPES.NORMAL },
     { to: '/student/academic-history', label: 'Academic History', icon: BookOpen, end: true },
     { to: '/student/transaction-history', label: 'Transaction History', icon: WalletCards, end: true, studentType: STUDENT_TYPES.ADVISING },
-    { to: '/student/extra-hours', label: 'Extra Hours', icon: ReceiptText, end: false, studentType: STUDENT_TYPES.ADVISING },
     { to: '/extra-hours', label: 'Extra-hours Requests', icon: BookOpen, end: false, studentType: STUDENT_TYPES.ADVISING },
     { to: '/student/exit-exams', label: 'Exit Exam Requests', icon: ClipboardCheck, end: true, studentType: STUDENT_TYPES.ADVISING },
     { to: '/student/graduation-plan', label: 'Graduation Plan', icon: GraduationCap, end: true, studentType: STUDENT_TYPES.ADVISING },

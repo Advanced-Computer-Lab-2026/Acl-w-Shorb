@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useLocation, useParams } from 'react-router-dom';
 import useAuth from '../../context/useAuth';
 import useExtraHours from '../../hooks/useExtraHours';
@@ -9,64 +9,162 @@ import PageShell from '../../components/PageShell';
 import Button from '../../components/ui/Button';
 import ExtraHoursSummary from '../../components/extra-hours/ExtraHoursSummary';
 
+import { DecisionBadge, RequestCostSummary, RequestDetailLayout } from '../../components/extra-hours/RequestDetailLayout';
+
+import StudentSettlement from '../../components/extra-hours/StudentSettlement';
+import CoordinatorExtraHoursReview from '../../components/extra-hours/CoordinatorExtraHoursReview';
+
+function RequestCost({ request, actions }) {
+  const { decision, settlement, requestedBy } = request;
+  const costStatus = { pending: 'Pending approval', approved: 'Approved total' }[decision.status] || 'Requested total';
+  const settlementOption = SETTLEMENT_OPTIONS[settlement.option];
+  return <RequestCostSummary totalCost={request.totalCost} currency={request.currency} requestedHours={request.requestedHours} costStatus={costStatus} settlementStatus={settlement.status} actions={actions}
+    details={(requestedBy?.email || settlementOption) && <details className="mt-3 text-sm">
+      <summary className="w-fit cursor-pointer rounded py-1 font-semibold text-indigo-700 focus-visible:ring-2 focus-visible:ring-indigo-600">More request details</summary>
+      <dl className="mt-2 space-y-2">
+        {requestedBy?.email && <div><dt className="text-gray-600">Advisor email</dt><dd className="break-all">{requestedBy.email}</dd></div>}
+        {settlementOption && <div><dt className="text-gray-600">Settlement option</dt><dd>{settlementOption}</dd></div>}
+      </dl>
+    </details>}>
+      <div><dt className="text-gray-600">Requesting Advisor</dt><dd className="break-words font-semibold">{requestedBy?.fullName || 'Not recorded'}</dd></div>
+      <div><dt className="text-gray-600">Submitted (Cairo)</dt><dd className="font-semibold">{dateTime(request.createdAt)}</dd></div>
+  </RequestCostSummary>;
+}
+
+function HistoryEvent({ entry }) {
+  const automatic = !entry.by || (entry.from === 'not_applicable' && entry.to === 'awaiting_payment_choice');
+  return <li className="relative space-y-1 border-l border-gray-300 pb-5 pl-5 before:absolute before:-left-1 before:top-2 before:h-2 before:w-2 before:rounded-full before:bg-gray-500 last:pb-1">  
+    <p className="font-semibold text-gray-900">{statusLabel(entry.to)}</p>
+    <p className="break-words text-sm text-gray-600">
+      {automatic && 'System · '}{entry.by?.fullName ? entry.by.fullName + ' · ' : ''}{dateTime(entry.at)} (Cairo)
+    </p>
+    {entry.note && <p className="max-w-prose whitespace-pre-wrap break-words text-sm text-gray-700">{entry.note}</p>}
+  </li>;
+}
+
+function RequestHistory({ request }) {
+  const [expanded, setExpanded] = useState(false);
+  const events = (request.history ?? []).map((entry, index) => ({ entry, index }))
+    .sort((a, b) => (Date.parse(b.entry.at) || 0) - (Date.parse(a.entry.at) || 0) || b.index - a.index);
+  const latest = events[0];
+  const decision = request.decision;
+  const preview = latest?.entry ?? (decision.note ? { to: decision.status, by: decision.decidedBy, at: decision.decidedAt, note: decision.note } : null);
+  return <section aria-labelledby="request-history" className="space-y-3 border-t border-gray-200 pt-4">
+    <h2 id="request-history" className="text-xl font-semibold text-gray-900">Decision history</h2>
+    <ol id="request-history-events" className="ml-1">
+      {expanded && events.length > 0
+        ? events.map(({ entry, index }) => <HistoryEvent key={index} entry={entry} />)
+        : preview && <HistoryEvent entry={preview} />}
+    </ol>
+    {!events.length && !preview && <p className="text-sm text-gray-600">No history entries have been recorded.</p>}
+    {events.length > 1 && <button type="button" aria-expanded={expanded} aria-controls="request-history-events" onClick={() => setExpanded(!expanded)} className="rounded py-1 text-sm font-semibold text-indigo-700 underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-indigo-600">
+      {expanded ? 'Hide full history' : 'Show full history'}
+    </button>}
+  </section>;
+}
+
 export default function ExtraHoursDetailPage() {
   const { id } = useParams();
+  const { user } = useAuth();
+  // The Coordinator decides, so their view is laid out in the three review steps; students and Advisors keep theirs.
+  if (user.role === 'coordinator') return <CoordinatorExtraHoursReview key={id} id={id} />;
+  return <RequestDetail key={id} id={id} />;
+}
+
+function RequestDetail({ id }) {
   const { user } = useAuth();
   const location = useLocation();
   const report = useExtraHours('detail', id);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState('');
+  // R90-R93: the settlement section reports status changes; the summary shows them without a reload
+  // (a reload would unmount the section and its result message).
+  const [settlementUpdate, setSettlementUpdate] = useState(null);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(location.state?.submitted ? 'Request submitted for Coordinator review.' : '');
   const [confirmWithdraw, setConfirmWithdraw] = useState(false);
+  const noteField = useRef(null);
+  const withdrawTrigger = useRef(null);
   const request = report.data;
-  const pending = request?.decision.status === 'pending' && request?.settlement.status === 'not_applicable';
+  const studentCanSettle = user.role === 'student' && request?.decision.status === 'approved';
+  const pending = request?.decision.status === 'pending' && request.settlement.status === 'not_applicable'
+    && !request.activatedAt && !request.cancellation?.cancelledAt;
+  const canReview = pending && user.role === 'coordinator' && !request.revokedAt;
+  const canWithdraw = pending && user.role === 'advisor' && String(request.requestedBy?.user) === String(user._id);
+
   const mutate = async (action) => {
-    setBusy(action); setError(''); setSuccess('');
+    setBusy(action);
+    setError('');
+    setSuccess('');
     try {
       if (action === 'withdraw') await extraHoursApi.withdraw(id);
       else await extraHoursApi.decide(id, { status: action, note });
-      setSuccess(action === 'withdraw' ? 'Request withdrawn.' : action === 'approved' ? 'Request approved. Hours remain inactive until settlement.' : 'Request rejected.');
-      setNote(''); setConfirmWithdraw(false); report.reload();
-    } catch (err) { setError(errorMessage(err)); }
-    finally { setBusy(''); }
+      setSuccess({
+        withdraw: 'Request withdrawn.',
+        approved: 'Request approved. Hours remain inactive until settlement.',
+        rejected: 'Request rejected.',
+      }[action]);
+      setNote('');
+      setConfirmWithdraw(false);
+      report.reload();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy('');
+    }
   };
-  return <PageShell title="Extra-hours request" backTo="/extra-hours" backLabel="Back to requests">
+
+  const actionError = error && <div role="alert" className="space-y-2">
+    <p className="text-sm text-red-700">{error}</p>
+    <Button variant="secondary" size="sm" onClick={() => { setError(''); report.reload(); }}>Refresh request</Button>
+  </div>;
+
+  return <PageShell compact title="Extra-hours request" backTo="/extra-hours" backLabel="Back to requests"
+    description={request && <>
+      <span className="block break-all text-sm">Request ID {id}</span>
+      <span className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+        <span className="min-w-0 break-words text-lg font-semibold text-gray-900">{request.studentSnapshot?.fullName || 'Student'} <span className="text-sm font-normal text-gray-600">· {request.studentSnapshot?.studentId || 'ID not recorded'}</span></span>
+        <DecisionBadge status={request.decision.status} />
+      </span>
+    </>}
+    actions={canReview
+      ? <Button onClick={() => noteField.current?.focus()} disabled={Boolean(busy)}>Review request</Button>
+      : canWithdraw && <Button ref={withdrawTrigger} variant="secondary" aria-expanded={confirmWithdraw} aria-controls="withdraw-confirmation" disabled={confirmWithdraw} onClick={() => setConfirmWithdraw(true)}>Withdraw request</Button>}>
     {success && <p role="status" className="text-green-800">{success}</p>}
     {report.loading && <p role="status">Loading request details…</p>}
     {report.error && <div role="alert" className="space-y-3"><p className="text-red-700">{report.error}</p><Button variant="secondary" onClick={report.reload}>Try again</Button></div>}
-    {request && <>
-      <dl className="grid gap-x-8 gap-y-5 border-b border-gray-200 pb-6 text-sm sm:grid-cols-2 lg:grid-cols-3">
-        {[
-          ['Student', `${request.studentSnapshot?.fullName || 'Not recorded'} · ${request.studentSnapshot?.studentId || 'ID not recorded'}`],
-          ['Requesting Advisor', `${request.requestedBy?.fullName || 'Not recorded'} (${request.requestedBy?.email || 'Email not recorded'})`],
-          ['Submitted (Cairo)', dateTime(request.createdAt)], ['Coordinator decision', statusLabel(request.decision.status)],
-          ['Settlement option', SETTLEMENT_OPTIONS[request.settlement.option] || 'Not chosen'], ['Settlement status', statusLabel(request.settlement.status)],
-        ].map(([label, value]) => <div key={label} className="min-w-0"><dt className="text-gray-600">{label}</dt><dd className="mt-1 break-words font-semibold text-gray-900">{value}</dd></div>)}
-      </dl>
-      {request.decision.note && <section aria-labelledby="coordinator-response" className="space-y-2"><h2 id="coordinator-response" className="text-xl font-semibold text-gray-900">Coordinator response</h2><p className="whitespace-pre-wrap break-words text-gray-700">{request.decision.note}</p></section>}
-      <ExtraHoursSummary request={request} />
-      {pending && user.role === 'coordinator' && <form onSubmit={(event) => { event.preventDefault(); mutate('approved'); }} className="max-w-2xl space-y-4 border-t border-gray-200 pt-6">
-        <h2 className="text-xl font-semibold text-gray-900">Review decision</h2>
-        <p className="text-sm text-gray-600">Approval rechecks current eligibility and cost. The student must settle the approved request before its hours become usable.</p>
-        <label htmlFor="decision-note" className="block text-sm font-semibold text-gray-700">Response note</label>
-        <textarea id="decision-note" name="responseNote" autoComplete="off" value={note} onChange={(event) => setNote(event.target.value)} required maxLength={2000} rows={4} disabled={Boolean(busy)} className="w-full rounded-xl border border-gray-300 p-3 text-gray-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600" />
-        <div className="flex flex-wrap gap-3"><Button type="submit" disabled={!note.trim() || Boolean(busy)} loading={busy === 'approved'} loadingText="Approving…">Approve request</Button><Button variant="secondary" disabled={!note.trim() || Boolean(busy)} loading={busy === 'rejected'} loadingText="Rejecting…" onClick={() => mutate('rejected')}>Reject request</Button></div>
-      </form>}
-      {pending && user.role === 'advisor' && String(request.requestedBy?.user) === String(user._id) && <section className="space-y-3 border-t border-gray-200 pt-6"><h2 className="text-xl font-semibold">Withdraw request</h2><p className="text-sm text-gray-600">You can withdraw this request while it is awaiting Coordinator approval.</p>
-        {confirmWithdraw ? <div role="group" aria-label="Confirm withdrawal" className="space-y-3"><p className="text-sm text-gray-700">Withdraw this request? It will leave the Coordinator’s review queue. You can submit a new request afterward.</p><div className="flex flex-wrap gap-3"><Button variant="secondary" disabled={Boolean(busy)} onClick={() => setConfirmWithdraw(false)}>Keep request</Button><Button disabled={Boolean(busy)} loading={busy === 'withdraw'} loadingText="Withdrawing…" onClick={() => mutate('withdraw')}>Confirm withdrawal</Button></div></div>
-          : <Button variant="secondary" onClick={() => setConfirmWithdraw(true)}>Withdraw pending request</Button>}
+    {request && <div className="space-y-4">
+      {canWithdraw && <section id="withdraw-confirmation" hidden={!confirmWithdraw} aria-labelledby="withdraw-heading" className="space-y-3 border-t border-gray-200 pt-4">
+        {confirmWithdraw && <>
+          <h2 id="withdraw-heading" className="font-semibold text-gray-900">Withdraw this request?</h2>
+          <p className="text-sm text-gray-700">It will leave the Coordinator’s review queue. You can submit a new request afterward.</p>
+          <div className="flex flex-wrap gap-3">
+            <Button ref={(button) => button?.focus()} variant="secondary" disabled={Boolean(busy)} onClick={() => {
+              setConfirmWithdraw(false);
+              setError('');
+              requestAnimationFrame(() => withdrawTrigger.current?.focus());
+            }}>Keep request</Button>
+            <Button variant="danger" loading={busy === 'withdraw'} loadingText="Withdrawing…" onClick={() => mutate('withdraw')}>Confirm withdrawal</Button>
+          </div>
+          {actionError}
+        </>}
       </section>}
-      {error && <div role="alert" className="space-y-3"><p className="text-red-700">{error}</p><Button variant="secondary" onClick={report.reload}>Refresh request</Button></div>}
-      <section aria-labelledby="request-history" className="space-y-4 border-t border-gray-200 pt-6">
-        <h2 id="request-history" className="text-xl font-semibold text-gray-900">Status and decision history</h2>
-        <p className="text-sm text-gray-600">Current settlement: {statusLabel(request.settlement.status)}. Dates and times are shown in Cairo time.</p>
-        {!request.history.length ? <p className="text-sm text-gray-600">No history entries have been recorded for this request.</p> : <ol className="divide-y divide-gray-200">{request.history.map((entry, index) => <li key={`${entry.at}-${index}`} className="space-y-1 py-4">
-          <p className="font-semibold text-gray-900">{entry.from ? `${statusLabel(entry.from)} → ` : ''}{statusLabel(entry.to)}</p>
-          <p className="break-words text-sm text-gray-600">{entry.by?.fullName || 'System'}{entry.by?.email ? ` · ${entry.by.email}` : ''} · {dateTime(entry.at)}</p>
-          {entry.note && <p className="whitespace-pre-wrap break-words text-sm text-gray-700">{entry.note}</p>}
-        </li>)}</ol>}
-      </section>
-    </>}
+      <RequestDetailLayout summary={<RequestCost request={settlementUpdate ? { ...request, settlement: { ...request.settlement, ...settlementUpdate } } : request} />}>
+          <ExtraHoursSummary request={request} compact />
+          {studentCanSettle && <StudentSettlement request={{ id }} onSettlementChange={setSettlementUpdate} />}
+          {canReview && <form onSubmit={(event) => { event.preventDefault(); if (note.trim() && !busy) mutate('approved'); }} className="space-y-3 border-t border-gray-200 pt-4">
+            <h2 className="text-xl font-semibold text-gray-900">Review decision</h2>
+            <p className="max-w-prose text-sm text-gray-600">Approval rechecks eligibility and pricing. The student must settle the request before the approved hours become usable.</p>
+            <label htmlFor="decision-note" className="block text-sm font-semibold text-gray-700">Response note (required)</label>
+            <textarea ref={noteField} id="decision-note" name="responseNote" autoComplete="off" value={note} onChange={(event) => setNote(event.target.value)} required maxLength={2000} rows={4} disabled={Boolean(busy)} className="w-full scroll-mt-20 rounded-xl border border-gray-300 p-3 text-gray-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600" />
+            <div className="flex flex-wrap gap-3">
+              <Button type="submit" disabled={!note.trim() || Boolean(busy)} loading={busy === 'approved'} loadingText="Approving…">Approve request</Button>
+              <Button variant="secondary" disabled={!note.trim() || Boolean(busy)} loading={busy === 'rejected'} loadingText="Rejecting…" onClick={() => mutate('rejected')}>Reject request</Button>
+            </div>
+            {actionError}
+          </form>}
+          <RequestHistory request={request} />
+      </RequestDetailLayout>
+    </div>}
   </PageShell>;
 }

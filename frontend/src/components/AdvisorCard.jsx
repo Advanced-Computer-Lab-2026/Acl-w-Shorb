@@ -1,6 +1,6 @@
 // Req 15: an advising student sees the name and GUC email of their assigned advisor.
 import { useEffect, useState } from 'react';
-import { Loader2, Mail, RotateCw, UserRound } from 'lucide-react';
+import { Loader2, RotateCw, UserRound } from 'lucide-react';
 import { studentApi } from '../api/studentApi';
 import errorMessage from '../utils/errorMessage';
 
@@ -19,9 +19,9 @@ export default function AdvisorCard() {
   const { loading, advisor, error } = result;
 
   return (
-    <section aria-labelledby="my-advisor-title" className="self-start overflow-hidden border border-gray-200 bg-white shadow-sm">
-      <h2 id="my-advisor-title" className="border-b border-gray-200 px-6 py-4 text-base font-semibold text-gray-900">My Advisor</h2>
-      <div className="px-6 py-5">
+    <section aria-labelledby="my-advisor-title" className="border-t border-gray-200 pt-4">
+      <h2 id="my-advisor-title" className="font-serif text-2xl font-semibold leading-tight text-ink">My advisor</h2>
+      <div className="mt-4">
         {loading ? (
           <p role="status" className="flex items-center gap-2 text-sm text-gray-500"><Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />Loading your advisor…</p>
         ) : error ? (
@@ -36,10 +36,6 @@ export default function AdvisorCard() {
             <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600"><UserRound aria-hidden="true" className="h-6 w-6" /></div>
             <dl className="min-w-0 space-y-2">
               <div><dt className="text-xs font-semibold uppercase tracking-wider text-gray-500">Name</dt><dd className="break-words text-base font-semibold text-gray-900">{advisor.fullName}</dd></div>
-              <div>
-                <dt className="text-xs font-semibold uppercase tracking-wider text-gray-500">GUC email</dt>
-                <dd><a href={`mailto:${advisor.email}`} className="inline-flex items-center gap-1.5 break-all text-sm text-indigo-600 hover:underline"><Mail aria-hidden="true" className="h-4 w-4 shrink-0" />{advisor.email}</a></dd>
-              </div>
             </dl>
           </div>
         ) : (

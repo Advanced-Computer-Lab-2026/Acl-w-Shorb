@@ -143,6 +143,10 @@ test('R110–114 Coordinator review of graduation plans and the student view', {
   assert.equal((await api(coordinator, `/${p2._id}`)).status, 404, 'a rejected plan leaves the Coordinator list');
   assert.equal((await api(advisorB, `/${p2._id}`)).body.decision.note, 'CSEN 1001 is not offered in Spring 2027.', 'the Advisor sees why');
   assert.equal(await Notification.countDocuments({ recipient: advisorB._id, type: 'graduation_plan_decided' }), 1);
+  const rejectionNotice = await Notification.findOne({ recipient: s2._id, type: 'graduation_plan_decided', 'entity.id': p2._id }).lean();
+  assert.ok(rejectionNotice?.dedupeKey, 'rejection notifies the owning student with duplicate protection');
+  assert.match(rejectionNotice.message, /CSEN 1001 is not offered/);
+  assert.equal(rejectionNotice.link, null, 'a rejected draft stays private');
 
   // Accept: two Coordinators at once, exactly one wins.
   const race = await Promise.all([

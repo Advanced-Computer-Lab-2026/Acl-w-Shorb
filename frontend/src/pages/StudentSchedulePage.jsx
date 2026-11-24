@@ -3,96 +3,110 @@ import { scheduleApi } from '../api/scheduleApi';
 import ScheduleGrid from '../components/ScheduleGrid';
 import PrintButton from '../components/PrintButton';
 import CalendarSync from '../components/student/CalendarSync';
+import BackLink from '../components/ui/BackLink';
 import errorMessage from '../utils/errorMessage';
+import './RecordView.css';
 import './StudentSchedulePage.css';
 
+const loadingSchedule = { loading: true, schedule: null, error: '' };
+
 export default function StudentSchedulePage() {
-  const [schedule, setSchedule] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [{ loading, schedule, error }, setRequest] = useState(loadingSchedule);
+  const [attempt, setAttempt] = useState(0);
   const [filter, setFilter] = useState('');
+  const title = useRef(null);
   const scheduleRef = useRef(null);
 
   useEffect(() => {
     const controller = new AbortController();
-
-    scheduleApi.getMySchedule('', { signal: controller.signal })
-      .then((data) => { if (!controller.signal.aborted) setSchedule(data); })
-      .catch((err) => {
-        if (!controller.signal.aborted) setError(errorMessage(err, 'Could not load your schedule.'));
-      })
-      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
-
+    scheduleApi.getMySchedule('', { signal: controller.signal }).then((data) => {
+      if (!controller.signal.aborted) setRequest({ loading: false, schedule: data, error: '' });
+    }).catch((error) => {
+      if (controller.signal.aborted) return;
+      const noSchedule = error.response?.status === 404
+        && error.response.data?.message === 'No schedule found for this student in the active term.';
+      setRequest({
+        loading: false,
+        schedule: null,
+        error: noSchedule ? '' : errorMessage(error, 'The schedule is temporarily unavailable.'),
+      });
+    });
     return () => controller.abort();
-  }, []);
+  }, [attempt]);
 
   const events = schedule?.events ?? [];
   const query = filter.trim().toLowerCase();
-  const filteredEvents = query
-    ? events.filter(({ courseCode, courseName }) => (
-      courseCode?.toLowerCase().includes(query) || courseName?.toLowerCase().includes(query)
-    ))
-    : events;
+  const filteredEvents = query ? events.filter(({ courseCode, courseName }) => (
+    courseCode?.toLowerCase().includes(query) || courseName?.toLowerCase().includes(query)
+  )) : events;
 
   return (
-    <div className="student-timetable">
-      <header>
-        <h1 className="student-timetable-title font-serif font-semibold tracking-tight">My schedule</h1>
-        {schedule?.groupNumber != null && (
-          <p className="mt-2 text-sm text-muted">
-            Study group {schedule.groupNumber}
-            {schedule.tutorialNumber != null && ` · Tutorial ${schedule.tutorialNumber} in every course`}
-          </p>
-        )}
-      </header>
+    <div className="student-schedule-view">
+      <div className="mb-3 px-2">
+        <BackLink to="/student">Back to dashboard</BackLink>
+      </div>
+      <div className="record-view">
+        <h1 className={error ? 'record-title' : 'sr-only'} ref={title} tabIndex={-1}>
+          {error ? 'Couldn’t load your schedule' : 'My schedule'}
+        </h1>
 
-      {loading ? (
-        <p className="mt-6 text-muted" role="status">Loading your schedule…</p>
-      ) : (
-        <section className="mt-6" aria-label="Weekly schedule">
-          <div className="student-timetable-toolbar">
-            {events.length > 0 && (
-              <div className="student-timetable-filter">
-                <label htmlFor="schedule-course-filter">Filter courses</label>
-                <input
-                  id="schedule-course-filter"
-                  type="search"
-                  placeholder="Course code or name"
-                  value={filter}
-                  onChange={(event) => setFilter(event.target.value)}
-                />
+        {loading ? (
+          <p className="record-status record-muted" role="status">Loading your schedule…</p>
+        ) : error ? (
+          <div className="record-status">
+            <p className="record-error" role="alert">{error}</p>
+            <button type="button" className="record-action mt-2" onClick={() => {
+              title.current?.focus();
+              setRequest(loadingSchedule);
+              setAttempt((current) => current + 1);
+            }}>
+              Try again
+            </button>
+          </div>
+        ) : (
+          <section aria-label="Weekly schedule">
+            <div className="record-toolbar mb-3">
+              {events.length > 0 && (
+                <div className="flex flex-wrap items-center gap-3">
+                  <label htmlFor="schedule-filter" className="text-sm font-semibold">Filter</label>
+                  <input
+                    id="schedule-filter"
+                    type="search"
+                    className="record-control w-56"
+                    placeholder="Course code or name"
+                    value={filter}
+                    onChange={(event) => setFilter(event.target.value)}
+                  />
+                </div>
+              )}
+              <div className="ml-auto flex flex-wrap items-start gap-x-5 gap-y-2">
+                {schedule?.state === 'processed' ? (
+                  <PrintButton targetRef={scheduleRef} documentTitle="My_Weekly_Schedule" />
+                ) : events.length > 0 && (
+                  <p className="record-muted flex min-h-11 items-center text-sm">Printing is available after your schedule is processed.</p>
+                )}
+                <CalendarSync />
               </div>
-            )}
-            {schedule?.state === 'processed' ? (
-              <PrintButton
-                targetRef={scheduleRef}
-                documentTitle="My_Weekly_Schedule"
-                className="student-timetable-action student-timetable-print"
-              />
-            ) : events.length > 0 && (
-              <p className="student-timetable-print text-sm text-muted">
-                Printing is available after your schedule is processed.
+            </div>
+            {schedule?.groupNumber != null && (
+              <p className="record-muted mb-3 text-sm">
+                Study group {schedule.groupNumber}
+                {schedule.tutorialNumber != null && ` · Tutorial ${schedule.tutorialNumber} in every course`}
               </p>
             )}
-            <CalendarSync />
-          </div>
-
-          {error ? (
-            <p className="student-timetable-message text-maroon" role="alert">{error}</p>
-          ) : (
             <div ref={scheduleRef}>
               <h2 className="hidden print:mb-4 print:block print:text-2xl print:font-semibold">My weekly schedule</h2>
               {filteredEvents.length > 0 ? (
-                <ScheduleGrid editorial events={filteredEvents} scheduledEvents={events} />
+                <ScheduleGrid events={filteredEvents} scheduledEvents={events} />
               ) : (
-                <p className="student-timetable-message text-muted" role="status">
+                <p className="record-muted border-t border-[var(--record-rule)] py-4" role="status">
                   {query ? 'No courses match your filter.' : 'No classes are scheduled yet.'}
                 </p>
               )}
             </div>
-          )}
-        </section>
-      )}
+          </section>
+        )}
+      </div>
     </div>
   );
 }

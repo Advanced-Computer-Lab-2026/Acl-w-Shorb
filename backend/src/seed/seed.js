@@ -16,7 +16,7 @@ import bcrypt from 'bcryptjs';
 import mongoose from 'mongoose';
 import connectDB from '../config/db.js';
 import models, {
-  AcademicTerm, Course, CourseAttempt, CourseOffering, ExtraHoursRequest, FinancialRecord, Instructor,
+  AcademicTerm, Course, CourseAttempt, CourseOffering, ExitExamRequest, ExtraHoursRequest, FinancialRecord, GraduationPlan, Instructor,
   MandatoryCourseRemovalRequest, Notification, Program, Schedule,
   ScheduleActivity, ScheduleGroup, SchedulingPreference, Section, Setting, SlotChangeRequest, Staff, Student,
   SwapRequest, TermStanding, WalletTransaction, DEFAULT_SETTINGS, syncAllIndexes,
@@ -35,6 +35,7 @@ import {
 } from '../services/courseOfferingRules.js';
 import { cohortName, placementName, templateLabel } from '../services/scheduleGroupService.js';
 import { mandatoryCandidates, removalReasonProblems } from '../services/advisingRules.js';
+import { nextTerms, validatePlan } from '../services/graduationPlanService.js';
 
 const DRY_RUN = process.argv.includes('--dry-run');
 const PASSWORD = process.env.SEED_PASSWORD || 'Password123!';
@@ -378,7 +379,7 @@ async function buildDocuments() {
         method: spec.payment.method,
         attempt: 1,
         ...(spec.payment.method === E.PAYMENT_METHODS.GATEWAY
-          ? { gatewayProvider: 'sandbox', gatewayTransactionId: spec.payment.gatewayTransactionId } : {}),
+          ? { gatewayProvider: 'stripe_test', gatewayTransactionId: spec.payment.gatewayTransactionId } : {}),
         ...(paid ? { paidAt: spec.payment.at } : {}),
         failureReason: spec.payment.failureReason,
       },
@@ -1056,6 +1057,140 @@ async function buildDocuments() {
   });
   assertNone(removalProblems, 'mandatory-course removal requests');
 
+  /* ---------------------------------------------------------------- */
+  /* Current-term approved extra-hours requests (Req 87-93, 117)       */
+  /* ---------------------------------------------------------------- */
+  // Approved and not settled yet, so the student can choose, pay, defer or retry (Req 90-93).
+  // Same Req 83 checks as extraHoursService on the student's current advising schedule.
+  const settlementProblems = [];
+  (data.currentExtraHoursRequests || []).forEach((spec) => {
+    const student = studentOf(spec.studentId);
+    const course = courseOf(spec.course);
+    const schedule = advisingScheduleOf.get(spec.studentId);
+    const advisor = advisors.find((a) => String(a._id) === String(student.assignedAdvisor));
+    const fail = (message) => settlementProblems.push(`${spec.studentId} ${spec.course}: ${message}`);
+    if (!schedule || schedule.state === E.SCHEDULE_STATES.PROCESSED) { fail('needs an unprocessed advising schedule this term (Req 83)'); return; }
+    if (!advisor) { fail('needs an assigned Advisor in the advising system (Req 83)'); return; }
+    if (student.academicStanding === E.ACADEMIC_STANDING.PROBATION) fail('probation students can never get extra hours (Req 83)');
+    const offering = offeringByCode.get(course.code);
+    if (!isPublished(course.code) || !offering.eligibleGroups.some((g) => g.semester === student.currentSemester && [student.major, 'ALL'].includes(g.major))) {
+      fail(`needs a published offering for ${student.major} ${student.currentSemester} (Req 83)`);
+    }
+    const history = attemptsByStudent.get(String(student._id)) || [];
+    const passedCodes = new Set(history.filter((a) => a.result === E.ATTEMPT_RESULTS.PASSED).map((a) => a.courseCode.toUpperCase()));
+    if (passedCodes.has(course.code.toUpperCase())) fail('course was already passed');
+    courses.filter((c) => course.prerequisites.some((p) => String(p) === String(c._id)))
+      .filter((pre) => !passedCodes.has(pre.code.toUpperCase()))
+      .forEach((pre) => fail(`needs ${pre.code} first`));
+    if (schedule.items.some((i) => i.courseCode === course.code)) fail('course is already in the schedule');
+    const standardAllowance = creditAllowance(student);
+    const scheduledHours = schedule.items.reduce((sum, i) => sum + i.creditHours, 0);
+    const resultingTotalHours = scheduledHours + course.creditHours;
+    const maxTotalHours = Math.min(setting('creditHours.maxTotal'), standardAllowance + setting('creditHours.maxExtraIfNotGraduating'));
+    if (resultingTotalHours <= standardAllowance) fail('the schedule stays within the allowance, so these are not extra hours');
+    if (resultingTotalHours > maxTotalHours) fail(`${resultingTotalHours} hours is over the ${maxTotalHours}-hour limit (Req 83)`);
+    const requestedAt = hoursAgo(spec.requestedHoursAgo);
+    const approvedAt = spec.pending ? null : hoursAgo(spec.approvedHoursAgo);
+    if (!spec.pending && (approvedAt <= requestedAt || !spec.note)) fail('the approval needs a note and must come after the request (Req 87)');
+    if (spec.pending && (spec.approvedHoursAgo !== undefined || spec.note || spec.gatewayAttempt)) fail('a pending request has no approval, note or payment yet');
+    const isRepeated = history.some((a) => a.courseCode === course.code);
+    const pricePerHour = setting(isRepeated ? 'pricing.repeatedCoursePerHour' : 'pricing.newCoursePerHour');
+    const advisorSnap = personSnapshot(advisor);
+    const sSnap = studentSnap(student);
+
+    const request = new ExtraHoursRequest({
+      term: term._id,
+      student: student._id,
+      studentSnapshot: sSnap,
+      schedule: schedule._id,
+      requestedBy: advisorSnap,
+      courses: [{
+        course: course._id, courseCode: course.code, courseName: course.name, creditHours: course.creditHours, isRepeated, pricePerHour,
+      }],
+      eligibility: {
+        standardAllowance,
+        isProbation: false,
+        graduatingWithinOneYear: false,
+        bachelorSemester: false,
+        maxTotalHours,
+        resultingTotalHours,
+        passed: true,
+        checks: [
+          { rule: 'probation_blocked', passed: true, message: 'Not on probation' },
+          { rule: 'extra_hours_required', passed: true, message: `${resultingTotalHours} hours is over the ${standardAllowance}-hour allowance` },
+          { rule: 'max_34_hours', passed: true },
+          { rule: 'plus_3_rule', passed: true, message: `${resultingTotalHours} of at most ${maxTotalHours} hours` },
+        ],
+      },
+      ...(spec.pending ? {
+        // Waiting for the Coordinator (Req 86-87): nothing is settled or active yet.
+        decision: { status: E.DECISION_STATUS.PENDING },
+        settlement: { status: E.SETTLEMENT_STATUS.NOT_APPLICABLE },
+        history: [{ to: E.DECISION_STATUS.PENDING, by: advisorSnap, at: requestedAt, note: 'Extra-hours request submitted' }],
+      } : {
+        decision: { status: E.DECISION_STATUS.APPROVED, note: spec.note, decidedAt: approvedAt, decidedBy: coordinatorSnap },
+        settlement: { status: E.SETTLEMENT_STATUS.AWAITING_PAYMENT_CHOICE },
+        history: [
+          { to: E.DECISION_STATUS.PENDING, by: advisorSnap, at: requestedAt, note: 'Extra-hours request submitted' },
+          { from: E.DECISION_STATUS.PENDING, to: E.DECISION_STATUS.APPROVED, by: coordinatorSnap, at: approvedAt, note: spec.note },
+          { from: E.SETTLEMENT_STATUS.NOT_APPLICABLE, to: E.SETTLEMENT_STATUS.AWAITING_PAYMENT_CHOICE, by: coordinatorSnap, at: approvedAt, note: 'Awaiting the student’s settlement choice; hours are not active.' },
+        ],
+      }),
+      createdAt: requestedAt,
+    });
+    if (spec.pending) {
+      // Submitting a request does not change the workflow (extraHoursService); the student stays on their draft.
+      extraHoursRequests.push(request);
+      return;
+    }
+    let lastActionAt = approvedAt;
+
+    // Req 93: a declined / cancelled sandbox payment. Nothing is charged and nothing activates.
+    const attempt = spec.gatewayAttempt;
+    if (attempt) {
+      if (![E.FINANCIAL_RECORD_STATUS.FAILED, E.FINANCIAL_RECORD_STATUS.CANCELLED].includes(attempt.status)) fail('a seeded gateway attempt must be failed or cancelled');
+      const chosenAt = hoursAgo(attempt.chosenHoursAgo);
+      const at = hoursAgo(attempt.hoursAgo);
+      if (!(approvedAt < chosenAt && chosenAt <= at)) fail('the choice and the attempt must come after the approval, in that order');
+      const record = new FinancialRecord({
+        kind: E.FINANCIAL_RECORD_KINDS.PAYMENT,
+        reference: attempt.reference,
+        student: student._id,
+        studentSnapshot: sSnap,
+        extraHoursRequest: request._id,
+        term: term._id,
+        amount: course.creditHours * pricePerHour,
+        status: attempt.status,
+        payment: {
+          method: E.PAYMENT_METHODS.GATEWAY,
+          attempt: 1,
+          gatewayProvider: 'stripe_test',
+          gatewayTransactionId: attempt.gatewayTransactionId,
+          failureReason: attempt.failureReason,
+        },
+        idempotencyKey: `extra-hours:${request._id}:gateway:1`,
+        history: [
+          { to: E.FINANCIAL_RECORD_STATUS.INITIATED, by: sSnap, at },
+          { from: E.FINANCIAL_RECORD_STATUS.INITIATED, to: attempt.status, at, note: attempt.failureReason },
+        ],
+        createdAt: at,
+      });
+      financialRecords.push(record);
+      request.set({ settlement: { option: E.SETTLEMENT_OPTIONS.PAY_NOW, status: attempt.status, chosenAt, settledAt: null, activeRecord: null } });
+      request.history.push({ from: E.SETTLEMENT_STATUS.AWAITING_PAYMENT_CHOICE, to: attempt.status, by: sSnap, at, note: `${attempt.failureReason} (${attempt.reference})` });
+      lastActionAt = at;
+    }
+    extraHoursRequests.push(request);
+    // Req 6, 90: still unsettled (a failed attempt included), so the student must choose or pay.
+    student.workflow = workflowFor(
+      E.WORKFLOW_STATUS.AWAITING_PAYMENT_CHOICE,
+      E.BLOCKING_STEPS.STUDENT_PAYMENT_CHOICE,
+      lastActionAt,
+      [E.PENDING_REQUEST_TYPES.EXTRA_HOURS],
+    );
+  });
+  assertNone(settlementProblems, 'current extra-hours requests');
+
   // Seats (Req 22, 30, 76): every schedule takes one seat in each of its sections; no clashes inside a schedule.
   schedules.forEach((schedule) => {
     const blocks = schedule.items.flatMap((i) => COMPONENTS.filter((t) => i.sections[t]).map((t) => {
@@ -1123,6 +1258,123 @@ async function buildDocuments() {
   });
   assertNone(preferenceProblems, 'scheduling preferences');
 
+  /* ---------------------------------------------------------------- */
+  /* Exit-exam requests (Req 108-109) and graduation plans (Req 103-113) */
+  /* ---------------------------------------------------------------- */
+  // A student's remaining courses, with the same rule as graduationPlanService.loadContext: non-elective
+  // curriculum courses for their major never attempted, plus failed / unattended courses never passed
+  // (in progress counts as passed).
+  const planContext = (student) => {
+    const majors = student.major === E.MAJORS.UNDECLARED ? ['ALL'] : ['ALL', student.major];
+    const doneIds = new Set();
+    const failedIds = new Set();
+    const seen = new Set();
+    attempts.filter((a) => String(a.student) === String(student._id)).forEach((a) => {
+      const id = String(a.course);
+      seen.add(id);
+      if ([E.ATTEMPT_RESULTS.PASSED, E.ATTEMPT_RESULTS.IN_PROGRESS].includes(a.result)) doneIds.add(id);
+      else failedIds.add(id);
+    });
+    doneIds.forEach((id) => failedIds.delete(id));
+    const curriculum = courses.filter((c) => !c.isArchived && c.courseType !== E.COURSE_TYPES.ELECTIVE
+      && c.placements.some((p) => majors.includes(p.major)));
+    const remainingIds = new Set([...failedIds, ...curriculum.map((c) => String(c._id)).filter((id) => !seen.has(id))]);
+    const remaining = new Map(courses.filter((c) => remainingIds.has(String(c._id))).map((c) => [String(c._id), {
+      id: String(c._id),
+      code: c.code,
+      creditHours: c.creditHours,
+      offeringSeasons: c.offeringSeasons || [],
+      prerequisites: (c.prerequisites || []).map(String),
+      isFailed: failedIds.has(String(c._id)),
+    }]));
+    return { remaining, doneIds, failedIds };
+  };
+  const advisorOf = (student) => advisors.find((a) => String(a._id) === String(student.assignedAdvisor));
+
+  // Req 108: requested by the student's Advisor for their one remaining failed course; pending = no decision.
+  const exitExamRequests = [];
+  const exitProblems = [];
+  (data.exitExamRequests || []).forEach((spec) => {
+    const student = studentOf(spec.studentId);
+    const course = courseOf(spec.courseCode);
+    const advisor = advisorOf(student);
+    const fail = (message) => exitProblems.push(`${spec.studentId} ${spec.courseCode}: ${message}`);
+    if (student.studentType !== E.STUDENT_TYPES.ADVISING || !advisor) { fail('needs an advising student with an assigned Advisor (Req 108)'); return; }
+    const { failedIds, remaining } = planContext(student);
+    if (failedIds.size !== 1 || !failedIds.has(String(course._id))) {
+      fail(`must be the student's only remaining failed course (remaining failed: ${[...failedIds].map((id) => remaining.get(id)?.code).join(', ') || 'none'})`);
+    }
+    if (!E.values(E.EXIT_EXAM_JUSTIFICATIONS).includes(spec.justification)) fail(`unknown justification ${spec.justification}`);
+    const explanation = String(spec.explanation || '').trim();
+    if (explanation.length < 10 || explanation.length > 2000) fail('the explanation must be 10 to 2000 characters');
+    const by = personSnapshot(advisor);
+    const at = hoursAgo(spec.hoursAgo);
+    exitExamRequests.push(new ExitExamRequest({
+      student: student._id,
+      studentSnapshot: studentSnap(student),
+      course: course._id,
+      courseCode: course.code,
+      justification: spec.justification,
+      explanation,
+      requestedBy: by,
+      decision: { status: E.DECISION_STATUS.PENDING },
+      history: [{ to: E.DECISION_STATUS.PENDING, by, at, note: 'Exit exam requested' }],
+      createdAt: at,
+    }));
+  });
+  assertNone(exitProblems, 'exit-exam requests');
+
+  // Req 103-107: built and submitted by the student's Advisor, checked with the API's own plan rules.
+  const graduationPlans = [];
+  const planProblems = [];
+  const planTerms = nextTerms(data.currentTerm);
+  const planPolicy = {
+    bands: setting('creditHours.standardAllowance'),
+    probationPercent: setting('creditHours.probationReductionPercent'),
+    maxTotal: setting('creditHours.maxTotal'),
+    approvedHoursByTerm: {},
+  };
+  (data.graduationPlans || []).forEach((spec) => {
+    const student = studentOf(spec.studentId);
+    const advisor = advisorOf(student);
+    const fail = (message) => planProblems.push(`${spec.studentId}: ${message}`);
+    if (student.studentType !== E.STUDENT_TYPES.ADVISING || !advisor) { fail('needs an advising student with an assigned Advisor (Req 103)'); return; }
+    if (spec.status !== E.GRADUATION_PLAN_STATUS.SUBMITTED) fail('only submitted plans are seeded');
+    const ctx = planContext(student);
+    const { issues, terms } = validatePlan({
+      student,
+      terms: spec.terms.map((t) => ({ ...planTerms[t.term], courseIds: t.courses.map((code) => String(courseOf(code)._id)) })),
+      remaining: ctx.remaining,
+      doneIds: ctx.doneIds,
+      allowedTerms: planTerms,
+      policy: planPolicy,
+    });
+    issues.forEach((issue) => fail(issue.message));
+    const by = personSnapshot(advisor);
+    const createdAt = hoursAgo(spec.createdHoursAgo);
+    const submittedAt = hoursAgo(spec.submittedHoursAgo);
+    if (submittedAt <= createdAt) fail('the plan must be submitted after it was created');
+    graduationPlans.push(new GraduationPlan({
+      student: student._id,
+      studentSnapshot: studentSnap(student),
+      createdBy: by,
+      status: E.GRADUATION_PLAN_STATUS.SUBMITTED,
+      terms: terms.map((t) => ({
+        academicYear: t.academicYear,
+        season: t.season,
+        creditHourLimit: t.creditHourLimit,
+        courses: t.courses.map((c) => ({ course: c.id, courseCode: c.code, creditHours: c.creditHours })),
+      })),
+      submittedAt,
+      history: [
+        { to: E.GRADUATION_PLAN_STATUS.DRAFT, by, at: createdAt },
+        { from: E.GRADUATION_PLAN_STATUS.DRAFT, to: E.GRADUATION_PLAN_STATUS.SUBMITTED, by, at: submittedAt, note: 'Plan submitted' },
+      ],
+      createdAt,
+    }));
+  });
+  assertNone(planProblems, 'graduation plans');
+
   return {
     Setting: settings,
     Program: programs,
@@ -1144,6 +1396,8 @@ async function buildDocuments() {
     SwapRequest: swaps,
     SlotChangeRequest: slotChanges,
     MandatoryCourseRemovalRequest: removalRequests,
+    ExitExamRequest: exitExamRequests,
+    GraduationPlan: graduationPlans,
     SchedulingPreference: preferences,
   };
 }

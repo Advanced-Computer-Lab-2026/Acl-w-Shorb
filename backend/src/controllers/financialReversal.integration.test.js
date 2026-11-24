@@ -7,9 +7,10 @@ import mongoose from 'mongoose';
 import app from '../app.js';
 import {
   AcademicTerm, ExtraHoursRequest, FinancialRecord, Schedule, ScheduleActivity, Section, SlotChangeRequest, Staff,
-  Student, WalletTransaction,
+  Student, WalletTransaction, Notification,
 } from '../models/index.js';
 import { reopenSchedule } from '../services/scheduleService.js';
+import { generateFinancialReversalNotifications } from '../services/notificationJobs.js';
 import { setAuthCookie } from '../utils/tokens.js';
 
 test('extra-hours reversals commit wallet, financial, request and schedule changes together', {
@@ -26,7 +27,7 @@ test('extra-hours reversals commit wallet, financial, request and schedule chang
       await mongoose.disconnect();
     }
   });
-  await Promise.all([ExtraHoursRequest, FinancialRecord, Schedule, ScheduleActivity, Section, WalletTransaction].map((model) => model.init()));
+  await Promise.all([ExtraHoursRequest, FinancialRecord, Schedule, ScheduleActivity, Section, WalletTransaction, Notification].map((model) => model.init()));
   const previousSecret = process.env.JWT_SECRET;
   process.env.JWT_SECRET = 'financial-reversal-isolated-test-only';
   t.after(() => {
@@ -130,6 +131,12 @@ test('extra-hours reversals commit wallet, financial, request and schedule chang
     assert.ok(reversedRequest.cancellation.cancelledAt);
     assert.equal((await SlotChangeRequest.findById(slotChange._id)).status, 'rejected');
     assert.equal((await Student.findById(student._id)).workflow.status, 'draft');
+    const refunds = await Notification.find({ recipient: student._id, type: 'refund_issued', 'entity.id': record._id }).lean();
+    assert.equal(refunds.length, 1, 'simultaneous reversals send one outcome notification');
+    assert.match(refunds[0].message, /2400 EGP.*wallet/);
+    assert.ok(refunds[0].dedupeKey);
+    const slotNotice = await Notification.findOne({ recipient: student._id, type: 'slot_change_decided', 'entity.id': slotChange._id }).lean();
+    assert.match(slotNotice.message, /rejected automatically/);
     await assertRevoked(schedule, section);
   });
 
@@ -154,6 +161,7 @@ test('extra-hours reversals commit wallet, financial, request and schedule chang
     assert.equal((await Student.findById(student._id)).walletBalance, 100);
     assert.equal(await WalletTransaction.countDocuments({ financialRecord: record._id }), 0);
     assert.equal((await api(admin, record.id, 'POST')).status, 409);
+    assert.equal(await Notification.countDocuments({ recipient: student._id, type: 'deferred_charge_cancelled', 'entity.id': record._id }), 1);
     await assertRevoked(schedule, section);
   });
 
@@ -172,5 +180,45 @@ test('extra-hours reversals commit wallet, financial, request and schedule chang
     await FinancialRecord.updateOne({ _id: record._id }, { $set: { status: 'settled' } });
     assert.equal((await api(admin, record.id)).body.financialRecord.reversalAction, null);
     assert.equal((await api(admin, record.id, 'POST')).status, 409);
+  });
+
+  await t.test('notification failure rolls back the refund, wallet and schedule together', async (subtest) => {
+    const { student, request, record, schedule, section } = await fixture(5);
+    subtest.mock.method(console, 'error', () => {});
+    subtest.mock.method(Notification, 'updateOne', async () => { throw new Error('Notification storage unavailable'); });
+    assert.equal((await api(coordinator, record.id, 'POST')).status, 500);
+    assert.equal((await FinancialRecord.findById(record._id)).status, 'succeeded');
+    assert.equal((await ExtraHoursRequest.findById(request._id)).settlement.status, 'paid');
+    assert.equal((await Student.findById(student._id)).walletBalance, 100);
+    assert.equal(await WalletTransaction.countDocuments({ financialRecord: record._id }), 0);
+    assert.equal((await Schedule.findById(schedule._id)).items[0].state, 'active');
+    assert.equal((await Section.findById(section._id)).assignedCount, 1);
+    assert.equal(await Notification.countDocuments({ recipient: student._id }), 0);
+  });
+
+  await t.test('coordinators hear once about pending reversals and the inbox clears completed work', async () => {
+    const { request, record } = await fixture(6, { deferred: true });
+    await ExtraHoursRequest.updateOne({ _id: request._id }, { $set: {
+      'settlement.status': 'cancelled', 'cancellation.cancelledAt': new Date(), 'cancellation.reason': 'Awaiting charge cancellation.',
+    } });
+    await generateFinancialReversalNotifications();
+    await generateFinancialReversalNotifications();
+    const notices = await Notification.find({ type: 'financial_reversal_requested', 'entity.id': record._id }).lean();
+    assert.equal(notices.length, 1);
+    assert.equal(String(notices[0].recipient), coordinator.id, 'only the active coordinator gets the action alert');
+    assert.equal(notices[0].link, `/financial-records/${record.id}`);
+    let cookie;
+    setAuthCookie({ cookie: (name, value) => { cookie = `${name}=${value}`; } }, coordinator);
+    const inbox = async () => {
+      const response = await fetch(`http://127.0.0.1:${server.address().port}/api/notifications`, { headers: { cookie } });
+      assert.equal(response.status, 200);
+      const body = await response.json();
+      return body.notifications.find((n) => n.id === String(notices[0]._id));
+    };
+    assert.equal((await inbox()).actionRequired, true);
+    assert.equal((await api(admin, record.id, 'POST')).status, 200);
+    assert.equal((await inbox()).actionRequired, false);
+    await generateFinancialReversalNotifications();
+    assert.equal(await Notification.countDocuments({ type: 'financial_reversal_requested', 'entity.id': record._id }), 1);
   });
 });

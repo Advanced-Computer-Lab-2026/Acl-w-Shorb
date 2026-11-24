@@ -1,5 +1,6 @@
 // Req 14: Coordinator assigns or reassigns an advisor to an advising student.
 import mongoose from 'mongoose';
+import { notify } from '../services/notificationService.js';
 import * as E from '../constants/index.js';
 import { User, Student } from '../models/User.js';
 import httpError from '../utils/httpError.js';
@@ -80,7 +81,15 @@ export async function assignAdvisor(req, res) {
     }
     student.advisorHistory.push({ advisor: advisor._id, assignedBy: req.user._id });
     student.assignedAdvisor = advisor._id;
-    await student.save();
+    await mongoose.connection.transaction(async (session) => {
+      await student.save({ session });
+      await notify(E.NOTIFICATION_TYPES.ADVISOR_ASSIGNED_STUDENT, {
+        studentId: student._id, advisorId: advisor._id,
+        entity: { kind: 'User', id: student._id },
+        occurrence: student.advisorHistory.at(-1).assignedAt.toISOString(),
+        message: `${student.fullName} (${student.studentId}) was assigned to you for advising.`,
+      }, { session });
+    });
 
     await student.populate({ path: 'assignedAdvisor', select: 'fullName email' });
     res.json({

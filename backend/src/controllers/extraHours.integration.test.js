@@ -155,6 +155,65 @@ test('Sprint 2 package 17 extra-hours HTTP and persistence', { skip: process.env
       assert.equal((await ExtraHoursRequest.findById(priced.body._id)).decision.status, 'pending');
     } finally { await Course.updateOne({ _id: courses[2]._id }, { $set: { creditHours: 2 } }); }
   });
+  await t.test('Req 60 + 83 (TA 2026-11-20): bachelor semester skips the 34 / +3 limits, caps companions, covers in-draft courses', async () => {
+    const make = (code, creditHours, courseType = 'core', extra = {}) => ({ code, name: `Bachelor test ${code}`, creditHours, courseType, placements: [{ major: 'CS', semester: 8 }], offeringSeasons: ['winter'], ...extra });
+    const [proj, mand, c1, c2, h1, h2] = await Course.create([
+      make('CSEN 890', 12, 'core', { isBachelorProject: true }), make('CSEN 891', 6), make('CSEN 892', 4), make('CSEN 893', 4),
+      make('DE 894', 2, 'huma', { discipline: 'german' }), make('DE 895', 2, 'huma', { discipline: 'german' }),
+    ]);
+    const offs = await CourseOffering.create([proj, mand, c1, c2, h1, h2].map((course) => ({ course: course._id, courseCode: course.code, term: term._id, status: 'published', eligibleGroups: [{ major: 'CS', semester: 8 }] })));
+    // The failed mandatory course has no offering group for semester 8: it is requestable because it is in the draft.
+    await CourseOffering.updateOne({ _id: offs[1]._id }, { $set: { eligibleGroups: [{ major: 'CS', semester: 6 }] } });
+    const student = await Student.create({ fullName: 'Bachelor Student', email: 'extra.bachelor@student.guc.edu.eg', studentId: '64-18888', studentType: 'advising', major: 'CS', currentSemester: 8, assignedAdvisor: advisor._id, passwordHash: 'test-only', graduatingWithinOneYear: false });
+    await CourseAttempt.create({ student: student._id, course: mand._id, courseCode: mand.code, creditHours: 6, academicYear: `${year - 1}/${year}`, season: 'winter', result: 'failed' });
+    const schedule = await Schedule.create({ student: student._id, studentId: student.studentId, term: term._id, kind: 'advising', state: 'draft', credit: { standardAllowance: 24 },
+      items: [
+        { course: mand._id, courseCode: mand.code, creditHours: 6, offering: offs[1]._id, source: 'mandatory', isMandatory: true, isRepeated: true, state: 'active' },
+        { course: proj._id, courseCode: proj.code, creditHours: 24, offering: offs[0]._id, source: 'bachelor_project', state: 'active', bachelorProjectSeason: 'winter' },
+      ],
+    });
+    const body = (list) => ({ student: String(student._id), courses: list.map((c) => String(c._id)), requestedHours: list.reduce((sum, c) => sum + c.creditHours, 0) });
+
+    const options = await api(advisor, 'GET', `/options/${student._id}`);
+    assert.equal(options.status, 200, JSON.stringify(options.body));
+    assert.equal(options.body.bachelorSemester, true);
+    assert.deepEqual(options.body.courses.filter((c) => c.inSchedule).map((c) => c.code), [mand.code], 'the in-draft mandatory course is offered first');
+    assert.ok(!options.body.courses.some((c) => c.code === proj.code), 'the project itself is never requestable');
+
+    const tooMany = await api(advisor, 'POST', '/preview', body([mand, c1, c2]));
+    assert.equal(tooMany.status, 200);
+    assert.equal(tooMany.body.eligibility.passed, false);
+    assert.match(tooMany.body.eligibility.checks.find((c) => c.rule === 'bachelor_companions').message, /At most 2 core/);
+    assert.equal((await api(advisor, 'POST', '', body([mand, c1, c2]))).status, 400);
+
+    const preview = await api(advisor, 'POST', '/preview', body([mand, c1, h1, h2]));
+    assert.equal(preview.status, 200, JSON.stringify(preview.body));
+    assert.equal(preview.body.eligibility.resultingTotalHours, 38, '24 project + 6 + 4 + 2 + 2: above 34 and above 24 + 3');
+    assert.equal(preview.body.eligibility.passed, true, JSON.stringify(preview.body.eligibility.checks));
+    assert.equal(preview.body.eligibility.maxTotalHours, null);
+    assert.equal(preview.body.totalCost, 6 * 1000 + 8 * 800, 'repeated course at the repeat rate');
+
+    const created = await api(advisor, 'POST', '', body([mand, c1, h1, h2]));
+    assert.equal(created.status, 201, JSON.stringify(created.body));
+    assert.equal(created.body.eligibility.bachelorSemester, true);
+    assert.ok(created.body.courses.every((c) => c.isBachelorCompanion));
+    // The mandatory course is now reserved by this request, so it cannot be requested twice.
+    assert.equal((await api(advisor, 'POST', '/preview', body([mand]))).status, 409);
+
+    const approved = await api(coordinator, 'POST', `/${created.body._id}/decision`, { status: 'approved', note: 'Bachelor companions confirmed.' });
+    assert.equal(approved.status, 200, JSON.stringify(approved.body));
+    const choose = await api(student, 'POST', `/${created.body._id}/settlement-choice`, { option: 'defer_to_installment' });
+    assert.equal(choose.status, 200, JSON.stringify(choose.body));
+    const deferred = await api(student, 'POST', `/${created.body._id}/deferred-confirmation`);
+    assert.equal(deferred.status, 200, JSON.stringify(deferred.body));
+
+    const after = await Schedule.findById(schedule._id).lean();
+    const live = after.items.filter((i) => i.state !== 'revoked');
+    assert.deepEqual(live.map((i) => i.courseCode).sort(), [c1.code, mand.code, proj.code, h1.code, h2.code].sort(), 'the mandatory course is not duplicated');
+    assert.equal(String(live.find((i) => i.courseCode === mand.code).extraHoursRequest), created.body._id);
+    assert.equal(after.credit.approvedExtraHours, 14, 'the paid hours include the in-draft mandatory course');
+    assert.ok(after.credit.selectedHours <= 24 + after.credit.approvedExtraHours, 'nothing is left uncovered for Req 79');
+  });
   await t.test('history and filters expose paid, deferred, failed, cancelled and refunded statuses without implementing settlement', async () => {
     for (const status of ['paid', 'deferred_to_next_installment', 'failed', 'cancelled', 'refunded']) {
       await ExtraHoursRequest.updateOne({ _id: request._id }, { $set: { 'settlement.option': 'pay_now', 'settlement.status': status }, $push: { history: { from: 'awaiting_payment_choice', to: status, at: new Date(), note: 'Test fixture simulating the settlement package' } } });
