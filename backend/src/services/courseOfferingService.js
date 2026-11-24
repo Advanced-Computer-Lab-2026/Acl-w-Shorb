@@ -22,6 +22,7 @@ import {
   sectionLabel, sortSections, effectiveInstructor, meetingCountProblem, instructorKey, isTermEnded,
   normalizeEmail, matchInstructor, instructorProblems, instructorKindFor, instructorKindProblem, tutorialOnlyProblem,
   parseStudyGroupTag, slotNumberKey, tutorialGroupProblem, isEligibleCohort, taggableCohorts, STUDY_GROUP_FIELDS,
+  slotsLosingTheirInstructor,
 } from './courseOfferingRules.js';
 
 const COURSE_FIELDS = 'code name creditHours contactHours courseType discipline offeringSeasons placements isArchived';
@@ -937,21 +938,47 @@ export async function updateOffering(offeringId, body, user) {
   if (Object.keys(set).length === 1) throw httpError(400, 'Nothing to update: send instructors and/or eligibleGroups');
   if (set.eligibleGroups) await assertCohortsStillCovered(offering, set.eligibleGroups);
 
+  // Req 25: a slot's instructor must stay one of the offering's instructors. On a draft, removing someone can take
+  // the slots they teach with them (removeTaughtSlots: true, after the Administrator confirmed it); on a published
+  // offering, or without the flag, those slots must get another instructor first.
+  let removed = [];
   if (set.instructors) {
     const sections = await Section.find({ offering: offering._id }).lean();
-    // Req 25: a slot's instructor must stay one of the offering's instructors.
-    const orphaned = sections.filter((s) => instructorKey(s.instructor)
-      && matchInstructor(offering.instructors, s.instructor) && !matchInstructor(set.instructors, s.instructor));
+    const orphaned = slotsLosingTheirInstructor(sections, offering.instructors, set.instructors);
     if (orphaned.length) {
       const list = sortSections(orphaned).map((s) => `${sectionLabel(s)} (${s.instructor.fullName})`).join(', ');
-      throw httpError(409, `Still teaching slots of this offering: ${list}. Change those slots' instructor first`);
+      if (body.removeTaughtSlots !== true || offering.status !== E.PUBLICATION_STATUS.DRAFT) {
+        throw httpError(409, `Still teaching slots of this offering: ${list}. Change those slots' instructor first`);
+      }
+      // Same rules as deleting each slot (Req 26): none may be used by a schedule or template, or have students.
+      const reasons = usageReasons(await findUsage({ sectionIds: orphaned.map((s) => s._id) }));
+      if (reasons.length) throw httpError(409, `${list} cannot be deleted: ${reasons.join('; ')}`, reasons);
+      removed = sortSections(orphaned);
     }
+    const removedIds = new Set(removed.map((s) => idOf(s._id)));
+    const kept = sections.filter((s) => !removedIds.has(idOf(s._id)));
     // A new sole instructor becomes the lecturer of lecture groups without their own instructor (Req 25).
-    await assertNoResourceConflicts(offering.term, sections.map((s) => toSlot(s, offering.courseCode, set.instructors)));
+    await assertNoResourceConflicts(offering.term, kept.map((s) => toSlot(s, offering.courseCode, set.instructors)));
   }
 
-  await CourseOffering.updateOne({ _id: offering._id }, { $set: set }, { runValidators: true });
-  return getOfferingDetails(offering._id);
+  if (!removed.length) {
+    await CourseOffering.updateOne({ _id: offering._id }, { $set: set }, { runValidators: true });
+    return getOfferingDetails(offering._id);
+  }
+
+  // The slots and the new instructor list change together or not at all.
+  await mongoose.connection.transaction(async (session) => {
+    const ids = removed.map((s) => s._id);
+    const { deletedCount } = await Section.deleteMany({ $and: [{ _id: { $in: ids } }, { assignedCount: 0 }] }, { session });
+    if (deletedCount !== ids.length) throw httpError(409, 'A student was just assigned to one of those slots; nothing was changed');
+    const { matchedCount } = await CourseOffering.updateOne(
+      { _id: offering._id, status: E.PUBLICATION_STATUS.DRAFT },
+      { $set: set },
+      { runValidators: true, session },
+    );
+    if (!matchedCount) throw httpError(409, `${offering.courseCode} was just published; nothing was changed`);
+  });
+  return { ...(await getOfferingDetails(offering._id)), removedSlots: removed.map((s) => sectionLabel(s)) };
 }
 
 /**
