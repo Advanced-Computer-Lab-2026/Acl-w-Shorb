@@ -5,7 +5,7 @@ import OfferingRecord from '../OfferingRecord';
 import { publishBlockers, setupSteps } from '../offeringSteps';
 import { OFFERING_STATUS } from '../../../constants/courseOfferings';
 import { textLinkClass } from '../../ui/oxford';
-import { StepHeading } from './StepRail';
+import { StepHeading } from '../../ui/StepRail';
 
 const formatDate = (value) => new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
 

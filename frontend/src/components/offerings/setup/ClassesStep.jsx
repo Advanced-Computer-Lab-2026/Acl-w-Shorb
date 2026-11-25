@@ -13,7 +13,7 @@ import {
   SLOT_TYPE_LABELS, SLOT_TYPE_PLURALS, hoursText, requiredMeetings, slotName,
 } from '../../../constants/courseOfferings';
 import { secondaryButtonClass } from '../../ui/oxford';
-import { StepHeading } from './StepRail';
+import { StepHeading } from '../../ui/StepRail';
 
 const iconButton = 'inline-grid size-9 place-items-center rounded-sm text-muted transition-colors hover:bg-indigo-50 hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600';
 

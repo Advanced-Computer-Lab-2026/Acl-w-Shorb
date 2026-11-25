@@ -1,0 +1,90 @@
+.course-create {
+  /* App header (3.5rem) and main's top and bottom padding (1.5rem each). */
+  height: calc(100dvh - 6.5rem);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1rem;
+}
+
+.course-create > .course-create-wizard {
+  align-self: stretch;
+  padding-inline: clamp(1rem, 3vw, 2rem);
+}
+
+.course-create-wizard,
+.course-create-form {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.course-create-content {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  padding-inline-end: 0.5rem;
+}
+
+.course-create-body {
+  min-width: 0;
+  margin-block-start: 1.5rem;
+  padding-block: 0.25rem 1rem;
+}
+
+.record-view .course-create-body:focus-visible {
+  outline-offset: -2px;
+}
+
+.course-create-actions {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 0.5rem;
+  border-block-start: 1px solid var(--record-rule);
+  padding-block-start: 1rem;
+}
+
+.course-create-primary-actions {
+  grid-column: 2;
+  display: flex;
+  align-items: center;
+  gap: clamp(0.5rem, 2vw, 0.75rem);
+}
+
+.course-create-back { justify-self: start; }
+
+.course-create-continue {
+  inline-size: clamp(7rem, 35vw, 10rem);
+  padding-inline: 0.5rem;
+  line-height: 1.2;
+}
+
+@media (max-height: 35rem) {
+  .course-create {
+    gap: 0.5rem;
+  }
+
+  .course-create > .course-create-wizard {
+    padding-block: 1rem;
+  }
+}
+
+@media (min-width: 64rem) and (min-height: 44rem) {
+  .course-create-content {
+    display: flex;
+    flex-direction: column;
+    overflow: visible;
+    padding-inline-end: 0;
+  }
+
+  .course-create-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+    padding-inline-end: 0.5rem;
+  }
+}

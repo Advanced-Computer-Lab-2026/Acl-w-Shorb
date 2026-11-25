@@ -9,6 +9,7 @@ import {
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
 import { ProblemText } from '../../components/ui/ProblemAlert';
 import FilterBar from '../../components/ui/FilterBar';
+import TransientStatus from '../../components/ui/TransientStatus';
 import { SelectField, TextField } from '../../components/ui/FormFields';
 import { StatusFilter } from '../../components/requests/RequestList';
 import OfferingsTable from '../../components/offerings/OfferingsTable';
@@ -24,20 +25,20 @@ const SEMESTER_OPTIONS = SEMESTERS.map((s) => ({ value: String(s), label: `Semes
 const termLabel = (t) => `${t.name}${t.isCurrent ? ' (current)' : ''}${t.isEnded ? ' (ended)' : ''}`;
 
 // What a bulk action or a copy did, as text next to the list: what happened, then any offering it skipped and why.
-function Feedback({ feedback }) {
+function Feedback({ feedback, onDismiss }) {
   const failed = feedback.failed || [];
   const items = [
     ...(feedback.unpublished || []).filter((o) => o.note).map((o) => ({ id: o._id, code: o.courseCode, text: o.note })),
     ...failed.map((f) => ({ id: f._id, code: f.courseCode, text: f.reasons.join('; ') })),
   ];
+  if (!items.length) return <TransientStatus message={feedback.message} onDismiss={onDismiss} />;
+
   return (
     <div role="status" className="max-w-3xl space-y-1">
-      <p className={`font-semibold ${failed.length ? 'text-ink' : 'text-emerald-800'}`}>{feedback.message}</p>
-      {items.length > 0 && (
-        <ul className="divide-y divide-rule border-y border-rule text-[15px]">
-          {items.map((i) => <li key={i.id} className="py-2"><span className="font-semibold text-ink">{i.code}</span> <span className="text-ink">{i.text}</span></li>)}
-        </ul>
-      )}
+      <p className="text-ink">{feedback.message}</p>
+      <ul className="divide-y divide-rule border-y border-rule text-[15px]">
+        {items.map((i) => <li key={i.id} className="py-2"><span className="font-semibold text-ink">{i.code}</span> <span className="text-ink">{i.text}</span></li>)}
+      </ul>
     </div>
   );
 }
@@ -210,7 +211,7 @@ export default function CourseOfferingsPage() {
       </FilterBar>
 
       {readOnly && <p className="text-muted">{selectedTerm.name} has ended, so its offerings are read-only.</p>}
-      {feedback && <Feedback feedback={feedback} />}
+      {feedback && <Feedback feedback={feedback} onDismiss={setFeedback} />}
       {problem && <div role="alert" className="max-w-prose text-maroon"><ProblemText problem={problem} /></div>}
 
       {!termEmpty && (
