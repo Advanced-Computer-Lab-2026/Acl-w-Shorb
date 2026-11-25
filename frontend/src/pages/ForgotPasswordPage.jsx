@@ -2,7 +2,6 @@
 
 import { useLocation, useNavigate } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
-import AuthPageLayout from '../components/auth/AuthPageLayout';
 import { EmailStep, CodeStep, NewPasswordStep, DoneStep } from '../components/auth/ForgotPasswordSteps';
 import useForgotPassword, { STEPS } from '../hooks/useForgotPassword';
 
@@ -15,7 +14,7 @@ export default function ForgotPasswordPage() {
   };
 
   return (
-    <AuthPageLayout>
+    <>
       <div key={flow.step} className="animate-step-in">
         {flow.step === STEPS.EMAIL && <EmailStep flow={flow} />}
         {flow.step === STEPS.CODE && <CodeStep flow={flow} />}
@@ -32,6 +31,6 @@ export default function ForgotPasswordPage() {
           Back to sign in
         </button>
       )}
-    </AuthPageLayout>
+    </>
   );
 }

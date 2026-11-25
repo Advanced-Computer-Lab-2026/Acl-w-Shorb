@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, Outlet, useLocation, useParams } from 'react-router-dom';
 const LoginPage = lazy(() => import('./pages/LoginPage'));
 const ForgotPasswordPage = lazy(() => import('./pages/ForgotPasswordPage'));
+const AuthPageLayout = lazy(() => import('./components/auth/AuthPageLayout'));
 const PlaceholderHome = lazy(() => import('./pages/PlaceholderHome'));
 const StudentLandingPage = lazy(() => import('./pages/StudentLandingPage'));
 const ProfilePage = lazy(() => import('./pages/ProfilePage'));
@@ -89,8 +90,10 @@ function App() {
       <Router>
         <Suspense fallback={<div className="flex min-h-screen items-center justify-center bg-gray-50 text-sm text-gray-600">Loading page...</div>}>
           <Routes>
-          <Route path="/login" element={<GuestRoute><LoginPage /></GuestRoute>} />
-          <Route path="/forgot-password" element={<GuestRoute><ForgotPasswordPage /></GuestRoute>} />
+          <Route element={<GuestRoute><AuthPageLayout /></GuestRoute>}>
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+          </Route>
 
           <Route element={<ProtectedRoute><AppLayout /></ProtectedRoute>}>
             <Route path="/profile" element={<ProfilePage />} />
