@@ -68,9 +68,8 @@ export default function OtpInput({ value, onChange, disabled = false, hasError =
           onKeyDown={(e) => handleKeyDown(i, e)}
           onPaste={(e) => handlePaste(i, e)}
           onFocus={(e) => e.target.select()}
-          className={`w-12 h-14 sm:w-14 sm:h-16 text-center text-2xl font-semibold text-gray-900 bg-white border rounded-xl
-            focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all disabled:bg-gray-100
-            ${hasError ? 'border-red-300' : 'border-gray-200'}`}
+          aria-invalid={hasError}
+          className="auth-digit"
         />
       ))}
     </div>
