@@ -5,6 +5,8 @@ import { useLocation, useParams } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 import AssignedSlot from '../components/student/AssignedSlot';
 import SlotChangeDecisionPanel from '../components/student/SlotChangeDecisionPanel';
+import useAuth from '../context/useAuth';
+import { canWorkInAdvising } from '../utils/advising';
 import {
   DecisionRecord, DecisionSaved, Fact, Facts, HistoryDetails, Quote, RecordRow, RecordSheet, ReviewBody, ReviewHeader,
   ReviewFooter, ReviewLoading, ReviewUnavailable, StudentLinks,
@@ -25,6 +27,7 @@ const OUTCOMES = {
 
 export default function SlotChangeReviewDetailsPage() {
   const { id } = useParams();
+  const { user } = useAuth();
   const location = useLocation();
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState(emptyResult);
@@ -90,7 +93,8 @@ export default function SlotChangeReviewDetailsPage() {
         status={{ value: request.status, label: labelFor(SLOT_CHANGE_STATUS_LABELS, request.status) }}
       />
 
-      {pending ? (
+      {/* Approving and rejecting need the advising system; a removed Advisor only sees the request. */}
+      {pending && canWorkInAdvising(user) ? (
         <SlotChangeDecisionPanel
           key={request.id}
           request={request}

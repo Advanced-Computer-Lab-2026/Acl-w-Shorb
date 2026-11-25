@@ -18,7 +18,9 @@ import { textLinkClass } from '../ui/oxford';
 import BachelorProjectPanel from './BachelorProjectPanel';
 import RemovalRequestDialog from './RemovalRequestDialog';
 import ManageSlotsDialog from '../slots/ManageSlotsDialog';
-import { creditBudget, formatCairoDate, hoursLabel, mandatoryReason, pairCandidates } from '../../utils/advising';
+import {
+  canWorkInAdvising, creditBudget, formatCairoDate, hoursLabel, mandatoryReason, pairCandidates,
+} from '../../utils/advising';
 import { sectionLabel } from '../../utils/slotChanges';
 import errorMessage, { toProblem } from '../../utils/errorMessage';
 
@@ -70,7 +72,9 @@ export default function AdvisingDraftTools({
   const draft = useAdvisingDraft(student._id, termId);
   const items = scheduleItems.filter((item) => item.state !== 'revoked');
   const isDraft = scheduleState === 'draft' && Boolean(scheduleId);
-  const eligible = useEligibleCourses(student._id, scheduleId, items, isDraft);
+  // Req 70: the server lists eligible courses only for users who can build the draft (removed Advisors get 403).
+  const member = canWorkInAdvising(user);
+  const eligible = useEligibleCourses(student._id, scheduleId, items, isDraft && member);
   const [selected, setSelected] = useState([]);
   const [busy, setBusy] = useState('');
   const [message, setMessage] = useState({ success: '', error: '' });
@@ -88,7 +92,6 @@ export default function AdvisingDraftTools({
 
   const { profile, mandatory } = draft;
   const isAdvisor = user.role === ROLES.ADVISOR;
-  const member = user.role === ROLES.COORDINATOR || (isAdvisor && Boolean(user.advising?.isMember));
   const open = mandatory.term.advisingOpen;
   // Req 62-64: the server refuses every draft change and removal request for a student who is not enrolled.
   const enrolled = profile.student.enrollmentStatus !== 'inactive';
@@ -181,7 +184,7 @@ export default function AdvisingDraftTools({
                     <td className={td}><SlotSummary item={item} /></td>
                     <td className={`${td} whitespace-nowrap text-right`}>
                       <span className="inline-flex flex-wrap justify-end gap-x-4">
-                        {isDraft && <button type="button" className={rowLink} onClick={() => setSlotsItem(item)}>Manage slots<span className="sr-only"> for {item.courseCode}</span></button>}
+                        {isDraft && member && <button type="button" className={rowLink} onClick={() => setSlotsItem(item)}>Manage slots<span className="sr-only"> for {item.courseCode}</span></button>}
                         {optional && canEdit && (
                           <button type="button" className={`${rowLink} text-maroon`} disabled={Boolean(busy)} onClick={() => run(item.id, () => advisingApi.removeEligibleCourse(student._id, scheduleId, item.id), 'The course could not be removed from the draft.')}>
                             {busy === item.id ? 'Removing…' : 'Remove'}<span className="sr-only"> {item.courseCode}</span>
@@ -241,7 +244,7 @@ export default function AdvisingDraftTools({
                     </tr>
                   );
                 })}
-                {isDraft && eligible.courses.map((course) => (
+                {isDraft && member && eligible.courses.map((course) => (
                   <tr key={`e-${course.id}`} className="border-b border-rule">
                     <td className={`${td} min-w-[14rem]`}><span className="font-semibold text-ink">{course.code}</span> <span className="text-ink">{course.name}</span></td>
                     <td className={`${td} whitespace-nowrap capitalize text-muted`}>{course.courseType}</td>
@@ -256,9 +259,9 @@ export default function AdvisingDraftTools({
                     </td>
                   </tr>
                 ))}
-                {isDraft && eligible.loading && <tr className="border-b border-rule"><td colSpan={5} className={`${td} text-muted`}>Checking which other courses are eligible…</td></tr>}
-                {isDraft && eligible.error && <tr className="border-b border-rule"><td colSpan={5} className={`${td} font-semibold text-maroon`}>{eligible.error}</td></tr>}
-                {!toAdd.length && isDraft && !eligible.loading && !eligible.error && !eligible.courses.length && (
+                {isDraft && member && eligible.loading && <tr className="border-b border-rule"><td colSpan={5} className={`${td} text-muted`}>Checking which other courses are eligible…</td></tr>}
+                {isDraft && member && eligible.error && <tr className="border-b border-rule"><td colSpan={5} className={`${td} font-semibold text-maroon`}>{eligible.error}</td></tr>}
+                {!toAdd.length && isDraft && member && !eligible.loading && !eligible.error && !eligible.courses.length && (
                   <tr className="border-b border-rule"><td colSpan={5} className={`${td} text-muted`}>No other course is eligible this term.</td></tr>
                 )}
               </tbody>

@@ -2,6 +2,7 @@
 // Same list layout as the other request types (components/requests/RequestList.jsx). The Coordinator's list opens on Pending.
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import useAuth from '../../context/useAuth';
+import { canWorkInAdvising } from '../../utils/advising';
 import useExtraHours from '../../hooks/useExtraHours';
 import PageShell from '../../components/PageShell';
 import { primaryButtonClass, textLinkClass } from '../../components/ui/oxford';
@@ -63,7 +64,7 @@ export default function ExtraHoursListPage() {
       description={coordinator ? 'Advisors asking for extra credit hours for a student, with eligibility and cost.' : advisor ? 'Requests you submitted. You can withdraw one until it is decided.' : 'Your requests. Open an approved request to pay or confirm an installment.'}
       actions={<>
         <button type="button" onClick={report.reload} disabled={report.loading} className={textLinkClass}>Refresh</button>
-        {advisor && <Link to="/extra-hours/new" className={primaryButtonClass}>Request extra hours</Link>}
+        {advisor && canWorkInAdvising(user) && <Link to="/extra-hours/new" className={primaryButtonClass}>Request extra hours</Link>}
       </>}
     >
       <FilterBar

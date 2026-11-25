@@ -1,7 +1,15 @@
 // Pure helpers for the advising pages (Req 59, 60, 63-69). No React, so they run under `node --test`.
 import { ATTEMPT_RESULT_LABELS, ATTEMPT_TYPE_LABELS } from '../constants/mandatoryRemovals.js';
+import { ROLES } from '../constants/roles.js';
 
 const CAIRO = 'Africa/Cairo';
+
+/**
+ * Coordinators, and Advisors still in the advising system, can change advising work (drafts, slots,
+ * slot-change decisions, extra-hours requests). The server refuses everyone else, so their buttons are hidden.
+ */
+export const canWorkInAdvising = (user) => user?.role === ROLES.COORDINATOR
+  || (user?.role === ROLES.ADVISOR && Boolean(user.advising?.isMember));
 
 const validDate = (value) => {
   const date = value ? new Date(value) : null;
