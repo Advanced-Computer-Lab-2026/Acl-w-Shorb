@@ -8,6 +8,7 @@ export default function AuthProvider({ children }) {
   const [loading, setLoading] = useState(true); // true until we know whether a session exists
   // True after the user clicked "Log out", so route guards don't show "Please log in to access this page".
   const [loggedOut, setLoggedOut] = useState(false);
+  const [signedInHere, setSignedInHere] = useState(false);
 
   // On page load/refresh, ask the backend who is logged in (the cookie is sent automatically).
   useEffect(() => {
@@ -22,6 +23,7 @@ export default function AuthProvider({ children }) {
   const login = useCallback(async (email, password) => {
     const loggedIn = await authApi.login({ email, password });
     setUser(loggedIn);
+    setSignedInHere(true);
     setLoggedOut(false);
     return loggedIn;
   }, []);
@@ -38,8 +40,8 @@ export default function AuthProvider({ children }) {
   }, []);
 
   const value = useMemo(
-    () => ({ user, loading, loggedOut, login, logout }),
-    [user, loading, loggedOut, login, logout],
+    () => ({ user, loading, loggedOut, signedInHere, login, logout }),
+    [user, loading, loggedOut, signedInHere, login, logout],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
