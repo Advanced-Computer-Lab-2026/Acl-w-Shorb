@@ -232,6 +232,16 @@ export async function loadAdvisingStudent(
   return student;
 }
 
+/**
+ * Advisors removed from the advising system keep read access to their own plans but cannot create, change,
+ * delete or submit one, or request an exit exam (same rule as advising drafts, slot changes and extra hours).
+ */
+export function assertAdvisingMember(advisor, action) {
+  if (advisor.role === E.ROLES.ADVISOR && !advisor.advising?.isMember) {
+    throw httpError(403, `You are not in the advising system, so you cannot ${action}.`);
+  }
+}
+
 /** Everything the planning screen needs: remaining courses, next terms with standard limits, exit exams. */
 export async function getPlanningData(advisor, studentId) {
   const student = await loadAdvisingStudent(advisor, studentId);
@@ -243,9 +253,8 @@ export async function getPlanningData(advisor, studentId) {
     return { ...t, standardCreditHourLimit: effectiveLimit(student, semester, t, ctx.policy) };
   });
 
-  const approvedExitExams = await ExitExamRequest.find({
-    student: student._id, 'decision.status': E.DECISION_STATUS.APPROVED,
-  }).select('course courseCode').lean();
+  const exitExams = await ExitExamRequest.find({ student: student._id }).sort({ createdAt: -1 }).lean();
+  const approvedExitExams = exitExams.filter((e) => e.decision?.status === E.DECISION_STATUS.APPROVED);
 
   return {
     student: {
@@ -270,6 +279,19 @@ export async function getPlanningData(advisor, studentId) {
     approvedExitExams: approvedExitExams
       .filter((e) => ctx.failedIds.has(String(e.course)))
       .map((e) => ({ requestId: e._id, courseId: e.course, courseCode: e.courseCode })),
+    // Every exit-exam request for this student, newest first, so the Advisor sees pending ones and the
+    // Coordinator's response (Reqs 108, 109).
+    exitExamRequests: exitExams.map((e) => ({
+      id: e._id,
+      courseCode: e.courseCode,
+      status: e.decision?.status ?? E.DECISION_STATUS.PENDING,
+      requestedAt: e.createdAt,
+      requestedBy: e.requestedBy?.fullName ?? null,
+      note: e.decision?.note ?? null,
+      decidedBy: e.decision?.decidedBy?.fullName ?? null,
+      decidedAt: e.decision?.decidedAt ?? null,
+    })),
+    canEdit: Boolean(advisor.advising?.isMember),
   };
 }
 
@@ -353,6 +375,7 @@ export async function createGraduationPlan(advisor, body) {
   if (!input.studentId) throw httpError(400, 'studentId is required.');
 
   const student = await loadAdvisingStudent(advisor, input.studentId);
+  assertAdvisingMember(advisor, 'create graduation plans');
   const parts = await buildPlanParts(student, input, { allowIncomplete: unfinished });
 
   const by = personOf(advisor);
@@ -392,6 +415,7 @@ export async function updateGraduationPlan(advisor, planId, body) {
   }
 
   const student = await loadAdvisingStudent(advisor, plan.student);
+  assertAdvisingMember(advisor, 'change graduation plans');
   const parts = await buildPlanParts(student, input, { allowIncomplete: unfinished });
 
   // The status check is part of the write, so a submit that lands in between wins and this fails.
@@ -425,6 +449,7 @@ export async function deleteGraduationPlan(advisor, planId) {
   if (plan.status !== E.GRADUATION_PLAN_STATUS.DRAFT) {
     throw httpError(409, `A ${plan.status} plan cannot be deleted. Only a draft can be deleted.`);
   }
+  assertAdvisingMember(advisor, 'delete graduation plans');
 
   // The status check is part of the write, so a submit that lands in between wins and this fails.
   const result = await GraduationPlan.deleteOne({
@@ -490,6 +515,7 @@ export async function submitGraduationPlan(advisor, planId) {
   }
 
   const student = await loadAdvisingStudent(advisor, plan.student);
+  assertAdvisingMember(advisor, 'submit graduation plans');
   const ctx = await loadContext(student);
 
   // The exit exam must still be approved and still cover a remaining failed course.

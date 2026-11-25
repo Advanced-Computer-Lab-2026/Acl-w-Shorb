@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { Check, Clock, Plus } from 'lucide-react';
 import Badge from '../ui/Badge';
-import Button from '../ui/Button';
+import Button from '../ui/OxfordButton';
 import ProblemAlert from '../ui/ProblemAlert';
 import CreditBudget from './CreditBudget';
 import { advisingApi } from '../../api/advisingApi';
@@ -39,27 +39,27 @@ export default function MandatoryCoursesPanel({ studentId, termId, data, canEdit
   };
 
   return (
-    <section aria-labelledby="mandatory-courses-title" className="space-y-5 rounded-xl border border-gray-200 bg-white p-5 sm:p-6">
+    <section aria-labelledby="mandatory-courses-title" className="space-y-5 border-t border-rule pt-8">
       <div>
-        <h3 id="mandatory-courses-title" className="text-lg font-semibold text-gray-900">Mandatory courses</h3>
-        <p className="mt-1 text-sm text-gray-500">Failed and unattended courses for {term.name}. They go into the draft before any other course and use the allowance first.</p>
+        <h3 id="mandatory-courses-title" className="font-serif text-2xl font-semibold text-ink">Mandatory courses</h3>
+        <p className="mt-1 text-sm text-muted">Failed and unattended courses for {term.name}. They go into the draft before any other course and use the allowance first.</p>
       </div>
 
       <div>
         <CreditBudget credit={credit} previewHours={chosenHours} />
         {credit.uncoveredHours > 0 && (
-          <p className="mt-2 text-sm text-gray-700">
+          <p className="mt-2 text-sm text-ink">
             {hoursLabel(credit.uncoveredHours)} above the allowance {credit.hasBachelorProject ? '(the courses taken with the bachelor project) ' : ''}need approved extra hours before the schedule can be processed.
           </p>
         )}
       </div>
 
       {courses.length === 0 ? (
-        <p role="status" className="rounded-lg border border-dashed border-gray-300 px-5 py-6 text-center text-sm text-gray-600">
+        <p role="status" className="py-2 text-muted">
           No mandatory courses: the student has no failed or unattended course without an approved removal.
         </p>
       ) : (
-        <ul className="divide-y divide-gray-100 border-y border-gray-100" aria-label="Mandatory courses">
+        <ul className="divide-y divide-rule border-y border-rule" aria-label="Mandatory courses">
           {courses.map((course) => {
             const id = String(course.courseId);
             const checkboxId = `mandatory-${id}`;
@@ -78,15 +78,15 @@ export default function MandatoryCoursesPanel({ studentId, termId, data, canEdit
                   />
                   <div className="min-w-0">
                     <label htmlFor={checkboxId} className={`block text-sm ${selectable ? 'cursor-pointer' : ''}`}>
-                      <span className="font-semibold text-gray-900">{course.code}</span> <span className="text-gray-700">{course.name}</span>
+                      <span className="font-semibold text-ink">{course.code}</span> <span className="text-ink">{course.name}</span>
                     </label>
-                    <p id={`${checkboxId}-why`} className="mt-1 text-xs text-gray-500">
+                    <p id={`${checkboxId}-why`} className="mt-1 text-xs text-muted">
                       {mandatoryReason(course)}{course.notSelectableReason && !course.inDraft ? ` · ${course.notSelectableReason}` : ''}
                     </p>
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-3 pl-7 sm:shrink-0 sm:justify-end sm:pl-0">
-                  <span className="text-sm tabular-nums text-gray-700">{course.creditHours} h</span>
+                  <span className="text-sm tabular-nums text-ink">{course.creditHours} h</span>
                   {course.inDraft && <Badge color="green" icon={Check}>In draft</Badge>}
                   {course.pendingRemoval
                     ? <Badge color="amber" icon={Clock}>Removal pending</Badge>
@@ -99,7 +99,7 @@ export default function MandatoryCoursesPanel({ studentId, termId, data, canEdit
       )}
 
       {mustSelectBeforeOtherCourses.length > 0 && (
-        <p className="text-sm text-gray-700">
+        <p className="text-sm text-ink">
           Add {mustSelectBeforeOtherCourses.join(', ')} before any other course, or request {mustSelectBeforeOtherCourses.length === 1 ? 'its' : 'their'} removal.
         </p>
       )}
@@ -108,7 +108,7 @@ export default function MandatoryCoursesPanel({ studentId, termId, data, canEdit
 
       {canEdit && courses.some((course) => course.selectable) && (
         <div className="flex flex-col gap-3 border-t border-gray-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-sm text-gray-600" aria-live="polite">
+          <p className="text-sm text-muted" aria-live="polite">
             {chosen.length ? `${chosen.length} selected · ${hoursLabel(chosenHours)}` : 'Tick the courses to add to the draft.'}
           </p>
           <Button icon={Plus} onClick={add} disabled={!chosen.length} loading={saving} loadingText="Adding…">

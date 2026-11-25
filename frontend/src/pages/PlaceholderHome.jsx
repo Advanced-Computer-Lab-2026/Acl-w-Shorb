@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowRight, CalendarClock, Check, Clock3, Loader2, MapPin, UserRound } from 'lucide-react';
+import { ArrowRight, Check, Clock3, Loader2, MapPin, UserRound } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import useAuth from '../context/useAuth';
 import { ROLE_LABELS, ROLES } from '../constants/roles';
@@ -69,8 +69,8 @@ function NotificationPreview() {
   return (
     <section aria-labelledby="unread-messages-title" className="min-w-0">
       <div className="mb-3 flex items-center justify-between gap-4">
-        <h2 id="unread-messages-title" className="text-lg font-bold text-gray-950">Unread messages</h2>
-        <Link to="/notifications" className="inline-flex items-center gap-1.5 text-sm font-semibold text-indigo-700 hover:text-indigo-900">
+        <h2 id="unread-messages-title" className="font-serif text-2xl font-semibold leading-tight text-ink">Unread messages</h2>
+        <Link to="/notifications" className="inline-flex items-center gap-1.5 text-sm font-semibold text-indigo-600 underline decoration-1 underline-offset-4 hover:decoration-2">
           View all <ArrowRight aria-hidden="true" className="h-4 w-4" />
         </Link>
       </div>
@@ -127,7 +127,7 @@ function UpcomingSlot({ isStudent }) {
 
   return (
     <section aria-labelledby="upcoming-slot-title" className="border-t border-gray-200 pt-4">
-      <div className="mb-3 flex items-center gap-2"><CalendarClock aria-hidden="true" className="h-5 w-5 text-indigo-600" /><h2 id="upcoming-slot-title" className="font-bold text-gray-950">Upcoming slot</h2></div>
+      <h2 id="upcoming-slot-title" className="mb-3 font-serif text-2xl font-semibold leading-tight text-ink">Upcoming slot</h2>
       {loading ? (
         <p role="status" className="flex items-center gap-2 text-sm text-gray-500"><Loader2 aria-hidden="true" className="h-4 w-4 animate-spin text-indigo-600" /> Finding your next slot…</p>
       ) : error ? (
@@ -176,25 +176,25 @@ export default function PlaceholderHome() {
     <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
       <section
         aria-labelledby="profile-panel-title"
-        className="overflow-hidden border border-gray-200 bg-white shadow-sm lg:col-span-5"
+        className="lg:col-span-5"
       >
-        <div className="flex items-center gap-4 border-b border-gray-200 px-5 py-5 sm:px-6">
+        <div className="flex items-center gap-4 pb-5">
           <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-indigo-900 text-base font-semibold text-white">
             {initialsFor(name) || <UserRound aria-hidden="true" className="h-7 w-7" />}
           </div>
           <div className="min-w-0">
-            <h1 id="profile-panel-title" className="break-words text-xl font-bold tracking-tight text-gray-950">
+            <h1 id="profile-panel-title" className="break-words font-serif text-4xl font-semibold text-ink">
               {name}
             </h1>
             <p className="mt-1 text-sm font-medium text-indigo-700">{role}</p>
           </div>
         </div>
         {rows.length > 0 && (
-          <dl className="grid grid-cols-2 gap-x-5 gap-y-4 px-5 py-5 sm:px-6">
+          <dl className="grid grid-cols-2 gap-x-5 gap-y-4 border-t border-rule pt-5">
             {rows.map(({ label, value }) => (
               <div key={label} className="min-w-0">
-                <dt className="text-xs font-semibold text-gray-500">{label}</dt>
-                <dd className="mt-1 break-words text-sm font-medium text-gray-900">{value}</dd>
+                <dt className="text-sm text-muted">{label}</dt>
+                <dd className="mt-0.5 break-words text-base font-semibold text-indigo-600">{value}</dd>
               </div>
             ))}
           </dl>

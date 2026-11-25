@@ -5,7 +5,7 @@
 // added before they went on probation.
 import { useState } from 'react';
 import { GraduationCap } from 'lucide-react';
-import Button from '../ui/Button';
+import Button from '../ui/OxfordButton';
 import ConfirmDialog from '../ui/ConfirmDialog';
 import { ProblemText } from '../ui/ProblemAlert';
 import { advisingApi } from '../../api/advisingApi';
@@ -44,10 +44,10 @@ export default function BachelorProjectPanel({ studentId, termId, profile, manda
   };
 
   return (
-    <section aria-labelledby="bachelor-project-title" className="space-y-4 rounded-xl border border-gray-200 bg-white p-5 sm:p-6">
+    <section aria-labelledby="bachelor-project-title" className="space-y-4 border-t border-rule pt-8">
       <div>
-        <h3 id="bachelor-project-title" className="text-lg font-semibold text-gray-900">Bachelor project</h3>
-        <p className="mt-1 text-sm text-gray-500">
+        <h3 id="bachelor-project-title" className="font-serif text-2xl font-semibold text-ink">Bachelor project</h3>
+        <p className="mt-1 text-sm text-muted">
           The project uses the whole {allowance}-hour allowance. {creditAllowance.isProbation
             ? 'On probation, no other course can be taken with it.'
             : `Up to ${limits.maxCore} core and ${limits.maxHumanities} humanities courses can be taken with it, as extra hours that need approval and payment.`}
@@ -55,16 +55,16 @@ export default function BachelorProjectPanel({ studentId, termId, profile, manda
       </div>
 
       {inSchedule ? (
-        <p className="text-sm font-medium text-gray-900">{inSchedule.courseCode} is in this draft for {seasonName(inSchedule.season)}.</p>
+        <p className="text-sm font-medium text-ink">{inSchedule.courseCode} is in this draft for {seasonName(inSchedule.season)}.</p>
       ) : !canEdit ? (
-        <p className="text-sm text-gray-700">The student is eligible, but the project is not in this draft.</p>
+        <p className="text-sm text-ink">The student is eligible, but the project is not in this draft.</p>
       ) : (
         <>
           <fieldset>
-            <legend className="text-sm font-semibold text-gray-700">Take it in</legend>
-            <div className="mt-2 inline-flex rounded-xl border border-gray-200 p-1">
+            <legend className="text-sm font-semibold text-ink">Take it in</legend>
+            <div className="mt-2 inline-flex border border-[#75818a]">
               {SEASONS.map((option) => (
-                <label key={option.value} className={`cursor-pointer rounded-lg px-4 py-2 text-sm font-semibold transition-colors focus-within:ring-2 focus-within:ring-indigo-500 ${season === option.value ? 'bg-indigo-600 text-white' : 'text-gray-700 hover:bg-gray-50'}`}>
+                <label key={option.value} className={`cursor-pointer rounded-lg px-4 py-2 text-sm font-semibold transition-colors focus-within:ring-2 focus-within:ring-indigo-500 ${season === option.value ? 'bg-indigo-600 text-white' : 'text-ink hover:bg-gray-50'}`}>
                   <input type="radio" name="bachelor-season" value={option.value} checked={season === option.value} onChange={() => setSeason(option.value)} disabled={!canEdit} className="sr-only" />
                   {option.label}
                 </label>
@@ -73,7 +73,7 @@ export default function BachelorProjectPanel({ studentId, termId, profile, manda
           </fieldset>
           {wrongSeason && <p className="text-sm text-amber-800">This draft is for {term.name}. To take the project in {seasonName(season)}, add it to the student&apos;s {seasonName(season)} schedule.</p>}
           {!season && <p className="text-sm text-amber-800">The project is taken in Winter or Spring; this draft is for {term.name}.</p>}
-          {firstMissing.length > 0 && <p className="text-sm text-gray-700">Add the mandatory courses first ({firstMissing.join(', ')}).</p>}
+          {firstMissing.length > 0 && <p className="text-sm text-ink">Add the mandatory courses first ({firstMissing.join(', ')}).</p>}
           {canEdit && (
             <Button variant="secondary" icon={GraduationCap} disabled={blocked} onClick={() => setConfirm({ open: true, loading: false, problem: null })}>
               Add bachelor project for {seasonName(season) || 'this term'}

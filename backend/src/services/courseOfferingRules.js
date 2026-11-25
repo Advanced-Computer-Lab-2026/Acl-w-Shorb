@@ -84,6 +84,15 @@ export function matchInstructor(offeringInstructors, ref) {
   return hits.length === 1 ? hits[0] : null;
 }
 
+/**
+ * Req 25: the slots whose instructor is one of the offering's instructors now (`before`) but not in the new list
+ * (`after`), i.e. the slots that would be left with someone who no longer teaches the offering.
+ */
+export function slotsLosingTheirInstructor(sections, before, after) {
+  return (sections || []).filter((s) => instructorKey(s.instructor)
+    && matchInstructor(before, s.instructor) && !matchInstructor(after, s.instructor));
+}
+
 const KIND_LABELS = { doctor: 'a doctor', ta: 'a TA' };
 const TYPE_PLURALS = { lecture: 'lectures', tutorial: 'tutorials', lab: 'labs' };
 

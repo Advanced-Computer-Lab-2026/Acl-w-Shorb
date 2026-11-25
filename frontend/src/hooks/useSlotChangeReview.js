@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { listStaffSlotChangeRequests } from '../api/slotChangeApi';
 import { reviewDateError, updateReviewQuery } from '../utils/slotChangeReview';
+import { listQuery } from '../utils/requestStatus';
 import errorMessage from '../utils/errorMessage';
 
-export default function useSlotChangeReview() {
+// defaultStatus: the status shown when the URL has none (see utils/requestStatus.js).
+export default function useSlotChangeReview({ defaultStatus } = {}) {
   const [params, setParams] = useSearchParams();
   const query = params.toString();
   const urlSearch = params.get('search') || '';
@@ -29,14 +31,14 @@ export default function useSlotChangeReview() {
     const timer = setTimeout(async () => {
       setResult((current) => ({ ...current, loading: true, error: '' }));
       try {
-        const data = await listStaffSlotChangeRequests(Object.fromEntries(new URLSearchParams(query)), { signal: controller.signal });
+        const data = await listStaffSlotChangeRequests(listQuery(new URLSearchParams(query), 'status', defaultStatus), { signal: controller.signal });
         if (!controller.signal.aborted) setResult({ ...data, loading: false, error: '' });
       } catch (error) {
         if (!controller.signal.aborted) setResult({ requests: [], total: 0, totalPages: 0, page: 1, pageSize: 25, loading: false, error: errorMessage(error, 'Could not load slot-change requests. Try again.') });
       }
     }, 0);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [query, revision, dateError]);
+  }, [query, revision, dateError, defaultStatus]);
 
   return {
     ...result, loading: !dateError && result.loading, error: dateError ? '' : result.error, dateError, params, search: draft.text,

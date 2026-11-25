@@ -1,0 +1,213 @@
+// The pieces every request list is built from, so the five request types on the Coordinator's Requests page
+// (and the Advisor's own lists) filter, read and page the same way:
+//   StatusFilter  2-5 statuses as one segmented row (the selection rule: few options -> segmented)
+//   FilterBar     search + Advisor, "More filters" for the rest (dates, settlement), chips for hidden filters
+//   RequestTable  Student · Request · Advisor · Submitted · Status; the whole row opens the request
+//   Pager         Previous / Next with "Page x of y"
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { ChevronDown, Loader2, Search, X } from 'lucide-react';
+import { textLinkClass } from '../ui/oxford';
+import SharedFilterBar from '../ui/FilterBar';
+import { SelectField, TextField } from '../ui/FormFields';
+import './RequestList.css';
+
+export function StatusFilter({ label = 'Status', options, value, onChange }) {
+  return (
+    <div role="group" aria-label={label} className="inline-flex max-w-full flex-wrap border border-[#75818a] bg-white">
+      {options.map((option) => {
+        const selected = option.value === value;
+        return (
+          <button
+            key={option.value}
+            type="button"
+            aria-pressed={selected}
+            onClick={() => onChange(option.value)}
+            className={`min-h-10 border-r border-[#75818a] px-4 text-sm font-semibold transition-colors last:border-r-0 focus-visible:relative focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 ${
+              selected ? 'bg-indigo-600 text-white' : 'text-ink hover:bg-indigo-50'
+            }`}
+          >
+            {option.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+// Built on the shared filter bar (components/ui/FilterBar.jsx): search on the left, the criteria grid on the right,
+// "More filters" and "Clear filters" underneath. Opening "More filters" adds the less-used filters to the same grid;
+// while it is closed, the ones that are set show as removable chips.
+// search: { value, onChange, label, placeholder }; advisor: { value, onChange, options, error, onRetry } (optional)
+// fields: extra always-visible filters; more: filters behind "More filters"; chips: [{ key, label, onRemove }]
+// statusBelow: the status row sits under the filter box (the standard on every list); false puts it above.
+export function FilterBar({ status, statusBelow = true, search, advisor, fields, more, moreCount = 0, chips = [], canClear, onClear, dateError, label = 'Filters' }) {
+  const [open, setOpen] = useState(moreCount > 0);
+  const hiddenChips = open ? [] : chips;
+  const clearButton = (
+    <button type="button" onClick={onClear} disabled={!canClear} aria-hidden={!canClear} tabIndex={canClear ? 0 : -1} className={`${textLinkClass} ml-auto ${canClear ? '' : 'invisible'}`}>Clear filters</button>
+  );
+
+  return (
+    <div className="list-filters space-y-3">
+      {!statusBelow && status}
+      <SharedFilterBar
+        label={label}
+        search={search && (
+          <TextField
+            appearance="filter"
+            type="search"
+            icon={Search}
+            label={search.label || 'Search'}
+            maxLength={search.maxLength || 100}
+            value={search.value}
+            onChange={search.onChange}
+            placeholder={search.placeholder}
+          />
+        )}
+        // Clear filters is our own button, always laid out and only shown when something is set, so the box keeps
+        // one height. With "More filters" it shares that toggle's line; without it, it ends the filter row itself,
+        // so a box with only a few filters stays one row tall.
+        secondaryControls={more && <>
+          <button type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)} className={textLinkClass}>
+            {open ? 'Fewer filters' : `More filters${moreCount > 0 ? ` (${moreCount})` : ''}`}
+            <ChevronDown aria-hidden="true" className={`h-4 w-4 transition-transform ${open ? 'rotate-180' : ''}`} />
+          </button>
+          {clearButton}
+        </>}
+      >
+        {advisor && <SelectField appearance="filter" label="Advisor" value={advisor.value} onChange={advisor.onChange} options={advisor.options} placeholder="All advisors" />}
+        {fields}
+        {/* The extra filters start their own row (see RequestList.css). */}
+        {open && <div className="list-filters__more">{more}</div>}
+        {!more && <div className="flex items-end justify-end self-end">{clearButton}</div>}
+      </SharedFilterBar>
+      {statusBelow && status}
+      {dateError && <p role="alert" className="text-sm font-semibold text-maroon">{dateError}</p>}
+      {advisor?.error && (
+        <p role="alert" className="flex flex-wrap items-center gap-x-3 text-sm text-maroon">
+          {advisor.error}
+          <button type="button" onClick={advisor.onRetry} className={textLinkClass}>Try again</button>
+        </p>
+      )}
+      {hiddenChips.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2" aria-label="Active filters">
+          {hiddenChips.map((chip) => (
+            <button key={chip.key} type="button" onClick={chip.onRemove} className="inline-flex min-h-8 items-center gap-1.5 rounded-sm border border-rule bg-white px-2.5 text-sm text-ink hover:border-[#75818a]">
+              {chip.label}<X aria-hidden="true" className="h-3.5 w-3.5 text-muted" /><span className="sr-only">: remove this filter</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// One labelled dropdown in the filter grid (options: [{ value, label }]).
+export function FilterSelect({ label, value, placeholder = 'All', options, onChange }) {
+  return <SelectField appearance="filter" label={label} value={value || ''} onChange={onChange} options={options} placeholder={placeholder} />;
+}
+
+// "12 requests" / "Loading requests…"; announced to screen readers.
+export function ResultLine({ loading, count, noun = 'request', plural = `${noun}s`, hidden }) {
+  return (
+    <p aria-live="polite" className="flex min-h-6 items-center text-sm text-muted">
+      {!hidden && (loading
+        ? <><Loader2 aria-hidden="true" className="mr-1.5 h-4 w-4 motion-safe:animate-spin text-indigo-600" />Loading {plural}…</>
+        : `${count} ${count === 1 ? noun : plural}`)}
+    </p>
+  );
+}
+
+const STATUS_TONES = {
+  pending: 'bg-indigo-600', submitted: 'bg-indigo-600',
+  approved: 'bg-emerald-700', accepted: 'bg-emerald-700',
+  rejected: 'bg-maroon', withdrawn: 'bg-muted',
+  // Student workflow (Req 6): navy = waiting on someone, green = done, maroon = expired, grey = not started.
+  pending_approval: 'bg-indigo-600', change_request_pending: 'bg-indigo-600', awaiting_payment_choice: 'bg-indigo-600',
+  ready_for_student_review: 'bg-indigo-600', ready_to_process: 'bg-indigo-600', swap_request_open: 'bg-indigo-600',
+  processed: 'bg-emerald-700', schedule_assigned: 'bg-emerald-700', swap_completed: 'bg-emerald-700',
+  deferred_to_next_installment: 'bg-emerald-700', swap_expired: 'bg-maroon',
+  // Schedule templates and offerings.
+  published: 'bg-emerald-700', draft: 'bg-indigo-600',
+  // Financial records.
+  initiated: 'bg-indigo-600', succeeded: 'bg-emerald-700', settled: 'bg-emerald-700', outstanding: 'bg-indigo-600',
+  failed: 'bg-maroon', cancelled: 'bg-muted', refunded: 'bg-muted', voided: 'bg-muted',
+};
+
+// Status as text with a small dot: the word carries the meaning, the dot only helps scanning.
+export function StatusText({ status, label }) {
+  return (
+    <span className="inline-flex items-center gap-2 whitespace-nowrap text-ink">
+      <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${STATUS_TONES[status] || 'bg-muted'}`} />
+      {label}
+    </span>
+  );
+}
+
+const th = 'px-3 py-3 text-left text-sm font-semibold text-indigo-600 first:pl-1 last:pr-1';
+const td = 'px-3 py-4 align-top first:pl-1 last:pr-1';
+
+// rows: [{ id, to, state, student: { name, studentId }, request: { title, detail }, advisor, submitted, status: { value, label }, openLabel }]
+export function RequestTable({ caption, rows, loading, error, onRetry, empty, requestHeading = 'Request', showAdvisor = true }) {
+  if (error) {
+    return (
+      <div role="alert" className="flex flex-wrap items-center gap-x-4 border-y border-rule py-4">
+        <p className="font-semibold text-maroon">{error}</p>
+        {onRetry && <button type="button" onClick={onRetry} className={textLinkClass}>Try again</button>}
+      </div>
+    );
+  }
+  if (loading && !rows.length) {
+    return <div role="status" aria-label="Loading requests" className="space-y-px border-t-2 border-indigo-600">{[0, 1, 2].map((row) => <div key={row} className="h-16 border-b border-rule bg-white/60 motion-safe:animate-pulse" />)}</div>;
+  }
+  return (
+    <div className={`overflow-x-auto transition-opacity ${loading ? 'opacity-60' : ''}`}>
+      <table aria-busy={loading} className="w-full min-w-[44rem] border-t-2 border-indigo-600 text-[15px]">
+        <caption className="sr-only">{caption}</caption>
+        <thead>
+          <tr className="border-b border-[#75818a]">
+            <th scope="col" className={th}>Student</th>
+            <th scope="col" className={th}>{requestHeading}</th>
+            {showAdvisor && <th scope="col" className={th}>Advisor</th>}
+            <th scope="col" className={th}>Submitted</th>
+            <th scope="col" className={th}>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {!rows.length ? (
+            <tr className="border-b border-rule"><td colSpan={showAdvisor ? 5 : 4} className={`${td} text-muted`}>{empty}</td></tr>
+          ) : rows.map((row) => (
+            <tr key={row.id} className="relative border-b border-rule transition-colors hover:bg-white focus-within:bg-white">
+              <td className={`${td} min-w-[11rem]`}>
+                {/* The name link stretches over the whole row, so the row opens the request and keyboard users get one stop per row. */}
+                <Link to={row.to} state={row.state} className="font-semibold text-ink after:absolute after:inset-0 after:content-[''] hover:underline hover:decoration-1 hover:underline-offset-4 focus-visible:outline-none focus-visible:after:outline focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-indigo-600">
+                  {row.student.name}<span className="sr-only">: {row.openLabel || 'open the request'}</span>
+                </Link>
+                <span className="mt-0.5 block text-sm tabular-nums text-muted">{row.student.studentId || 'ID not recorded'}</span>
+              </td>
+              <td className={`${td} min-w-[12rem]`}>
+                <span className="block text-ink">{row.request.title}</span>
+                {row.request.detail && <span className="mt-0.5 block text-sm text-muted">{row.request.detail}</span>}
+              </td>
+              {showAdvisor && <td className={`${td} min-w-[10rem] text-ink`}>{row.advisor || <span className="text-muted">Not recorded</span>}</td>}
+              <td className={`${td} whitespace-nowrap tabular-nums text-ink`}>{row.submitted}</td>
+              <td className={td}><StatusText status={row.status.value} label={row.status.label} /></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+export function Pager({ page, totalPages, onPage, disabled }) {
+  if (!totalPages || totalPages <= 1) return null;
+  return (
+    <nav aria-label="Request pages" className="flex flex-wrap items-center justify-end gap-x-5">
+      <button type="button" disabled={disabled || page <= 1} onClick={() => onPage(page - 1)} className={textLinkClass}>Previous</button>
+      <span className="text-sm tabular-nums text-muted">Page {page} of {totalPages}</span>
+      <button type="button" disabled={disabled || page >= totalPages} onClick={() => onPage(page + 1)} className={textLinkClass}>Next</button>
+    </nav>
+  );
+}

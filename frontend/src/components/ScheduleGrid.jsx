@@ -1,8 +1,9 @@
-import { useMemo, useState } from 'react';
-import Modal from './Modal';
+import { useState } from 'react';
+import Dialog from './ui/Dialog';
 import CourseDetailModal from './CourseDetailModal';
+import './ScheduleGrid.css';
 
-// Modular configuration for major period timings and breaks
+// Modular configuration for class periods by major.
 // eslint-disable-next-line react-refresh/only-export-components
 export const MAJOR_PERIOD_CONFIGS = {
   engineering: {
@@ -15,11 +16,6 @@ export const MAJOR_PERIOD_CONFIGS = {
       { id: 'P4', title: '4th Period', startTime: '13:45', endTime: '15:15' },
       { id: 'P5', title: '5th Period', startTime: '15:45', endTime: '17:15' },
     ],
-    breaks: [
-      { id: 'B1', title: 'Break', startTime: '09:45', endTime: '10:00', afterPeriodIndex: 0 },
-      { id: 'B2', title: 'Break', startTime: '13:15', endTime: '13:45', afterPeriodIndex: 2 },
-      { id: 'B3', title: 'Break', startTime: '15:15', endTime: '15:45', afterPeriodIndex: 3 },
-    ],
   },
   management: {
     id: 'management',
@@ -30,10 +26,6 @@ export const MAJOR_PERIOD_CONFIGS = {
       { id: 'P3', title: '3rd Period', startTime: '12:00', endTime: '13:30' },
       { id: 'P4', title: '4th Period', startTime: '14:00', endTime: '15:30' },
       { id: 'P5', title: '5th Period', startTime: '15:45', endTime: '17:15' },
-    ],
-    breaks: [
-      { id: 'B1', title: 'Break', startTime: '10:00', endTime: '10:15', afterPeriodIndex: 0 },
-      { id: 'B2', title: 'Break', startTime: '13:30', endTime: '14:00', afterPeriodIndex: 2 },
     ],
   },
 };
@@ -54,29 +46,9 @@ const parseTimeToMinutes = (timeStr) => {
   return h * 60 + m;
 };
 
-// Deterministic color palette generator per course
-const generateCourseColor = (courseCode) => {
-  const palette = [
-    { bg: 'bg-indigo-600', hover: 'hover:bg-indigo-700', badge: 'bg-indigo-800' },
-    { bg: 'bg-emerald-600', hover: 'hover:bg-emerald-700', badge: 'bg-emerald-800' },
-    { bg: 'bg-amber-600', hover: 'hover:bg-amber-700', badge: 'bg-amber-800' },
-    { bg: 'bg-rose-600', hover: 'hover:bg-rose-700', badge: 'bg-rose-800' },
-    { bg: 'bg-cyan-600', hover: 'hover:bg-cyan-700', badge: 'bg-cyan-800' },
-    { bg: 'bg-purple-600', hover: 'hover:bg-purple-700', badge: 'bg-purple-800' },
-    { bg: 'bg-teal-600', hover: 'hover:bg-teal-700', badge: 'bg-teal-800' },
-    { bg: 'bg-blue-600', hover: 'hover:bg-blue-700', badge: 'bg-blue-800' },
-  ];
-
-  if (!courseCode) return palette[0];
-  let hash = 0;
-  for (let i = 0; i < courseCode.length; i++) {
-    hash = courseCode.charCodeAt(i) + ((hash << 5) - hash);
-  }
-  return palette[Math.abs(hash) % palette.length];
-};
-
-const ScheduleGrid = ({
+export default function ScheduleGrid({
   events = [],
+  scheduledEvents = events,
   highlightedCourseCode,
   highlightedEvent,
   onEventClick,
@@ -84,211 +56,101 @@ const ScheduleGrid = ({
   fitToWidth = false,
   simplifiedSlots = false,
   compact = false,
-  majorConfig = MAJOR_PERIOD_CONFIGS.engineering
-}) => {
+  majorConfig = MAJOR_PERIOD_CONFIGS.engineering,
+}) {
   const [selectedEvent, setSelectedEvent] = useState(null);
-  const periods = majorConfig.periods;
+  const { periods } = majorConfig;
+  const activeDays = new Set(scheduledEvents.map(({ day }) => day));
+  const coursesBySlot = new Map();
 
-  // Build ordered list of columns (periods + breaks)
-  const columns = useMemo(() => {
-    const cols = [];
-    const periods = majorConfig.periods;
-    const breaks = majorConfig.breaks || [];
-    periods.forEach((period, idx) => {
-      cols.push({ ...period, isBreak: false });
-      const breakAfter = breaks.find((b) => b.afterPeriodIndex === idx);
-      if (breakAfter) {
-        cols.push({ ...breakAfter, isBreak: true });
-      }
-    });
-    return cols;
-  }, [majorConfig]);
-
-  const filteredEvents = events;
-
-  // Calculate which days have no events to mark them as "Days Off"
-  const daysStatus = useMemo(() => {
-    const activeDays = new Set(filteredEvents.map(e => e.day));
-    return DAYS_MAP.map(day => ({
-      ...day,
-      isOff: !activeDays.has(day.code)
-    }));
-  }, [filteredEvents]);
-
-  // Helper to match an event to a period column
-  const getPeriodColumnIndex = (event) => {
+  for (const event of events) {
     const eventStart = parseTimeToMinutes(event.startTime);
-
-    const periodIdx = periods.findIndex((p) => {
-      const pStart = parseTimeToMinutes(p.startTime);
-      const pEnd = parseTimeToMinutes(p.endTime);
-      return Math.abs(eventStart - pStart) <= 15 || (eventStart >= pStart && eventStart < pEnd);
+    const period = periods.find(({ startTime, endTime }) => {
+      const periodStart = parseTimeToMinutes(startTime);
+      return Math.abs(eventStart - periodStart) <= 15
+        || (eventStart >= periodStart && eventStart < parseTimeToMinutes(endTime));
     });
-
-    if (periodIdx === -1) return -1;
-
-    const period = periods[periodIdx];
-    return columns.findIndex((c) => !c.isBreak && c.id === period.id);
-  };
-
-  const handleCardClick = (event) => {
-    if (onEventClick) {
-      onEventClick(event);
-      return;
-    }
-    setSelectedEvent(event);
-  };
+    if (!period) continue;
+    const key = `${event.day}-${period.id}`;
+    const courses = coursesBySlot.get(key) ?? [];
+    courses.push(event);
+    coursesBySlot.set(key, courses);
+  }
 
   return (
-    <div className={`flex flex-col gap-4 w-full pb-4 ${fitToWidth ? 'min-w-0' : 'overflow-x-auto'}`}>
-      {/* Grid Container */}
-      <div
-        className={`schedule-grid grid gap-1 bg-gray-100 p-1.5 rounded-xl border border-gray-200 w-full ${fitToWidth ? '[&>*]:min-w-0 [&>*]:break-words' : ''}`}
-        style={{
-          gridTemplateColumns: `${fitToWidth ? '72px' : '100px'} ${columns
-            .map((c) => (c.isBreak ? (fitToWidth ? '40px' : 'var(--schedule-break-width, 48px)') : (fitToWidth ? 'minmax(0, 1fr)' : 'minmax(var(--schedule-period-min, 150px), 1fr)')))
-            .join(' ')}`,
-          minWidth: fitToWidth ? 0 : 'var(--schedule-min-width, 960px)',
-          gridTemplateRows: `auto repeat(${DAYS_MAP.length}, minmax(${compact ? 56 : 80}px, auto))`,
-        }}
-      >
-        {/* Header Corner */}
-        <div className="bg-white rounded-lg p-2 flex items-center justify-center font-semibold text-xs text-gray-400 border border-gray-100">
-          Day / Period
+    <>
+      <div className="timetable-frame">
+        <p className="timetable-scroll-hint" data-fit={fitToWidth}>Scroll across to see all periods.</p>
+        <div className="timetable-scroll" role="region" aria-label="Weekly timetable" tabIndex={0}>
+          <table className="schedule-grid timetable" data-fit={fitToWidth} data-compact={compact}>
+            <caption className="sr-only">Class times by day and period</caption>
+            <colgroup>
+              <col className="timetable-day" />
+              {periods.map(({ id }) => <col key={id} />)}
+            </colgroup>
+            <thead>
+              <tr>
+                <th scope="col">Day</th>
+                {periods.map((column) => (
+                  <th key={column.id} scope="col">
+                    <span className="timetable-time">{column.startTime}–{column.endTime}</span>
+                    <span className="timetable-period">{column.title}</span>
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {DAYS_MAP.map(({ code, label }) => (
+                <tr key={code}>
+                  <th scope="row">{label}</th>
+                  {activeDays.has(code) ? periods.map((column) => (
+                    <td key={column.id}>
+                      {(coursesBySlot.get(`${code}-${column.id}`) ?? []).map((event, index) => {
+                        const highlighted = onEventClick ? event === highlightedEvent
+                          : Boolean(highlightedCourseCode && event.courseCode === highlightedCourseCode);
+                        const dimmed = Boolean((onEventClick ? highlightedEvent : highlightedCourseCode) && !highlighted);
+                        const type = event.type || event.slotLabel;
+                        const time = `${event.startTime}–${event.endTime}`;
+                        const usesPeriodTime = event.startTime === column.startTime && event.endTime === column.endTime;
+                        return (
+                          <button
+                            type="button"
+                            key={`${event.courseCode}-${index}`}
+                            className="timetable-event"
+                            data-highlighted={highlighted}
+                            data-dimmed={dimmed}
+                            disabled={isEventDisabled?.(event)}
+                            aria-pressed={onEventClick ? highlighted : undefined}
+                            aria-label={`[${event.courseCode || 'Course'}] ${event.courseName || ''}, ${type || 'class'}, ${label}, ${time}${event.room ? `, ${event.room}` : ''}. ${onEventClick ? 'Select for slot-change request' : 'View course details'}`}
+                            onClick={() => onEventClick ? onEventClick(event) : setSelectedEvent(event)}
+                          >
+                            <span className="timetable-course">{event.courseName || event.courseCode}</span>
+                            <span className="timetable-meta">
+                              {[event.courseName && event.courseCode, type, !simplifiedSlots && event.room].filter(Boolean).join(' · ')}
+                            </span>
+                            {!simplifiedSlots && !usesPeriodTime && <span className="timetable-meta">{time}</span>}
+                          </button>
+                        );
+                      })}
+                    </td>
+                  )) : (
+                    <td className="timetable-day-off" colSpan={periods.length}>Day off</td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
-
-        {/* X-Axis Header: Periods & Breaks */}
-        {columns.map((col, idx) => (
-          <div
-            key={idx}
-            className={`rounded-lg ${fitToWidth && col.isBreak ? 'p-0.5' : 'p-2'} text-center flex flex-col justify-center border shadow-2xs ${
-              col.isBreak
-                ? 'bg-gray-50 border-dashed border-gray-200 text-gray-400'
-                : 'bg-white border-gray-100 text-gray-700'
-            }`}
-          >
-            <span className="text-xs font-bold">{col.title}</span>
-            <span className="text-[10px] text-gray-400 font-medium mt-0.5">
-              {col.startTime} - {col.endTime}
-            </span>
-          </div>
-        ))}
-
-        {/* Y-Axis: Days */}
-        {daysStatus.map((dayObj, idx) => (
-          <div
-            key={dayObj.code}
-            className={`rounded-lg px-2 py-3 text-xs font-bold flex items-center justify-center shadow-2xs border transition-colors ${
-              dayObj.isOff 
-                ? 'bg-gray-50 text-gray-400 border-gray-200/60' // Dim the day label if it's a day off
-                : 'bg-white text-gray-700 border-gray-100'
-            }`}
-            style={{ gridRowStart: idx + 2, gridColumnStart: 1 }}
-          >
-            {dayObj.label}
-          </div>
-        ))}
-
-        {/* Empty Cells & Days Off Overlays */}
-        {daysStatus.map((dayObj, dayIdx) => {
-          if (dayObj.isOff) {
-            // Render a single wide block for the Day Off
-            return (
-              <div
-                key={`day-off-${dayIdx}`}
-                className={`rounded-lg bg-gray-50 border-2 border-dashed border-gray-200 flex items-center justify-center ${compact ? 'min-h-14' : 'min-h-[80px]'}`}
-                style={{
-                  gridRowStart: dayIdx + 2,
-                  gridColumnStart: 2,
-                  gridColumnEnd: columns.length + 2,
-                }}
-              >
-                <span className="text-gray-400 font-semibold tracking-[0.2em] uppercase text-sm bg-white/50 px-4 py-1 rounded-full border border-gray-100">
-                  Day Off
-                </span>
-              </div>
-            );
-          }
-
-          // Render normal empty cells for days with events
-          return columns.map((col, colIdx) => (
-            <div
-              key={`${dayIdx}-${colIdx}`}
-              className={`rounded-lg border ${
-                col.isBreak
-                  ? 'bg-gray-100/50 border-dashed border-gray-200/60'
-                  : 'bg-white/60 border-dashed border-gray-200/50'
-              }`}
-              style={{
-                gridRowStart: dayIdx + 2,
-                gridColumnStart: colIdx + 2,
-              }}
-            />
-          ));
-        })}
-
-        {/* Events Overlay */}
-        {filteredEvents.map((event, index) => {
-          const dayIndex = DAYS_MAP.findIndex((d) => d.code === event.day);
-          const colIndex = getPeriodColumnIndex(event);
-
-          if (dayIndex === -1 || colIndex === -1) return null;
-
-          const rowIndex = dayIndex + 2;
-          const color = generateCourseColor(event.courseCode);
-          const highlighted = onEventClick ? event === highlightedEvent : Boolean(highlightedCourseCode && event.courseCode === highlightedCourseCode);
-          const dimmed = onEventClick ? Boolean(highlightedEvent && !highlighted) : Boolean(highlightedCourseCode && event.courseCode !== highlightedCourseCode);
-
-          return (
-            <button
-              type="button"
-              key={`${event.courseCode}-${index}`}
-              onClick={() => handleCardClick(event)}
-              disabled={isEventDisabled?.(event)}
-              aria-pressed={onEventClick ? highlighted : undefined}
-              aria-label={`${event.courseCode}, ${event.courseName || ''}, ${event.type || 'class'}, ${event.day}, ${event.startTime} to ${event.endTime}. ${onEventClick ? 'Select for slot-change request' : 'View course details'}`}
-              style={{
-                gridRowStart: rowIndex,
-                gridRowEnd: rowIndex + 1,
-                gridColumnStart: colIndex + 2,
-                gridColumnEnd: colIndex + 3,
-              }}
-              className={`z-10 m-0.5 p-2 rounded-lg text-left text-white shadow-xs cursor-pointer transition-all duration-150 hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-900 motion-reduce:transition-none flex flex-col justify-between disabled:cursor-not-allowed disabled:saturate-50 ${color.bg} ${color.hover} ${highlighted ? 'ring-2 ring-indigo-950 ring-offset-2' : ''} ${dimmed ? 'opacity-50 hover:opacity-100 focus:opacity-100' : ''}`}
-            >
-              <div className={simplifiedSlots ? 'min-w-0 w-full' : undefined}>
-                <div className={`flex justify-between items-start gap-1 ${simplifiedSlots ? 'flex-col' : fitToWidth ? 'flex-wrap' : ''}`}>
-                  <span className={`min-w-0 font-bold text-[11px] uppercase tracking-wide ${simplifiedSlots ? 'max-w-full truncate' : fitToWidth ? '' : 'truncate'}`}>
-                    {event.courseCode}
-                  </span>
-                  <span className={`shrink-0 text-[9px] px-1 py-0.5 rounded font-semibold ${color.badge}`}>
-                    {event.type ? event.type.toUpperCase() : event.slotLabel}
-                  </span>
-                </div>
-                <p title={simplifiedSlots ? event.courseName : undefined} className={`text-[11px] font-medium opacity-90 mt-0.5 ${simplifiedSlots ? 'truncate' : fitToWidth ? '' : 'line-clamp-1'}`}>
-                  {event.courseName}
-                </p>
-              </div>
-
-              {!simplifiedSlots && <div className="text-[10px] opacity-80 flex flex-wrap justify-between items-center gap-x-2 mt-1.5 pt-1 border-t border-white/20 font-medium">
-                <span className={`min-w-0 ${fitToWidth ? '' : 'truncate'}`}>{event.room}</span>
-                <span className={fitToWidth ? '' : 'whitespace-nowrap'}>
-                  {event.startTime} - {event.endTime}
-                </span>
-              </div>}
-            </button>
-          );
-        })}
       </div>
 
-      <Modal
-        open={!!selectedEvent}
+      <Dialog
+        open={Boolean(selectedEvent)}
         onClose={() => setSelectedEvent(null)}
-        title="Course Details"
+        title={selectedEvent?.courseName || 'Course details'}
+        size="md"
       >
         <CourseDetailModal event={selectedEvent} />
-      </Modal>
-    </div>
+      </Dialog>
+    </>
   );
-};
-
-export default ScheduleGrid;
+}

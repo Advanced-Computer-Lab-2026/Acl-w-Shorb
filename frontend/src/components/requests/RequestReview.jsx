@@ -1,0 +1,212 @@
+// The page for one request, the same for every request type the Coordinator decides on: a record sheet.
+//   header       back link, what is asked (title), who for and its status (one line)
+//   RecordSheet  one white sheet; each RecordRow has a small label on the left (Request, Explanation, Slots,
+//                Courses, Effect, Decision) and its content on the right, with thin rules between rows.
+//                The Decision row is always last, so the sheet reads in the order a decision is made.
+//   History      collapsed, under the sheet
+import { Link } from 'react-router-dom';
+import { ArrowLeft, ArrowRight, Check, ChevronRight, X } from 'lucide-react';
+import { StatusText } from './RequestList';
+import { controlClass, primaryButtonClass, secondaryButtonClass, textLinkClass } from '../ui/oxford';
+import { COORDINATOR_REQUEST_TYPES, requestsPath } from '../../constants/coordinatorRequests';
+import useNextPending from '../../hooks/useNextPending';
+
+export function ReviewBody({ children }) {
+  return <div className="min-w-0 space-y-6">{children}</div>;
+}
+
+// meta: short parts of the line under the title, e.g. ['Omar Zaki', '57-2468'].
+// actions: buttons for the whole page (e.g. Edit), on the title's row beside the status.
+// backState: router state for the back link (e.g. the list's filters and page).
+export function ReviewHeader({ backTo, backLabel = 'Back to requests', backState, title, meta = [], status, actions }) {
+  return (
+    <header className="space-y-4">
+      <Link to={backTo} state={backState} className={textLinkClass}><ArrowLeft aria-hidden="true" className="h-4 w-4" />{backLabel}</Link>
+      {title && (
+        <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
+          <div className="min-w-0">
+            <h1 className="break-words font-serif text-4xl font-semibold leading-tight text-ink">{title}</h1>
+            <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-muted">
+              {meta.filter(Boolean).map((part, index) => (
+                <span key={index} className="tabular-nums">{index > 0 && <span aria-hidden="true" className="mr-3">·</span>}{part}</span>
+              ))}
+            </p>
+          </div>
+          {(status || actions) && (
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pb-0.5">
+              {status && <p className="font-semibold"><span className="sr-only">Status: </span><StatusText status={status.value} label={status.label} /></p>}
+              {actions}
+            </div>
+          )}
+        </div>
+      )}
+    </header>
+  );
+}
+
+export function RecordSheet({ children }) {
+  return <div className="divide-y divide-rule border border-rule bg-white">{children}</div>;
+}
+
+// One row of the sheet: the label column names the part, the content sits to its right (stacked on phones).
+export function RecordRow({ label, children }) {
+  return (
+    <section aria-label={label} className="grid gap-x-8 gap-y-3 px-5 py-5 sm:px-6 md:grid-cols-[9rem_minmax(0,1fr)]">
+      <h2 className="pt-0.5 text-[13px] font-semibold uppercase tracking-[0.08em] text-muted">{label}</h2>
+      <div className="min-w-0 space-y-4">{children}</div>
+    </section>
+  );
+}
+
+// Label-value pairs, aligned in two columns.
+export function Facts({ children }) {
+  // One fixed label width, so the values line up from row to row of the sheet.
+  return <dl className="grid grid-cols-[8rem_minmax(0,1fr)] gap-x-6 gap-y-2.5 sm:grid-cols-[10rem_minmax(0,1fr)]">{children}</dl>;
+}
+
+export function Fact({ label, children }) {
+  return (
+    <div className="contents">
+      <dt className="text-muted">{label}</dt>
+      <dd className="min-w-0 break-words text-ink">{children}</dd>
+    </div>
+  );
+}
+
+// Someone's own words (the advisor's explanation, the student's note); the row label says whose.
+export function Quote({ children }) {
+  return <p className="max-w-prose whitespace-pre-wrap break-words text-ink">{children}</p>;
+}
+
+// Links to the student's record, so the facts can be checked without losing the request.
+export function StudentLinks({ studentId, links = ['profile', 'schedule', 'academic-history'] }) {
+  const labels = { profile: 'Advising profile', schedule: 'Schedule', 'academic-history': 'Academic history', '': 'Student overview' };
+  return (
+    <p className="flex flex-wrap gap-x-6">
+      {links.map((link) => <Link key={link} to={`/students/${studentId}${link ? `/${link}` : ''}`} className={textLinkClass}>{labels[link]}</Link>)}
+    </p>
+  );
+}
+
+// The note for a decision, inside the sheet's Decision row. Whether it is required comes from each type's requirement.
+export function DecisionForm({ note, onNote, noteError, noteRequired, noteMax = 2000, busy, hint }) {
+  const nearLimit = note.length > noteMax - 200;
+  const message = noteError || [noteRequired ? 'Required' : 'Optional', nearLimit && `${note.length}/${noteMax}`].filter(Boolean).join(' · ');
+  return (
+    <div className="max-w-3xl space-y-3">
+      {hint && <p className="text-muted">{hint}</p>}
+      <div>
+        <label htmlFor="decision-note" className="sr-only">Response note</label>
+        <textarea
+          id="decision-note"
+          rows={3}
+          maxLength={noteMax}
+          value={note}
+          disabled={busy}
+          placeholder="Response note"
+          onChange={(event) => onNote(event.target.value)}
+          aria-invalid={Boolean(noteError)}
+          aria-describedby="decision-note-hint"
+          className={`${controlClass(Boolean(noteError))} resize-y py-2.5 leading-6`}
+        />
+        <p id="decision-note-hint" className={`mt-1 text-sm ${noteError ? 'font-semibold text-maroon' : 'text-muted'}`}>{message}</p>
+      </div>
+    </div>
+  );
+}
+
+// Reject / Approve, under the sheet on the page background (see ReviewFooter).
+export function DecisionActions({
+  rejectLabel = 'Reject', approveLabel = 'Approve', onReject, onApprove, busy, approveDisabled, rejectDisabled,
+}) {
+  return (
+    <div className="flex flex-wrap justify-end gap-3">
+      <button type="button" onClick={onReject} disabled={busy || rejectDisabled} className={secondaryButtonClass}><X aria-hidden="true" className="h-4 w-4" />{rejectLabel}</button>
+      <button type="button" onClick={onApprove} disabled={busy || approveDisabled} className={primaryButtonClass}><Check aria-hidden="true" className="h-4 w-4" />{approveLabel}</button>
+    </div>
+  );
+}
+
+// The line under the sheet: History on the left, the decision buttons (while pending) on the right.
+export function ReviewFooter({ history, actions }) {
+  return (
+    // Phones: buttons first, then History. Wider: History on the left, buttons pinned top right.
+    <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
+      <div className="min-w-0 flex-1">{history}</div>
+      {actions && <div className="shrink-0">{actions}</div>}
+    </div>
+  );
+}
+
+// The decision once it is made (by anyone): what happened, their note, who and when.
+export function DecisionRecord({ outcome, by, at, note }) {
+  return (
+    <div className="max-w-prose space-y-2">
+      <p className="font-semibold text-ink">{outcome}</p>
+      {note && <p className="whitespace-pre-wrap break-words text-ink">{note}</p>}
+      {(by || at) && <p className="text-sm text-muted">{[by, at].filter(Boolean).join(' · ')}</p>}
+    </div>
+  );
+}
+
+// Shown right after this Coordinator's decision is saved: what happened and where to go next.
+export function DecisionSaved({ message, type, currentId, listPath }) {
+  const next = useNextPending(type, currentId, true);
+  const label = COORDINATOR_REQUEST_TYPES.find((item) => item.key === type)?.label.toLowerCase() || 'requests';
+  return (
+    <div role="status" className="space-y-1">
+      <p className="font-semibold text-emerald-800">{message || 'Decision saved.'}</p>
+      <p className="flex flex-wrap items-center gap-x-6 text-ink">
+        {next.loading ? <span className="text-muted">Looking for the next request…</span>
+          : next.path ? <Link to={next.path} className={textLinkClass}>Next pending request<ArrowRight aria-hidden="true" className="h-4 w-4" /></Link>
+            : <span className="text-muted">No other {label} are waiting.</span>}
+        <Link to={listPath || requestsPath(type)} className={textLinkClass}>Back to requests</Link>
+      </p>
+    </div>
+  );
+}
+
+// A conflict or failed save, next to the decision.
+export function DecisionProblem({ children }) {
+  if (!children) return null;
+  return <p role="alert" className="font-semibold text-maroon">{children}</p>;
+}
+
+// events: [{ key, title, by, at, note }], oldest first.
+export function HistoryDetails({ events }) {
+  return (
+    <details className="group">
+      <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1.5 text-sm font-semibold text-indigo-600 marker:hidden">
+        <ChevronRight aria-hidden="true" className="h-4 w-4 transition-transform group-open:rotate-90" />
+        History ({events.length})
+      </summary>
+      {events.length ? (
+        <ol className="max-w-3xl divide-y divide-rule">
+          {events.map((event) => (
+            <li key={event.key} className="grid gap-x-6 gap-y-1 py-3 text-[15px] sm:grid-cols-[minmax(0,1fr)_auto]">
+              <p className="text-ink"><span className="font-semibold">{event.title}</span>{event.by && <span className="text-muted"> · {event.by}</span>}</p>
+              <p className="tabular-nums text-muted">{event.at}</p>
+              {event.note && <p className="whitespace-pre-wrap break-words text-ink sm:col-span-2">{event.note}</p>}
+            </li>
+          ))}
+        </ol>
+      ) : <p className="text-muted">No history recorded.</p>}
+    </details>
+  );
+}
+
+export function ReviewLoading({ label = 'Loading the request…' }) {
+  return <p role="status" className="py-8 text-muted">{label}</p>;
+}
+
+// The whole request is unavailable (not found, or failed to load): one heading, the reason, and a way on.
+export function ReviewUnavailable({ backTo, title, message, onRetry }) {
+  return (
+    <div role="alert" className="space-y-3">
+      <ReviewHeader backTo={backTo} />
+      <h1 className="font-serif text-4xl font-semibold text-ink">{title}</h1>
+      <p className="max-w-prose text-muted">{message}</p>
+      {onRetry && <button type="button" onClick={onRetry} className={textLinkClass}>Try again</button>}
+    </div>
+  );
+}

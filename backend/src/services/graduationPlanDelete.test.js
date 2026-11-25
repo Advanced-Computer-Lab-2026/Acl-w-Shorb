@@ -11,7 +11,7 @@ import { deleteGraduationPlan } from './graduationPlanService.js';
 import { connectDb, disconnectDb } from '../controllers/swapRequestTestUtils.js';
 
 const oid = () => new mongoose.Types.ObjectId();
-const advisor = { _id: oid(), role: E.ROLES.ADVISOR, fullName: 'Test Advisor', email: 'test.advisor@guc.edu.eg' };
+const advisor = { _id: oid(), role: E.ROLES.ADVISOR, fullName: 'Test Advisor', email: 'test.advisor@guc.edu.eg', advising: { isMember: true } };
 const other = { _id: oid(), role: E.ROLES.ADVISOR, fullName: 'Other Advisor', email: 'other.advisor@guc.edu.eg' };
 const ids = [];
 

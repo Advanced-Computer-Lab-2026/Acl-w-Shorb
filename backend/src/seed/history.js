@@ -63,9 +63,10 @@ export function buildHistory({ spec, student, courses, current, probationThresho
   const coursesIn = (semester) => courses.filter((c) => c.courseType !== E.COURSE_TYPES.ELECTIVE
     && !c.isBachelorProject
     && c.placements.some((p) => majors.includes(p.major) && p.semester === semester));
-  // Past semesters that have catalogue courses (semester 8 = bachelor project only, so it is skipped).
+  // Past semesters that have catalogue courses (semester 8 = bachelor project only, so it is skipped),
+  // plus any semester a student's own historyCases name (e.g. a bachelor project they passed).
   const pastSemesters = Array.from({ length: spec.currentSemester - 1 }, (_, i) => i + 1)
-    .filter((semester) => coursesIn(semester).length);
+    .filter((semester) => coursesIn(semester).length || (spec.historyCases || []).some((item) => item.semester === semester));
   const lastSemester = pastSemesters[pastSemesters.length - 1];
   const attempts = [];
   const standings = [];

@@ -183,12 +183,13 @@ export default function NotificationsPage() {
       {search && <button type="button" onClick={() => changeSearch('')} disabled={busy} aria-label="Clear search"
         className="absolute right-1 top-1 rounded-lg p-2 text-gray-500 hover:bg-gray-100 focus-visible:outline focus-visible:outline-2 disabled:opacity-60"><X aria-hidden="true" className="h-5 w-5" /></button>}
     </div>
-    <div className="flex items-center justify-between border-b border-gray-200 pb-3">
-      <div className="flex gap-2" role="group" aria-label="Filter notifications">
+    <div className="flex items-end justify-between border-b border-rule">
+      {/* Underline tabs, the same as the coordinator Requests page. */}
+      <div className="flex gap-8" role="group" aria-label="Filter notifications">
         {[['all', 'All'], ['unread', 'Unread'], ['action', 'Action required']].map(([value, label]) => <button key={value} type="button" aria-pressed={activeFilter === value} disabled={busy}
-          onClick={() => filter(value)} className={`rounded-lg px-4 py-2 text-sm font-semibold focus-visible:outline focus-visible:outline-2 disabled:opacity-60 ${activeFilter === value ? 'bg-indigo-100 text-indigo-800' : 'text-gray-600 hover:bg-gray-100'}`}>{label}</button>)}
+          onClick={() => filter(value)} className={`-mb-px border-b-2 px-1 pb-3 pt-2 text-base font-semibold transition-colors disabled:opacity-60 ${activeFilter === value ? 'border-indigo-600 text-indigo-700' : 'border-transparent text-muted hover:border-muted hover:text-ink'}`}>{label}</button>)}
       </div>
-      <p className="text-sm text-gray-600">{unreadCount} unread</p>
+      <p className="pb-3 text-sm text-muted">{unreadCount} unread</p>
     </div>
     {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error} <button type="button" onClick={reload} disabled={busy || loading} className="font-semibold underline">Retry</button></div>}
     {loading && <p role="status" className="flex items-center gap-2 py-6 text-sm text-gray-600"><Loader2 className="h-4 w-4 animate-spin" />Loading notifications…</p>}

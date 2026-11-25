@@ -1,4 +1,5 @@
-// Shell for every logged-in area: sidebar + top bar, with the current page rendered in <Outlet />.
+// Shell for every logged-in area: the full-height sidebar and, beside it, the white top bar (notification bell),
+// with the current page rendered in <Outlet />.
 // Use it as the element of a parent route, e.g. <Route path="/admin" element={<AppLayout />}>.
 import { useEffect, useRef, useState } from 'react';
 import { Outlet } from 'react-router-dom';
@@ -34,25 +35,20 @@ export default function AppLayout({ children }) {
   }, [menuOpen]);
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <div className="sticky top-0 z-30">
-        <TopNav
-          menuOpen={menuOpen}
-          menuButtonRef={menuButtonRef}
-          onToggleMenu={() => setMenuOpen((open) => !open)}
-        />
-        <Sidebar
-          open={menuOpen}
-          onClose={() => setMenuOpen(false)}
-          onNavigate={() => {
-            if (menuOpen && !window.matchMedia('(min-width: 1024px)').matches) {
-              setMenuOpen(false);
-              menuButtonRef.current?.focus();
-            }
-          }}
-        />
-      </div>
+    <div className="app-layout min-h-screen bg-canvas">
+      <Sidebar
+        open={menuOpen}
+        onOpen={() => setMenuOpen(true)}
+        onClose={() => setMenuOpen(false)}
+        onNavigate={() => {
+          if (menuOpen && !window.matchMedia('(min-width: 1024px)').matches) {
+            setMenuOpen(false);
+            menuButtonRef.current?.focus();
+          }
+        }}
+      />
       <div className="lg:pl-20">
+        <TopNav menuOpen={menuOpen} menuButtonRef={menuButtonRef} onOpenMenu={() => setMenuOpen(true)} />
         <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
           {children || <Outlet />}
         </main>

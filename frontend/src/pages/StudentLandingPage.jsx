@@ -58,46 +58,48 @@ function UnreadMessages() {
   return (
     <section aria-labelledby="unread-messages-title">
       <div className="mb-3 flex items-center justify-between gap-4">
-        <h2 id="unread-messages-title" className="text-lg font-bold text-gray-950">Unread messages</h2>
-        <Link to="/notifications" className="inline-flex items-center gap-1.5 text-sm font-semibold text-indigo-700 hover:text-indigo-900">
+        <h2 id="unread-messages-title" className="font-serif text-2xl font-semibold leading-tight text-ink">Unread messages</h2>
+        <Link to="/student/notifications" className="inline-flex items-center gap-1.5 text-sm font-semibold text-indigo-600 underline decoration-1 underline-offset-4 hover:decoration-2">
           View all <ArrowRight aria-hidden="true" className="h-4 w-4" />
         </Link>
       </div>
-      {loading ? (
-        <p role="status" className="flex items-center gap-2 py-6 text-sm text-gray-500">
-          <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin text-indigo-600" /> Loading messages…
-        </p>
-      ) : error ? (
-        <p role="alert" className="border-t border-red-200 py-5 text-sm text-red-700">{error}</p>
-      ) : notifications.length === 0 ? (
-        <div className="flex items-center gap-3 border-t border-gray-200 py-6">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-700">
-            <Bell aria-hidden="true" className="h-4 w-4" />
-          </span>
-          <div>
-            <p className="font-semibold text-gray-950">You’re all caught up</p>
-            <p className="mt-0.5 text-sm text-gray-500">There are no unread messages.</p>
+      <div className="border-t border-gray-200 pt-3">
+        {loading ? (
+          <p role="status" className="flex items-center gap-2 py-3 text-sm text-gray-500">
+            <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin text-indigo-600" /> Loading messages…
+          </p>
+        ) : error ? (
+          <p role="alert" className="text-sm text-red-700">{error}</p>
+        ) : notifications.length === 0 ? (
+          <div className="flex items-center gap-3 py-3">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-700">
+              <Bell aria-hidden="true" className="h-4 w-4" />
+            </span>
+            <div>
+              <p className="font-semibold text-gray-950">You’re all caught up</p>
+              <p className="mt-0.5 text-sm text-gray-500">There are no unread messages.</p>
+            </div>
           </div>
-        </div>
-      ) : (
-        <div className="divide-y divide-gray-200 border-t border-gray-200">
-          {notifications.map((notification) => (
-            <Link
-              key={notification.id}
-              to={notification.link?.startsWith('/') ? notification.link : '/notifications'}
-              className="group block py-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500"
-            >
-              <div className="flex items-start gap-3">
-                <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-indigo-600" aria-label="Unread" />
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold text-gray-950 group-hover:text-indigo-700">{notification.title}</p>
-                  <p className="mt-0.5 line-clamp-1 text-sm text-gray-600">{notification.message}</p>
+        ) : (
+          <div className="divide-y divide-gray-200">
+            {notifications.map((notification) => (
+              <Link
+                key={notification.id}
+                to={notification.link?.startsWith('/') ? notification.link : '/notifications'}
+                className="group block py-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500"
+              >
+                <div className="flex items-start gap-3">
+                  <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-indigo-600" aria-label="Unread" />
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-gray-950 group-hover:text-indigo-700">{notification.title}</p>
+                    <p className="mt-0.5 line-clamp-1 text-sm text-gray-600">{notification.message}</p>
+                  </div>
                 </div>
-              </div>
-            </Link>
-          ))}
-        </div>
-      )}
+              </Link>
+            ))}
+          </div>
+        )}
+      </div>
     </section>
   );
 }
@@ -123,8 +125,8 @@ function UpNext() {
   return (
     <section aria-labelledby="up-next-title" className="border-y border-gray-200 py-5">
       <div className="mb-4 flex items-center justify-between gap-4">
-        <h2 id="up-next-title" className="text-lg font-bold text-gray-950">Up next</h2>
-        <Link to="/student/schedule" className="inline-flex items-center gap-1.5 text-sm font-semibold text-indigo-700 hover:text-indigo-900">
+        <h2 id="up-next-title" className="font-serif text-2xl font-semibold leading-tight text-ink">Up next</h2>
+        <Link to="/student/schedule" className="inline-flex items-center gap-1.5 text-sm font-semibold text-indigo-600 underline decoration-1 underline-offset-4 hover:decoration-2">
           View schedule <ArrowRight aria-hidden="true" className="h-4 w-4" />
         </Link>
       </div>
@@ -191,9 +193,9 @@ export default function StudentLandingPage() {
   ];
 
   return (
-    <div className="mx-auto max-w-6xl space-y-8">
+    <div className="space-y-8">
       <header>
-        <h1 className="text-3xl font-bold tracking-tight text-gray-950">{greeting}, {firstName}</h1>
+        <h1 className="font-serif text-4xl font-semibold text-ink">{greeting}, {firstName}</h1>
         {user?.currentSemester != null && (
           <p className="mt-1 text-sm font-medium text-gray-500">Semester {user.currentSemester}</p>
         )}
@@ -201,10 +203,10 @@ export default function StudentLandingPage() {
 
       <UpNext />
 
-      <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12">
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
         {advising && (
           <div className="lg:col-span-5">
-            <AdvisorCard />
+            <AdvisorCard showHeadingDivider />
           </div>
         )}
         <div className={advising ? 'lg:col-span-7' : 'lg:col-span-12'}>
@@ -212,16 +214,16 @@ export default function StudentLandingPage() {
         </div>
       </div>
 
-      <section aria-labelledby="important-actions-title" className="border-t border-gray-200 pt-6">
-        <h2 id="important-actions-title" className="mb-4 text-lg font-bold text-gray-950">Important actions</h2>
-        <div className="grid grid-cols-1 gap-px overflow-hidden rounded-xl border border-gray-200 bg-gray-200 sm:grid-cols-2 lg:grid-cols-3">
-          {actions.map(({ to, label, icon: Icon }) => (
+      <section aria-labelledby="important-actions-title">
+        <h2 id="important-actions-title" className="mb-3 font-serif text-2xl font-semibold leading-tight text-ink">Important actions</h2>
+        {/* A ruled list like the coordinator Dashboard's Quick access (no card box, no icons). */}
+        <div className="grid grid-cols-1 gap-x-8 border-t border-rule sm:grid-cols-2 lg:grid-cols-3">
+          {actions.map(({ to, label }) => (
             <Link
               key={to}
               to={to}
-              className="group flex min-h-20 items-center gap-3 bg-white px-5 py-4 text-sm font-semibold text-gray-900 transition-colors hover:bg-indigo-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500"
+              className="group flex min-h-14 items-center gap-3 border-b border-rule py-3 text-sm font-semibold text-ink transition-colors hover:bg-white hover:text-indigo-700"
             >
-              <Icon aria-hidden="true" className="h-5 w-5 shrink-0 text-indigo-600" />
               <span className="min-w-0 flex-1">{label}</span>
               <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0 text-gray-400 group-hover:text-indigo-600" />
             </Link>

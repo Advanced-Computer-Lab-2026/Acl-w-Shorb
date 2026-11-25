@@ -1,0 +1,70 @@
+@font-face {
+  font-family: 'Filter Inter';
+  src: url('@fontsource/inter/files/inter-latin-400-normal.woff2') format('woff2');
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Filter Inter';
+  src: url('@fontsource/inter/files/inter-latin-600-normal.woff2') format('woff2');
+  font-weight: 600;
+  font-display: swap;
+}
+
+.filter-bar {
+  container-type: inline-size;
+  min-width: 0;
+  padding: 1rem;
+  border-block: 1px solid #dddcd7;
+  background: #fff;
+  color: #20272e;
+  font: 400 0.875rem/1.4 'Filter Inter', Inter, system-ui, Avenir, Helvetica, Arial, sans-serif;
+}
+
+.filter-bar__fields,
+.filter-bar__criteria {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.filter-bar__criteria {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
+}
+
+@container (min-width: 62rem) {
+  .filter-bar__fields:has(.filter-bar__search + .filter-bar__criteria) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    align-items: start;
+  }
+}
+
+.filter-bar__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1rem;
+  margin-block-start: 0.5rem;
+}
+
+.filter-bar__clear {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  margin-inline-start: auto;
+  border-radius: 0.1875rem;
+  color: #121752;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.filter-bar__clear:hover {
+  color: #0d1140;
+  text-decoration-thickness: 2px;
+}
+
+.filter-bar :focus-visible {
+  outline: 2px solid #121752;
+  outline-offset: 2px;
+}

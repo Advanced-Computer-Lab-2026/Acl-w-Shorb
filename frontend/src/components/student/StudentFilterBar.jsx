@@ -1,8 +1,11 @@
-// Req 8 / Req 52: student directory filters. They combine, live in the URL, and "Reset all filters" (on the
-// page) clears them. Advisors only see advising students, so they get the advising filters only.
+// Req 8 (Coordinator / Administrator) and Req 51-52 (Advisor): search and filters for the student directory.
+// Same layout as the request lists (components/requests/RequestList.jsx): the filter box, then student type as a segmented row under it;
+// search, Advisor, major and semester always visible, every other filter behind "More filters" and shown as a removable chip
+// while that panel is closed. Filters combine, live in the URL, and "Clear filters" clears them and the search.
+// Advisors only see advising students, so they get no type row and only the advising filters (Req 52).
 import { useEffect, useState } from 'react';
 import { userApi } from '../../api/userApi';
-import { inputClass, labelClass } from '../offerings/fieldStyles';
+import { FilterBar, FilterSelect, StatusFilter } from '../requests/RequestList';
 import {
   ADVISING_REASON_LABELS, BLOCKING_STEP_LABELS, NORMAL_WORKFLOW_STATUSES, PENDING_REQUEST_LABELS,
   WORKFLOW_STATUS_LABELS, optionsFrom,
@@ -10,21 +13,12 @@ import {
 
 const MAJORS = [{ value: 'CS', label: 'CS' }, { value: 'DMET', label: 'DMET' }, { value: 'UNDECLARED', label: 'Undeclared' }];
 const SEMESTERS = Array.from({ length: 10 }, (_, i) => ({ value: String(i + 1), label: `Semester ${i + 1}` }));
-
-function Filter({ id, label, value, options, onChange, allLabel = 'All' }) {
-  return (
-    <div className="min-w-0">
-      <label htmlFor={`student-filter-${id}`} className={`${labelClass} mb-1 text-xs`}>{label}</label>
-      <select id={`student-filter-${id}`} value={value || ''} onChange={(e) => onChange(id, e.target.value)} className={inputClass()}>
-        <option value="">{allLabel}</option>
-        {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-      </select>
-    </div>
-  );
-}
+const STANDINGS = [{ value: 'good', label: 'Good standing' }, { value: 'probation', label: 'Probation' }];
+const ACCOUNT_STATUSES = [{ value: 'active', label: 'Active' }, { value: 'inactive', label: 'Inactive' }];
+const TYPES = [{ value: 'all', label: 'All students' }, { value: 'advising', label: 'Advising' }, { value: 'normal', label: 'Normal' }];
 
 /**
- * Advisor dropdown: "My assigned students" (an advisor's own id), the advisors in the advising system
+ * Advisor dropdown: "My assigned students" (an advisor's own id, Req 52), the advisors in the advising system
  * (plus removed ones who still have students, labelled), and Unassigned. The server picks who qualifies.
  */
 function useAdvisorOptions(currentUserId) {
@@ -45,29 +39,65 @@ function useAdvisorOptions(currentUserId) {
 }
 
 export default function StudentFilterBar({
-  filters, updateFilter, advisingOnly = false, currentUserId,
+  filters, updateFilter, advisingOnly = false, currentUserId, search, onSearch, canClear, onClear,
 }) {
   const advisorOptions = useAdvisorOptions(currentUserId);
   const statusKeys = Object.keys(WORKFLOW_STATUS_LABELS).filter((k) => !advisingOnly || !NORMAL_WORKFLOW_STATUSES.includes(k));
 
+  // The filters behind "More filters", in the order they appear (Req 8 and 52 name all of them).
+  // Always visible next to the search and Advisor (the filters used most).
+  const visible = [
+    { id: 'major', label: 'Major', options: MAJORS },
+    ...(!advisingOnly ? [{ id: 'semester', label: 'Semester', options: SEMESTERS }] : []),
+  ];
+  const more = [
+    { id: 'status', label: 'Schedule status', options: optionsFrom(WORKFLOW_STATUS_LABELS, statusKeys) },
+    { id: 'blockingStep', label: 'Blocking step', options: optionsFrom(BLOCKING_STEP_LABELS) },
+    { id: 'pendingRequestType', label: 'Pending request', options: optionsFrom(PENDING_REQUEST_LABELS) },
+    { id: 'advisingReason', label: 'Advising reason', options: optionsFrom(ADVISING_REASON_LABELS) },
+    ...(!advisingOnly ? [
+      { id: 'standing', label: 'Academic standing', options: STANDINGS },
+      { id: 'accountStatus', label: 'Account status', options: ACCOUNT_STATUSES },
+    ] : []),
+  ];
+  const chips = more.filter((filter) => filters[filter.id]).map((filter) => ({
+    key: filter.id,
+    label: `${filter.label}: ${filter.options.find((option) => option.value === filters[filter.id])?.label || filters[filter.id]}`,
+    onRemove: () => updateFilter(filter.id, ''),
+  }));
+
   return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" role="group" aria-label="Student filters">
-      {!advisingOnly && (
-        <Filter id="studentType" label="Student type" value={filters.studentType} onChange={updateFilter} options={[{ value: 'normal', label: 'Normal' }, { value: 'advising', label: 'Advising' }]} />
+    <FilterBar
+      statusBelow
+      status={!advisingOnly && (
+        <StatusFilter label="Student type" options={TYPES} value={filters.studentType || 'all'} onChange={(value) => updateFilter('studentType', value === 'all' ? '' : value)} />
       )}
-      <Filter id="advisor" label="Advisor" value={filters.advisor} onChange={updateFilter} options={advisorOptions} allLabel="All advisors" />
-      <Filter id="major" label="Major" value={filters.major} onChange={updateFilter} options={MAJORS} allLabel="All majors" />
-      <Filter id="advisingReason" label="Advising reason" value={filters.advisingReason} onChange={updateFilter} options={optionsFrom(ADVISING_REASON_LABELS)} />
-      <Filter id="status" label="Schedule status" value={filters.status} onChange={updateFilter} options={optionsFrom(WORKFLOW_STATUS_LABELS, statusKeys)} />
-      <Filter id="pendingRequestType" label="Pending request" value={filters.pendingRequestType} onChange={updateFilter} options={optionsFrom(PENDING_REQUEST_LABELS)} />
-      <Filter id="blockingStep" label="Blocking step" value={filters.blockingStep} onChange={updateFilter} options={optionsFrom(BLOCKING_STEP_LABELS)} />
-      {!advisingOnly && (
-        <>
-          <Filter id="semester" label="Semester" value={filters.semester} onChange={updateFilter} options={SEMESTERS} />
-          <Filter id="standing" label="Academic standing" value={filters.standing} onChange={updateFilter} options={[{ value: 'good', label: 'Good' }, { value: 'probation', label: 'Probation' }]} />
-          <Filter id="accountStatus" label="Account status" value={filters.accountStatus} onChange={updateFilter} options={[{ value: 'active', label: 'Active' }, { value: 'inactive', label: 'Inactive' }]} />
-        </>
-      )}
-    </div>
+      search={{ label: 'Search students', value: search, onChange: onSearch, maxLength: 200, placeholder: 'Student ID (e.g. 64-12345), full name or GUC email' }}
+      advisor={{ value: filters.advisor, onChange: (value) => updateFilter('advisor', value), options: advisorOptions }}
+      fields={visible.map((filter) => (
+        <FilterSelect
+          key={filter.id}
+          label={filter.label}
+          placeholder={filter.id === 'major' ? 'All majors' : 'All semesters'}
+          value={filters[filter.id]}
+          options={filter.options}
+          onChange={(value) => updateFilter(filter.id, value)}
+        />
+      ))}
+      more={more.map((filter) => (
+        <FilterSelect
+          key={filter.id}
+          id={`student-filter-${filter.id}`}
+          label={filter.label}
+          value={filters[filter.id]}
+          options={filter.options}
+          onChange={(value) => updateFilter(filter.id, value)}
+        />
+      ))}
+      moreCount={chips.length}
+      chips={chips}
+      canClear={canClear}
+      onClear={onClear}
+    />
   );
 }

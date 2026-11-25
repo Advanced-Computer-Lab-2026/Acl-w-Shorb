@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Activity, AlertCircle, CheckCircle2, ChevronDown, Download, Filter, Loader2, RotateCcw, Search, UserRound, X } from 'lucide-react';
+import { Download } from 'lucide-react';
 import { scheduleActivityApi } from '../api/scheduleActivityApi';
-import Button from '../components/ui/Button';
-import EmptyState from '../components/ui/EmptyState';
+import DateField from '../components/ui/DateField';
+import { SelectField } from '../components/ui/FormFields';
+import { textLinkClass } from '../components/ui/oxford';
+import { FilterBar, FilterSelect, ResultLine, StatusText } from '../components/requests/RequestList';
 import errorMessage from '../utils/errorMessage';
 
 const dateFormatter = new Intl.DateTimeFormat('en-GB', {
@@ -20,44 +22,39 @@ function actionLabel(action) {
   return action === 'reopened' ? 'Reopened' : 'Processed';
 }
 
-function ActivityTable({ activities }) {
+const th = 'px-3 py-3 text-left text-sm font-semibold text-indigo-600 first:pl-1 last:pr-1';
+const td = 'px-3 py-4 align-top first:pl-1 last:pr-1';
+
+// Same table style as the request and student lists. On a student's record the student column is left out.
+function ActivityTable({ activities, showStudent }) {
   return (
     <div className="overflow-x-auto">
-      <table className="min-w-[760px] w-full text-left">
-        <caption className="sr-only">Schedule processing and reopening history</caption>
-        <thead className="border-b border-gray-200 bg-gray-50 text-xs font-semibold uppercase tracking-wide text-gray-600">
-          <tr>
-            <th scope="col" className="px-5 py-3">Student ID</th>
-            <th scope="col" className="px-5 py-3">Action</th>
-            <th scope="col" className="px-5 py-3">Version</th>
-            <th scope="col" className="px-5 py-3">Staff member</th>
-            <th scope="col" className="px-5 py-3">Date and time</th>
-            <th scope="col" className="px-5 py-3">Reopening reason</th>
+      <table className="w-full min-w-[44rem] border-t-2 border-indigo-600 text-[15px]">
+        <caption className="sr-only">Schedule processing and reopening history, newest first</caption>
+        <thead>
+          <tr className="border-b border-[#75818a]">
+            {showStudent && <th scope="col" className={th}>Student ID</th>}
+            <th scope="col" className={th}>Action</th>
+            <th scope="col" className={th}>Version</th>
+            <th scope="col" className={th}>Staff member</th>
+            <th scope="col" className={th}>Date and time</th>
+            <th scope="col" className={th}>Reopening reason</th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-gray-100 text-sm text-gray-700">
-          {activities.map((activity) => {
-            const reopened = activity.action === 'reopened';
-            return (
-              <tr key={activity.id} className="align-top transition-colors hover:bg-indigo-50/40">
-                <td className="whitespace-nowrap px-5 py-4 font-mono text-xs font-semibold text-gray-900">{activity.studentId}</td>
-                <td className="whitespace-nowrap px-5 py-4">
-                  <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset ${reopened ? 'bg-violet-50 text-violet-700 ring-violet-200' : 'bg-emerald-50 text-emerald-700 ring-emerald-200'}`}>
-                    {reopened ? <RotateCcw aria-hidden="true" className="h-3.5 w-3.5" /> : <CheckCircle2 aria-hidden="true" className="h-3.5 w-3.5" />}
-                    {actionLabel(activity.action)}
-                  </span>
-                </td>
-                <td className="whitespace-nowrap px-5 py-4 font-semibold tabular-nums text-gray-900">v{activity.scheduleVersion}</td>
-                <td className="min-w-52 px-5 py-4">
-                  <p className="font-medium text-gray-900">{activity.staff?.fullName || 'Staff member unavailable'}</p>
-                  <p className="mt-1 break-all text-xs text-gray-500">{activity.staff?.email || 'Email unavailable'}</p>
-                  <p className="mt-1 text-xs capitalize text-gray-500">{activity.staff?.role || 'Role unavailable'}</p>
-                </td>
-                <td className="whitespace-nowrap px-5 py-4 text-gray-600">{formatDate(activity.occurredAt)}</td>
-                <td className="max-w-xs px-5 py-4 leading-5 text-gray-600">{activity.reopeningReason || '—'}</td>
-              </tr>
-            );
-          })}
+        <tbody>
+          {activities.map((activity) => (
+            <tr key={activity.id} className="border-b border-rule">
+              {showStudent && <td className={`${td} whitespace-nowrap tabular-nums text-ink`}>{activity.studentId}</td>}
+              <td className={`${td} whitespace-nowrap`}><StatusText status={activity.action === 'reopened' ? 'pending' : 'processed'} label={actionLabel(activity.action)} /></td>
+              <td className={`${td} whitespace-nowrap tabular-nums text-ink`}>v{activity.scheduleVersion}</td>
+              <td className={`${td} min-w-[11rem]`}>
+                <span className="block text-ink">{activity.staff?.fullName || 'Staff member unavailable'}</span>
+                <span className="block text-sm capitalize text-muted">{activity.staff?.role || 'Role unavailable'}</span>
+              </td>
+              <td className={`${td} whitespace-nowrap tabular-nums text-ink`}>{formatDate(activity.occurredAt)}</td>
+              <td className={`${td} max-w-xs text-ink`}>{activity.reopeningReason || <span className="text-muted">—</span>}</td>
+            </tr>
+          ))}
         </tbody>
       </table>
     </div>
@@ -72,7 +69,6 @@ export default function ScheduleActivityHistoryPage({ studentId = null, studentN
   const [search, setSearch] = useState('');
   const [action, setAction] = useState('');
   const [dateRange, setDateRange] = useState('all');
-  const [customDatesOpen, setCustomDatesOpen] = useState(false);
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [exporting, setExporting] = useState(false);
@@ -93,6 +89,10 @@ export default function ScheduleActivityHistoryPage({ studentId = null, studentN
 
   useEffect(() => {
     const controller = new AbortController();
+    // Deferred so the loading state also shows while filters change (not only on the first load).
+    const timer = setTimeout(() => {
+    setLoading(true);
+    setError('');
     const request = studentId
       ? scheduleActivityApi.getForStudent(studentId, filterParams)
       : scheduleActivityApi.getAll(filterParams);
@@ -107,8 +107,9 @@ export default function ScheduleActivityHistoryPage({ studentId = null, studentN
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);
       });
+    }, 0);
 
-    return () => controller.abort();
+    return () => { clearTimeout(timer); controller.abort(); };
   // Filter state is intentionally part of the request identity so the server returns the
   // same filtered result that the table displays.
   }, [filterParams, studentId, attempt]);
@@ -135,154 +136,62 @@ export default function ScheduleActivityHistoryPage({ studentId = null, studentN
     }
   }
 
-  const title = studentId ? `${studentName || 'Student'} schedule history` : 'Schedule activity history';
-  const description = studentId
-    ? 'Automatically recorded processing and reopening actions for this advising student.'
-    : 'Automatically recorded processing and reopening actions for all advising students.';
+  const exportButton = !loading && !error && (
+    <button type="button" onClick={exportHistory} disabled={exporting} className={textLinkClass}>
+      <Download aria-hidden="true" className="h-4 w-4" />{exporting ? 'Exporting…' : 'Export CSV'}
+    </button>
+  );
+  const filtered = Boolean(search || action || dateRange !== 'all' || from || to);
+  const clearFilters = () => { setAction(''); setSearch(''); setDateRange('all'); setFrom(''); setTo(''); };
 
   return (
-    <div className="space-y-6">
-      <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-gray-900">{title}</h1>
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-gray-600">{description}</p>
+    <section aria-label={studentId ? `${studentName || 'Student'}'s schedule history` : 'Schedule activity'} className="space-y-6">
+      {/* On a student's record the tab names the page, so only the standalone page has a title. */}
+      {!studentId && (
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <h1 className="font-serif text-4xl font-semibold text-ink">Schedule activity</h1>
+          {exportButton}
         </div>
-        {!loading && !error && (
-          <div className="flex items-center gap-4">
-            <p className="text-sm text-gray-500">{activities.length} {activities.length === 1 ? 'entry' : 'entries'}</p>
-            <Button variant="secondary" icon={Download} loading={exporting} loadingText="Exporting…" onClick={exportHistory}>Export CSV</Button>
-          </div>
-        )}
-      </header>
-
-      <section aria-labelledby="history-filters-title" className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <Filter aria-hidden="true" className="h-4 w-4 text-indigo-600" />
-            <h2 id="history-filters-title" className="text-sm font-semibold text-gray-900">Refine history</h2>
-          </div>
-          {(search || action || dateRange !== 'all' || from || to) && (
-            <button
-              type="button"
-              onClick={() => {
-                setAction('');
-                setSearch('');
-                setDateRange('all');
-                setFrom('');
-                setTo('');
-                setCustomDatesOpen(false);
-              }}
-              className="inline-flex items-center gap-1 rounded text-sm font-medium text-gray-600 hover:text-gray-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
-            >
-              <X aria-hidden="true" className="h-4 w-4" />Clear filters
-            </button>
-          )}
-        </div>
-        <div className="mt-4 grid gap-4 sm:grid-cols-3">
-          <label className="block text-sm font-medium text-gray-700">
-            <span className="mb-1.5 block">Search</span>
-            <span className="relative block">
-              <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
-              <input
-                type="search"
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder="Student ID or staff"
-                className="block w-full rounded-lg border border-gray-300 bg-white py-2.5 pl-9 pr-3 text-sm text-gray-900 placeholder:text-gray-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200"
-              />
-            </span>
-          </label>
-          <label className="block text-sm font-medium text-gray-700">
-            <span className="mb-1.5 block">Action</span>
-            <select
-              value={action}
-              onChange={(event) => setAction(event.target.value)}
-              className="block w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200"
-            >
-              <option value="">All actions</option>
-              <option value="processed">Processed</option>
-              <option value="reopened">Reopened</option>
-            </select>
-          </label>
-          <label className="block text-sm font-medium text-gray-700">
-            <span className="mb-1.5 block">Date range</span>
-            <select
-              value={dateRange}
-              onChange={(event) => {
-                setDateRange(event.target.value);
-                if (event.target.value === 'custom') setCustomDatesOpen(true);
-              }}
-              className="block w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200"
-            >
-              <option value="all">All time</option>
-              <option value="7">Last 7 days</option>
-              <option value="30">Last 30 days</option>
-              <option value="90">Last 90 days</option>
-              <option value="custom">Custom range</option>
-            </select>
-          </label>
-        </div>
-        {dateRange === 'custom' && (
-          <div className="mt-4 border-t border-gray-100 pt-4">
-            <button
-              type="button"
-              onClick={() => setCustomDatesOpen((open) => !open)}
-              className="inline-flex items-center gap-2 text-sm font-semibold text-indigo-700 hover:text-indigo-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
-              aria-expanded={customDatesOpen}
-            >
-              <ChevronDown aria-hidden="true" className={`h-4 w-4 transition-transform ${customDatesOpen ? 'rotate-180' : ''}`} />
-              Choose custom dates
-            </button>
-            {customDatesOpen && (
-              <div className="mt-3 grid gap-4 sm:grid-cols-2">
-                <label className="block text-sm font-medium text-gray-700">
-                  <span className="mb-1.5 block">From</span>
-                  <input type="date" value={from} onChange={(event) => setFrom(event.target.value)} className="block w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200" />
-                </label>
-                <label className="block text-sm font-medium text-gray-700">
-                  <span className="mb-1.5 block">To</span>
-                  <input type="date" value={to} onChange={(event) => setTo(event.target.value)} className="block w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200" />
-                </label>
-              </div>
-            )}
-          </div>
-        )}
-      </section>
-      {exportError && <p role="alert" className="text-sm text-red-700">{exportError}</p>}
-
-      {loading ? (
-        <div role="status" className="flex min-h-64 items-center justify-center gap-3 rounded-2xl border border-gray-200 bg-white text-sm text-gray-600">
-          <Loader2 aria-hidden="true" className="h-5 w-5 animate-spin text-indigo-600" />Loading schedule history…
-        </div>
-      ) : error ? (
-        <div role="alert" className="flex flex-col gap-4 rounded-2xl border border-red-200 bg-red-50 p-5 text-red-800 sm:flex-row sm:items-center">
-          <div className="flex flex-1 items-start gap-3">
-            <AlertCircle aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0" />
-            <p className="text-sm">{error}</p>
-          </div>
-          <Button
-            variant="secondary"
-            icon={Activity}
-            onClick={() => {
-              setLoading(true);
-              setError('');
-              setAttempt((value) => value + 1);
-            }}
-          >
-            Try again
-          </Button>
-        </div>
-      ) : activities.length === 0 ? (
-        <EmptyState
-          icon={UserRound}
-          title="No schedule activity yet"
-          description={studentId ? 'Processing and reopening actions for this student will appear here automatically.' : 'Processing and reopening actions will appear here automatically.'}
-        />
-      ) : (
-        <section className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm" aria-label="Schedule activity entries">
-          <ActivityTable activities={activities} />
-        </section>
       )}
-    </div>
+
+      <FilterBar
+        label="Schedule history filters"
+        search={{ label: 'Search', value: search, onChange: setSearch, placeholder: studentId ? 'Staff name or email' : 'Student ID or staff' }}
+        fields={<>
+          <FilterSelect label="Action" placeholder="All actions" value={action} onChange={setAction} options={[{ value: 'processed', label: 'Processed' }, { value: 'reopened', label: 'Reopened' }]} />
+          <SelectField
+            appearance="filter"
+            label="Date range"
+            value={dateRange}
+            onChange={setDateRange}
+            options={[{ value: 'all', label: 'All time' }, { value: '7', label: 'Last 7 days' }, { value: '30', label: 'Last 30 days' }, { value: '90', label: 'Last 90 days' }, { value: 'custom', label: 'Custom range' }]}
+          />
+          {dateRange === 'custom' && <>
+            <DateField label="From" value={from} onChange={setFrom} />
+            <DateField label="To" value={to} onChange={setTo} />
+          </>}
+        </>}
+        canClear={filtered}
+        onClear={clearFilters}
+      />
+      {exportError && <p role="alert" className="font-semibold text-maroon">{exportError}</p>}
+
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-x-4">
+          <ResultLine loading={loading} count={activities.length} noun="entry" plural="entries" hidden={Boolean(error)} />
+          {studentId && exportButton}
+        </div>
+        {error ? (
+          <div role="alert" className="flex flex-wrap items-center gap-x-4 border-y border-rule py-4">
+            <p className="font-semibold text-maroon">{error}</p>
+            <button type="button" className={textLinkClass} onClick={() => { setLoading(true); setError(''); setAttempt((value) => value + 1); }}>Try again</button>
+          </div>
+        ) : !loading && activities.length === 0 ? (
+          <p className="border-y border-rule py-4 text-muted">{filtered ? 'No entries match these filters.' : studentId ? 'No processing or reopening yet for this student.' : 'No processing or reopening yet.'}</p>
+        ) : (
+          <div className={loading ? 'opacity-60' : ''}><ActivityTable activities={activities} showStudent={!studentId} /></div>
+        )}
+      </div>
+    </section>
   );
 }
