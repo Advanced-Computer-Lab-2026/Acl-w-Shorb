@@ -159,7 +159,9 @@ function ExistingSetup({ id, step }) {
       const saved = await handle.save();
       setLeaving(false);
       if (!saved) return;
-      message = message || `${steps[index].label} saved.`;
+      // A step may return its own message (e.g. which classes were deleted along with it).
+      if (typeof saved === 'string') message = `${saved}.`;
+      else message = message || `${steps[index].label} saved.`;
     }
     // Within the setup the page stays mounted, so the message is set here; other pages read it from the state.
     if (to.startsWith(setupPath(id))) {
