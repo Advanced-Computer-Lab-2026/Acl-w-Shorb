@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import PaperPlaneArtwork from '../PaperPlaneArtwork';
 
 const home = { x: 105, y: 245 };
 const restAngle = -25;
@@ -257,9 +258,7 @@ export default function Slingshot() {
           <g className="sling-plane sling-grab" transform={`translate(${home.x} ${home.y}) rotate(${restAngle})`} strokeWidth="1.8">
             <g transform={`scale(${artworkScale})`}>
               <rect x="-44" y="-31" width="118" height="59" rx="12" fill="transparent" stroke="none" />
-              <path d="M-36 -23 L66 0 L-24 20 L-12 4 Z" fill="white" />
-              <path d="M-36 -23 L0 0 L66 0 L-12 4 Z" fill="#e0e6f1" />
-              <path d="M-12 4 L-24 20 L0 0 L66 0 Z" fill="#b1bdd3" />
+              <PaperPlaneArtwork />
             </g>
           </g>
           <line className="sling-band sling-grab" x1={frontAnchor.x} y1={frontAnchor.y} x2={home.x} y2={home.y} strokeWidth="3" />
