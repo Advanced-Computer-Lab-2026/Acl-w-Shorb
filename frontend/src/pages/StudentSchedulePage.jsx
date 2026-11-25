@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { scheduleApi } from '../api/scheduleApi';
 import ScheduleGrid from '../components/ScheduleGrid';
 import PrintButton from '../components/PrintButton';
 import CalendarSync from '../components/student/CalendarSync';
 import BackLink from '../components/ui/BackLink';
+import { SCHEDULE_STATES } from '../constants/student';
 import errorMessage from '../utils/errorMessage';
 import './RecordView.css';
 import './StudentSchedulePage.css';
@@ -80,7 +82,10 @@ export default function StudentSchedulePage() {
                 </div>
               )}
               <div className="ml-auto flex flex-wrap items-start gap-x-5 gap-y-2">
-                {schedule?.state === 'processed' ? (
+                {schedule?.kind === 'advising' && schedule.state === SCHEDULE_STATES.READY_FOR_REVIEW && (
+                  <Link className="record-action" to="/student/slot-changes/new?compose=1">Request a slot change</Link>
+                )}
+                {schedule?.state === SCHEDULE_STATES.PROCESSED ? (
                   <PrintButton targetRef={scheduleRef} documentTitle="My_Weekly_Schedule" />
                 ) : events.length > 0 && (
                   <p className="record-muted flex min-h-11 items-center text-sm">Printing is available after your schedule is processed.</p>

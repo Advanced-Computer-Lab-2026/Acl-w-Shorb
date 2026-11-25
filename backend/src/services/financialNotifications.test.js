@@ -137,5 +137,5 @@ test('revoked extra hours notify students about automatically rejected pending s
   assert.equal(notice.type, 'slot_change_decided');
   assert.equal(notice.recipient, studentId);
   assert.match(notice.message, /CSEN 915.*rejected automatically.*revoked/);
-  assert.equal(notice.link, '/student/slot-changes/new');
+  assert.equal(notice.link, '/student/slot-changes/new?tab=history');
 });
