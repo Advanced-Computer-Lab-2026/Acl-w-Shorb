@@ -7,6 +7,7 @@ import { Search } from 'lucide-react';
 import { courseOfferingApi } from '../../../api/courseOfferingApi';
 import errorMessage, { toProblem } from '../../../utils/errorMessage';
 import { ProblemText } from '../../ui/ProblemAlert';
+import ButtonWithBlockers from '../../ui/ButtonWithBlockers';
 import { SLOT_TYPES, SLOT_TYPE_LABELS } from '../../../constants/courseOfferings';
 import { controlClass, fieldLabelClass, textLinkClass } from '../../ui/oxford';
 import { StepFooter, StepHeading } from '../../ui/StepRail';
@@ -43,10 +44,10 @@ export function CourseSummaryStep({ offering, onDelete }) {
       <StepHeading title="Course">The course and term can&apos;t change once the draft exists.</StepHeading>
       <CourseFacts offering={offering} />
       {onDelete && (
-        <p className="text-muted">
-          Offering the wrong course?{' '}
-          <button type="button" onClick={onDelete} className={textLinkClass.replace('text-indigo-600', 'text-maroon')}>Delete this draft</button>
-        </p>
+        <div className="flex flex-wrap items-center gap-2 text-muted">
+          <span>Offering the wrong course?</span>
+          <ButtonWithBlockers blockers={offering.deleteBlockers} blockedAction="delete" onClick={onDelete} className={textLinkClass.replace('text-indigo-600', 'text-maroon')} destructiveLink>Delete this draft</ButtonWithBlockers>
+        </div>
       )}
     </div>
   );

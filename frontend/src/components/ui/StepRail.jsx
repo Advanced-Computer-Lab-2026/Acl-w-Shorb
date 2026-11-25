@@ -4,6 +4,7 @@
 //   vertical    a list (narrow screens, inside the "Step 3 of 7" disclosure)
 import { ArrowLeft, ArrowRight, Check } from 'lucide-react';
 import { primaryButtonClass, secondaryButtonClass, textLinkClass } from './oxford';
+import ButtonWithBlockers from './ButtonWithBlockers';
 import './StepRail.css';
 
 const statusOf = (step) => (step.attention ? 'Needs fixing' : step.done ? 'Done' : 'Not done yet');
@@ -135,7 +136,7 @@ export function StepNavigation({ steps, current, onSelect, disabled, slidingIndi
 // on the right. The draft keeps whatever was saved.
 export function StepFooter({
   onBack, backLabel, onExit, exitLabel = 'Save and exit', onContinue, continueLabel = 'Save and continue',
-  continueDisabled = false, busy, busyLabel = 'Saving…', primary = true, arrow = true, note,
+  continueDisabled = false, continueBlockers, continueBlockedAction, busy, busyLabel = 'Saving…', primary = true, arrow = true, note,
 }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-t border-rule pt-6">
@@ -150,10 +151,10 @@ export function StepFooter({
         {note && <p className="text-sm text-muted">{note}</p>}
         {onExit && <button type="button" onClick={onExit} disabled={busy} className={textLinkClass}>{exitLabel}</button>}
         {onContinue && (
-          <button type="button" onClick={onContinue} disabled={busy || continueDisabled} className={primary ? primaryButtonClass : secondaryButtonClass}>
+          <ButtonWithBlockers blockers={continueBlockers} blockedAction={continueBlockedAction} onClick={onContinue} disabled={busy || continueDisabled} className={primary ? primaryButtonClass : secondaryButtonClass}>
             {busy ? busyLabel : continueLabel}
             {!busy && arrow && <ArrowRight aria-hidden="true" className="h-4 w-4" />}
-          </button>
+          </ButtonWithBlockers>
         )}
       </div>
     </div>

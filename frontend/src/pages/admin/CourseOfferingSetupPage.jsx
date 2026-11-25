@@ -9,6 +9,7 @@ import {
 } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
+import TransientStatus from '../../components/ui/TransientStatus';
 import { ProblemText } from '../../components/ui/ProblemAlert';
 import { StepFooter, StepNavigation } from '../../components/ui/StepRail';
 import CourseStep, { CourseSummaryStep } from '../../components/offerings/setup/CourseStep';
@@ -174,6 +175,7 @@ function ExistingSetup({ id, step }) {
   const onSaved = async () => { await reload(); };
 
   const setPublished = async (publish) => {
+    if (publishing || (!publish && offering.unpublishBlockers?.length)) return;
     setPublishing(true);
     setPublishProblem(null);
     try {
@@ -183,18 +185,20 @@ function ExistingSetup({ id, step }) {
       setNotice(message);
     } catch (err) {
       setPublishProblem(toProblem(err, `Could not ${publish ? 'publish' : 'unpublish'} the offering.`));
-      reload();
+      await reload();
     } finally {
       setPublishing(false);
     }
   };
 
   const deleteDraft = async () => {
+    if (deleting.loading || offering.deleteBlockers?.length) return;
     setDeleting((d) => ({ ...d, loading: true, problem: null }));
     try {
       const { message } = await courseOfferingApi.remove(id);
       navigate(backTo, { state: { flash: message } });
     } catch (err) {
+      await reload();
       setDeleting({ open: true, loading: false, problem: toProblem(err, 'Could not delete the draft.') });
     }
   };
@@ -227,6 +231,8 @@ function ExistingSetup({ id, step }) {
         onContinue={() => setPublished(!published)}
         continueLabel={published ? 'Unpublish' : 'Publish'}
         continueDisabled={blocked}
+        continueBlockers={published ? offering.unpublishBlockers : undefined}
+        continueBlockedAction="unpublish"
         busy={publishing}
         busyLabel={published ? 'Unpublishing…' : 'Publishing…'}
         primary={!published}
@@ -259,22 +265,24 @@ function ExistingSetup({ id, step }) {
       <div className="space-y-10">
         <StepNavigation steps={steps} current={current} onSelect={goStep} disabled={leaving} />
         <section aria-labelledby="step-heading" className="min-w-0 space-y-6">
-          {notice && <p role="status" className="font-semibold text-emerald-800">{notice}</p>}
+          {notice && <TransientStatus message={notice} onDismiss={setNotice} />}
           {content}
           <div className="pt-4">{footer}</div>
         </section>
       </div>
 
       <ConfirmDialog
+        compact
         open={deleting.open}
-        title={`Delete the ${offering.courseCode} draft?`}
+        title={`Delete ${offering.courseCode} from ${offering.term.name}?`}
         confirmLabel="Delete draft"
         loading={deleting.loading}
+        confirmDisabled={Boolean(offering.deleteBlockers?.length)}
         error={deleting.problem && <ProblemText problem={deleting.problem} />}
         onConfirm={deleteDraft}
         onCancel={() => setDeleting({ open: false, loading: false, problem: null })}
       >
-        {offering.sections.length ? `Its ${offering.sections.length} group${offering.sections.length === 1 ? '' : 's'} go with it. ` : ''}This can&apos;t be undone.
+        This action is irreversible.
       </ConfirmDialog>
     </div>
   );

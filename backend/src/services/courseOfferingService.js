@@ -622,7 +622,7 @@ async function assertNoTimetableClashes(section, meetings) {
  *   sectionIds:  slots to check
  *   offeringId:  also count schedule items / template entries pointing at the offering itself
  *   publishedTemplatesOnly: unpublishing only cares about templates students can be assigned from
- * Returns { schedules: [{ studentId, state }], templates: [name], pendingSlotChanges: n, assignedStudents: n }.
+ * Returns schedule references, matching template names, published template names, and usage counts.
  */
 export async function findUsage({ sectionIds = [], offeringId, publishedTemplatesOnly = false }) {
   const sectionOr = SECTION_REF_PATHS.map((t) => ({ [`sections.${t}`]: { $in: sectionIds } }));
@@ -634,7 +634,7 @@ export async function findUsage({ sectionIds = [], offeringId, publishedTemplate
 
   const [schedules, templates, pendingSlotChanges, assigned] = await Promise.all([
     Schedule.find({ items: { $elemMatch: itemMatch } }).select('studentId state').lean(),
-    ScheduleGroup.find(templateFilter).select('major semester groupNumber label').lean(),
+    ScheduleGroup.find(templateFilter).select('major semester groupNumber label status').lean(),
     SlotChangeRequest.countDocuments({
       status: E.SLOT_CHANGE_STATUS.PENDING,
       $or: [{ currentSection: { $in: sectionIds } }, { approvedSection: { $in: sectionIds } }],
@@ -644,30 +644,43 @@ export async function findUsage({ sectionIds = [], offeringId, publishedTemplate
       { $group: { _id: null, total: { $sum: '$assignedCount' } } },
     ]),
   ]);
+  const templateName = (t) => t.label || `${t.major} semester ${t.semester} group ${t.groupNumber}`;
   return {
     schedules: schedules.map((s) => ({ studentId: s.studentId, state: s.state })),
-    templates: templates.map((t) => t.label || `${t.major} semester ${t.semester} group ${t.groupNumber}`),
+    templates: templates.map(templateName),
+    publishedTemplates: templates.filter((t) => t.status === E.PUBLICATION_STATUS.PUBLISHED).map(templateName),
     pendingSlotChanges,
     assignedStudents: assigned[0]?.total || 0,
   };
 }
 
 /** Human-readable reasons from findUsage(); empty when nothing blocks. */
-function usageReasons(usage, { countAssigned = true } = {}) {
+function usageReasons(usage, { countAssigned = true, includeReferences = true } = {}) {
   const reasons = [];
   if (countAssigned && usage.assignedStudents) {
     reasons.push(`${usage.assignedStudents} student seat${usage.assignedStudents === 1 ? ' is' : 's are'} assigned; move or remove those students first`);
   }
   if (usage.schedules.length) {
-    reasons.push(`used by ${usage.schedules.length} student schedule${usage.schedules.length === 1 ? '' : 's'} (${namesList(usage.schedules.map((s) => s.studentId))})`);
+    const references = includeReferences ? ` (${namesList(usage.schedules.map((s) => s.studentId))})` : '';
+    reasons.push(`used by ${usage.schedules.length} student schedule${usage.schedules.length === 1 ? '' : 's'}${references}`);
   }
   if (usage.templates.length) {
-    reasons.push(`used by ${usage.templates.length} schedule template${usage.templates.length === 1 ? '' : 's'} (${namesList(usage.templates)})`);
+    const references = includeReferences ? ` (${namesList(usage.templates)})` : '';
+    reasons.push(`used by ${usage.templates.length} schedule template${usage.templates.length === 1 ? '' : 's'}${references}`);
   }
   if (usage.pendingSlotChanges) {
     reasons.push(`${usage.pendingSlotChanges} pending slot-change request${usage.pendingSlotChanges === 1 ? '' : 's'} refer${usage.pendingSlotChanges === 1 ? 's' : ''} to it`);
   }
   return reasons;
+}
+
+function unpublishUsage(usage, options) {
+  const completed = usage.schedules.filter((s) => s.state !== E.SCHEDULE_STATES.DRAFT);
+  const problems = usageReasons({ ...usage, schedules: completed }, { ...options, countAssigned: false });
+  if (usage.assignedStudents && !completed.length) {
+    problems.push(`${usage.assignedStudents} student seat${usage.assignedStudents === 1 ? ' is' : 's are'} still assigned`);
+  }
+  return { problems, draftSchedules: usage.schedules.length - completed.length };
 }
 
 /* ------------------------------------------------------------------ */
@@ -775,6 +788,10 @@ export async function getOfferingDetails(offeringId) {
     termSlots(termId, { excludeOffering: offering._id }),
   ]);
   const sections = sortSections(rawSections);
+  const termEnded = isTermEnded(offering.term);
+  const endedReasons = termEnded ? [`${offering.term.name} has ended`] : [];
+  const usage = termEnded ? null : await findUsage({ sectionIds: sections.map((s) => s._id), offeringId: offering._id });
+  const detailReasons = { includeReferences: false };
 
   const own = sections.map((s) => toSlot(s, offering.courseCode, offering.instructors));
   const conflicts = findResourceConflicts(own, others);
@@ -797,7 +814,11 @@ export async function getOfferingDetails(offeringId) {
     conflicts,
     warnings,
     taggableCohorts: taggableCohorts(offering.eligibleGroups), // Reqs 28-30: study-group tags on slots
-    termEnded: isTermEnded(offering.term), // ended terms are read-only (see assertTermOpen)
+    termEnded, // ended terms are read-only (see assertTermOpen)
+    deleteBlockers: usage ? usageReasons(usage, detailReasons) : endedReasons,
+    unpublishBlockers: offering.status === E.PUBLICATION_STATUS.PUBLISHED
+      ? (usage ? unpublishUsage({ ...usage, templates: usage.publishedTemplates }, detailReasons).problems : endedReasons)
+      : [],
   };
 }
 
@@ -1186,18 +1207,13 @@ async function unpublishOne(offering, user) {
   if (offering.status !== E.PUBLICATION_STATUS.PUBLISHED) return notPublished;
   const sectionIds = await Section.find({ offering: offering._id }).distinct('_id');
   const usage = await findUsage({ sectionIds, offeringId: offering._id, publishedTemplatesOnly: true });
-  const completed = usage.schedules.filter((s) => s.state !== E.SCHEDULE_STATES.DRAFT);
-  const draftSchedules = usage.schedules.length - completed.length;
-  const reasons = usageReasons({ ...usage, schedules: completed }, { countAssigned: false });
-  if (usage.assignedStudents && !completed.length) {
-    reasons.push(`${usage.assignedStudents} student seat${usage.assignedStudents === 1 ? ' is' : 's are'} still assigned`);
-  }
-  if (reasons.length) return { problems: reasons, draftSchedules };
+  const eligibility = unpublishUsage(usage);
+  if (eligibility.problems.length) return eligibility;
   const updated = await CourseOffering.findOneAndUpdate(
     { _id: offering._id, status: E.PUBLICATION_STATUS.PUBLISHED },
     { $set: { status: E.PUBLICATION_STATUS.DRAFT, updatedBy: user._id }, $unset: { publishedAt: 1, publishedBy: 1 } },
   );
-  return updated ? { problems: [], draftSchedules } : notPublished;
+  return updated ? eligibility : notPublished;
 }
 
 /** Tells the Administrator which Advisor drafts still list an offering they just unpublished. */
