@@ -16,6 +16,12 @@ export const termApi = {
     return data;
   },
 
+  /** A term by id, with its advising and swap deadlines. */
+  async getById(id) {
+    const { data } = await api.get(`${base}/${id}`);
+    return data;
+  },
+
   /** body: { academicYear, season, termStart, termEnd, teachingStart, teachingEnd, advisingDeadline, swapDeadline, installment?, isCurrent? } */
   async create(body) {
     const { data } = await api.post(base, body);

@@ -14,7 +14,7 @@ import ConfirmDialog from '../../components/ui/ConfirmDialog';
 import ProblemAlert, { ProblemText } from '../../components/ui/ProblemAlert';
 import { SelectField } from '../../components/ui/FormFields';
 import { inputClass } from '../../components/offerings/fieldStyles';
-import { PlanStatusBadge } from '../../components/graduation/StatusBadges';
+import { DecisionBadge, PlanStatusBadge } from '../../components/graduation/StatusBadges';
 import ExitExamRequestDialog from '../../components/graduation/ExitExamRequestDialog';
 import { buildPlanBody, hoursByTerm, initialAssignments } from '../../components/graduation/planForm';
 import { graduationPlanApi } from '../../api/graduationPlanApi';
@@ -90,13 +90,21 @@ function Editor({ planId, studentId }) {
   }
 
   const terms = data.terms;
-  const readOnly = Boolean(plan) && plan.status !== 'draft';
+  // An Advisor removed from the advising system can still open their plans, but not change them.
+  const locked = data.canEdit === false;
+  const readOnly = (Boolean(plan) && plan.status !== 'draft') || locked;
+  const exitRequests = data.exitExamRequests ?? [];
   const exitChoice = data.approvedExitExams.find((e) => e.requestId === exitId);
   const toAssign = data.remainingCourses.filter((c) => c.courseId !== exitChoice?.courseId);
   const used = hoursByTerm(toAssign, assign);
   const unassigned = toAssign.filter((c) => !assign[c.courseId]);
   const failed = data.remainingCourses.filter((c) => c.isFailed);
+  const pendingExit = failed.length === 1 && exitRequests.find((r) => r.status === 'pending' && r.courseCode === failed[0].code);
 
+  // After an exit-exam request is sent, reload so the pending request shows and the button goes away.
+  const reloadPlanning = async () => {
+    try { setData(await graduationPlanApi.planning(data.student.id)); } catch { /* keep the current data */ }
+  };
   const pickTerm = (courseId, key) => setAssign((a) => {
     const next = { ...a };
     if (key) next[courseId] = key; else delete next[courseId];
@@ -155,7 +163,7 @@ function Editor({ planId, studentId }) {
       description={`${student.studentId} · Semester ${student.currentSemester} · ${STANDING_LABELS[student.standing] ?? student.standing}`}
       backTo="/advisor/graduation-plans"
       backLabel="Back to graduation plans"
-      actions={readOnly ? <PlanStatusBadge status={plan.status} /> : (
+      actions={readOnly ? (plan ? <PlanStatusBadge status={plan.status} /> : null) : (
         <>
           <Button variant="secondary" onClick={saveDraft} loading={busy === 'save'} disabled={Boolean(busy)}>Save draft</Button>
           <Button onClick={() => { setProblem(null); setDialog('submit'); }} disabled={Boolean(busy)}>Submit plan</Button>
@@ -164,13 +172,18 @@ function Editor({ planId, studentId }) {
     >
       <Alert variant="success">{flash}</Alert>
       {!dialog && <ProblemAlert problem={problem} />}
-      {readOnly && plan.status === 'accepted' && (
+      {locked && (
+        <Alert variant="notice">
+          You are not in the advising system, so you can view this graduation plan but not create, change, submit or delete it, or request an exit exam.
+        </Alert>
+      )}
+      {readOnly && plan?.status === 'accepted' && (
         <Alert variant="success">
           Accepted by {plan.decision?.decidedBy?.fullName || 'the Coordinator'} on {formatDate(plan.decision?.decidedAt)}. The student can now see this plan.
           {plan.decision?.note ? ` Note: ${plan.decision.note}` : ''}
         </Alert>
       )}
-      {readOnly && plan.status !== 'accepted' && (
+      {readOnly && plan && !['accepted', 'draft'].includes(plan.status) && (
         <Alert variant="notice">
           This plan is {plan.status}{plan.submittedAt ? ` (submitted ${formatDate(plan.submittedAt)})` : ''} and read-only while it waits for the Coordinator.
         </Alert>
@@ -194,7 +207,8 @@ function Editor({ planId, studentId }) {
           </h2>
           {readOnly ? (
             <div className="mt-4 space-y-4">
-              {plan.terms.map((t) => (
+              {!plan && <p className="text-sm text-gray-500">No graduation plan has been saved for this student.</p>}
+              {plan?.terms.map((t) => (
                 <div key={t._id ?? termKey(t)} className="rounded-xl border border-gray-200 bg-white p-4">
                   <p className="font-semibold text-gray-900">{termLabel(t)} <span className="font-normal text-gray-500">· {t.courses.reduce((n, c) => n + c.creditHours, 0)} of {t.creditHourLimit} credit hours</span></p>
                   <p className="mt-1 text-sm text-gray-600">{t.courses.map((c) => c.courseCode).join(', ')}</p>
@@ -275,14 +289,47 @@ function Editor({ planId, studentId }) {
           ) : failed.length === 1 && (
             <section aria-labelledby="exit-title">
               <h2 id="exit-title" className="text-lg font-semibold text-gray-900">Exit exam</h2>
-              <p className="mt-2 text-sm text-gray-600">
-                {failed[0].code} is the only failed course. If it cannot be placed in a term before graduation, ask the Coordinator for an exit exam.
-              </p>
-              <div className="mt-3"><Button variant="secondary" onClick={() => setDialog('exit')} disabled={Boolean(busy)}>Request exit exam</Button></div>
+              {pendingExit ? (
+                <p className="mt-2 text-sm text-gray-600">
+                  An exit exam for {failed[0].code} was requested on {formatDate(pendingExit.requestedAt)} and is waiting for the Coordinator's decision. Until then, the course still has to be placed in a term to submit the plan.
+                </p>
+              ) : (
+                <>
+                  <p className="mt-2 text-sm text-gray-600">
+                    {failed[0].code} is the only failed course. If it cannot be placed in a term before graduation, ask the Coordinator for an exit exam.
+                  </p>
+                  <div className="mt-3"><Button variant="secondary" onClick={() => setDialog('exit')} disabled={Boolean(busy)}>Request exit exam</Button></div>
+                </>
+              )}
             </section>
           ))}
 
-          {plan?.status === 'draft' && (
+          {exitRequests.length > 0 && (
+            <section aria-labelledby="exit-requests-title">
+              <h2 id="exit-requests-title" className="text-lg font-semibold text-gray-900">Exit-exam requests</h2>
+              <ul className="mt-3 space-y-3">
+                {exitRequests.map((r) => (
+                  <li key={r.id} className="rounded-xl border border-gray-200 bg-white p-4 text-sm">
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="font-semibold text-gray-900">{r.courseCode}</span>
+                      <DecisionBadge status={r.status} />
+                    </div>
+                    <p className="mt-1 text-gray-500">Requested {formatDate(r.requestedAt)}{r.requestedBy ? ` by ${r.requestedBy}` : ''}</p>
+                    {r.note && (
+                      <p className="mt-2 text-gray-700">
+                        {r.decidedBy || 'The Coordinator'}{r.decidedAt ? ` (${formatDate(r.decidedAt)})` : ''}: {r.note}
+                      </p>
+                    )}
+                    {r.status === 'rejected' && (
+                      <p className="mt-2 text-amber-700">Place {r.courseCode} in a valid term before submitting the plan.</p>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          {plan?.status === 'draft' && !locked && (
             <button type="button" className={deleteLinkClass} onClick={() => { setProblem(null); setDialog('delete'); }} disabled={Boolean(busy)}>
               <Trash2 className="h-4 w-4" aria-hidden="true" />Delete draft
             </button>
@@ -318,7 +365,7 @@ function Editor({ planId, studentId }) {
         studentId={student.id}
         courseCode={failed[0]?.code}
         onClose={closeDialog}
-        onSent={(message) => { setDialog(''); setFlash(message); }}
+        onSent={(message) => { setDialog(''); setFlash(message); reloadPlanning(); }}
       />
     </PageShell>
   );

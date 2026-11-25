@@ -5,7 +5,9 @@ import * as E from '../constants/index.js';
 import { AcademicTerm, Course, Schedule, SlotChangeRequest, Student } from '../models/index.js';
 import * as slotChanges from '../services/slotChangeRequestService.js';
 import * as review from '../services/slotChangeRequestReviewService.js';
+import * as scheduleService from '../services/scheduleService.js';
 import { WorkflowService } from '../services/workflowService.js';
+import httpError from '../utils/httpError.js';
 
 function populateRequest(query) {
   return query.populate('course', 'code name')
@@ -100,14 +102,23 @@ export async function withdrawMySlotChangeRequestController(req, res) {
 export async function createMySlotChangeRequest(req, res) {
   slotChanges.assertAdvisingStudent(req.user);
   const input = slotChanges.validateSubmission(req.body);
-  const schedules = await Schedule.find({ student: req.user._id, kind: E.SCHEDULE_KINDS.ADVISING })
+  const student = await Student.findById(req.user._id).select('workflow.term').lean();
+  if (!student) throw httpError(404, 'Student not found.');
+  const activeTermId = await scheduleService.activeTermFor(student);
+  const schedules = await Schedule.find({
+    student: req.user._id,
+    kind: E.SCHEDULE_KINDS.ADVISING,
+    term: activeTermId,
+    state: { $in: [E.SCHEDULE_STATES.PROCESSED, E.SCHEDULE_STATES.READY_FOR_REVIEW] },
+  })
+    .sort({ processedAt: -1, readyForReviewAt: -1 })
     .populate({ path: 'term', select: 'termStart academicYear season advisingDeadline' })
     .populate({ path: 'items.course', select: 'name code' })
     .populate({
       path: 'items.sections.lecture items.sections.tutorial items.sections.lab',
       select: 'type label groupNumber meetings',
     });
-  const schedule = slotChanges.newestTermSchedule(schedules);
+  const schedule = schedules[0] ?? null;
   const term = schedule ? await AcademicTerm.findById(schedule.term._id) : null;
   const data = { ...slotChanges.buildRequestData(req.user._id, schedule, term, input), ...slotChanges.submissionMetadata(req.user) };
   const duplicate = await SlotChangeRequest.findOne({

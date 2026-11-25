@@ -4,11 +4,13 @@ import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { graduationPlanApi } from '../api/graduationPlanApi';
 import { dateRangeError, updateListQuery } from '../utils/advising';
+import { listQuery } from '../utils/requestStatus';
 import errorMessage from '../utils/errorMessage';
 
 const EMPTY = { plans: [], total: 0, totalPages: 0, page: 1, pageSize: 25 };
 
-export default function usePlanReviewList() {
+// defaultStatus: the status shown when the URL has none (see utils/requestStatus.js).
+export default function usePlanReviewList({ defaultStatus } = {}) {
   const [params, setParams] = useSearchParams();
   const query = params.toString();
   const urlSearch = params.get('search') || '';
@@ -34,14 +36,14 @@ export default function usePlanReviewList() {
     const timer = setTimeout(async () => {
       setResult((current) => ({ ...current, loading: true, error: '' }));
       try {
-        const data = await graduationPlanApi.listForReview(Object.fromEntries(new URLSearchParams(query)), { signal: controller.signal });
+        const data = await graduationPlanApi.listForReview(listQuery(new URLSearchParams(query), 'status', defaultStatus), { signal: controller.signal });
         if (!controller.signal.aborted) setResult({ ...data, loading: false, error: '' });
       } catch (error) {
         if (!controller.signal.aborted) setResult({ ...EMPTY, loading: false, error: errorMessage(error, 'Could not load graduation plans. Try again.') });
       }
     }, 0);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [query, revision, dateError]);
+  }, [query, revision, dateError, defaultStatus]);
 
   return {
     ...result,

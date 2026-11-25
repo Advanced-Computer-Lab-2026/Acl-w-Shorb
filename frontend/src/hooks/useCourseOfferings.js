@@ -48,6 +48,7 @@ export default function useCourseOfferings() {
       const next = new URLSearchParams(prev);
       if (termId) next.set('term', termId);
       Object.entries(changes).forEach(([k, v]) => (v ? next.set(k, v) : next.delete(k)));
+      if (!('page' in changes)) next.delete('page'); // any filter change starts again at page 1
       return next;
     }, { replace: true });
   }, [setParams, termId]);
@@ -60,8 +61,8 @@ export default function useCourseOfferings() {
   }, [searchText, filters.q, setParam]);
 
   const query = useMemo(() => {
+    // Status is filtered below, not by the API, so the status tabs can show their counts.
     const q = { term: termId };
-    if (filters.status) q.status = filters.status;
     if (filters.major) q.major = filters.major;
     if (filters.semester) q.semester = filters.semester;
     if (filters.q) q.search = filters.q;
@@ -81,6 +82,14 @@ export default function useCourseOfferings() {
   // Previous results stay on screen (dimmed) while the next ones load.
   const loading = Boolean(termId) && result.key !== key;
   const hasFilters = FILTER_KEYS.some((k) => filters[k]);
+  const all = result.data?.offerings ?? [];
+  // Page in the URL (1-based), so returning from an offering shows the same page.
+  const pageIndex = Math.max(0, (Number.parseInt(params.get('page'), 10) || 1) - 1);
+  const counts = {
+    all: all.length,
+    draft: all.filter((o) => o.status === OFFERING_STATUS.DRAFT).length,
+    published: all.filter((o) => o.status === OFFERING_STATUS.PUBLISHED).length,
+  };
 
   return {
     terms: terms.list,
@@ -90,13 +99,16 @@ export default function useCourseOfferings() {
     termId,
     selectedTerm,
     setTerm: (id) => setParams(id ? { term: id } : {}, { replace: true }),
+    pageIndex,
+    setPageIndex: (index) => setParam({ page: index > 0 ? String(index + 1) : '' }),
     filters,
     setFilter: (name, value) => setParam({ [name]: value }),
     searchText,
     setSearchText,
     hasFilters,
     clearFilters: () => { setSearchText(''); setParam({ status: '', major: '', semester: '', q: '' }); },
-    offerings: result.data?.offerings ?? [],
+    offerings: filters.status ? all.filter((o) => o.status === filters.status) : all,
+    counts,
     hasResult: Boolean(result.data) && result.data.term?._id === termId,
     loading,
     error: result.key === key ? result.error : null,

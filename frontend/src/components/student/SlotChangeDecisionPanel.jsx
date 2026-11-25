@@ -1,21 +1,22 @@
-// Req 47 + 48: shown on a PENDING slot-change request. The reviewer compares the student's current slot with every
-// alternative of the same course component (meetings, remaining seats, timetable clashes), picks the exact
-// replacement and approves, or rejects. Both decisions take an optional response note.
+// Req 47 + 48: the comparison and decision of a PENDING slot-change request (see components/requests/RequestReview.jsx).
+// Compare the student's current slot with every alternative of the same course component (meetings,
+// remaining seats, timetable clashes) and pick the exact replacement; then approve it, or reject.
+// Both decisions take an optional response note.
 import { useEffect, useState } from 'react';
 import { Check, X } from 'lucide-react';
-import Alert from '../ui/Alert';
-import Button from '../ui/Button';
 import ConfirmDialog from '../ui/ConfirmDialog';
-import { TextAreaField } from '../ui/FormFields';
+import { textLinkClass } from '../ui/oxford';
 import SlotOptionsTable from '../slots/SlotOptionsTable';
+import { DecisionActions, DecisionForm, DecisionProblem, RecordRow, RecordSheet, ReviewFooter } from '../requests/RequestReview';
 import { approveSlotChangeRequest, getSlotChangeAlternatives, rejectSlotChangeRequest } from '../../api/slotChangeApi';
 import { COMPONENT_LABELS, labelFor } from '../../constants/student';
-import { fullSlotTitle } from '../../utils/slotOptions';
+import { fullSlotTitle, slotTitle } from '../../utils/slotOptions';
 import errorMessage from '../../utils/errorMessage';
 
 const NOTE_LIMIT = 2000; // E.SLOT_CHANGE_LIMITS.RESPONSE_NOTE on the backend
 
-export default function SlotChangeDecisionPanel({ request, onDecided }) {
+// leadingRows: the page's own sheet rows (Request, Student's note); history: the page's history, shown beside the buttons.
+export default function SlotChangeDecisionPanel({ request, onDecided, leadingRows, history }) {
   const [state, setState] = useState({ loading: true, error: '', data: null });
   const [selectedId, setSelectedId] = useState('');
   const [note, setNote] = useState('');
@@ -37,7 +38,6 @@ export default function SlotChangeDecisionPanel({ request, onDecided }) {
 
   const { data } = state;
   const selected = data?.alternatives.find((slot) => String(slot.id) === String(selectedId));
-  const noteError = note.length > NOTE_LIMIT ? `Keep the note under ${NOTE_LIMIT} characters.` : '';
   const component = labelFor(COMPONENT_LABELS, request.componentType).toLowerCase();
 
   async function decide() {
@@ -48,7 +48,7 @@ export default function SlotChangeDecisionPanel({ request, onDecided }) {
       if (confirming === 'approve') await approveSlotChangeRequest(request.id, { ...payload, approvedSectionId: selectedId });
       else await rejectSlotChangeRequest(request.id, payload);
       setConfirming(null);
-      onDecided();
+      onDecided(confirming === 'approve' ? `Slot change approved: ${fullSlotTitle(data.courseCode, selected)}.` : 'Slot change rejected. The student keeps their current slot.');
     } catch (error) {
       setActionError(errorMessage(error, 'The decision could not be saved. Try again.'));
     } finally {
@@ -57,66 +57,65 @@ export default function SlotChangeDecisionPanel({ request, onDecided }) {
   }
 
   return (
-    <section aria-labelledby="decision-title" className="space-y-5 rounded-xl border border-gray-200 bg-white p-5 sm:p-6">
-      <div>
-        <h2 id="decision-title" className="text-lg font-semibold text-gray-900">Compare and decide</h2>
-        <p className="mt-1 text-sm leading-6 text-gray-500">
-          Every {component} slot of {request.course.code}, with remaining seats and clashes with the rest of the student&apos;s schedule.
-          Select the exact replacement to approve.
-        </p>
-      </div>
-
-      {state.loading && <p role="status" className="text-sm text-gray-600">Loading slot alternatives...</p>}
-      {state.error && (
-        <div className="space-y-3">
-          <Alert>{state.error}</Alert>
-          <Button variant="secondary" onClick={() => { setState({ loading: true, error: '', data: null }); setReloadKey((key) => key + 1); }}>Try again</Button>
-        </div>
-      )}
-
-      {data && <>
-        {data.problem && <Alert variant="warning">{data.problem} You can still reject this request.</Alert>}
-        <SlotOptionsTable
-          courseCode={data.courseCode}
-          current={data.current}
-          alternatives={data.alternatives}
-          caption="Current slot and alternatives"
-          isHighlighted={(slot) => String(slot.id) === String(selectedId)}
-          renderAction={(slot, { current, reason }) => (current ? null : (
-            <input
-              type="radio"
-              name="replacement-slot"
-              className="h-4 w-4 accent-indigo-600 disabled:cursor-not-allowed"
-              aria-label={`Select ${fullSlotTitle(data.courseCode, slot)}`}
-              checked={String(slot.id) === String(selectedId)}
-              disabled={Boolean(reason)}
-              onChange={() => setSelectedId(slot.id)}
+    <>
+      <RecordSheet>
+        {leadingRows}
+        <RecordRow label={`Replacement ${component}`}>
+          {state.loading && <p role="status" className="text-muted">Loading slot alternatives…</p>}
+          {state.error && (
+            <p role="alert" className="flex flex-wrap items-center gap-x-4 font-semibold text-maroon">
+              {state.error}
+              <button type="button" className={textLinkClass} onClick={() => { setState({ loading: true, error: '', data: null }); setReloadKey((key) => key + 1); }}>Try again</button>
+            </p>
+          )}
+          {data && <>
+            {data.problem && <p role="alert" className="font-semibold text-maroon">{data.problem} You can still reject this request.</p>}
+            <SlotOptionsTable
+              courseCode={data.courseCode}
+              current={data.current}
+              alternatives={data.alternatives}
+              caption="Current slot and alternatives"
+              isHighlighted={(slot) => String(slot.id) === String(selectedId)}
+              renderAction={(slot, { current, reason }) => (current ? null : (
+                <input
+                  type="radio"
+                  name="replacement-slot"
+                  className="h-4 w-4 accent-indigo-600 disabled:cursor-not-allowed"
+                  aria-label={`Select ${fullSlotTitle(data.courseCode, slot)}`}
+                  checked={String(slot.id) === String(selectedId)}
+                  disabled={Boolean(reason)}
+                  onChange={() => setSelectedId(slot.id)}
+                />
+              ))}
             />
-          ))}
-        />
-        {!data.alternatives.length && (
-          <p className="text-sm text-gray-600">There is no other {component} slot for {data.courseCode}, so this request can only be rejected.</p>
+            {!data.alternatives.length && <p className="text-muted">There is no other {component} slot for {data.courseCode}, so this request can only be rejected.</p>}
+          </>}
+        </RecordRow>
+  
+        <RecordRow label="Decision">
+          <DecisionForm
+            note={note}
+            onNote={setNote}
+            noteMax={NOTE_LIMIT}
+            hint={data && !selected && data.alternatives.length > 0 ? 'Select a replacement above to approve.' : ''}
+          />
+          <DecisionProblem>{!confirming && actionError}</DecisionProblem>
+        </RecordRow>
+      </RecordSheet>
+
+      <ReviewFooter
+        history={history}
+        actions={(
+          <DecisionActions
+            onReject={() => { setActionError(''); setConfirming('reject'); }}
+            onApprove={() => { setActionError(''); setConfirming('approve'); }}
+            rejectLabel="Reject request"
+            approveLabel={selected ? `Approve ${slotTitle(data.courseCode, selected)}` : 'Approve selected slot'}
+            approveDisabled={!selected || Boolean(data?.problem)}
+            rejectDisabled={!data && !state.error}
+          />
         )}
-
-        <TextAreaField
-          label="Response note (optional)"
-          rows={3}
-          value={note}
-          onChange={setNote}
-          error={noteError}
-          hint={`${note.length}/${NOTE_LIMIT}`}
-          placeholder="Explain the decision to the student"
-        />
-
-        <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-          <Button variant="secondary" icon={X} disabled={Boolean(noteError)} onClick={() => { setActionError(''); setConfirming('reject'); }}>
-            Reject request
-          </Button>
-          <Button icon={Check} disabled={!selected || Boolean(data.problem) || Boolean(noteError)} onClick={() => { setActionError(''); setConfirming('approve'); }}>
-            Approve selected slot
-          </Button>
-        </div>
-      </>}
+      />
 
       <ConfirmDialog
         open={Boolean(confirming)}
@@ -133,6 +132,6 @@ export default function SlotChangeDecisionPanel({ request, onDecided }) {
           ? `The student moves from ${data.current ? fullSlotTitle(data.courseCode, data.current) : 'the current slot'} to ${fullSlotTitle(data.courseCode, selected)}. One seat is released and one is taken.`
           : 'The student keeps their current slot.'}
       </ConfirmDialog>
-    </section>
+    </>
   );
 }

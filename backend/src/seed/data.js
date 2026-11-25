@@ -423,6 +423,40 @@ export const advisingStudents = [
       ] },
     ],
   },
+  // Salma Nabil: same case as Nour Fathy, but her CSEN 704 extra-hours request still waits for the
+  // Coordinator (Req 85-87), so the Coordinator's Requests page has a pending extra-hours request to decide.
+  {
+    studentId: '58-6614',
+    fullName: 'Salma Nabil',
+    major: 'CS',
+    currentSemester: 7,
+    targetGpa: 2.4,
+    advisingReasons: ['transfer'],
+    transfer: { fromMajor: 'Mechatronics', fromUniversity: 'GUC' },
+    advisor: 0, // Dr. Mona Hassan
+    historyCases: [
+      { courseCode: 'CSEN 501', semester: 5, attempts: [
+        { attemptType: 'regular', result: 'failed', grade: { numeric: 5, letter: 'F' } },
+        { attemptType: 'first_makeup', result: 'failed', grade: { numeric: 5, letter: 'F' } },
+      ] },
+    ],
+  },
+  // Omar Zaki: CS 9, good standing, bachelor project (CSEN 800) passed last Spring. His remaining courses are
+  // the four semester-10 Spring courses and the three semester-9 Winter courses (28 hours), so he can graduate
+  // within one year. His Advisor submitted a graduation plan for the Coordinator (Req 107, 110-113).
+  {
+    studentId: '57-2468',
+    fullName: 'Omar Zaki',
+    major: 'CS',
+    currentSemester: 9,
+    targetGpa: 2.2,
+    advisingReasons: ['transfer'],
+    transfer: { fromMajor: 'DMET', fromUniversity: 'GUC' },
+    advisor: 1, // Dr. Karim Adel
+    historyCases: [
+      { courseCode: 'CSEN 800', semester: 8, attempts: [{ attemptType: 'regular', result: 'passed', grade: { numeric: 2.0, letter: 'B' } }] },
+    ],
+  },
 ];
 
 /* ------------------------------------------------------------------ */
@@ -539,8 +573,9 @@ export const extraHoursHistory = [
   },
 ];
 
-// ---- Current-term approved extra-hours requests (Req 87-93, 117) ------------
-// Approved by the Coordinator and not settled yet, so the student can choose, pay, defer or retry.
+// ---- Current-term extra-hours requests (Req 85-93, 117) ----------------------
+// Approved by the Coordinator and not settled yet, so the student can choose, pay, defer or retry;
+// pending: true = still waiting for the Coordinator.
 // seed.js applies the Req 83 rules to the student's current advising schedule (published offering for the
 // cohort, prerequisites, total over the allowance and within +3). gatewayAttempt (optional) = a declined or
 // cancelled sandbox payment already made (Req 93). hoursAgo values count back from now.
@@ -556,6 +591,32 @@ export const currentExtraHoursRequests = [
       status: 'failed', chosenHoursAgo: 8, hoursAgo: 6, reference: 'TXN-2026-000401',
       gatewayTransactionId: 'pi_3QXDecl2eZvKYlo2C0Q4010', failureReason: 'The card payment was declined: Your card was declined.',
     },
+  },  // Pending: not decided yet (pending: true), so the Coordinator can approve or reject it (Req 85-87).
+  { studentId: '58-6614', course: 'CSEN 704', requestedHoursAgo: 6, pending: true },
+];
+
+// ---- Exit-exam requests (Req 108-109) ----------------------------------------
+// Made by the student's Advisor for a student with exactly one remaining failed course; seed.js checks that
+// rule against the transcript. No decision = still pending for the Coordinator.
+export const exitExamRequests = [
+  {
+    studentId: '62-41925', courseCode: 'CSEN 602', justification: 'no_valid_placement', hoursAgo: 8,
+    explanation: 'CSEN 602 is his only remaining failed course. It is taught in Spring only, and his Spring term is already full with the bachelor project, so there is no valid term left for it before graduation.',
+  },
+];
+
+// ---- Graduation plans (Req 103-113) ------------------------------------------
+// Built and submitted by the student's Advisor. term = position in the next three terms after the current one
+// (0 = next Spring, 1 = Summer, 2 = next Winter). seed.js runs the same plan checks as the API
+// (graduationPlanService.validatePlan): every remaining course placed once, offered that season, prerequisites
+// earlier, within each term's credit-hour limit.
+export const graduationPlans = [
+  {
+    studentId: '57-2468', status: 'submitted', createdHoursAgo: 30, submittedHoursAgo: 12,
+    terms: [
+      { term: 0, courses: ['CSEN 1001', 'CSEN 1002', 'CSEN 1003', 'HUMA 1001'] },
+      { term: 2, courses: ['DMET 901', 'CSEN 901', 'CSEN 903'] },
+    ],
   },
 ];
 
@@ -915,6 +976,7 @@ export const testNormalStudents = [
   { studentId: '62-2103', fullName: 'Hana Sobhy', email: 'hana.sobhy@student.guc.edu.eg', major: 'DMET', currentSemester: 5, targetGpa: 2.1 },
   { studentId: '61-1105', fullName: 'Nadine Hassan', email: 'nadine.hassan@student.guc.edu.eg', major: 'CS', currentSemester: 7, targetGpa: 1.9 },
   { studentId: '60-1107', fullName: 'Ali Badawy', email: 'ali.badawy@student.guc.edu.eg', major: 'CS', currentSemester: 9, targetGpa: 2.5 },
+  { studentId: '62-1105', fullName: 'Mohamed Wissam', email: 'mohamed.wissam@student.guc.edu.eg', major: 'CS', currentSemester: 5, targetGpa: 2.2 },
 ];
 
 // ---- Standard schedule group assignments (Req 30) ---------------------------
@@ -936,6 +998,7 @@ export const groupAssignments = {
   '62-1104': 4, // Mariam Adel, CS 5 Group 2 Tut 4
   '61-1105': 2, // Nadine Hassan, CS 7 Group 1 Tut 2 (same group as Yahia Hosny)
   '60-1107': 2, // Ali Badawy, CS 9 Group 1 Tut 2 (can also complete Ziad's open request)
+  '62-1105': 5, // Mohamed Wissam, CS 5 Group 2 Tut 5
 };
 
 // ---- Whole-schedule swap requests (Req 34-39) -------------------------------
@@ -1036,6 +1099,14 @@ export const advisingSchedules = [
   // Youssef Ramy: a draft.
   {
     studentId: '58-6613',
+    state: 'draft',
+    studyGroup: { major: 'CS', semester: 7, group: 2, tutorial: 4 },
+    sectionsFrom: { 'CSEN 501': { major: 'CS', semester: 5, group: 2, tutorial: 1 } },
+    courses: ['CSEN 501', 'CSEN 701', 'CSEN 702', 'CSEN 703', 'DMET 502'],
+  },
+  // Salma Nabil: a draft, 26 of 28 hours; her pending CSEN 704 extra-hours request would make it 30.
+  {
+    studentId: '58-6614',
     state: 'draft',
     studyGroup: { major: 'CS', semester: 7, group: 2, tutorial: 4 },
     sectionsFrom: { 'CSEN 501': { major: 'CS', semester: 5, group: 2, tutorial: 1 } },

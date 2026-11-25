@@ -37,15 +37,15 @@ export default function SlotChangeHistory({ history, submitting, onWithdrawn, ta
   }
 
   return (
-    <section aria-labelledby="slot-history-title" className="min-w-0 overflow-hidden rounded-2xl border border-gray-200 bg-white">
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-gray-100 px-5 py-4 sm:px-6">
+    <section aria-labelledby="slot-history-title" className="min-w-0">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-gray-200 pb-3">
         <div>
-          <h2 ref={titleRef} tabIndex={-1} id="slot-history-title" className="rounded text-lg font-semibold text-gray-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500">My slot-change requests</h2>
+          <h2 ref={titleRef} tabIndex={-1} id="slot-history-title" className="text-xl font-semibold text-gray-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500">My slot-change requests</h2>
           <p className="mt-1 text-sm text-gray-500">Track decisions and any approved replacement slot.</p>
         </div>
         <Button variant="secondary" icon={RefreshCw} onClick={refresh} loading={loading} loadingText="Loading…" disabled={Boolean(withdrawingId) || submitting}>Refresh</Button>
       </div>
-      <div role="tablist" aria-label="Request status" className="flex gap-6 border-b border-gray-200 px-5 sm:px-6">
+      <div role="tablist" aria-label="Request status" className="flex gap-6 border-b border-gray-200">
         {[{ id: 'pending', label: 'Pending', count: pendingRequests.length }, { id: 'history', label: 'History', count: pastRequests.length }].map((item) => (
           <button key={item.id} type="button" role="tab" id={`slot-tab-${item.id}`} aria-selected={tab === item.id} aria-controls="slot-request-panel" tabIndex={tab === item.id ? 0 : -1}
             onClick={() => onTabChange(item.id)}
@@ -62,13 +62,13 @@ export default function SlotChangeHistory({ history, submitting, onWithdrawn, ta
         ))}
       </div>
       <div role="tabpanel" id="slot-request-panel" aria-labelledby={`slot-tab-${tab}`} tabIndex={0} className="focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500">
-      {error && <p role="alert" className="mx-5 my-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700 sm:mx-6">{error}</p>}
-      {withdrawError && !visibleRequests.some((request) => entityId(request) === withdrawError.id) && <p role="alert" className="mx-5 my-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700 sm:mx-6">{withdrawError.message}</p>}
-      {loading && <p role="status" className="px-5 py-8 text-sm text-gray-500 sm:px-6">Loading your slot-change requests…</p>}
+      {error && <p role="alert" className="my-4 border-y border-red-200 py-3 text-sm text-red-700">{error}</p>}
+      {withdrawError && !visibleRequests.some((request) => entityId(request) === withdrawError.id) && <p role="alert" className="my-4 border-y border-red-200 py-3 text-sm text-red-700">{withdrawError.message}</p>}
+      {loading && <p role="status" className="py-5 text-sm text-gray-500">Loading your slot-change requests…</p>}
       {!loading && !error && !visibleRequests.length && (
-        <div className="space-y-2 px-6 py-12 text-center">
+        <div className="space-y-1 border-b border-gray-200 py-5">
           <p className="font-semibold text-gray-900">{tab === 'pending' ? 'No pending requests' : 'No request history yet'}</p>
-          <p className="mx-auto max-w-prose text-sm leading-6 text-gray-500">{tab === 'pending' ? 'New requests will appear here while they await a decision.' : 'Approved, rejected, and withdrawn requests will appear here.'}</p>
+          <p className="max-w-prose text-sm leading-6 text-gray-600">{tab === 'pending' ? 'New requests will appear here while they await a decision.' : 'Approved, rejected, and withdrawn requests will appear here.'}</p>
         </div>
       )}
       <ol className="divide-y divide-gray-200" aria-busy={loading}>
@@ -79,7 +79,7 @@ export default function SlotChangeHistory({ history, submitting, onWithdrawn, ta
           const reviewer = response?.reviewedBy;
           return (
             <li key={id} ref={(node) => { if (node) rowRefs.current.set(id, node); else rowRefs.current.delete(id); }} tabIndex={-1} className="text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-indigo-500">
-              <div className="flex flex-wrap items-start justify-between gap-3 bg-gray-50 px-5 py-4 sm:px-6">
+              <div className="flex flex-wrap items-start justify-between gap-3 border-t border-gray-200 py-4">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                     <h3 className="break-words text-base font-semibold text-gray-950">{request.course?.code || 'Course'}</h3>
@@ -90,9 +90,9 @@ export default function SlotChangeHistory({ history, submitting, onWithdrawn, ta
                 </div>
                 <Badge color={SLOT_CHANGE_STATUS_COLORS[request.status]}>{labelFor(SLOT_CHANGE_STATUS_LABELS, request.status)}</Badge>
               </div>
-              {feedback?.id === id && <p role="status" className="mx-5 mt-4 rounded-xl bg-green-50 px-4 py-3 text-green-800 sm:mx-6">{feedback.message}</p>}
-              {withdrawError?.id === id && <p role="alert" className="mx-5 mt-4 rounded-xl bg-red-50 px-4 py-3 text-red-700 sm:mx-6">{withdrawError.message}</p>}
-              <div className="grid gap-5 px-5 py-5 sm:px-6 lg:grid-cols-2 lg:gap-6">
+              {feedback?.id === id && <p role="status" className="my-3 border-y border-green-200 py-3 text-green-800">{feedback.message}</p>}
+              {withdrawError?.id === id && <p role="alert" className="my-3 border-y border-red-200 py-3 text-red-700">{withdrawError.message}</p>}
+              <div className="grid gap-5 py-4 lg:grid-cols-2 lg:gap-6">
                 <section aria-label="Requested slot details" className="min-w-0">
                   <h4 className="mb-3 font-semibold text-gray-900">Slot details</h4>
                   <div className={`grid gap-3 ${request.status === SLOT_CHANGE_STATUS.APPROVED ? 'sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]' : ''}`}>

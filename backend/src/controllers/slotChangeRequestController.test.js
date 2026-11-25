@@ -22,7 +22,7 @@ const withdrawMySlotChangeRequest = (user, requestId) => invoke(withdrawMySlotCh
 const id = () => new mongoose.Types.ObjectId();
 const student = { _id: id(), role: E.ROLES.STUDENT };
 const query = (value) => ({
-  lean() { return this; },
+  select() { return this; }, lean() { return this; },
   populate() { return this; }, sort() { return this; }, session() { return this; },
   then(resolve, reject) { return Promise.resolve(value).then(resolve, reject); },
 });
@@ -54,16 +54,24 @@ test('listing is scoped to the student and includes reviewer response and replac
 test('submission requires a review-ready schedule before the deadline and an assigned live component', async (t) => {
   t.after(() => mock.restoreAll());
   const term = { _id: id(), termStart: new Date(), isBeforeAdvisingDeadline: () => true };
+  const activeTermId = term._id;
   const item = { _id: id(), state: E.SCHEDULE_ITEM_STATES.ACTIVE, sections: {} };
-  const schedule = { _id: id(), term, state: E.SCHEDULE_STATES.DRAFT, items: { id: () => item } };
+  const schedule = { _id: id(), term, state: E.SCHEDULE_STATES.READY_FOR_REVIEW, items: { id: () => item } };
+  mock.method(Student, 'findById', (studentId) => {
+    assert.equal(studentId, student._id);
+    return query({ ...student, workflow: { term: activeTermId } });
+  });
   mock.method(Schedule, 'find', (filter) => {
     assert.equal(filter.student, student._id);
     assert.equal(filter.kind, E.SCHEDULE_KINDS.ADVISING);
-    return query([schedule]);
+    assert.equal(filter.term, activeTermId);
+    assert.deepEqual(filter.state.$in, [E.SCHEDULE_STATES.PROCESSED, E.SCHEDULE_STATES.READY_FOR_REVIEW]);
+    return query([schedule].filter((candidate) => filter.state.$in.includes(candidate.state)));
   });
   mock.method(AcademicTerm, 'findById', async () => term);
   const submit = () => createSlotChangeRequest(student._id, { scheduleItemId: item._id, componentType: E.COMPONENT_TYPES.LAB });
-  await assert.rejects(submit(), { status: 409 });
+  schedule.state = E.SCHEDULE_STATES.DRAFT;
+  await assert.rejects(submit(), { status: 404 });
   schedule.state = E.SCHEDULE_STATES.PROCESSED;
   await assert.rejects(submit(), { status: 409 });
   schedule.state = E.SCHEDULE_STATES.READY_FOR_REVIEW;
@@ -129,7 +137,14 @@ test('withdrawal rejects missing, foreign, and terminal requests without updatin
 test('submission passes exact meeting identity through duplicate lookup, persistence and response', async (t) => {
   t.after(() => mock.restoreAll());
   mock.method(mongoose.connection, 'transaction', async (fn) => fn({}));
-  mock.method(Student, 'findById', () => query({ ...student, accountStatus: 'active', studentType: 'advising', assignedAdvisor: id() }));
+  const term = { _id: id(), isBeforeAdvisingDeadline: () => true };
+  mock.method(Student, 'findById', () => query({
+    ...student,
+    workflow: { term: term._id },
+    accountStatus: 'active',
+    studentType: 'advising',
+    assignedAdvisor: id(),
+  }));
   mock.method(Staff, 'find', () => query([{ _id: id() }]));
   mock.method(Notification, 'updateOne', async (filter, update, options) => {
     assert.equal(update.$setOnInsert.type, E.NOTIFICATION_TYPES.SLOT_CHANGE_SUBMITTED);
@@ -140,9 +155,11 @@ test('submission passes exact meeting identity through duplicate lookup, persist
     { _id: id(), day: 'MON', startMinute: 495, endMinute: 585, room: 'C1' }, meeting,
   ] };
   const item = { _id: id(), course: { _id: id(), name: 'Course' }, courseCode: 'CSEN 1', state: 'active', sections: { tutorial: section } };
-  const term = { _id: id(), isBeforeAdvisingDeadline: () => true };
   const schedule = { _id: id(), term, state: 'ready_for_review', items: { id: () => item } };
-  mock.method(Schedule, 'find', () => query([schedule]));
+  mock.method(Schedule, 'find', (filter) => {
+    assert.equal(filter.term, term._id);
+    return query([schedule]);
+  });
   mock.method(AcademicTerm, 'findById', async () => term);
   mock.method(SlotChangeRequest, 'findOne', (filter) => {
     assert.deepEqual(filter.$or, [{ meetingId: meeting._id }, { meetingId: null }]);

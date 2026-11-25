@@ -1,25 +1,25 @@
 // Req 110 (view submitted plans and statuses), Req 111 (filter by status, Advisor and submission date),
 // Req 112 (search by student ID or Advisor name / GUC email). Drafts are never listed: they are private to their Advisor.
-// Same layout as the mandatory-removal list (Req 65-67). Dates are Cairo calendar days, as on the server.
+// Same list layout as the other request types (components/requests/RequestList.jsx); opens on Submitted.
 import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { Loader2, RotateCcw, Search } from 'lucide-react';
 import PageShell from '../../components/PageShell';
-import Button from '../../components/ui/Button';
-import Alert from '../../components/ui/Alert';
-import PlanReviewTable from '../../components/graduation/PlanReviewTable';
-import { inputClass, labelClass } from '../../components/offerings/fieldStyles';
+import DateField from '../../components/ui/DateField';
+import { textLinkClass } from '../../components/ui/oxford';
+import { FilterBar, Pager, RequestTable, ResultLine, StatusFilter } from '../../components/requests/RequestList';
 import { graduationPlanApi } from '../../api/graduationPlanApi';
 import usePlanReviewList from '../../hooks/usePlanReviewList';
-import { PLAN_STATUS_LABELS } from '../../constants/graduationPlans';
+import { PLAN_STATUS_LABELS, termLabel } from '../../constants/graduationPlans';
+import { PLAN_STATUS_OPTIONS } from '../../constants/requestLists';
+import { formatCairoDateTime, hoursLabel } from '../../utils/advising';
+import { statusFromParams, chipDate, emptyText } from '../../utils/requestStatus';
 import errorMessage from '../../utils/errorMessage';
 
-const FILTER_KEYS = ['status', 'advisor', 'from', 'to'];
-const STATUS_TABS = [{ value: '', label: 'All' }, ...['submitted', 'accepted'].map((value) => ({ value, label: PLAN_STATUS_LABELS[value] }))];
+const DEFAULT_STATUS = 'submitted';
 
 export default function GraduationPlansReviewPage() {
   const location = useLocation();
-  const list = usePlanReviewList();
+  const list = usePlanReviewList({ defaultStatus: DEFAULT_STATUS });
   const [flash] = useState(() => location.state?.flash || '');
   const [advisors, setAdvisors] = useState({ options: [], error: '' });
   const [advisorAttempt, setAdvisorAttempt] = useState(0);
@@ -32,79 +32,73 @@ export default function GraduationPlansReviewPage() {
     return () => controller.abort();
   }, [advisorAttempt]);
 
-  const status = list.params.get('status') || '';
-  const filtered = Boolean(list.search.trim() || list.params.get('search') || FILTER_KEYS.some((key) => list.params.get(key)));
-  const blocked = list.loading || Boolean(list.dateError);
+  const get = (key) => list.params.get(key) || '';
+  const status = statusFromParams(list.params, 'status', DEFAULT_STATUS);
+  const chips = [
+    get('from') && { key: 'from', label: `From ${chipDate(get('from'))}`, onRemove: () => list.update('from', '') },
+    get('to') && { key: 'to', label: `To ${chipDate(get('to'))}`, onRemove: () => list.update('to', '') },
+  ].filter(Boolean);
+  const filtered = Boolean(list.search.trim() || get('search') || get('advisor') || chips.length);
+
+  const rows = list.plans.map((plan) => ({
+    id: plan.id,
+    to: `/coordinator/graduation-plans/${plan.id}`,
+    state: { listSearch: location.search },
+    student: { name: plan.student.fullName, studentId: plan.student.studentId },
+    request: {
+      title: `${plan.terms.length} ${plan.terms.length === 1 ? 'term' : 'terms'} · ${hoursLabel(plan.totalHours)}`,
+      detail: plan.terms.length ? `${termLabel(plan.terms[0])}${plan.terms.length > 1 ? ` to ${termLabel(plan.terms[plan.terms.length - 1])}` : ''}` : '',
+    },
+    advisor: plan.advisor?.fullName,
+    submitted: <time dateTime={plan.submittedAt}>{formatCairoDateTime(plan.submittedAt)}</time>,
+    status: { value: plan.status, label: PLAN_STATUS_LABELS[plan.status] || plan.status },
+    openLabel: 'open the graduation plan',
+  }));
 
   return (
     <PageShell
       title="Graduation plans"
-      description="Plans Advisors submitted for students who can graduate within a year. Open a submitted plan to accept or reject it."
+      description="Plans Advisors submitted for students who can graduate within a year."
       backTo="/coordinator"
-      backLabel="Back to pending work"
-      actions={<Button variant="secondary" onClick={list.refresh} loading={list.loading}>Refresh</Button>}
+      backLabel="Back to dashboard"
+      actions={<button type="button" onClick={list.refresh} disabled={list.loading} className={textLinkClass}>Refresh</button>}
     >
-      <Alert variant="success">{flash}</Alert>
-      <section aria-label="Graduation plans" className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
-        <div className="space-y-4 border-b border-gray-100 p-4 sm:p-5">
-          <div role="group" aria-label="Plan status" className="grid grid-cols-3 gap-1 rounded-xl bg-gray-100 p-1 sm:inline-flex">
-            {STATUS_TABS.map((tab) => (
-              <button
-                key={tab.value || 'all'}
-                type="button"
-                aria-pressed={status === tab.value}
-                onClick={() => list.update('status', tab.value)}
-                className={`rounded-lg px-2 py-2 text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 sm:px-4 ${status === tab.value ? 'bg-white text-indigo-700 shadow-sm' : 'text-gray-600 hover:text-gray-900'}`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,0.7fr)_minmax(0,0.7fr)]">
-            <div className="min-w-0">
-              <label htmlFor="plan-search" className={`${labelClass} mb-1 text-xs`}>Search</label>
-              <div className="relative">
-                <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
-                <input id="plan-search" type="search" maxLength={100} value={list.search} onChange={(event) => list.setSearch(event.target.value)} placeholder="Student ID, Advisor name or email" className={`${inputClass()} pl-9`} />
-              </div>
-            </div>
-            <div className="min-w-0">
-              <label htmlFor="plan-advisor" className={`${labelClass} mb-1 text-xs`}>Advisor</label>
-              <select id="plan-advisor" value={list.params.get('advisor') || ''} onChange={(event) => list.update('advisor', event.target.value)} className={inputClass()}>
-                <option value="">All Advisors</option>
-                {advisors.options.map((advisor) => <option key={advisor.id} value={advisor.id}>{advisor.fullName} ({advisor.planCount})</option>)}
-              </select>
-            </div>
-            {[['from', 'Submitted from'], ['to', 'Submitted to']].map(([key, label]) => (
-              <div key={key} className="min-w-0">
-                <label htmlFor={`plan-${key}`} className={`${labelClass} mb-1 text-xs`}>{label}</label>
-                <input id={`plan-${key}`} type="date" value={list.params.get(key) || ''} onChange={(event) => list.update(key, event.target.value)} className={inputClass(Boolean(list.dateError))} aria-invalid={Boolean(list.dateError)} aria-describedby={list.dateError ? 'plan-date-error' : undefined} />
-              </div>
-            ))}
-          </div>
-          {list.dateError && <p id="plan-date-error" role="alert" className="text-sm text-red-700">{list.dateError}</p>}
-          {advisors.error && <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-red-700">{advisors.error}<Button variant="secondary" onClick={() => setAdvisorAttempt((value) => value + 1)}>Retry</Button></div>}
-          <div className="flex min-h-9 flex-wrap items-center justify-between gap-3">
-            <p className="flex items-center text-sm text-gray-500" aria-live="polite">
-              {!list.error && !list.dateError && (list.loading
-                ? <><Loader2 aria-hidden="true" className="mr-1 h-4 w-4 animate-spin text-indigo-600" />Loading plans…</>
-                : `${list.total} ${list.total === 1 ? 'plan' : 'plans'}${filtered ? ` ${list.total === 1 ? 'matches' : 'match'}` : ''}`)}
-            </p>
-            {filtered && <button type="button" onClick={list.reset} className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm font-semibold text-indigo-600 hover:bg-indigo-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"><RotateCcw aria-hidden="true" className="h-4 w-4" />Clear search and filters</button>}
-          </div>
-        </div>
-
-        <div className="p-4 sm:p-5"><PlanReviewTable list={list} listSearch={location.search} hasFilters={filtered} /></div>
-
-        {list.totalPages > 1 && (
-          <div className="flex flex-wrap items-center justify-end gap-3 border-t border-gray-100 p-4 text-sm text-gray-600 sm:p-5">
-            <Button variant="secondary" disabled={blocked || list.page <= 1} onClick={() => list.update('page', String(list.page - 1))}>Previous</Button>
-            <span className="tabular-nums">Page {list.page} of {list.totalPages}</span>
-            <Button variant="secondary" disabled={blocked || list.page >= list.totalPages} onClick={() => list.update('page', String(list.page + 1))}>Next</Button>
-          </div>
+      {flash && <p role="status" className="font-semibold text-emerald-800">{flash}</p>}
+      <FilterBar
+        status={<StatusFilter label="Plan status" options={PLAN_STATUS_OPTIONS} value={status} onChange={(value) => list.update('status', value)} />}
+        search={{ value: list.search, onChange: list.setSearch, placeholder: 'Student ID, Advisor name or email' }}
+        advisor={{
+          value: get('advisor'),
+          onChange: (value) => list.update('advisor', value),
+          options: advisors.options.map((advisor) => ({ value: advisor.id, label: `${advisor.fullName} (${advisor.planCount})` })),
+          error: advisors.error,
+          onRetry: () => setAdvisorAttempt((value) => value + 1),
+        }}
+        more={<>
+          <DateField label="Submitted from" value={get('from')} onChange={(value) => list.update('from', value)} invalid={Boolean(list.dateError)} />
+          <DateField label="Submitted to" value={get('to')} onChange={(value) => list.update('to', value)} invalid={Boolean(list.dateError)} />
+        </>}
+        moreCount={chips.length}
+        chips={chips}
+        canClear={filtered}
+        onClear={list.reset}
+        dateError={list.dateError}
+      />
+      <div className="space-y-3">
+        <ResultLine loading={list.loading} count={list.total} noun="plan" hidden={Boolean(list.error || list.dateError)} />
+        {!list.dateError && (
+          <RequestTable
+            caption="Graduation plans, newest submission first. Open a student's name to review the plan."
+            rows={rows}
+            loading={list.loading}
+            error={list.error}
+            onRetry={list.refresh}
+            requestHeading="Plan"
+            empty={emptyText(PLAN_STATUS_OPTIONS, status, filtered, 'graduation plans')}
+          />
         )}
-      </section>
+        <Pager page={list.page} totalPages={list.totalPages} disabled={list.loading} onPage={(page) => list.update('page', String(page))} />
+      </div>
     </PageShell>
   );
 }

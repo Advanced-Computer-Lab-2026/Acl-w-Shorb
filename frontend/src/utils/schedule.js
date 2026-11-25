@@ -24,5 +24,5 @@ export function getDeadlineStatus(value, now = Date.now()) {
   const timestamp = new Date(value).getTime();
   if (!Number.isFinite(timestamp)) return { isKnown: false, isPassed: false, timestamp: null };
 
-  return { isKnown: true, isPassed: timestamp <= now, timestamp };
+  return { isKnown: true, isPassed: now > timestamp, timestamp };
 }

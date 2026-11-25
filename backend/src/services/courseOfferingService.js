@@ -22,6 +22,7 @@ import {
   sectionLabel, sortSections, effectiveInstructor, meetingCountProblem, instructorKey, isTermEnded,
   normalizeEmail, matchInstructor, instructorProblems, instructorKindFor, instructorKindProblem, tutorialOnlyProblem,
   parseStudyGroupTag, slotNumberKey, tutorialGroupProblem, isEligibleCohort, taggableCohorts, STUDY_GROUP_FIELDS,
+  slotsLosingTheirInstructor,
 } from './courseOfferingRules.js';
 
 const COURSE_FIELDS = 'code name creditHours contactHours courseType discipline offeringSeasons placements isArchived';
@@ -644,7 +645,7 @@ async function assertNoTimetableClashes(section, meetings) {
  *   sectionIds:  slots to check
  *   offeringId:  also count schedule items / template entries pointing at the offering itself
  *   publishedTemplatesOnly: unpublishing only cares about templates students can be assigned from
- * Returns { schedules: [{ studentId, state }], templates: [name], pendingSlotChanges: n, assignedStudents: n }.
+ * Returns schedule references, matching template names, published template names, and usage counts.
  */
 export async function findUsage({ sectionIds = [], offeringId, publishedTemplatesOnly = false }) {
   const sectionOr = SECTION_REF_PATHS.map((t) => ({ [`sections.${t}`]: { $in: sectionIds } }));
@@ -656,7 +657,7 @@ export async function findUsage({ sectionIds = [], offeringId, publishedTemplate
 
   const [schedules, templates, pendingSlotChanges, assigned] = await Promise.all([
     Schedule.find({ items: { $elemMatch: itemMatch } }).select('studentId state').lean(),
-    ScheduleGroup.find(templateFilter).select('major semester groupNumber label').lean(),
+    ScheduleGroup.find(templateFilter).select('major semester groupNumber label status').lean(),
     SlotChangeRequest.countDocuments({
       status: E.SLOT_CHANGE_STATUS.PENDING,
       $or: [{ currentSection: { $in: sectionIds } }, { approvedSection: { $in: sectionIds } }],
@@ -666,30 +667,43 @@ export async function findUsage({ sectionIds = [], offeringId, publishedTemplate
       { $group: { _id: null, total: { $sum: '$assignedCount' } } },
     ]),
   ]);
+  const templateName = (t) => t.label || `${t.major} semester ${t.semester} group ${t.groupNumber}`;
   return {
     schedules: schedules.map((s) => ({ studentId: s.studentId, state: s.state })),
-    templates: templates.map((t) => t.label || `${t.major} semester ${t.semester} group ${t.groupNumber}`),
+    templates: templates.map(templateName),
+    publishedTemplates: templates.filter((t) => t.status === E.PUBLICATION_STATUS.PUBLISHED).map(templateName),
     pendingSlotChanges,
     assignedStudents: assigned[0]?.total || 0,
   };
 }
 
 /** Human-readable reasons from findUsage(); empty when nothing blocks. */
-function usageReasons(usage, { countAssigned = true } = {}) {
+function usageReasons(usage, { countAssigned = true, includeReferences = true } = {}) {
   const reasons = [];
   if (countAssigned && usage.assignedStudents) {
     reasons.push(`${usage.assignedStudents} student seat${usage.assignedStudents === 1 ? ' is' : 's are'} assigned; move or remove those students first`);
   }
   if (usage.schedules.length) {
-    reasons.push(`used by ${usage.schedules.length} student schedule${usage.schedules.length === 1 ? '' : 's'} (${namesList(usage.schedules.map((s) => s.studentId))})`);
+    const references = includeReferences ? ` (${namesList(usage.schedules.map((s) => s.studentId))})` : '';
+    reasons.push(`used by ${usage.schedules.length} student schedule${usage.schedules.length === 1 ? '' : 's'}${references}`);
   }
   if (usage.templates.length) {
-    reasons.push(`used by ${usage.templates.length} schedule template${usage.templates.length === 1 ? '' : 's'} (${namesList(usage.templates)})`);
+    const references = includeReferences ? ` (${namesList(usage.templates)})` : '';
+    reasons.push(`used by ${usage.templates.length} schedule template${usage.templates.length === 1 ? '' : 's'}${references}`);
   }
   if (usage.pendingSlotChanges) {
     reasons.push(`${usage.pendingSlotChanges} pending slot-change request${usage.pendingSlotChanges === 1 ? '' : 's'} refer${usage.pendingSlotChanges === 1 ? 's' : ''} to it`);
   }
   return reasons;
+}
+
+function unpublishUsage(usage, options) {
+  const completed = usage.schedules.filter((s) => s.state !== E.SCHEDULE_STATES.DRAFT);
+  const problems = usageReasons({ ...usage, schedules: completed }, { ...options, countAssigned: false });
+  if (usage.assignedStudents && !completed.length) {
+    problems.push(`${usage.assignedStudents} student seat${usage.assignedStudents === 1 ? ' is' : 's are'} still assigned`);
+  }
+  return { problems, draftSchedules: usage.schedules.length - completed.length };
 }
 
 /* ------------------------------------------------------------------ */
@@ -797,6 +811,10 @@ export async function getOfferingDetails(offeringId) {
     termSlots(termId, { excludeOffering: offering._id }),
   ]);
   const sections = sortSections(rawSections);
+  const termEnded = isTermEnded(offering.term);
+  const endedReasons = termEnded ? [`${offering.term.name} has ended`] : [];
+  const usage = termEnded ? null : await findUsage({ sectionIds: sections.map((s) => s._id), offeringId: offering._id });
+  const detailReasons = { includeReferences: false };
 
   const own = sections.map((s) => toSlot(s, offering.courseCode, offering.instructors));
   const conflicts = findResourceConflicts(own, others);
@@ -819,7 +837,11 @@ export async function getOfferingDetails(offeringId) {
     conflicts,
     warnings,
     taggableCohorts: taggableCohorts(offering.eligibleGroups), // Reqs 28-30: study-group tags on slots
-    termEnded: isTermEnded(offering.term), // ended terms are read-only (see assertTermOpen)
+    termEnded, // ended terms are read-only (see assertTermOpen)
+    deleteBlockers: usage ? usageReasons(usage, detailReasons) : endedReasons,
+    unpublishBlockers: offering.status === E.PUBLICATION_STATUS.PUBLISHED
+      ? (usage ? unpublishUsage({ ...usage, templates: usage.publishedTemplates }, detailReasons).problems : endedReasons)
+      : [],
   };
 }
 
@@ -960,21 +982,47 @@ export async function updateOffering(offeringId, body, user) {
   if (Object.keys(set).length === 1) throw httpError(400, 'Nothing to update: send instructors and/or eligibleGroups');
   if (set.eligibleGroups) await assertCohortsStillCovered(offering, set.eligibleGroups);
 
+  // Req 25: a slot's instructor must stay one of the offering's instructors. On a draft, removing someone can take
+  // the slots they teach with them (removeTaughtSlots: true, after the Administrator confirmed it); on a published
+  // offering, or without the flag, those slots must get another instructor first.
+  let removed = [];
   if (set.instructors) {
     const sections = await Section.find({ offering: offering._id }).lean();
-    // Req 25: a slot's instructor must stay one of the offering's instructors.
-    const orphaned = sections.filter((s) => instructorKey(s.instructor)
-      && matchInstructor(offering.instructors, s.instructor) && !matchInstructor(set.instructors, s.instructor));
+    const orphaned = slotsLosingTheirInstructor(sections, offering.instructors, set.instructors);
     if (orphaned.length) {
       const list = sortSections(orphaned).map((s) => `${sectionLabel(s)} (${s.instructor.fullName})`).join(', ');
-      throw httpError(409, `Still teaching slots of this offering: ${list}. Change those slots' instructor first`);
+      if (body.removeTaughtSlots !== true || offering.status !== E.PUBLICATION_STATUS.DRAFT) {
+        throw httpError(409, `Still teaching slots of this offering: ${list}. Change those slots' instructor first`);
+      }
+      // Same rules as deleting each slot (Req 26): none may be used by a schedule or template, or have students.
+      const reasons = usageReasons(await findUsage({ sectionIds: orphaned.map((s) => s._id) }));
+      if (reasons.length) throw httpError(409, `${list} cannot be deleted: ${reasons.join('; ')}`, reasons);
+      removed = sortSections(orphaned);
     }
+    const removedIds = new Set(removed.map((s) => idOf(s._id)));
+    const kept = sections.filter((s) => !removedIds.has(idOf(s._id)));
     // A new sole instructor becomes the lecturer of lecture groups without their own instructor (Req 25).
-    await assertNoResourceConflicts(offering.term, sections.map((s) => toSlot(s, offering.courseCode, set.instructors)));
+    await assertNoResourceConflicts(offering.term, kept.map((s) => toSlot(s, offering.courseCode, set.instructors)));
   }
 
-  await CourseOffering.updateOne({ _id: offering._id }, { $set: set }, { runValidators: true });
-  return getOfferingDetails(offering._id);
+  if (!removed.length) {
+    await CourseOffering.updateOne({ _id: offering._id }, { $set: set }, { runValidators: true });
+    return getOfferingDetails(offering._id);
+  }
+
+  // The slots and the new instructor list change together or not at all.
+  await mongoose.connection.transaction(async (session) => {
+    const ids = removed.map((s) => s._id);
+    const { deletedCount } = await Section.deleteMany({ $and: [{ _id: { $in: ids } }, { assignedCount: 0 }] }, { session });
+    if (deletedCount !== ids.length) throw httpError(409, 'A student was just assigned to one of those slots; nothing was changed');
+    const { matchedCount } = await CourseOffering.updateOne(
+      { _id: offering._id, status: E.PUBLICATION_STATUS.DRAFT },
+      { $set: set },
+      { runValidators: true, session },
+    );
+    if (!matchedCount) throw httpError(409, `${offering.courseCode} was just published; nothing was changed`);
+  });
+  return { ...(await getOfferingDetails(offering._id)), removedSlots: removed.map((s) => sectionLabel(s)) };
 }
 
 /**
@@ -1182,18 +1230,13 @@ async function unpublishOne(offering, user) {
   if (offering.status !== E.PUBLICATION_STATUS.PUBLISHED) return notPublished;
   const sectionIds = await Section.find({ offering: offering._id }).distinct('_id');
   const usage = await findUsage({ sectionIds, offeringId: offering._id, publishedTemplatesOnly: true });
-  const completed = usage.schedules.filter((s) => s.state !== E.SCHEDULE_STATES.DRAFT);
-  const draftSchedules = usage.schedules.length - completed.length;
-  const reasons = usageReasons({ ...usage, schedules: completed }, { countAssigned: false });
-  if (usage.assignedStudents && !completed.length) {
-    reasons.push(`${usage.assignedStudents} student seat${usage.assignedStudents === 1 ? ' is' : 's are'} still assigned`);
-  }
-  if (reasons.length) return { problems: reasons, draftSchedules };
+  const eligibility = unpublishUsage(usage);
+  if (eligibility.problems.length) return eligibility;
   const updated = await CourseOffering.findOneAndUpdate(
     { _id: offering._id, status: E.PUBLICATION_STATUS.PUBLISHED },
     { $set: { status: E.PUBLICATION_STATUS.DRAFT, updatedBy: user._id }, $unset: { publishedAt: 1, publishedBy: 1 } },
   );
-  return updated ? { problems: [], draftSchedules } : notPublished;
+  return updated ? eligibility : notPublished;
 }
 
 /** Tells the Administrator which Advisor drafts still list an offering they just unpublished. */
