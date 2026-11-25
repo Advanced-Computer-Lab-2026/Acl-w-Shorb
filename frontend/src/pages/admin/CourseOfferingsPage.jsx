@@ -217,11 +217,10 @@ export default function CourseOfferingsPage() {
       {!termEmpty && (
         <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-6 gap-y-3">
           {selected.size > 0 ? (
+            // The count and "Clear selection" live at the top of the table card.
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-              <span className="text-sm font-semibold text-ink">{selected.size} selected</span>
-              <button type="button" onClick={() => runBulk(true, [...selected])} disabled={Boolean(running)} className={primaryButtonClass}>{running === 'publish' ? 'Publishing…' : 'Publish'}</button>
-              <button type="button" onClick={() => runBulk(false, [...selected])} disabled={Boolean(running)} className={secondaryButtonClass}>{running === 'unpublish' ? 'Unpublishing…' : 'Unpublish'}</button>
-              <button type="button" onClick={() => setSelected(new Set())} disabled={Boolean(running)} className={textLinkClass}>Clear selection</button>
+              <button type="button" onClick={() => runBulk(true, [...selected])} disabled={Boolean(running)} className={primaryButtonClass}>{running === 'publish' ? 'Publishing…' : `Publish ${selected.size}`}</button>
+              <button type="button" onClick={() => runBulk(false, [...selected])} disabled={Boolean(running)} className={secondaryButtonClass}>{running === 'unpublish' ? 'Unpublishing…' : `Unpublish ${selected.size}`}</button>
             </div>
           ) : (
             <StatusFilter
