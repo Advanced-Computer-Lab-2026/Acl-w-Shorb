@@ -4,6 +4,8 @@ import httpError from '../utils/httpError.js';
 import { notificationPresentation, resolveNotificationLinks } from '../services/notificationService.js';
 import { ExtraHoursRequest, ExitExamRequest, FinancialRecord, GraduationPlan, MandatoryCourseRemovalRequest, SlotChangeRequest, Schedule } from '../models/index.js';
 import { financialReversalNeedsAction } from '../services/financialReversalService.js';
+import { TERM_DEADLINES } from '../constants/index.js';
+import { isBeforeDeadline } from '../services/termService.js';
 
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 100;
@@ -19,11 +21,18 @@ async function pendingNotificationIds(notifications) {
     [Schedule, 'schedule_ready_for_review', { state: 'ready_for_review' }],
   ];
   const pending = new Set();
+  const now = new Date();
   await Promise.all(sources.map(async ([Model, type, filter]) => {
     const ids = notifications.filter((n) => n.type === type).map((n) => n.entity?.id).filter(Boolean);
     if (!ids.length) return;
-    const found = await Model.find({ _id: { $in: ids }, ...filter }).select('_id').lean();
-    found.forEach((entity) => pending.add(`${type}:${entity._id}`));
+    const query = Model.find({ _id: { $in: ids }, ...filter });
+    const isScheduleReview = type === 'schedule_ready_for_review';
+    if (isScheduleReview) query.select('_id term').populate('term', 'advisingDeadline termEnd');
+    else query.select('_id');
+    for (const entity of await query.lean()) {
+      if (isScheduleReview && (!entity.term || !isBeforeDeadline(entity.term, TERM_DEADLINES.ADVISING, now))) continue;
+      pending.add(`${type}:${entity._id}`);
+    }
   }));
   const reversalIds = notifications.filter((n) => n.type === 'financial_reversal_requested').map((n) => n.entity?.id).filter(Boolean);
   if (reversalIds.length) {

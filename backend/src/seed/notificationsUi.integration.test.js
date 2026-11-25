@@ -118,6 +118,11 @@ test('notification UI fixtures support the documented business actions, reset an
   for (const [key, status] of [['finance-approve', 'approved'], ['finance-reject', 'rejected']]) {
     const request = await submitRequest(advisor, { student: String(fixtureId(`student:${key}`)), courses: [String(fixtureId('course:904'))], requestedHours: 3 });
     await decideRequest(coordinator, String(request._id), { status, note: 'Notification extra-hours decision.' });
+    const notices = await M.Notification.find({ type: 'extra_hours_decided', 'entity.id': request._id }).lean();
+    assert.deepEqual(new Set(notices.map((notice) => String(notice.recipient))), new Set([String(advisor._id), String(request.student)]));
+    const advisorNotice = notices.find((notice) => notice.recipient.equals(advisor._id));
+    assert.equal(advisorNotice.link, `/extra-hours/${request._id}`);
+    assert.ok(advisorNotice.message.includes(status) && advisorNotice.message.includes('Notification extra-hours decision.'));
   }
   for (const [key, option] of [['wallet', 'pay_now'], ['defer', 'defer_to_installment']]) {
     const user = await student(key); const params = { id: String(fixtureId(`extra:${key}`)) };

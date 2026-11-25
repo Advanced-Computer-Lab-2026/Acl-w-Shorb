@@ -6,7 +6,8 @@ import { listMyNotifications, getUnreadCount, markNotificationRead, markNotifica
 
 const id = () => new mongoose.Types.ObjectId();
 const owner = id();
-const query = (value) => ({ sort() { return this; }, limit() { return this; }, select() { return this; }, lean: async () => value });
+const query = (value) => ({ sort() { return this; }, limit() { return this; }, select() { return this; }, populate() { return this; }, lean: async () => value });
+const openTerm = { advisingDeadline: new Date('2099-01-01') };
 const response = () => ({ body: null, set() {}, json(value) { this.body = value; } });
 const note = (overrides = {}) => ({ _id: id(), recipient: owner, type: 'payment_succeeded', title: 'Payment received', message: 'Your payment succeeded.', createdAt: new Date('2026-11-16T12:00:00Z'), readAt: null, ...overrides });
 
@@ -54,7 +55,9 @@ test('only the latest occurrence requires action when the same work becomes pend
       mockLatest(sub, rows);
       sub.mock.method(Notification, 'find', () => query(displayed));
       sub.mock.method(Notification, 'countDocuments', async () => 2);
-      sub.mock.method(Model, 'find', () => query(pending ? [{ _id: entity.id }, { _id: separateRequest.entity.id }] : []));
+      sub.mock.method(Model, 'find', () => query(pending ? [
+        { _id: entity.id, term: openTerm }, { _id: separateRequest.entity.id, term: openTerm },
+      ] : []));
       const req = { user: { _id: owner }, query: {} };
       const res = response();
       await listMyNotifications(req, res);
@@ -86,7 +89,7 @@ test('hidden newer notifications supersede older entries in searches, unread vie
   mockLatest(t, [old, latest]);
   t.mock.method(Notification, 'find', () => query([old]));
   t.mock.method(Notification, 'countDocuments', async () => 1);
-  t.mock.method(Schedule, 'find', () => query([{ _id: entity.id }]));
+  t.mock.method(Schedule, 'find', () => query([{ _id: entity.id, term: openTerm }]));
   const cursor = Buffer.from(JSON.stringify({ id: latest._id, createdAt: latest.createdAt })).toString('base64url');
   for (const params of [{ search: 'previous review' }, { unreadOnly: 'true' }, { cursor }]) {
     const res = response();
@@ -107,6 +110,29 @@ test('hidden newer notifications supersede older entries in searches, unread vie
       assert.equal(res.body.actionRequired, current === latest);
     }
   }
+});
+
+test('after the advising deadline only the student review badge clears', async (t) => {
+  const review = note({ type: 'schedule_ready_for_review', entity: { kind: 'Schedule', id: id() }, link: '/student/schedule' });
+  const slotChange = note({ type: 'slot_change_submitted', entity: { kind: 'SlotChangeRequest', id: id() } });
+  const inbox = [review, slotChange];
+  const schedule = { _id: review.entity.id, term: openTerm };
+  mockLatest(t, inbox);
+  t.mock.method(Notification, 'find', () => query(inbox));
+  t.mock.method(Notification, 'countDocuments', async () => 2);
+  t.mock.method(Schedule, 'find', () => query([schedule]));
+  t.mock.method(SlotChangeRequest, 'find', () => query([{ _id: slotChange.entity.id }]));
+  const req = { user: { _id: owner }, query: {} };
+  const res = response();
+  await listMyNotifications(req, res);
+  assert.deepEqual(res.body.notifications.map((n) => n.actionRequired), [true, true]);
+
+  schedule.term = { advisingDeadline: new Date('2000-01-01') };
+  await listMyNotifications(req, res);
+  assert.deepEqual(res.body.notifications.map((n) => n.actionRequired), [false, true]);
+  assert.equal(res.body.notifications[0].link, review.link);
+  await listMyNotifications({ ...req, query: { actionRequiredOnly: 'true' } }, res);
+  assert.deepEqual(res.body.notifications.map((n) => n.id), [slotChange._id]);
 });
 
 test('search is literal, case insensitive, recipient-scoped and combined with unread/cursor filters', async (t) => {
