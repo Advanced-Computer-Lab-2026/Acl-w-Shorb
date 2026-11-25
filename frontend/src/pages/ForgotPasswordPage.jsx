@@ -15,7 +15,7 @@ export default function ForgotPasswordPage() {
 
   return (
     <>
-      <div key={flow.step} className="animate-step-in">
+      <div key={flow.step} className="animate-auth-in motion-reduce:animate-none">
         {flow.step === STEPS.EMAIL && <EmailStep flow={flow} />}
         {flow.step === STEPS.CODE && <CodeStep flow={flow} />}
         {flow.step === STEPS.PASSWORD && <NewPasswordStep flow={flow} />}

@@ -3,7 +3,7 @@ import { useId, useState } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 
 export default function PasswordInput({
-  label, value, onChange, id: inputId, name, required, autoComplete = 'new-password', autoFocus = false, disabled = false,
+  label, value, onChange, id: inputId, name, required, placeholder, autoComplete = 'new-password', autoFocus = false, disabled = false,
 }) {
   const [show, setShow] = useState(false);
   const generatedId = useId();
@@ -19,6 +19,7 @@ export default function PasswordInput({
           required={required}
           type={show ? 'text' : 'password'}
           value={value}
+          placeholder={placeholder}
           onChange={(e) => onChange(e.target.value)}
           autoComplete={autoComplete}
           autoFocus={autoFocus}

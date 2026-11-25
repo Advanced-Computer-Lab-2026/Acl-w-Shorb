@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import PaperPlaneArtwork from '../PaperPlaneArtwork';
+import createBalloons from './balloons';
 
 const home = { x: 105, y: 245 };
 const restAngle = -25;
@@ -16,12 +17,14 @@ const frontAnchor = { x: home.x + (130 - home.x) * artworkScale, y: home.y + (25
 
 export default function Slingshot() {
   const scene = useRef(null);
+  const spawnButton = useRef(null);
   useEffect(() => {
     const svg = scene.current;
     const pouch = svg.querySelector('.sling-pouch');
     const plane = svg.querySelector('.sling-plane');
     const bands = svg.querySelectorAll('.sling-band');
     const panel = svg.closest('.auth-scene');
+    const balloons = createBalloons(svg, panel, spawnButton.current, frontAnchor.x + 60);
     const masthead = svg.closest('.auth-shell').querySelector('.auth-masthead');
     const trail = svg.querySelector('.sling-trail');
     const impact = svg.querySelector('.sling-impact');
@@ -164,6 +167,7 @@ export default function Slingshot() {
             if (progress === 1) impactTime = -Infinity;
           }
           const heading = Math.atan2(vy, vx);
+          balloons.hit(x, y, heading, bank, wingOutline, artworkScale);
           recordPosition(heading);
           placePlane(x, y, heading * 180 / Math.PI, bank);
           if (vy > 0 && plane.getBoundingClientRect().top >= window.innerHeight) {
@@ -225,6 +229,7 @@ export default function Slingshot() {
     pouch.addEventListener('keyup', keyUp);
     pouch.addEventListener('blur', blurPouch);
     reducedMotion.addEventListener('change', reset);
+    reducedMotion.addEventListener('change', balloons.clear);
     window.addEventListener('blur', blur);
     reset();
     return () => {
@@ -233,6 +238,8 @@ export default function Slingshot() {
       pouch.removeEventListener('keyup', keyUp);
       pouch.removeEventListener('blur', blurPouch);
       reducedMotion.removeEventListener('change', reset);
+      reducedMotion.removeEventListener('change', balloons.clear);
+      balloons.dispose();
       window.removeEventListener('blur', blur);
       reset();
     };
@@ -241,6 +248,18 @@ export default function Slingshot() {
   return (
     <figure className="sling-scene">
       <svg ref={scene} viewBox="0 0 620 355" role="group" aria-label="Paper plane slingshot">
+        <defs>
+          <clipPath id="sling-balloon-clip"><rect /></clipPath>
+          <g id="sling-balloon-shape" stroke="#303b69" strokeWidth="1.7" strokeLinejoin="round">
+            <line x1="0" y1="22" x2="0" y2="45" />
+            <ellipse rx="17" ry="21" fill="#e0e7f3" />
+            <path d="M0 20 l-2.7 5 h5.4 Z" fill="#c3cde3" />
+            <path d="M-10 -5 Q-10 -12 -4 -15" fill="none" stroke="white" strokeLinecap="round" strokeWidth="2.5" />
+          </g>
+          <path id="sling-balloon-burst" d="M0 -15 v-8 M12 -10 l6 -5 M16 3 l8 2 M8 14 l4 7 M-8 14 l-4 7 M-16 3 l-8 2 M-12 -10 l-6 -5"
+            fill="none" stroke="#303b69" strokeWidth="2" strokeLinecap="round" />
+        </defs>
+        <g className="sling-balloons" clipPath="url(#sling-balloon-clip)" aria-hidden="true" pointerEvents="none" />
         <g stroke="#121752" strokeLinecap="round" strokeLinejoin="round">
           <g className="sling-trail" fill="none" strokeWidth="2" opacity=".62" pointerEvents="none" aria-hidden="true" />
           <g className="sling-impact" opacity="0" pointerEvents="none" aria-hidden="true">
@@ -269,6 +288,7 @@ export default function Slingshot() {
         </g>
       </svg>
       <span id="sling-keys" className="sling-keys">Hold Space to draw, release to launch. Escape resets.</span>
+      <button ref={spawnButton} type="button" className="sling-spawn">Spawn balloon</button>
     </figure>
   );
 }
