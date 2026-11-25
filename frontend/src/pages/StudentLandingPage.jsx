@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
-import { Link } from 'react-router-dom';
-import { listMyNotifications } from '../api/notificationApi';
+import NotificationBellIcon from '../components/NotificationBellIcon';
+import { Link, useOutletContext } from 'react-router-dom';
 import { scheduleApi } from '../api/scheduleApi';
 import { studentApi } from '../api/studentApi';
 import { swapApi } from '../api/swapApi';
@@ -21,8 +21,6 @@ async function loadSchedule() {
     throw error;
   }
 }
-
-const loadUpdates = () => listMyNotifications({ unreadOnly: true, limit: 3 });
 
 function useDashboardRequest(load) {
   const [result, setResult] = useState(null);
@@ -61,35 +59,6 @@ function EligibleSwaps() {
   return <AttentionLink to="/student/swaps">Review eligible swap requests</AttentionLink>;
 }
 
-function LatestUpdates() {
-  const updates = useDashboardRequest(loadUpdates);
-  const { refresh } = updates;
-  useEffect(() => {
-    window.addEventListener('notifications:arrived', refresh);
-    window.addEventListener('notifications:read', refresh);
-    return () => {
-      window.removeEventListener('notifications:arrived', refresh);
-      window.removeEventListener('notifications:read', refresh);
-    };
-  }, [refresh]);
-  return (
-    <section>
-      <div className="student-day-section-head">
-        <h2 className="record-heading">Notifications</h2>
-        <Link className="record-action" to="/student/notifications">View all<span className="sr-only"> notifications</span></Link>
-      </div>
-      {updates.loading ? <p role="status">Loading updates…</p>
-        : updates.error ? <Retry request={updates} message="Couldn’t load updates." />
-        : updates.data?.notifications?.length ? <ul>{updates.data.notifications.slice(0, 3).map(note => (
-          <li key={note.id}><Link className="student-day-row" to={/^\/(?!\/)/.test(note.link) ? note.link : '/student/notifications'}>
-            <span>{note.title}{note.message && <small>{note.message}</small>}</span>
-            <ArrowRight size={16} aria-hidden="true" />
-          </Link></li>
-        ))}</ul> : <p className="record-muted">No unread updates.</p>}
-    </section>
-  );
-}
-
 function AdvisorContact() {
   const request = useDashboardRequest(studentApi.getMyAdvisor);
   const advisor = request.data?.advisor;
@@ -105,6 +74,7 @@ function AdvisorContact() {
 
 export default function StudentLandingPage() {
   const { user } = useAuth();
+  const { unread, openInbox } = useOutletContext();
   const schedule = useDashboardRequest(loadSchedule);
   const [instant, setInstant] = useState(() => new Date());
   useEffect(() => {
@@ -137,8 +107,12 @@ export default function StudentLandingPage() {
       <div className="student-day-secondary">
         {review && <AttentionLink to="/student/schedule">Review your advising schedule</AttentionLink>}
         {user?.studentType === STUDENT_TYPES.NORMAL && <EligibleSwaps />}
-        <LatestUpdates />
       </div>
+      {unread > 0 && <div className="student-day-inbox">
+        <NotificationBellIcon />
+        <p>{unread} unread notification{unread === 1 ? '' : 's'}</p>
+        <button type="button" className="record-action" onClick={(event) => openInbox(event.currentTarget)}>Open inbox</button>
+      </div>}
       {advising && <AdvisorContact />}
     </article>
   );
