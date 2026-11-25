@@ -9,7 +9,7 @@ const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 100;
 
 // Resolve pending work from its source, so read receipts cannot approve or dismiss a task.
-async function pendingEntities(notifications) {
+async function pendingNotificationIds(notifications) {
   const sources = [
     [ExtraHoursRequest, 'extra_hours_requested', { 'decision.status': 'pending' }],
     [ExitExamRequest, 'exit_exam_requested', { 'decision.status': 'pending' }],
@@ -33,7 +33,22 @@ async function pendingEntities(notifications) {
     records.filter((record) => financialReversalNeedsAction(record, byId.get(String(record.extraHoursRequest))))
       .forEach((record) => pending.add(`financial_reversal_requested:${record._id}`));
   }
-  return pending;
+  const groups = new Map();
+  for (const notification of notifications) {
+    if (!pending.has(`${notification.type}:${notification.entity?.id}`)) continue;
+    const filter = { recipient: notification.recipient, type: notification.type,
+      'entity.kind': notification.entity.kind ?? null, 'entity.id': notification.entity.id };
+    groups.set(JSON.stringify(filter), filter);
+  }
+  if (!groups.size) return new Set();
+  // Search the whole inbox: filters, older pages and read receipts must not revive a superseded alert.
+  const latest = await Notification.aggregate([
+    { $match: { $or: [...groups.values()] } },
+    { $sort: { createdAt: -1, _id: -1 } },
+    { $group: { _id: { recipient: '$recipient', type: '$type', kind: '$entity.kind', entityId: '$entity.id' },
+      notificationId: { $first: '$_id' } } },
+  ]);
+  return new Set(latest.map((notification) => String(notification.notificationId)));
 }
 
 function notificationView(notification) {
@@ -91,9 +106,9 @@ export async function listMyNotifications(req, res) {
     const scan = { ...filter };
     while (notifications.length <= limit) {
       const batch = await Notification.find(scan).sort({ createdAt: -1, _id: -1 }).limit(MAX_LIMIT).lean();
-      const batchPending = await pendingEntities(batch);
+      const batchPending = await pendingNotificationIds(batch);
       batchPending.forEach((key) => pending.add(key));
-      notifications.push(...batch.filter((n) => batchPending.has(`${n.type}:${n.entity?.id}`)));
+      notifications.push(...batch.filter((n) => batchPending.has(String(n._id))));
       if (batch.length < MAX_LIMIT) break;
       const last = batch.at(-1);
       scan.$or = [{ createdAt: { $lt: last.createdAt } }, { createdAt: last.createdAt, _id: { $lt: last._id } }];
@@ -105,11 +120,11 @@ export async function listMyNotifications(req, res) {
   const hasMore = notifications.length > limit;
   const page = notifications.slice(0, limit);
   const last = page.at(-1);
-  pending ??= await pendingEntities(page);
+  pending ??= await pendingNotificationIds(page);
   res.set('Cache-Control', 'private, no-store');
   res.json({
     notifications: (await resolveNotificationLinks(page)).map((notification) => ({ ...notificationView(notification),
-      actionRequired: pending.has(`${notification.type}:${notification.entity?.id}`) })),
+      actionRequired: pending.has(String(notification._id)) })),
     unreadCount: await Notification.countDocuments({ recipient: req.user._id, readAt: null }),
     nextCursor: hasMore ? Buffer.from(JSON.stringify({ id: last._id, createdAt: last.createdAt })).toString('base64url') : null,
     limit,
@@ -146,9 +161,9 @@ async function setNotificationReadState(req, res, read) {
 
   const existing = notification || await Notification.findOne({ _id: req.params.id, recipient: req.user._id }).lean();
   if (!existing) throw httpError(404, 'Notification not found');
-  const pending = await pendingEntities([existing]);
+  const pending = await pendingNotificationIds([existing]);
   const [linked] = await resolveNotificationLinks([existing]);
-  res.json({ ...notificationView(linked), actionRequired: pending.has(`${existing.type}:${existing.entity?.id}`) });
+  res.json({ ...notificationView(linked), actionRequired: pending.has(String(existing._id)) });
 }
 
 // PATCH /api/notifications/read-all
