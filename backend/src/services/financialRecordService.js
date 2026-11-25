@@ -4,6 +4,7 @@ import { FinancialRecord, Student } from '../models/index.js';
 import * as E from '../constants/index.js';
 import httpError from '../utils/httpError.js';
 import { financialReversalKind } from './financialReversalService.js';
+import { escapeRegex } from './studentDirectory.js';
 
 const TIMEZONE = 'Africa/Cairo';
 export const DEFAULT_PAGE_SIZE = 50;
@@ -68,21 +69,27 @@ function relevantDateFilter(dateFrom, dateTo) {
   ] };
 }
 
-/**
- * R99: exact lookups by student ID, request ID, transaction reference (ours or the gateway's) or
- * deferred-charge reference. Exact matches keep "58-1" from returning 58-1106 and can use indexes.
- * References are stored upper case, so a lower-case search is also tried upper case.
- */
+/** R99: literal, case-insensitive substring search across IDs and references. */
 async function searchFilter(search) {
-  const candidates = [...new Set([search, search.toUpperCase()])];
-  // Records keep a student snapshot; this indexed lookup also covers a record saved without one.
-  const student = await Student.findOne({ studentId: search }).select('_id').lean();
+  const regex = escapeRegex(search);
+  const match = { $regex: regex, $options: 'i' };
+  // Include records saved without a student snapshot, as well as historical student IDs.
+  const studentIds = await Student.distinct('_id', { studentId: match });
+  // Full ObjectIds can use the index. Partial hex IDs need a string comparison.
+  const requestMatch = /^[a-f\d]{24}$/i.test(search)
+    ? [{ extraHoursRequest: new mongoose.Types.ObjectId(search) }]
+    : /^[a-f\d]{1,23}$/i.test(search)
+      ? [{ $expr: { $regexMatch: {
+        input: { $convert: { input: '$extraHoursRequest', to: 'string', onNull: '', onError: '' } },
+        regex, options: 'i',
+      } } }]
+      : [];
   return { $or: [
-    { 'studentSnapshot.studentId': search },
-    ...(student ? [{ student: student._id }] : []),
-    { reference: { $in: candidates } },
-    { 'payment.gatewayTransactionId': { $in: candidates } },
-    ...(/^[a-f\d]{24}$/i.test(search) ? [{ extraHoursRequest: new mongoose.Types.ObjectId(search) }] : []),
+    { 'studentSnapshot.studentId': match },
+    ...(studentIds.length ? [{ student: { $in: studentIds } }] : []),
+    { reference: match },
+    { 'payment.gatewayTransactionId': match },
+    ...requestMatch,
   ] };
 }
 

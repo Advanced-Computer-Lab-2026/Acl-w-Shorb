@@ -70,3 +70,10 @@ test('formatting never invents values', async () => {
   assert.equal(recordDate({ createdAt: 'c', paidAt: 'a', confirmedAt: 'b' }), 'a');
   assert.equal(recordDate({}), null);
 });
+
+test('an old failed or cancelled checkout cannot advertise a receipt after a successful retry', () => {
+  for (const recordStatus of ['failed', 'cancelled']) {
+    assert.equal(paymentOutcome({ status: 'paid', recordStatus, reference: 'TXN-OLD' }), null);
+  }
+  assert.equal(paymentOutcome({ status: 'paid', recordStatus: 'succeeded', reference: 'TXN-NEW' }).tone, 'success');
+});

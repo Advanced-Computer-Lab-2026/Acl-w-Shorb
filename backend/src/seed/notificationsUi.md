@@ -79,8 +79,8 @@ Use separate browser profiles for simultaneous roles, or log out before switchin
 ## 3. Scheduled deadline and probation emails — test before assignments
 
 1. Start/restart the backend after seeding. Its first background tick runs on startup; allow time for SMTP. Later ticks run every minute; probation eligibility is scanned hourly.
-2. As `notify.advisor@guc.edu.eg`, open Notifications. Expect **one grouped advising-deadline reminder** listing open schedules and the exact Cairo deadline.
-3. As `notify.coordinator@guc.edu.eg`, expect one grouped deadline reminder. You may also see the pending financial-reversal alert; test it in step 9.
+2. As `notify.advisor@guc.edu.eg`, open Notifications. Expect **one grouped advising-deadline reminder** with the count of assigned open schedules and the exact Cairo deadline. Follow **Review open schedules** to the advising student list filtered to this advisor. The reminder has no **Action required** badge.
+3. As `notify.coordinator@guc.edu.eg`, expect one grouped deadline reminder with the same count in this fixture. Its link opens the advising student list. Test the pending financial-reversal alert in section 9.
 4. As `notify.idle-advisor@guc.edu.eg`, expect **no deadline reminder**: no schedules are assigned to this advisor yet. Check this before step 4 below changes assignments.
 5. As the real probation student, open **Academic History** and verify the two historical Winter/Spring probation entries. Open Notifications: expect **Academic probation warning**, explaining the risk in the following semester. Check that same GUC mailbox (including spam) for the email.
 6. Log in as each of `probation-one`, `probation-broken` and `probation-normal`: no probation-warning notification should exist.
@@ -106,7 +106,7 @@ Use separate browser profiles for simultaneous roles, or log out before switchin
 
 1. Coordinator → **Schedule Templates** → open **Notify group 1**, tutorial 1 → assign student **Notify normal-assign** (ID `98-96019`).
 2. Normal-assign → Notifications: expect **Your schedule has been processed**; link opens My Schedule.
-3. Normal-a → **Swap Requests** → create a request targeting **group 2 / tutorial 2**. Expect **Your swap request is open** in normal-a's inbox.
+3. Normal-a → **Schedule Swap** → create a request targeting **group 2 / tutorial 2**. Expect **Your swap request is open** in normal-a's inbox. Follow its link and confirm that **My requests** is selected and shows your open request. Normal-b should see the eligible request in the swap queue and receive no notification for its opening.
 4. Normal-b → Swap Requests → find the compatible group 1 request and complete it.
 5. Both normal-a and normal-b receive **Your schedule swap is complete**. Their schedules exchange groups; the notification must not reveal the other student's identity.
 6. Normal-assign and advising students receive no swap-completion notices for these two students.
@@ -115,15 +115,15 @@ Use separate browser profiles for simultaneous roles, or log out before switchin
 
 1. Advisor → **Advising Students** → **Notify review** → **Schedule**.
 2. Its draft already contains `NTF 902` with valid lecture/tutorial slots. Mark it **Ready for Student Review**.
-3. Review student → Notifications: expect **Your schedule is ready for review**.
-4. Review student → **Slot-change Requests** → request a change to the `NTF 902` tutorial. Enter a note such as “Please move me to tutorial 2”.
+3. Review student → Notifications: expect **Your schedule is ready for review** with **Action required**. Follow its link and confirm the schedule is visible.
+4. Review student → **My Schedule** → **Request a slot change** → select the `NTF 902` tutorial. Enter a note such as “Please move me to tutorial 2”. Use **My Schedule** to start subsequent requests too.
 5. Main advisor → Notifications: expect **Slot-change request needs review** with **Action required**. The idle advisor should not receive this submission because the student was reassigned back.
 6. Follow the request link, compare alternatives, choose **tutorial 2**, approve, and enter a recognizable response note.
-7. Review student → Notifications: expect an approval with the replacement slot and response note. Follow the link and confirm the request outcome. The advisor's submission notice no longer shows Action required after refreshing.
-8. Review student → request a **lecture** change, then withdraw that pending request. Main advisor gets separate submission and withdrawal notices. Withdrawal is not a student approval/rejection notice.
-9. Review student → request another **tutorial** change. Coordinator → Slot-change Requests → reject it with a recognizable note. Review student gets the rejection and note.
-10. Advisor → review student's schedule → **Process**. All pending changes are now resolved. Student gets **Your schedule has been processed**.
-11. Advisor → **Reopen**, enter “Notification reopen test”. Student gets a reopening notification with that reason. The draft becomes hidden until marked ready again; this is expected.
+7. Review student → Notifications: expect an approval with the replacement slot and response note. Follow **View slot-change history** and confirm that **History** is open and shows the outcome. The advisor's submission notice loses **Action required** after refreshing.
+8. Review student → request a **lecture** change, then withdraw that pending request. Main advisor gets separate submission and withdrawal notices. The withdrawal link opens the withdrawn request record and carries no action badge. Refresh and check that the submission has lost its action badge and the student received no decision notice for the withdrawal.
+9. Review student → request another **tutorial** change. Coordinator → **Requests** → **Slot-change Requests** → reject it with a recognizable note. Review student gets the rejection and note. Its link opens **History**.
+10. Advisor → review student's schedule → **Process**. All pending changes are now resolved. Student gets **Your schedule has been processed**, linking to My Schedule. Verify **Request a slot change** is absent there and the first review notice loses **Action required**.
+11. Advisor → **Reopen**, enter “Notification reopen test”. Student gets a reopening notification with that reason and no destination link. While the schedule is a hidden draft, the earlier processing and review notices also have no schedule link. Keep the first review notice in your inbox for section 13.
 
 ## 7. Extra-hours submissions and decisions
 
@@ -140,28 +140,28 @@ These accounts have separate pre-approved requests so one payment choice cannot 
 
 ### Wallet success
 
-1. Wallet student → **Extra Hours** (`/student/extra-hours`) → open the approved `NTF 904` request.
-2. Choose **Pay now**, then **Pay from wallet**. Cost is 2,400 EGP; opening wallet balance is 10,000 EGP.
-3. Notifications: expect **Your payment succeeded**, amount/reference and a link to the information-only extra-hours request page. No email should be sent for this event.
+1. Wallet student → **Extra-hours Requests** (`/extra-hours`) → open the approved `NTF 904` request.
+2. Choose **Pay now**, then **Pay from wallet** and confirm. Cost is 2,400 EGP and the opening balance is 10,000 EGP.
+3. Notifications: expect **Extra-hours payment received**, with the amount and reference. Its link opens the extra-hours request. Check that this event appears only in-app.
 
-### Sandbox failure and cancellation — one explicit UI limitation
+### Stripe failure, cancellation and retry
 
-The current UI's sandbox button always chooses success; it has no failure/cancellation selector. To test those two event triggers, the following commands call the **real sandbox payment handler** for the gateway fixture. They create actual failed/cancelled payment records and emit the normal notification; they do not insert a fake notification or contact a real gateway.
+The fixture commands run the application's checkout and confirmation handlers with simulated Stripe responses. They create real financial records and trigger normal notifications in the fixture database. They require no Stripe key or external checkout.
 
 ```powershell
 # From backend, while the UI/backend are using the fixture database:
 npm run seed:notifications-ui -- --simulate-gateway=failed
 ```
 
-1. Gateway student → Notifications: expect **Your payment did not complete**, with “failed”. Inspect Extra Hours / Transaction History: the failed attempt remains visible.
-2. Run `npm run seed:notifications-ui -- --simulate-gateway=cancelled`. Refresh: expect another failed-completion notice with “cancelled”, and a separate attempt in history.
-3. Gateway student → Extra Hours → same request → **Pay with sandbox gateway**. This UI retry succeeds, produces a success notice, and preserves both previous attempts.
+1. Gateway student → Notifications: expect **Extra-hours payment declined** with the decline reason. Follow the link to the extra-hours request and verify the failed attempt in **Transaction History**.
+2. Run `npm run seed:notifications-ui -- --simulate-gateway=cancelled`. Refresh and check for **Extra-hours payment cancelled** and a separate attempt in history.
+3. Run `npm run seed:notifications-ui -- --simulate-gateway=succeeded`. Alternatively, if Stripe test mode is configured and you want to exercise hosted checkout, open the request, choose **Retry by card**, and complete a test payment. Expect one success notice with the reference. Confirm all three attempts remain in **Transaction History**.
 
 ### Add to installment
 
-1. Defer student → Extra Hours → approved request → choose **Add to next installment**.
-2. Click **Confirm and add to installment**.
-3. Notifications: expect **Your deferred charge was confirmed**, amount/reference and a link to the information-only extra-hours request page.
+1. Defer student → **Extra-hours Requests** → approved request → choose **Add to next installment**.
+2. Click **Confirm and add to installment**, then **Confirm**.
+3. Notifications: expect **Extra hours added to your next installment**, with the amount, reference, and link to the extra-hours request.
 
 ## 9. Refunds, deferred-charge cancellation and coordinator action
 
@@ -178,21 +178,21 @@ npm run seed:notifications-ui -- --simulate-gateway=failed
 1. Advisor → **Notify removal** → Schedule / mandatory-course controls. `NTF 905` is a failed regular attempt and is present as a mandatory course.
 2. Request its removal with reason **First makeup eligible** and explanatory details.
 3. Coordinator → Notifications: expect a mandatory-course removal review alert. Follow it → approve or reject with a note. Advisor receives the existing decision notice. Reading the alert alone does not decide it.
-4. To also test automatic slot-change closure: before requesting removal, mark this student's schedule ready for review and submit a pending tutorial change as the removal student. Approving removal then produces a student slot-change rejection explaining that the course was removed.
+4. To also test automatic slot-change closure, mark this student's schedule ready for review and submit a pending tutorial change as the removal student before requesting removal. Approval then produces a student slot-change rejection explaining that the course was removed. Its link opens the request history. The old review notice has no schedule link after the only course is removed.
 
 ## 11. Graduation-plan submission, rejection, resubmission and acceptance
 
 1. Advisor → **Graduation Plans** → open **Notify plan**'s existing draft. It already assigns the only remaining course, `NTF 906`, to a valid future term.
 2. Submit the draft. Coordinator gets **Graduation plan needs review** linking directly to the review detail page.
-3. Coordinator → reject with a recognizable note. Advisor and plan student each get a rejection. The student's notice contains the note but has no link to the private draft.
-4. Advisor → open the returned draft → submit again. Coordinator gets a distinct new submission notice.
-5. Coordinator → accept with a different note. Advisor and student each get a distinct acceptance notice. Student's link opens the accepted graduation plan.
+3. Coordinator → reject with a recognizable note. Advisor and plan student each get a rejection. The student's notice includes the note and has no destination link. In the coordinator inbox, refresh and verify the original submission has neither a destination link nor **Action required** while the plan is a private draft.
+4. Advisor → open the returned draft → submit again. Coordinator gets a distinct new submission notice for the same plan. Mark the new notice read and the old one unread. **All** shows both, **Unread** shows the older submission without an action badge, and **Action required** shows only the newer submission for this plan. Verify the new link opens the review.
+5. Coordinator → accept with a different note. Advisor and student each get a distinct acceptance notice. Student's link opens the accepted graduation plan. Neither submission needs action afterward.
 
 ## 12. Exit-exam requests and both decisions
 
 1. Advisor → **Advising Students** → **Notify exit-approve** → the **Graduation plan** action on the student's overview. This opens a new unfinished plan. This student has exactly one remaining failed course, `NTF 907`.
 2. Use the editor's **Request exit exam** controls. Choose **Not offered** and enter an explanation of at least 10 characters. This is a manual justification, not an offering-data assertion.
-3. Coordinator gets **Exit-exam request needs review** → **Exit Exam Requests** → approve with a note.
+3. Coordinator gets **Exit-exam request needs review**. Follow its link directly to the request and approve with a note. After refreshing the inbox, check that the action badge is gone and the link still opens the decision record.
 4. Exit-approve student gets the decision; the link opens their own exit-exam requests.
 5. Repeat using **Notify exit-reject**, but reject as coordinator. Only that student gets the rejection.
 
@@ -201,10 +201,10 @@ npm run seed:notifications-ui -- --simulate-gateway=failed
 1. Inbox student → Notifications: 25 labelled history samples, 5 unread. **Load older notifications** must expose the older entries.
 2. Mark one unread item read: count decreases. **Unread** excludes it, **All** retains it. Reading an already-read item must not change its original read time.
 3. Mark all read. This must not approve or reject a request or remove financial work.
-4. To test sound with a fresh event after the earlier steps, log in as **Notify review**, open Notifications, wait for the badge to load, and enable **Sound on**; a preview chime plays. In a separate advisor profile, mark this student's reopened draft **Ready for Student Review** again. This is a new schedule revision and generates a fresh student notification.
-5. At the next poll, expect one chime for the new unread notification. Loading existing history, marking read and refreshing the same notification should not replay it.
-6. Set **Sound off** as the review student. Advisor → process that now-review-ready schedule again. Verify that the new processing notification arrives without a chime. Reload: the account/browser preference remains off. Other accounts start with their own off preference. Background timing depends on browser throttling and audio permissions.
-7. Across the tests, verify unrelated students, normal students for advising-only events, and unassigned advisors do not receive the corresponding notices. All roles still have access to their own Notifications page.
+4. Log in as **Notify review** and find the first **Your schedule is ready for review** notice from section 6. Its action badge should be absent. Mark it **Unread** if needed. Enable **Sound on** and wait for the inbox count to load. In a separate advisor profile, mark the reopened draft **Ready for Student Review** again. This generates a second review notification for the same schedule.
+5. At the next poll, expect one chime for the new unread notification. Refresh **All** and use the timestamps to distinguish the two review notices. Only the newest should show **Action required**. Mark the new notice read and confirm its action badge stays. In **Unread**, the old notice stays unbadged even with the new one hidden. Toggle the older notice read/unread to verify it never regains the badge. In **Action required**, only the newer review notice should appear.
+6. Set **Sound off** as the review student. Advisor → process the schedule again. Verify that processing arrives without a chime and neither review notice still requires action after refresh. Reload and confirm the sound setting persists. Poll timing depends on browser throttling and audio permissions.
+7. Across the tests, verify unrelated students, normal students for advising-only events, and unassigned advisors receive none of the corresponding notices. Each role can access its own inbox.
 
 ## 14. Negative deadline/email cases, replay and cleanup
 

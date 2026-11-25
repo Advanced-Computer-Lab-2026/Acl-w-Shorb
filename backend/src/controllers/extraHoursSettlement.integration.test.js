@@ -424,6 +424,23 @@ test('R88, R90-R94, R97 extra-hours settlement', { skip: process.env.EXTRA_HOURS
     assert.match(notes[0].message, new RegExp(`Spring ${year + 1} installment`));
   });
 
+  await t.test('R92: an installment removed after choice prevents deferral without applying courses', async () => {
+    const { student, requestId, schedule } = await makeStudent({ walletBalance: 5000 });
+    assert.equal((await call(student, 'POST', `/${requestId}/settlement-choice`, { option: 'defer_to_installment' })).status, 200);
+    await AcademicTerm.collection.updateOne({ _id: term._id }, { $unset: { installment: '' } });
+    try {
+      const result = await call(student, 'POST', `/${requestId}/deferred-confirmation`);
+      assert.equal(result.status, 409);
+      assert.match(result.body.message, /No university installment/);
+      assert.equal(await FinancialRecord.countDocuments({ extraHoursRequest: requestId }), 0);
+      assert.equal((await Schedule.findById(schedule._id)).items.length, 1);
+      assert.equal(await balanceOf(student), 5000);
+      assert.equal((await call(student, 'POST', `/${requestId}/settlement-choice`, { option: 'pay_now' })).status, 200);
+    } finally {
+      await AcademicTerm.collection.updateOne({ _id: term._id }, { $set: { installment: { label: term.installment.label, dueDate: installmentDue } } });
+    }
+  });
+
   /* ---------------- seats ---------------- */
   await t.test('R91: with no free seat the payment is refused and rolled back completely', async () => {
     const { student, requestId, schedule } = await makeStudent({ walletBalance: 5000, courseIdx: [3] });

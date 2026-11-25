@@ -382,6 +382,18 @@ function duplicationPreviewFromContext(context) {
       conflictingOfferingId: conflictingSection?.offeringId || null,
     });
     conflictsByOffering.set(key, list);
+    const otherKey = conflictingSection?.offeringId ? idOf(conflictingSection.offeringId) : null;
+    if (otherKey && otherKey !== key && candidates.includes(conflictingSection)) {
+      const otherConflicts = conflictsByOffering.get(otherKey) || [];
+      otherConflicts.push({
+        type: conflict.type,
+        section: conflict.conflictingSection,
+        conflictingSection: conflict.section,
+        message: conflict.message,
+        conflictingOfferingId: sourceSection.offeringId,
+      });
+      conflictsByOffering.set(otherKey, otherConflicts);
+    }
   });
 
   const offerings = context.sourceOfferings.map((offering) => {
@@ -446,11 +458,22 @@ function conflictFlagFor(conflict, sectionId, conflictingSectionId) {
   };
 }
 
+async function copyInTransaction(copy) {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      return await mongoose.connection.transaction(copy);
+    } catch (error) {
+      if (error.code !== 11000 || !error.keyPattern?.term || !error.keyPattern?.course) throw error;
+    }
+  }
+  throw httpError(409, 'The target offerings changed during the copy. Review the target term and try again.');
+}
+
 export async function duplicateOfferings({ sourceTerm, targetTerm }, user) {
   if (!sourceTerm || !targetTerm) throw httpError(400, 'Source and target terms are required');
   const context = await loadDuplicationContext(sourceTerm, targetTerm);
 
-  const result = await mongoose.connection.transaction(async (session) => {
+  const result = await copyInTransaction(async (session) => {
     const copied = [];
     const skipped = [];
     const currentTargetOfferings = await CourseOffering.find({ term: context.target._id })

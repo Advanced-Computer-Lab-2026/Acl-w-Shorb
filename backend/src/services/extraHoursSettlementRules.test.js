@@ -64,11 +64,13 @@ test('R92: deferral requires the defer option and an unsettled request; never af
   assert.match(deferralProblem(approved({ status: S.AWAITING_PAYMENT_CHOICE, option: E.SETTLEMENT_OPTIONS.PAY_NOW })), /Choose add to next installment/);
 });
 
-test('R92: the installment comes from the term, with a label fallback', () => {
+test('R92: the installment comes from the term, only when its name and due date are configured', () => {
   const due = new Date('2027-02-01');
   assert.deepEqual(installmentFor({ installment: { label: 'Spring 2027 installment', dueDate: due } }), { label: 'Spring 2027 installment', dueDate: due });
-  assert.deepEqual(installmentFor({}), { label: 'Next university installment', dueDate: null });
-  assert.deepEqual(installmentFor(null), { label: 'Next university installment', dueDate: null });
+  assert.deepEqual(installmentFor({}), null);
+  assert.equal(installmentFor(null), null);
+  assert.equal(installmentFor({ installment: { label: 'Name only' } }), null);
+  assert.equal(installmentFor({ installment: { label: ' ', dueDate: due } }), null);
 });
 
 const baseRecord = {

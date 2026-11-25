@@ -12,6 +12,7 @@
     "seed:slot-changes": "node src/seed/slotChanges.js",
     "seed:notification-email": "node src/seed/notificationEmail.js",
     "seed:notifications-ui": "node src/seed/notificationsUi.js",
+    "seed:advising-schedule-ui": "node src/seed/advisingScheduleUi.js",
     "seed:open-advising": "node src/seed/openAdvising.js"
   },
   "keywords": [],

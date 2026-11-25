@@ -1,6 +1,8 @@
 import Notification from '../models/Notification.js';
 import ExtraHoursRequest from '../models/ExtraHoursRequest.js';
 import FinancialRecord from '../models/FinancialRecord.js';
+import GraduationPlan from '../models/GraduationPlan.js';
+import Schedule from '../models/Schedule.js';
 import { Student, Staff } from '../models/User.js';
 import * as E from '../constants/index.js';
 
@@ -13,12 +15,12 @@ const requestInfoLink = (c) => {
 };
 const financialRequestEvents = ['payment_succeeded', 'payment_failed', 'deferred_charge_created', 'deferred_charge_cancelled'];
 export const notificationPolicies = Object.freeze({
-  swap_opened: student('Your swap request is open', 'View swap request', () => '/student/swaps', E.STUDENT_TYPES.NORMAL),
+  swap_opened: student('Your swap request is open', 'View swap request', () => '/student/swaps?tab=mine', E.STUDENT_TYPES.NORMAL),
   swap_completed: student('Your schedule swap is complete', 'View schedule', () => '/student/schedule', E.STUDENT_TYPES.NORMAL),
   schedule_ready_for_review: student('Your schedule is ready for review', 'Review schedule', () => '/student/schedule'),
   schedule_processed: student('Your schedule has been processed', 'View schedule', () => '/student/schedule', null),
-  schedule_reopened: student('Your schedule has been reopened', 'View schedule', () => '/student/schedule'),
-  slot_change_decided: student('Your slot-change request was decided', 'View slot-change requests', () => '/student/slot-changes/new'),
+  schedule_reopened: student('Your schedule has been reopened', null, () => null),
+  slot_change_decided: student('Your slot-change request was decided', 'View slot-change history', () => '/student/slot-changes/new?tab=history'),
   extra_hours_decided: student('Your extra-hours request was decided', 'View extra-hours request', requestInfoLink),
   payment_succeeded: student('Your payment succeeded', 'View extra-hours request', requestInfoLink),
   payment_failed: student('Your payment did not complete', 'View extra-hours request', requestInfoLink),
@@ -31,13 +33,13 @@ export const notificationPolicies = Object.freeze({
   slot_change_submitted: staff('Slot-change request needs review', 'Review request', (c) => `/slot-change-requests/${c.entity.id}`, 'advisor'),
   slot_change_withdrawn: staff('Slot-change request was withdrawn', 'View request', (c) => `/slot-change-requests/${c.entity.id}`, 'advisor'),
   graduation_plan_submitted: staff('Graduation plan needs review', 'Review graduation plan', (c) => `/coordinator/graduation-plans/${c.entity.id}`),
-  exit_exam_requested: staff('Exit-exam request needs review', 'Review requests', () => '/coordinator/exit-exams'),
+  exit_exam_requested: staff('Exit-exam request needs review', 'Review request', (c) => `/coordinator/exit-exams/${c.entity.id}`),
   mandatory_removal_requested: staff('Mandatory-course removal needs review', 'Review request', (c) => `/coordinator/mandatory-removal-requests/${c.entity.id}`),
   extra_hours_requested: staff('Extra-hours request needs review', 'Review request', (c) => `/extra-hours/${c.entity.id}`),
   financial_reversal_requested: staff('Financial reversal needs review', 'View financial record', (c) => `/financial-records/${c.entity.id}`),
 });
 
-// Resolve existing inbox entries too; financial record IDs are not extra-hours request IDs.
+// Resolve legacy destinations and omit links to drafts the recipient cannot open.
 export async function resolveNotificationLinks(notifications) {
   const financialIds = notifications.filter((n) => financialRequestEvents.includes(n.type) && n.entity?.kind === 'FinancialRecord').map((n) => n.entity.id);
   const records = financialIds.length ? await FinancialRecord.find({ _id: { $in: financialIds } }).select('extraHoursRequest').lean() : [];
@@ -45,7 +47,32 @@ export async function resolveNotificationLinks(notifications) {
   const decisionIds = notifications.filter((n) => n.type === 'extra_hours_decided' && n.entity?.kind === 'ExtraHoursRequest').map((n) => n.entity.id);
   const requests = decisionIds.length ? await ExtraHoursRequest.find({ _id: { $in: decisionIds } }).select('_id').lean() : [];
   const byId = new Map(requests.map((request) => [String(request._id), request]));
+  const scheduleNotice = (n) => n.link && n.entity?.kind === 'Schedule'
+    && ['schedule_ready_for_review', 'schedule_processed'].includes(n.type);
+  const planSubmission = (n) => n.link && n.entity?.kind === 'GraduationPlan' && n.type === 'graduation_plan_submitted';
+  const scheduleIds = notifications.filter(scheduleNotice).map((n) => n.entity.id);
+  const planIds = notifications.filter(planSubmission).map((n) => n.entity.id);
+  const [schedules, plans] = await Promise.all([
+    scheduleIds.length ? Schedule.find({ _id: { $in: scheduleIds },
+      state: { $in: [E.SCHEDULE_STATES.READY_FOR_REVIEW, E.SCHEDULE_STATES.PROCESSED] },
+      'items.0': { $exists: true },
+    }).select('_id').lean() : [],
+    planIds.length ? GraduationPlan.find({ _id: { $in: planIds },
+      status: { $in: [E.GRADUATION_PLAN_STATUS.SUBMITTED, E.GRADUATION_PLAN_STATUS.ACCEPTED] },
+    }).select('_id').lean() : [],
+  ]);
+  const visibleScheduleIds = new Set(schedules.map((schedule) => String(schedule._id)));
+  const visiblePlanIds = new Set(plans.map((plan) => String(plan._id)));
   return notifications.map((notification) => {
+    const { type, entity, link } = notification;
+    if (type === 'schedule_reopened'
+      || (scheduleNotice(notification) && !visibleScheduleIds.has(String(entity.id)))
+      || (planSubmission(notification) && !visiblePlanIds.has(String(entity.id)))) {
+      return { ...notification, link: null };
+    }
+    if (link && (['swap_opened', 'slot_change_decided'].includes(type) || (type === 'exit_exam_requested' && entity?.kind === 'ExitExamRequest'))) {
+      return { ...notification, link: notificationPolicies[type].link(notification) };
+    }
     if (notification.type === 'extra_hours_decided' && notification.entity?.kind === 'ExtraHoursRequest') {
       const request = byId.get(String(notification.entity.id));
       return { ...notification, link: request ? `/extra-hours/${request._id}` : null };

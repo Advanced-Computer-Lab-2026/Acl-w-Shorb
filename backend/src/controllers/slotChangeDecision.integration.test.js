@@ -151,7 +151,7 @@ test('R47–48 compare alternatives, approve with seat + clash checks, reject', 
   assert.equal(await Notification.countDocuments({ recipient: s1.student._id, type: 'slot_change_decided' }), 1);
   const approvalNotice = await Notification.findOne({ recipient: s1.student._id, type: 'slot_change_decided' }).lean();
   assert.ok(approvalNotice.dedupeKey, 'approval uses the shared duplicate protection');
-  assert.equal(approvalNotice.link, '/student/slot-changes/new');
+  assert.equal(approvalNotice.link, '/student/slot-changes/new?tab=history');
   // The lecture request is still pending, so the student stays Change Request Pending.
   assert.equal((await Student.findById(s1.student._id)).workflow.status, 'change_request_pending');
 
