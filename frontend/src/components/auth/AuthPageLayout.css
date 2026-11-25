@@ -56,7 +56,17 @@
 .auth-contact { padding-top: 1.25rem; border-top: 1px solid #dddcd7; }
 .auth-error { color: #8f2732; font-size: .875rem; }
 .auth-link { color: #121752; text-decoration: underline; text-underline-offset: 3px; font-size: .875rem; }
-.auth-scene { display: grid; place-items: center; background: #f2f6fb; }
+.auth-scene { position: relative; display: grid; place-items: center; background: #f2f6fb; }
+.auth-clouds { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.auth-cloud {
+  position: absolute; width: 100%; opacity: .72;
+  animation: auth-cloud-drift linear infinite;
+}
+.auth-cloud svg { display: block; width: var(--cloud-width); }
+@keyframes auth-cloud-drift {
+  from { transform: translateX(calc(-1 * var(--cloud-width))); }
+  to { transform: translateX(100%); }
+}
 .sling-scene { width: min(100%, 48rem); padding: 1.5rem; color: #53606a; }
 .sling-scene svg { width: 100%; display: block; max-height: 12rem; }
 .sling-keys { display: none; }
@@ -73,6 +83,18 @@
 .sling-pouch:focus-visible .sling-hit { stroke: #121752; stroke-width: 2; }
 .sling-scene:has(.sling-pouch:focus-visible) .sling-keys { display: block; text-align: center; font-size: .75rem; }
 .sling-scene { position: relative; }
+.sling-spawn {
+  position: absolute; right: 1.5rem; bottom: .75rem; min-height: 2.75rem;
+  padding: .5rem 1rem; border: 1px solid #121752; border-radius: 3px;
+  background: #f2f6fb; color: #121752; font-size: .875rem; font-weight: 600;
+}
+.sling-spawn:hover { background: #eef0fa; }
+.sling-spawn:focus-visible { outline: 2px solid #121752; outline-offset: 3px; }
+.sling-balloon-pop { animation: sling-balloon-pop 260ms ease-out forwards; }
+@keyframes sling-balloon-pop {
+  from { opacity: 1; transform: scale(.65); }
+  to { opacity: 0; transform: scale(1.35); }
+}
 .sling-keys { position: absolute; left: 0; right: 0; }
 .sling-trail-fading { animation: sling-trail-fade 900ms linear forwards; }
 @keyframes sling-trail-fade {
@@ -80,5 +102,7 @@
   to { opacity: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .auth-shell .animate-step-in, .auth-shell .animate-spin { animation: none; }
+  .auth-cloud { animation-play-state: paused; }
+  .sling-spawn { display: none; }
+  .auth-shell .animate-spin { animation: none; }
 }
