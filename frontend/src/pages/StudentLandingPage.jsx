@@ -1,7 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
-import { ArrowRight } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ArrowRight, Check, Copy } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { listMyNotifications } from '../api/notificationApi';
 import { scheduleApi } from '../api/scheduleApi';
 import { studentApi } from '../api/studentApi';
 import { swapApi } from '../api/swapApi';
@@ -21,8 +20,6 @@ async function loadSchedule() {
     throw error;
   }
 }
-
-const loadUpdates = () => listMyNotifications({ unreadOnly: true, limit: 3 });
 
 function useDashboardRequest(load) {
   const [result, setResult] = useState(null);
@@ -61,44 +58,40 @@ function EligibleSwaps() {
   return <AttentionLink to="/student/swaps">Review eligible swap requests</AttentionLink>;
 }
 
-function LatestUpdates() {
-  const updates = useDashboardRequest(loadUpdates);
-  const { refresh } = updates;
-  useEffect(() => {
-    window.addEventListener('notifications:arrived', refresh);
-    window.addEventListener('notifications:read', refresh);
-    return () => {
-      window.removeEventListener('notifications:arrived', refresh);
-      window.removeEventListener('notifications:read', refresh);
-    };
-  }, [refresh]);
-  return (
-    <section>
-      <div className="student-day-section-head">
-        <h2 className="record-heading">Notifications</h2>
-        <Link className="record-action" to="/student/notifications">View all<span className="sr-only"> notifications</span></Link>
-      </div>
-      {updates.loading ? <p role="status">Loading updates…</p>
-        : updates.error ? <Retry request={updates} message="Couldn’t load updates." />
-        : updates.data?.notifications?.length ? <ul>{updates.data.notifications.slice(0, 3).map(note => (
-          <li key={note.id}><Link className="student-day-row" to={/^\/(?!\/)/.test(note.link) ? note.link : '/student/notifications'}>
-            <span>{note.title}{note.message && <small>{note.message}</small>}</span>
-            <ArrowRight size={16} aria-hidden="true" />
-          </Link></li>
-        ))}</ul> : <p className="record-muted">No unread updates.</p>}
-    </section>
-  );
-}
-
 function AdvisorContact() {
   const request = useDashboardRequest(studentApi.getMyAdvisor);
   const advisor = request.data?.advisor;
+  const [copyStatus, setCopyStatus] = useState('');
+  const resetCopyStatus = useRef(null);
+
+  useEffect(() => () => clearTimeout(resetCopyStatus.current), []);
+
+  async function copyEmail() {
+    try {
+      await navigator.clipboard.writeText(advisor.email);
+      clearTimeout(resetCopyStatus.current);
+      setCopyStatus('Email copied');
+      resetCopyStatus.current = setTimeout(() => setCopyStatus(''), 2000);
+    } catch {
+      clearTimeout(resetCopyStatus.current);
+      setCopyStatus('Could not copy email');
+    }
+  }
+
   return <footer className="student-day-advisor">
+    <h2 className="student-day-advisor-title">My advisor</h2>
     {request.loading ? <p role="status">Loading advisor contact…</p>
       : request.error ? <Retry request={request} message="Couldn’t load your advisor." />
       : advisor ? <>
         <p className="student-day-advisor-name">{advisor.fullName}</p>
-        {advisor.email && <a className="record-action" href={'mailto:' + advisor.email}>{advisor.email}</a>}
+        {advisor.email && <div className="student-day-advisor-email">
+          <a className="record-action" href={'mailto:' + advisor.email}>{advisor.email}</a>
+          <button className="student-day-copy-email" type="button" title={copyStatus || 'Copy advisor email'}
+            aria-label="Copy advisor email" onClick={copyEmail}>
+            {copyStatus === 'Email copied' ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}
+          </button>
+          <span role="status" className={copyStatus === 'Could not copy email' ? 'student-day-error' : 'sr-only'}>{copyStatus}</span>
+        </div>}
       </> : <p>No advisor assigned yet.</p>}
   </footer>;
 }
@@ -137,7 +130,6 @@ export default function StudentLandingPage() {
       <div className="student-day-secondary">
         {review && <AttentionLink to="/student/schedule">Review your advising schedule</AttentionLink>}
         {user?.studentType === STUDENT_TYPES.NORMAL && <EligibleSwaps />}
-        <LatestUpdates />
       </div>
       {advising && <AdvisorContact />}
     </article>

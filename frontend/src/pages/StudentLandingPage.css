@@ -92,6 +92,7 @@
   border-top: 1px solid var(--record-rule);
 }
 .student-day-secondary h2 { margin-bottom: .75rem; }
+.student-day-secondary:empty { display: none; }
 .student-day-section-head .record-action { min-height: auto; }
 .student-day-row {
   display: flex;
@@ -115,7 +116,12 @@
   font-size: .875rem;
 }
 .student-day-advisor { margin-top: 2rem; padding-top: 1rem; border-top: 1px solid var(--record-rule); }
+.student-day-advisor-title { margin-bottom: .25rem; color: var(--record-navy); font-size: 1rem; font-weight: 600; }
 .student-day-advisor-name { color: var(--record-ink); font-weight: 600; }
+.student-day-advisor-email { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
+.student-day-advisor-email .record-action { min-height: 1.5rem; }
+.student-day-copy-email { display: grid; place-items: center; width: 1.5rem; height: 1.5rem; color: var(--record-navy); border-radius: .25rem; }
+.student-day-copy-email:hover { background: var(--record-tint); }
 .student-day-error { color: var(--record-error); }
 
 @media (max-width: 45rem) {

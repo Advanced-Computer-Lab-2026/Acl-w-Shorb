@@ -134,7 +134,7 @@ export default function NotificationInbox({ unread, ringing, routeKey, open, onO
 
   return (
     <div className="notification-inbox-anchor" ref={anchor}>
-      <button className="notification-inbox-bell" type="button" aria-label={`Notifications, ${unreadLabel(unread)}`}
+      <button className="notification-inbox-bell" type="button" aria-label={unread > 0 ? `Notifications, ${unreadLabel(unread)}` : 'Notifications'}
         aria-expanded={open && !dialogOpen} aria-controls={open && !dialogOpen ? 'notification-inbox-preview' : undefined}
         onClick={(event) => open ? onClose() : onOpen(event.currentTarget)}>
         <NotificationBellIcon ringing={ringing} />
@@ -143,7 +143,7 @@ export default function NotificationInbox({ unread, ringing, routeKey, open, onO
       {open && !dialogOpen && (
         <section className="notification-inbox-panel" id="notification-inbox-preview" aria-labelledby="notification-inbox-preview-title">
           <header className="notification-inbox-head">
-            <div><h2 id="notification-inbox-preview-title">Notifications</h2><p>{unreadLabel(count)}</p></div>
+            <div><h2 id="notification-inbox-preview-title">Notifications</h2>{count > 0 && <p>{unreadLabel(count)}</p>}</div>
             <button ref={closeButton} className="notification-inbox-close" type="button" aria-label="Close notification preview" onClick={() => onClose()}>
               <X size={19} aria-hidden="true" />
             </button>
@@ -154,8 +154,8 @@ export default function NotificationInbox({ unread, ringing, routeKey, open, onO
           </div>
           <footer className="notification-inbox-footer">
             <span>{data && (count > preview.length ? `+${count - preview.length} more unread`
-              : preview.length ? `Showing latest ${preview.length}` : 'You are up to date')}</span>
-            <button type="button" className="notification-inbox-link" onClick={() => showInbox()}>View all notifications</button>
+              : preview.length ? `Showing latest ${preview.length}` : '')}</span>
+            <Link className="notification-inbox-link" to={historyPath} onClick={() => onClose(false)}>View all notifications</Link>
           </footer>
         </section>
       )}
@@ -165,7 +165,7 @@ export default function NotificationInbox({ unread, ringing, routeKey, open, onO
           onClose={() => { setDialogKey(null); onClose(); }}>
           <div className="notification-inbox-dialog-content">
             <header className="notification-inbox-head">
-              <div><h2 id="notification-inbox-dialog-title">Notifications</h2><p>{unreadLabel(count)}</p></div>
+              <div><h2 id="notification-inbox-dialog-title">Notifications</h2>{count > 0 && <p>{unreadLabel(count)}</p>}</div>
               <button className="notification-inbox-close" type="button" aria-label="Close inbox" onClick={() => dialog.current.close()}>
                 <X size={22} aria-hidden="true" />
               </button>
