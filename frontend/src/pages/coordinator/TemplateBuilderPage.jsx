@@ -9,19 +9,14 @@ import { useEffect, useState } from 'react';
 import {
   Link, useLocation, useNavigate, useParams, useSearchParams,
 } from 'react-router-dom';
-import {
-  Save, Send, Loader2, RotateCw, AlertCircle, AlertTriangle, SearchX, Layers, Tag, Users, Info,
-} from 'lucide-react';
-import BackLink from '../../components/ui/BackLink';
-import Button from '../../components/ui/Button';
-import Alert from '../../components/ui/Alert';
-import ProblemAlert from '../../components/ui/ProblemAlert';
-import EmptyState from '../../components/ui/EmptyState';
-import Badge from '../../components/ui/Badge';
+import { Save, Send } from 'lucide-react';
+import Button from '../../components/ui/OxfordButton';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
 import { SelectField, TextField } from '../../components/ui/FormFields';
-import OfferingStatusBadge from '../../components/offerings/OfferingStatusBadge';
-import { inputClass } from '../../components/offerings/fieldStyles';
+import { controlClass, textLinkClass } from '../../components/ui/oxford';
+import {
+  Fact, Facts, RecordRow, RecordSheet, ReviewHeader,
+} from '../../components/requests/RequestReview';
 import TemplateIssues from '../../components/templates/TemplateIssues';
 import TutorialTimetables from '../../components/templates/TutorialTimetables';
 import { meetingsText, tutorialRange } from '../../components/templates/templateForm';
@@ -30,6 +25,7 @@ import errorMessage, { toProblem } from '../../utils/errorMessage';
 import {
   TEMPLATE_MAJORS, TEMPLATE_SEMESTERS, TEMPLATE_STATUS, autoTemplateLabel, cohortLabel,
 } from '../../constants/templates';
+import '../../components/requests/RequestList.css';
 
 const LIST = '/coordinator/templates';
 
@@ -68,22 +64,22 @@ function CatalogueGapsAlert({
 }) {
   if (!gaps?.length) return null;
   return (
-    <Alert variant="warning" icon={AlertTriangle}>
-      <p className="font-semibold">
+    <div role="status">
+      <p className="font-semibold text-maroon">
         {gaps.length === 1 ? '1 curriculum course has' : `${gaps.length} curriculum courses have`} no timetable for {cohort} yet
       </p>
-      <ul className="mt-1 list-disc space-y-0.5 pl-4">
+      <ul className="mt-1 list-disc space-y-0.5 pl-6 text-ink">
         {gaps.map((g) => <li key={g.course.id}><span className="font-semibold">{g.course.code}</span> {g.course.name}: {g.reason}.</li>)}
       </ul>
       {/* With no published course at all there is nothing to save, so the draft/publish sentence would mislead. */}
       {!noCourses && (
-      <p className="mt-2">
-        {published
-          ? `This published template cannot be changed, and no students can be assigned to it, until ${gaps.length === 1 ? 'it is' : 'they are'} added.`
-          : `You can save this template as a draft, but it cannot be published (or get students) until ${gaps.length === 1 ? 'it is' : 'they are'} added.`}
-      </p>
+        <p className="mt-1 text-muted">
+          {published
+            ? `This published template cannot be changed, and no students can be assigned to it, until ${gaps.length === 1 ? 'it is' : 'they are'} added.`
+            : `It can be saved as a draft, but not published, until ${gaps.length === 1 ? 'it is' : 'they are'} added.`}
+        </p>
       )}
-    </Alert>
+    </div>
   );
 }
 
@@ -95,10 +91,10 @@ function CourseLectureRow({
   const needsLecture = requiredComponents.includes('lecture');
   const chosen = lectureOptions.find((l) => l.id === value);
   let lecture;
-  if (!needsLecture) lecture = <span className="text-gray-500">No lectures</span>;
-  else if (!lectureOptions.length) lecture = <span className="font-medium text-amber-700">No lecture tagged for this group</span>;
+  if (!needsLecture) lecture = <span className="text-muted">No lectures</span>;
+  else if (!lectureOptions.length) lecture = <span className="font-semibold text-maroon">No lecture tagged for this group</span>;
   else if (lectureOptions.length === 1) {
-    lecture = <span className="text-gray-700">{lectureOptions[0].label} · {meetingsText(lectureOptions[0])}</span>;
+    lecture = <span className="text-ink">{lectureOptions[0].label} · {meetingsText(lectureOptions[0])}</span>;
   } else {
     lecture = (
       <select
@@ -106,7 +102,7 @@ function CourseLectureRow({
         disabled={disabled}
         onChange={(e) => onChange(e.target.value)}
         aria-label={`Lecture for ${course.code}`}
-        className={inputClass(!value)}
+        className={controlClass(!value)}
       >
         <option value="">Choose a lecture</option>
         {lectureOptions.map((l) => <option key={l.id} value={l.id}>{l.label} · {meetingsText(l)}{l.instructor ? ` · ${l.instructor}` : ''}</option>)}
@@ -114,15 +110,14 @@ function CourseLectureRow({
     );
   }
   return (
-    <tr className="align-top">
-      <td className="py-3 pl-5 pr-4">
-        <p className="font-semibold text-gray-900">{course.code}</p>
-        <p className="text-gray-500">{course.name}</p>
+    <tr className="border-b border-rule">
+      <td className="px-3 py-3 pl-1 align-top">
+        <span className="font-semibold text-ink">{course.code}</span> <span className="text-ink">{course.name}</span>
       </td>
-      <td className="px-4 py-3 tabular-nums text-gray-700">{course.creditHours}</td>
-      <td className="px-4 py-3">
+      <td className="px-3 py-3 text-right align-top tabular-nums text-ink">{course.creditHours} h</td>
+      <td className="px-3 py-3 pr-1 align-top">
         {lecture}
-        {chosen?.instructor && lectureOptions.length > 1 && <p className="mt-1 text-xs text-gray-500">{chosen.instructor}</p>}
+        {chosen?.instructor && lectureOptions.length > 1 && <span className="mt-1 block text-sm text-muted">{chosen.instructor}</span>}
       </td>
     </tr>
   );
@@ -195,7 +190,6 @@ export default function TemplateBuilderPage() {
   const lectureValue = (item) => lectures[item.course.id] ?? item.lecture ?? '';
 
   const backTo = editing ? `${LIST}/${id}` : `${LIST}${from ?? (termParam ? `?term=${termParam}` : '')}`;
-  const back = <BackLink to={backTo} state={editing ? { from } : undefined}>{editing ? 'Back to template' : 'Back to schedule templates'}</BackLink>;
   const autoLabel = groupNumber ? autoTemplateLabel(data?.major ?? major, data?.semester ?? semester, groupNumber) : '';
 
   const save = async (andPublish) => {
@@ -235,101 +229,80 @@ export default function TemplateBuilderPage() {
 
   // ---------- Header (always shown) ----------
   const title = editing ? `Edit ${template?.label || 'template'}` : 'New schedule template';
-  const subtitle = data
-    ? `${data.term?.name} · ${cohortLabel({ major: data.major, semester: data.semester })}${groupNumber ? ` · Study group ${groupNumber}` : ''}`
-    : 'Choose the major and semester first; the course list comes from that term\'s published offerings.';
   const groupOptions = (data?.studyGroups || []).map((g) => ({
     value: String(g.groupNumber),
     label: `Group ${g.groupNumber} · ${tutorialRange(g.tutorialNumbers)}${g.template ? ' · has a template' : ''}`,
   }));
+  const meta = data ? [data.term?.name, `${cohortLabel({ major: data.major, semester: data.semester })}${groupNumber ? ` · Study group ${groupNumber}` : ''}`] : [];
 
   const header = (
-    <header className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
-      <div className="flex flex-wrap items-center gap-3">
-        {template && <OfferingStatusBadge status={template.status} />}
-        {(builder.loading || preview.loading) && <Loader2 className="h-4 w-4 animate-spin text-indigo-600" aria-label="Loading" />}
-      </div>
-      <h1 className="mt-1 text-3xl font-bold text-gray-900">{title}</h1>
-      <p className="mt-2 text-sm text-gray-500">{subtitle}</p>
+    <div className="space-y-4">
+      <ReviewHeader
+        backTo={backTo}
+        backLabel={editing ? 'Back to template' : 'Back to schedule templates'}
+        title={title}
+        meta={meta}
+        status={template ? { value: template.status, label: template.status === TEMPLATE_STATUS.PUBLISHED ? 'Published' : 'Draft' } : null}
+      />
+      {/* Creating: which group the template is for, in the same band as the list filters. */}
       {!editing && (
-        <div className="mt-5 grid gap-4 sm:grid-cols-3">
-          <SelectField label="Major" value={major} onChange={(v) => setParam('major', v)} options={TEMPLATE_MAJORS} placeholder="Choose a major" />
-          <SelectField
-            label="Semester"
-            value={semester}
-            onChange={(v) => setParam('semester', v)}
-            options={TEMPLATE_SEMESTERS.map((s) => ({ value: String(s), label: `Semester ${s}` }))}
-            placeholder="Choose a semester"
-          />
-          <SelectField
-            label="Study group"
-            value={groupNumber ? String(groupNumber) : ''}
-            onChange={(v) => setParam('group', v)}
-            options={groupOptions}
-            placeholder={!data ? 'Choose a major and semester' : groupOptions.length ? 'Choose a study group' : 'No study groups tagged yet'}
-            disabled={!groupOptions.length}
-          />
+        <div className="list-filters">
+          <div className="filter-bar">
+            <div className="filter-bar__fields filter-bar__fields filter-bar__fields">
+              <SelectField appearance="filter" label="Major" value={major} onChange={(v) => setParam('major', v)} options={TEMPLATE_MAJORS} placeholder="Choose a major" />
+              <SelectField
+                appearance="filter"
+                label="Semester"
+                value={semester}
+                onChange={(v) => setParam('semester', v)}
+                options={TEMPLATE_SEMESTERS.map((s) => ({ value: String(s), label: `Semester ${s}` }))}
+                placeholder="Choose a semester"
+              />
+              <SelectField
+                appearance="filter"
+                label="Study group"
+                value={groupNumber ? String(groupNumber) : ''}
+                onChange={(v) => setParam('group', v)}
+                options={groupOptions}
+                placeholder={!data ? 'Choose a major and semester' : groupOptions.length ? 'Choose a study group' : 'No study groups tagged yet'}
+                disabled={!groupOptions.length}
+              />
+            </div>
+          </div>
         </div>
       )}
-    </header>
+    </div>
   );
+  const line = (text, extra) => <p className="border-y border-rule py-4 text-muted">{text}{extra}</p>;
+  const backToList = <Link to={backTo} className={`${textLinkClass} ml-4`}>Back to schedule templates</Link>;
 
   // ---------- Loading / error / empty ----------
   let content = null;
   if (!editing && !builderKey) {
-    content = <EmptyState icon={Layers} title="Choose a major and semester" description="The template's courses are the published offerings for that major and semester." />;
+    content = line('Choose a major and semester. The template\'s courses are the published offerings for them.');
   } else if (builder.loading && !data) {
-    content = <p className="flex items-center justify-center gap-2 py-16 text-gray-500"><Loader2 className="h-5 w-5 animate-spin" /> Loading courses and study groups...</p>;
+    content = <p role="status" className="text-muted">Loading courses and study groups…</p>;
   } else if (editing && (builder.status === 404 || builder.status === 400)) {
-    content = <EmptyState icon={SearchX} title="Template not found" description="It may have been removed." action={<BackLink to={LIST}>Back to schedule templates</BackLink>} />;
+    content = line('This template was not found. It may have been removed.', <Link to={LIST} className={`${textLinkClass} ml-4`}>Back to schedule templates</Link>);
   } else if (builder.error) {
-    content = (
-      <div className="space-y-4">
-        <Alert icon={AlertCircle}>{errorMessage(builder.error, 'Could not load the courses for this template.')}</Alert>
-        <Button variant="secondary" icon={RotateCw} onClick={builder.retry}>Try again</Button>
-      </div>
-    );
+    content = <p role="alert" className="flex flex-wrap items-center gap-x-4 font-semibold text-maroon">{errorMessage(builder.error, 'Could not load the courses for this template.')}<button type="button" onClick={builder.retry} className={textLinkClass}>Try again</button></p>;
   } else if (data && !data.courses.length) {
-    content = (
-      <EmptyState
-        icon={Layers}
-        title={`No published courses for ${cohortLabel(data)} in ${data.term?.name}`}
-        description="The Administrator has to publish course offerings for this major and semester first."
-        action={<BackLink to={backTo}>Back to schedule templates</BackLink>}
-      />
-    );
+    content = line(`No published courses for ${cohortLabel(data)} in ${data.term?.name}. The Administrator has to publish course offerings for them first.`, backToList);
   } else if (data && !data.studyGroups.length) {
-    content = (
-      <EmptyState
-        icon={Layers}
-        title={`No study groups are tagged for ${cohortLabel(data)} yet`}
-        description="On the Course Offerings page, the Administrator tags each lecture and tutorial slot with the major, semester and study group it is for. Templates are built from those slots."
-        action={<BackLink to={backTo}>Back to schedule templates</BackLink>}
-      />
-    );
+    content = line(`No study groups are tagged for ${cohortLabel(data)} yet. On the Course Offerings page, the Administrator tags each lecture and tutorial slot with its study group.`, backToList);
   } else if (data && !groupNumber) {
-    content = <EmptyState icon={Users} title="Choose a study group" description="Each study group has its own lectures and tutorials. The template gets one timetable per tutorial." />;
+    content = line('Choose a study group. Each one has its own lectures and tutorials, and the template gets one timetable per tutorial.');
   } else if (takenBy) {
-    content = (
-      <Alert variant="notice" icon={Info}>
-        Study group {groupNumber} already has a template: <Link to={`${LIST}/${takenBy.id}`} className="font-semibold underline">{takenBy.name}</Link>. Open it to edit it, or choose another group.
-      </Alert>
-    );
+    content = line(`Study group ${groupNumber} already has a template: `, <Link to={`${LIST}/${takenBy.id}`} className={textLinkClass}>{takenBy.name}</Link>);
   } else if (preview.error) {
-    content = (
-      <div className="space-y-4">
-        <Alert icon={AlertCircle}>{errorMessage(preview.error, 'Could not build this group\'s timetables.')}</Alert>
-        <Button variant="secondary" icon={RotateCw} onClick={preview.retry}>Try again</Button>
-      </div>
-    );
+    content = <p role="alert" className="flex flex-wrap items-center gap-x-4 font-semibold text-maroon">{errorMessage(preview.error, 'Could not build this group\'s timetables.')}<button type="button" onClick={preview.retry} className={textLinkClass}>Try again</button></p>;
   } else if (!shown) {
-    content = <p className="flex items-center justify-center gap-2 py-16 text-gray-500"><Loader2 className="h-5 w-5 animate-spin" /> Building the tutorials&apos; timetables...</p>;
+    content = <p role="status" className="text-muted">Building the tutorials&apos; timetables…</p>;
   }
 
   if (content) {
     return (
       <div className="space-y-6">
-        {back}
         {header}
         {gapsAlert}
         {content}
@@ -339,126 +312,93 @@ export default function TemplateBuilderPage() {
 
   // ---------- Builder ----------
   return (
-    <div className="space-y-6">
-      {back}
-      {header}
-      {gapsAlert}
-      {published && (
-        <Alert variant="notice" icon={Users}>
-          This template is published. Saving updates the schedules of every student in it, so it must stay complete and clash-free.
-        </Alert>
-      )}
-      {data.untaggedSlots > 0 && (
-        <Alert variant="notice" icon={Info}>
-          {data.untaggedSlots} slot{data.untaggedSlots === 1 ? ' of these courses has' : 's of these courses have'} no study group, so no template uses {data.untaggedSlots === 1 ? 'it' : 'them'}.
-        </Alert>
-      )}
-      <ProblemAlert problem={problem} />
+    <div className="min-w-0 space-y-8">
+      <div className="space-y-4">
+        {header}
+        {published && <p className="text-muted">This template is published: saving updates the schedule of every student in it, so it must stay complete and clash-free.</p>}
+        {data.untaggedSlots > 0 && (
+          <p className="text-muted">{data.untaggedSlots} slot{data.untaggedSlots === 1 ? ' of these courses has' : 's of these courses have'} no study group, so no template uses {data.untaggedSlots === 1 ? 'it' : 'them'}.</p>
+        )}
+        {gapsAlert}
+      </div>
 
-      <div className="grid gap-6 lg:grid-cols-3">
-        <section className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm lg:col-span-2" aria-labelledby="group-courses">
-          <div className="border-b border-gray-100 p-5">
-            <h2 id="group-courses" className="font-semibold text-gray-900">Courses and the group&apos;s lectures</h2>
-            <p className="mt-1 text-sm text-gray-500">
-              Every student in study group {groupNumber} attends these lectures. Tutorials and labs follow the student&apos;s tutorial number.
-            </p>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[40rem] divide-y divide-gray-200 text-sm">
-              <thead className="whitespace-nowrap bg-indigo-900 text-left text-xs font-medium uppercase tracking-wider text-white">
-                <tr>
-                  <th scope="col" className="py-3 pl-5 pr-4">Course</th>
-                  <th scope="col" className="px-4 py-3">Credit hours</th>
-                  <th scope="col" className="px-4 py-3">Lecture</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100 bg-white">
-                {shown.courses.map((item) => (
-                  <CourseLectureRow
-                    key={item.course.id}
-                    item={item}
-                    value={lectureValue(item)}
-                    disabled={Boolean(saving)}
-                    onChange={(v) => { setProblem(null); setLectures((l) => ({ ...l, [item.course.id]: v })); }}
-                  />
-                ))}
-                {gaps.map((g) => (
-                  <tr key={g.course.id} className="bg-amber-50/60 align-top">
-                    <td className="py-3 pl-5 pr-4">
-                      <p className="font-semibold text-gray-900">{g.course.code}</p>
-                      <p className="text-gray-500">{g.course.name}</p>
-                    </td>
-                    <td className="px-4 py-3 text-gray-400">—</td>
-                    <td className="px-4 py-3"><Badge color="amber" icon={AlertTriangle}>No timetable</Badge></td>
+      <div className="space-y-4">
+        <RecordSheet>
+          <RecordRow label="Courses">
+            <p className="text-muted">Every student in study group {groupNumber} attends these lectures; tutorials and labs follow their tutorial number.</p>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[36rem] border-t-2 border-indigo-600 text-[15px]">
+                <caption className="sr-only">The group&apos;s courses and their lectures</caption>
+                <thead>
+                  <tr className="border-b border-[#75818a]">
+                    <th scope="col" className="px-3 py-2.5 pl-1 text-left text-sm font-semibold text-indigo-600">Course</th>
+                    <th scope="col" className="px-3 py-2.5 text-right text-sm font-semibold text-indigo-600">Hours</th>
+                    <th scope="col" className="px-3 py-2.5 pr-1 text-left text-sm font-semibold text-indigo-600">Lecture</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-
-        <aside className="space-y-4 lg:sticky lg:top-20 lg:self-start">
-          <section className="space-y-4 rounded-2xl border border-gray-200 bg-white p-5 shadow-sm" aria-labelledby="template-details">
-            <h2 id="template-details" className="font-semibold text-gray-900">Template details</h2>
-            <TextField
-              label="Label (optional)"
-              icon={Tag}
-              value={label.value}
-              onChange={(v) => setLabel((l) => ({ ...l, value: v }))}
-              placeholder={autoLabel}
-              hint="Leave empty to use the automatic label."
-              maxLength={100}
-            />
-            <div className="grid grid-cols-3 gap-3">
-              <div className="rounded-xl bg-gray-50 px-3 py-3">
-                <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">Tutorials</p>
-                <p className="mt-1 text-2xl font-bold tabular-nums text-gray-900">{shown.tutorialNumbers.length}</p>
-              </div>
-              <div className="rounded-xl bg-gray-50 px-3 py-3">
-                <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">Courses</p>
-                <p className="mt-1 text-2xl font-bold tabular-nums text-gray-900">{shown.courses.length}</p>
-              </div>
-              <div className="rounded-xl bg-gray-50 px-3 py-3">
-                <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">Hours</p>
-                <p className="mt-1 text-2xl font-bold tabular-nums text-gray-900">{totalHours}</p>
-              </div>
+                </thead>
+                <tbody>
+                  {shown.courses.map((item) => (
+                    <CourseLectureRow
+                      key={item.course.id}
+                      item={item}
+                      value={lectureValue(item)}
+                      disabled={Boolean(saving)}
+                      onChange={(v) => { setProblem(null); setLectures((l) => ({ ...l, [item.course.id]: v })); }}
+                    />
+                  ))}
+                  {gaps.map((g) => (
+                    <tr key={g.course.id} className="border-b border-rule">
+                      <td className="px-3 py-3 pl-1 align-top"><span className="font-semibold text-ink">{g.course.code}</span> <span className="text-ink">{g.course.name}</span></td>
+                      <td className="px-3 py-3 text-right align-top text-muted">—</td>
+                      <td className="px-3 py-3 pr-1 align-top font-semibold text-maroon">No timetable</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
-            <p className="text-sm text-gray-500">{tutorialRange(shown.tutorialNumbers)}, from the slots tagged with this group.</p>
-          </section>
+          </RecordRow>
+          <RecordRow label="Template">
+            <Facts>
+              <Fact label="Tutorials">{tutorialRange(shown.tutorialNumbers)}</Fact>
+              <Fact label="Size"><span className="tabular-nums">{shown.courses.length} {shown.courses.length === 1 ? 'course' : 'courses'} · {totalHours} hours</span></Fact>
+            </Facts>
+            <div className="max-w-md">
+              <TextField
+                appearance="filter"
+                label="Label (optional)"
+                value={label.value}
+                onChange={(v) => setLabel((l) => ({ ...l, value: v }))}
+                placeholder={autoLabel}
+                hint="Leave empty to use the automatic label."
+                maxLength={100}
+              />
+            </div>
+          </RecordRow>
+        </RecordSheet>
 
-          <TemplateIssues issues={issues} published={published} okMessage="Every tutorial is complete and clash-free: ready to publish." />
-
-          <div className="flex flex-col gap-3">
-            {gaps.length > 0 && (
-              <p className="text-sm text-amber-800">
-                {published
-                  ? 'Changes cannot be saved until every curriculum course has a timetable.'
-                  : 'Only a draft can be saved until every curriculum course has a timetable.'}
-              </p>
-            )}
+        {/* Issues on the left, saving on the right, on the page background like the request pages' decisions. */}
+        <div className="flex flex-col-reverse gap-4 sm:flex-row sm:items-start sm:justify-between">
+          <div className="min-w-0 flex-1 space-y-2">
+            <TemplateIssues issues={issues} published={published} okMessage="Every tutorial is complete and clash-free: ready to publish." />
+            {gaps.length > 0 && <p className="text-muted">{published ? 'Changes cannot be saved until every curriculum course has a timetable.' : 'Only a draft can be saved until every curriculum course has a timetable.'}</p>}
+            {problem && <p role="alert" className="font-semibold text-maroon">{problem.message}</p>}
+          </div>
+          <div className="flex shrink-0 flex-wrap justify-end gap-3">
             {published ? (
-              <Button icon={Save} disabled={!canSave} loading={saving === 'save'} loadingText="Saving..." onClick={() => setConfirm('updatePublished')} fullWidth>
-                Save changes
-              </Button>
+              <Button icon={Save} disabled={!canSave} loading={saving === 'save'} loadingText="Saving…" onClick={() => setConfirm('updatePublished')}>Save changes</Button>
             ) : (
               <>
-                <Button icon={Send} disabled={!canPublish || Boolean(saving)} loading={saving === 'publish'} loadingText="Publishing..." onClick={() => setConfirm('publish')} fullWidth>
-                  Save and publish
-                </Button>
-                <Button variant="secondary" icon={Save} disabled={!canSave || Boolean(saving)} loading={saving === 'save'} loadingText="Saving..." onClick={() => save(false)} fullWidth>
+                <Button variant="secondary" icon={Save} disabled={!canSave || Boolean(saving)} loading={saving === 'save'} loadingText="Saving…" onClick={() => save(false)}>
                   {editing ? 'Save draft' : 'Save as draft'}
                 </Button>
+                <Button icon={Send} disabled={!canPublish || Boolean(saving)} loading={saving === 'publish'} loadingText="Publishing…" onClick={() => setConfirm('publish')}>Save and publish</Button>
               </>
             )}
           </div>
-        </aside>
+        </div>
       </div>
 
-      <TutorialTimetables
-        tutorials={shown.tutorials}
-        issues={issues}
-        description="The week a student in each tutorial will get. Click a class for its details."
-      />
+      <TutorialTimetables tutorials={shown.tutorials} issues={issues} />
 
       <ConfirmDialog
         open={confirm === 'publish'}

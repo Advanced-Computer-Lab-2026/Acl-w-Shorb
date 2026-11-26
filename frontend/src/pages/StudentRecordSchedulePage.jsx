@@ -1,17 +1,19 @@
 import { useEffect, useState } from 'react';
-import { useOutletContext } from 'react-router-dom';
-import { CalendarDays, CheckCircle2, Eye, Loader2, Plus, RotateCcw, RotateCw } from 'lucide-react';
+import { useOutletContext, useSearchParams } from 'react-router-dom';
+import { CheckCircle2, Eye, Loader2, Plus, RotateCcw, RotateCw } from 'lucide-react';
 import { scheduleApi } from '../api/scheduleApi';
 import ScheduleGrid from '../components/ScheduleGrid';
 import errorMessage, { errorDetails } from '../utils/errorMessage';
+import { canWorkInAdvising } from '../utils/advising';
 import StudentSchedulingPreferences from '../components/student/StudentSchedulingPreferences';
 import AdvisingDraftTools from '../components/advising/AdvisingDraftTools';
-import DraftCoursesPanel from '../components/slots/DraftCoursesPanel';
+import { StatusFilter } from '../components/requests/RequestList';
 import ScheduleValidationPanel from '../components/student/ScheduleValidationPanel';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
 import Dialog from '../components/ui/Dialog';
-import Button from '../components/ui/Button';
-import Alert from '../components/ui/Alert';
+import Button from '../components/ui/OxfordButton';
+import { SelectField } from '../components/ui/FormFields';
+import { controlClass, textLinkClass } from '../components/ui/oxford';
 import useAuth from '../context/useAuth';
 import { ROLES } from '../constants/roles';
 import { STUDENT_TYPES } from '../constants/student';
@@ -41,12 +43,14 @@ export default function StudentRecordSchedulePage() {
   );
   const [scheduleId, setScheduleId] = useState('');
   const [attempt, setAttempt] = useState(0);
+  const [refreshCount, setRefreshCount] = useState(0); // remounts the course tools on Refresh
   const [result, setResult] = useState({ loading: true, schedules: [], schedule: null, error: '' });
   const [action, setAction] = useState({ loading: false, error: '', message: '' });
   const [readyDialog, setReadyDialog] = useState(CLOSED_DIALOG);
   const [processDialog, setProcessDialog] = useState(CLOSED_DIALOG);
   const [reopen, setReopen] = useState(EMPTY_REOPEN);
   const [success, setSuccess] = useState('');
+  const [params, setParams] = useSearchParams();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -84,9 +88,12 @@ export default function StudentRecordSchedulePage() {
 
   const { loading, schedules, schedule, error } = result;
   const hasDraft = schedules.some((item) => item.state === 'draft');
+  // An Advisor removed from the advising system can still view the schedule, but every change is refused (403).
+  const canWork = canWorkInAdvising(user);
   const isAdvisingStaff = student.studentType === 'advising'
     && schedule?.kind === 'advising'
-    && [ROLES.ADVISOR, ROLES.COORDINATOR].includes(user?.role);
+    && [ROLES.ADVISOR, ROLES.COORDINATOR].includes(user?.role)
+    && canWork;
   const canMarkReady = isAdvisingStaff && schedule?.state === 'draft';
   const canProcess = isAdvisingStaff && schedule?.state === 'ready_for_review';
   const canReopen = isAdvisingStaff && schedule?.state === 'processed';
@@ -145,98 +152,105 @@ export default function StudentRecordSchedulePage() {
     }
   };
 
+  const messages = [action.message, success].filter(Boolean);
+  // Req 60, 63, 64: the course tools are there for the open draft, a schedule in student review, or before any schedule exists.
+  const showCourses = canBuildAdvisingSchedule && !error && (schedule ? ['draft', 'ready_for_review'].includes(schedule.state) : !loading || attempt > 0);
+  const views = [
+    { value: 'timetable', label: 'Timetable' },
+    ...(showCourses ? [{ value: 'courses', label: 'Courses' }] : []),
+    ...(canViewSchedulingPreferences ? [{ value: 'requests', label: 'Requests' }] : []),
+  ];
+  const view = views.some((option) => option.value === params.get('view')) ? params.get('view') : 'timetable';
+  const setView = (value) => setParams((previous) => {
+    const next = new URLSearchParams(previous);
+    if (value === 'timetable') next.delete('view'); else next.set('view', value);
+    return next;
+  }, { replace: true });
+
   return (
-    <div className={`grid items-start gap-6 ${canViewSchedulingPreferences ? '2xl:grid-cols-[minmax(0,1fr)_22rem]' : ''}`}>
-      <section aria-labelledby="student-schedule-title" className="min-w-0 space-y-5">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <h2 id="student-schedule-title" className="text-xl font-semibold text-gray-900">Weekly schedule</h2>
-            <p className="mt-1 text-sm text-gray-500">Schedule for {student.fullName}</p>
-          </div>
-          <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:items-end">
-            {!loading && schedules.length > 1 && (
-              <div className="w-full sm:w-auto">
-                <label htmlFor="student-schedule-version" className="mb-1 block text-sm font-medium text-gray-700">Schedule version</label>
-                <select
-                  id="student-schedule-version"
-                  value={scheduleId || schedules.find((item) => item.state === 'draft')?._id || schedules[0]._id}
-                  onChange={(event) => {
-                    setResult((previous) => ({ ...previous, loading: true, error: '' }));
-                    setSuccess('');
-                    setScheduleId(event.target.value);
-                  }}
-                  className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                >
-                  {schedules.map((item, index) => (
-                    <option key={item._id} value={item._id}>
-                      Version {item.revision || schedules.length - index} · {STATE_LABELS[item.state] || item.state.replace(/_/g, ' ')}
-                      {item.createdAt ? ` · ${new Date(item.createdAt).toLocaleDateString()}` : ''}
-                    </option>
-                  ))}
-                </select>
-              </div>
+    <section aria-label={`${student.fullName}'s schedule`} className="min-w-0 space-y-6">
+      {/* One row: the view switch on the left; Refresh, the version and the action that moves the schedule on, on the right. */}
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        {views.length > 1 ? <StatusFilter label="Schedule view" options={views} value={view} onChange={setView} /> : <span />}
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+          {/* Req 24: normal students' schedules come from a standard group. */}
+          {schedule?.groupNumber != null && <span className="text-sm text-muted">Group {schedule.groupNumber}</span>}
+          {/* Another advisor, the Coordinator or the student may change the schedule while it is open. */}
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => { setSuccess(''); setResult((previous) => ({ ...previous, loading: true, error: '' })); setAttempt((value) => value + 1); setRefreshCount((value) => value + 1); }}
+            className={textLinkClass}
+          >
+            Refresh
+          </button>
+          {!loading && schedules.length > 1 && (
+            <div className="w-64 max-w-full">
+              <SelectField
+                appearance="filter"
+                label="Schedule version"
+                value={scheduleId || schedules.find((item) => item.state === 'draft')?._id || schedules[0]._id}
+                onChange={(value) => {
+                  setResult((previous) => ({ ...previous, loading: true, error: '' }));
+                  setSuccess('');
+                  setScheduleId(value);
+                }}
+                options={schedules.map((item, index) => ({
+                  value: item._id,
+                  label: `Version ${item.revision || schedules.length - index} · ${STATE_LABELS[item.state] || item.state.replace(/_/g, ' ')}${item.createdAt ? ` · ${new Date(item.createdAt).toLocaleDateString('en-GB')}` : ''}`,
+                }))}
+              />
+            </div>
+          )}
+          <div className="flex flex-wrap gap-3">
+            {canBuildAdvisingSchedule && canWork && !hasDraft && !schedule && (
+              <Button icon={Plus} disabled={loading || action.loading} onClick={openDraft}>{action.loading ? 'Creating…' : 'Create draft'}</Button>
             )}
-            {canBuildAdvisingSchedule && (
-              <Button icon={hasDraft ? RotateCw : Plus} disabled={loading || action.loading} onClick={openDraft}>
-                {action.loading ? 'Opening draft…' : hasDraft ? 'Continue draft' : 'Create draft'}
-              </Button>
+            {canBuildAdvisingSchedule && canWork && hasDraft && schedule?.state !== 'draft' && (
+              <Button variant="secondary" icon={RotateCw} disabled={loading || action.loading} onClick={openDraft}>{action.loading ? 'Opening…' : 'Open draft'}</Button>
             )}
+            {canMarkReady && <Button icon={Eye} onClick={() => { setSuccess(''); setReadyDialog({ ...CLOSED_DIALOG, open: true }); }}>Mark ready for student review</Button>}
+            {canProcess && <Button icon={CheckCircle2} onClick={() => { setSuccess(''); setProcessDialog({ ...CLOSED_DIALOG, open: true }); }}>Process schedule</Button>}
+            {canReopen && <Button variant="secondary" icon={RotateCcw} onClick={() => { setSuccess(''); setReopen({ ...EMPTY_REOPEN, open: true }); }}>Reopen schedule</Button>}
           </div>
         </div>
-        <Alert variant="error">{action.error}</Alert>
-        <Alert variant="success">{action.message}</Alert>
-        <Alert variant="success" icon={CheckCircle2}>{success}</Alert>
-        {loading ? (
-          <div role="status" className="flex min-h-64 items-center justify-center gap-3 text-gray-500"><Loader2 aria-hidden="true" className="h-5 w-5 animate-spin" />Loading schedule…</div>
-        ) : error ? (
-          <div role="alert" className="rounded-xl border border-red-200 bg-white p-6">
-            <p className="text-sm text-red-700">{error}</p>
-            <button type="button" onClick={() => { setResult((previous) => ({ ...previous, loading: true, error: '' })); setAttempt((value) => value + 1); }} className="mt-4 rounded text-sm font-semibold text-indigo-700 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600">Try again</button>
-          </div>
-        ) : !schedule ? (
-          <div role="status" className="rounded-xl border border-gray-200 bg-white px-6 py-14 text-center">
-            <CalendarDays aria-hidden="true" className="mx-auto h-9 w-9 text-gray-400" />
-            <h3 className="mt-4 font-semibold text-gray-900">No schedule available</h3>
-            <p className="mt-2 text-sm text-gray-500">This student has no schedule recorded for their active term.</p>
-          </div>
-        ) : (
-          <div className="space-y-5">
-            {schedule.kind === 'advising' && schedule.state === 'draft' && (
-              <ScheduleValidationPanel validation={schedule.validation} credit={schedule.credit} />
-            )}
-            <div className="overflow-hidden rounded-xl border border-gray-200 bg-white">
-              <div className="flex flex-col gap-3 border-b border-gray-200 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-                <div className="text-sm text-gray-600">Status: <span className="font-semibold text-gray-900">{STATE_LABELS[schedule.state] || schedule.state.replace(/_/g, ' ')}</span>{schedule.groupNumber != null && <span className="ml-4">Group {schedule.groupNumber}</span>}</div>
-                {canMarkReady && <Button icon={Eye} onClick={() => { setSuccess(''); setReadyDialog({ ...CLOSED_DIALOG, open: true }); }}>Mark ready for student review</Button>}
-                {canProcess && <Button icon={CheckCircle2} onClick={() => { setSuccess(''); setProcessDialog({ ...CLOSED_DIALOG, open: true }); }}>Process schedule</Button>}
-                {canReopen && <Button variant="secondary" icon={RotateCcw} onClick={() => { setSuccess(''); setReopen({ ...EMPTY_REOPEN, open: true }); }}>Reopen schedule</Button>}
-              </div>
-              {schedule.state === 'draft' && <p className="border-b border-gray-200 bg-indigo-50 px-5 py-3 text-sm text-indigo-900">This draft is saved automatically and will be available to continue later.</p>}
-              <div className="overflow-x-auto p-4"><ScheduleGrid events={schedule.events || []} /></div>
-            </div>
-          </div>
-        )}
-        {/* Req 60, 63, 64: shown for the open draft, a schedule in student review, or before any schedule exists. */}
-        {canBuildAdvisingSchedule && !error && (schedule ? ['draft', 'ready_for_review'].includes(schedule.state) : !loading || attempt > 0) && (
-          <AdvisingDraftTools
-            key={student._id}
-            student={student}
-            termId={schedule?.term}
-            scheduleId={schedule?.scheduleId}
-            scheduleItems={schedule?.items || []}
-            scheduleState={schedule?.state}
-            onScheduleChanged={reloadAfterDraftChange}
-          />
-        )}
-        {canBuildAdvisingSchedule && schedule?.kind === 'advising' && schedule.state === 'draft' && (
-          // Req 75-78. A slot change reloads the schedule in place, so the grid and validation update.
-          <DraftCoursesPanel schedule={schedule} onChanged={reloadAfterDraftChange} />
-        )}
-      </section>
-      {canViewSchedulingPreferences && <aside className="min-w-0 space-y-6" aria-label="Student schedule requests and preferences">
-        <StudentSchedulingPreferences key={student._id} studentId={student._id} />
-        {canViewSlotChanges && <StudentPendingSlotChanges key={`slot-changes-${student._id}`} studentId={student._id} />}
-      </aside>}
+      </div>
+      {schedule?.kind === 'advising' && schedule.state === 'draft' && <ScheduleValidationPanel validation={schedule.validation} credit={schedule.credit} />}
+      {action.error && <p role="alert" className="font-semibold text-maroon">{action.error}</p>}
+      {messages.map((message) => <p key={message} role="status" className="font-semibold text-emerald-800">{message}</p>)}
+
+
+      {view === 'timetable' && (loading ? (
+        <p role="status" className="flex items-center gap-2 py-10 text-muted"><Loader2 aria-hidden="true" className="h-5 w-5 animate-spin" />Loading schedule…</p>
+      ) : error ? (
+        <p role="alert" className="flex flex-wrap items-center gap-x-4 border-y border-rule py-4 font-semibold text-maroon">
+          {error}
+          <button type="button" onClick={() => { setResult((previous) => ({ ...previous, loading: true, error: '' })); setAttempt((value) => value + 1); }} className={textLinkClass}>Try again</button>
+        </p>
+      ) : !schedule ? (
+        <p role="status" className="border-y border-rule py-4 text-muted">No schedule recorded for the active term yet.{showCourses ? ' Add courses in the Courses view to start a draft.' : ''}</p>
+      ) : (
+        <div className="overflow-x-auto border-x border-b border-rule bg-white"><ScheduleGrid events={schedule.events || []} /></div>
+      ))}
+
+      {view === 'courses' && showCourses && (
+        <AdvisingDraftTools
+          key={`${student._id}-${refreshCount}`}
+          student={student}
+          termId={schedule?.term}
+          scheduleId={schedule?.scheduleId}
+          scheduleItems={schedule?.items || []}
+          scheduleState={schedule?.state}
+          onScheduleChanged={reloadAfterDraftChange}
+        />
+      )}
+
+      {view === 'requests' && canViewSchedulingPreferences && (
+        <div className="space-y-10">
+          <StudentSchedulingPreferences key={student._id} studentId={student._id} />
+          {canViewSlotChanges && <StudentPendingSlotChanges key={`slot-changes-${student._id}`} studentId={student._id} />}
+        </div>
+      )}
       <ConfirmDialog
         open={readyDialog.open}
         title="Mark this schedule ready for student review?"
@@ -278,12 +292,10 @@ export default function StudentRecordSchedulePage() {
           </>
         )}
       >
-        <div className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900">
-          The student will no longer see this schedule until it is completed, validated, and marked Ready for Student Review again.
-        </div>
-        <Alert>{reopen.error}</Alert>
+        <p className="text-ink">The student will no longer see this schedule until it is completed, validated, and marked Ready for Student Review again.</p>
+        {reopen.error && <p role="alert" className="font-semibold text-maroon">{reopen.error}</p>}
         <label htmlFor="reopen-reason" className="block">
-          <span className="text-sm font-semibold text-gray-800">Reason</span>
+          <span className="text-sm font-semibold text-ink">Reason</span>
           <textarea
             id="reopen-reason"
             value={reopen.reason}
@@ -293,11 +305,11 @@ export default function StudentRecordSchedulePage() {
             required
             disabled={reopen.saving}
             placeholder="Explain why this processed schedule needs further changes."
-            className="mt-2 w-full resize-y rounded-xl border border-gray-300 px-3 py-2.5 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 disabled:bg-gray-100"
+            className={`${controlClass()} mt-2 resize-y py-2.5 leading-6`}
           />
-          <span className="mt-1 block text-right text-xs text-gray-500">{reopen.reason.length}/1000</span>
+          <span className="mt-1 block text-right text-xs text-muted">{reopen.reason.length}/1000</span>
         </label>
       </Dialog>
-    </div>
+    </section>
   );
 }

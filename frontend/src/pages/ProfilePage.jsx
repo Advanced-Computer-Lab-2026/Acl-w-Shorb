@@ -1,22 +1,66 @@
-import { useEffect, useMemo, useState } from 'react';
-import { BadgeInfo, BriefcaseBusiness, Building2, GraduationCap, Loader2, UserRound } from 'lucide-react';
+// Req 4: the signed-in user's own profile, as a ruled record sheet (same look as the review pages).
+import { useCallback, useEffect, useState } from 'react';
 import useAuth from '../context/useAuth';
-import { homeFor, ROLE_LABELS } from '../constants/roles';
+import { homeFor, ROLES } from '../constants/roles';
 import { userApi } from '../api/userApi';
-import PageShell from '../components/PageShell';
+import BackLink from '../components/ui/BackLink';
+import { StatusText } from '../components/requests/RequestList';
+import { textLinkClass } from '../components/ui/oxford';
 import errorMessage from '../utils/errorMessage';
+import StudentOwnProfile from './StudentOwnProfile';
+import './RecordView.css';
+import './AdvisorProfile.css';
 
-function SectionCard({ title, icon: Icon, children }) {
-  return <section className="space-y-4 rounded-2xl border border-gray-200 bg-white p-6 shadow-sm"><div className="flex items-center gap-3"><div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-700"><Icon className="h-5 w-5" /></div><h2 className="text-lg font-semibold text-gray-900">{title}</h2></div>{children}</section>;
-}
+function StaffRegister({ profile }) {
+  const member = profile.advising?.isMember === true;
+  const active = profile.accountStatus === 'active';
 
-function Field({ label, value }) {
-  return <div className="rounded-xl border border-gray-100 bg-gray-50 p-4"><p className="text-xs font-semibold uppercase tracking-wide text-gray-500">{label}</p><div className="mt-1 break-words text-sm font-medium text-gray-900">{value ?? 'Not available'}</div></div>;
-}
-
-function StatusPill({ status }) {
-  const tone = status === 'active' ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-amber-200 bg-amber-50 text-amber-700';
-  return <span className={`inline-flex rounded-full border px-3 py-1 text-xs font-semibold ${tone}`}>{status || 'unknown'}</span>;
+  return (
+    <>
+      <div className="advisor-profile-identity">
+        <div>
+          <h2 className="record-title">{profile.fullName}</h2>
+          <p className="record-muted">Advisor</p>
+        </div>
+        <dl className="advisor-profile-contact">
+          <dt className="record-muted">GUC email</dt>
+          <dd>
+            {profile.email ? <a href={`mailto:${profile.email}`}>{profile.email}</a> : 'Not available'}
+          </dd>
+        </dl>
+      </div>
+      <section className="advisor-register" aria-labelledby="advisor-staff-record">
+        <h2 className="record-heading" id="advisor-staff-record">Staff record</h2>
+        <dl>
+          <div>
+            <dt>Department</dt>
+            <dd>{profile.department || 'Not available'}</dd>
+          </div>
+          {profile.title && (
+            <div>
+              <dt>Title</dt>
+              <dd>{profile.title}</dd>
+            </div>
+          )}
+          <div>
+            <dt>Account status</dt>
+            <dd>
+              {profile.accountStatus
+                ? <StatusText status={active ? 'approved' : 'withdrawn'} label={active ? 'Active' : 'Deactivated'} />
+                : 'Not available'}
+            </dd>
+          </div>
+          <div>
+            <dt>Advising membership</dt>
+            <dd>
+              <strong>{member ? 'Active member' : 'Not a member'}</strong>
+              {!member && <p className="record-muted">The coordinator manages advising membership.</p>}
+            </dd>
+          </div>
+        </dl>
+      </section>
+    </>
+  );
 }
 
 export default function ProfilePage() {
@@ -24,26 +68,35 @@ export default function ProfilePage() {
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let ignore = false;
-    userApi.getMyProfile().then((data) => { if (!ignore) setProfile(data); }).catch((err) => { if (!ignore) setError(errorMessage(err, 'Could not load profile.')); }).finally(() => { if (!ignore) setLoading(false); });
+    userApi.getMyProfile().then((data) => { if (!ignore) { setProfile(data); setError(''); } })
+      .catch((err) => { if (!ignore) setError(errorMessage(err, 'Could not load profile.')); })
+      .finally(() => { if (!ignore) setLoading(false); });
     return () => { ignore = true; };
-  }, []);
+  }, [attempt]);
+  const retry = useCallback(() => { setLoading(true); setError(''); setAttempt((value) => value + 1); }, []);
 
-  const isStudent = profile?.role === 'student';
-  const roleLabel = useMemo(() => ROLE_LABELS[profile?.role] || ROLE_LABELS[user?.role] || 'User', [profile?.role, user?.role]);
+  const role = profile?.role || user?.role;
+  const status = loading ? <p role="status" className="border-y border-rule py-6 text-muted">Loading your profile…</p>
+    : error ? (
+      <div role="alert" className="flex flex-wrap items-center gap-x-4 border-y border-rule py-4">
+        <p className="font-semibold text-maroon">{error}</p>
+        <button type="button" onClick={retry} className={textLinkClass}>Try again</button>
+      </div>
+    ) : null;
+
+  if (role === ROLES.STUDENT) {
+    return <StudentOwnProfile profile={status ? null : profile} status={status} />;
+  }
 
   return (
-    <PageShell title="Profile" description="View the account details the system already knows about you." backTo={homeFor(user)} backLabel="Back to home" actions={<><StatusPill status={profile?.accountStatus || user?.accountStatus} /><span className="text-sm font-medium text-gray-500">{roleLabel}</span></>}>
-      {loading ? <div className="flex justify-center py-24 text-indigo-600"><Loader2 className="h-8 w-8 animate-spin" /></div> : error ? <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-6 text-red-700">{error}</div> : profile ? (
-        <div className="grid gap-6 lg:grid-cols-3">
-          <SectionCard title="Account Summary" icon={UserRound}><div className="space-y-4"><Field label="Full name" value={profile.fullName} /><Field label="GUC email" value={profile.email} /><Field label="Role" value={roleLabel} /><Field label="Account status" value={<StatusPill status={profile.accountStatus} />} /></div></SectionCard>
-          <div className="space-y-6 lg:col-span-2">
-            {isStudent ? <><SectionCard title="Academic Information" icon={GraduationCap}><div className="grid gap-4 sm:grid-cols-2"><Field label="Student ID" value={profile.studentId} /><Field label="Student type" value={profile.studentType} /><Field label="Faculty" value={profile.faculty} /><Field label="Major" value={profile.major} /><Field label="Current semester" value={profile.currentSemester} /><Field label="Enrollment status" value={profile.enrollmentStatus} /><Field label="Academic standing" value={profile.academicStanding} /><Field label="GPA" value={profile.gpa ?? 'Not available'} /><Field label="Completed credit hours" value={profile.completedCreditHours ?? 'Not available'} /></div></SectionCard><SectionCard title="Assigned Advisor" icon={BriefcaseBusiness}>{profile.assignedAdvisor ? <div className="grid gap-4 sm:grid-cols-2"><Field label="Advisor name" value={profile.assignedAdvisor.fullName} /><Field label="Advisor email" value={profile.assignedAdvisor.email} /></div> : <p className="text-sm text-gray-500">No advisor is assigned yet.</p>}</SectionCard><SectionCard title="Workflow Snapshot" icon={BadgeInfo}>{profile.scheduleStatus ? <div className="grid gap-4 sm:grid-cols-2"><Field label="Current status" value={profile.scheduleStatus.status} /><Field label="Blocking step" value={profile.scheduleStatus.blockingStep} /><Field label="Updated at" value={profile.scheduleStatus.updatedAt ? new Date(profile.scheduleStatus.updatedAt).toLocaleString() : 'Not available'} /></div> : <p className="text-sm text-gray-500">No schedule workflow snapshot is available yet.</p>}</SectionCard></> : <SectionCard title="Staff Information" icon={Building2}><div className="grid gap-4 sm:grid-cols-2"><Field label="Title" value={profile.title} /><Field label="Department" value={profile.department} /><Field label="GUC email" value={profile.email} /><Field label="Role" value={roleLabel} /><Field label="Advising member" value={profile.advising?.isMember ? 'Yes' : 'No'} /></div></SectionCard>}
-          </div>
-        </div>
-      ) : null}
-    </PageShell>
+    <article className="record-view advisor-profile">
+      <BackLink to={homeFor(user)}>Back to dashboard</BackLink>
+      <h1 className="record-heading">Profile</h1>
+      {status || (profile && <StaffRegister profile={profile} />)}
+    </article>
   );
 }

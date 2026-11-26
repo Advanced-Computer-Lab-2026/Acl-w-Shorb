@@ -2,7 +2,7 @@
 // `value` and `onChange` use the ISO form YYYY-MM-DD, so the API and the URL keep the same format as before.
 // Slashes are added while typing; the value is only sent once the date is complete and real (31/02 is rejected).
 import { useId, useState } from 'react';
-import { controlClass, fieldLabelClass } from './oxford';
+import './FormFields.css';
 
 const toDisplay = (iso) => (/^\d{4}-\d{2}-\d{2}$/.test(iso || '') ? iso.split('-').reverse().join('/') : '');
 
@@ -47,8 +47,8 @@ export default function DateField({ label, value: rawValue, onChange, error: out
   };
 
   return (
-    <div className="min-w-0">
-      <label htmlFor={id} className={fieldLabelClass}>{label}</label>
+    <div className="filter-field">
+      <label htmlFor={id}>{label}</label>
       <input
         id={id}
         type="text"
@@ -61,10 +61,10 @@ export default function DateField({ label, value: rawValue, onChange, error: out
         onBlur={() => setTouched(true)}
         aria-invalid={Boolean(error) || invalid}
         aria-describedby={error ? `${id}-error` : undefined}
-        className={`${controlClass(Boolean(error) || invalid)} mt-1.5 tabular-nums`}
+        className="filter-field__control px-3 tabular-nums"
       />
       {/* The format is the placeholder, so only an error needs a line under the field. */}
-      {error && <p id={`${id}-error`} className="mt-1 text-xs font-semibold text-maroon">{error}</p>}
+      {error && <p id={`${id}-error`} className="text-xs font-semibold text-maroon">{error}</p>}
     </div>
   );
 }

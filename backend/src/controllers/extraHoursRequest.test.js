@@ -201,7 +201,7 @@ test('advising students can save a settlement choice while the request awaits pa
     assert.equal(filter._id, String(ownRequest._id));
     return { ...ownRequest, settlement: { status: E.SETTLEMENT_STATUS.AWAITING_PAYMENT_CHOICE, option: null } };
   });
-  const openTerm = { name: 'Winter 2026/2027', termEnd: new Date(Date.now() + 86400000) };
+  const openTerm = { ...ownRequest.term, installment: { label: 'Past-due installment', dueDate: new Date(Date.now() - 86400000) } };
   mock.method(AcademicTerm, 'findById', () => ({ select() { return this; }, session() { return this; }, lean: async () => openTerm }));
   const update = mock.method(ExtraHoursRequest, 'findOneAndUpdate', async (filter, change) => {
     assertOwnerFilter(filter);
@@ -227,6 +227,18 @@ test('advising students can save a settlement choice while the request awaits pa
   assert.equal(result.body.settlement.option, E.SETTLEMENT_OPTIONS.DEFER);
   assert.equal(result.body.settlement.status, E.SETTLEMENT_STATUS.AWAITING_PAYMENT_CHOICE);
   assert.ok(result.body.settlement.chosenAt);
+});
+
+test('unconfigured installments are unavailable without blocking pay now', async () => {
+  mock.method(ExtraHoursRequest, 'findOne', () => ({ ...queryResult(ownRequest), ...ownRequest }));
+  mock.method(AcademicTerm, 'findById', () => ({ select() { return this; }, session() { return this; }, lean: async () => ownRequest.term }));
+  const update = mock.method(ExtraHoursRequest, 'findOneAndUpdate', async () => ownRequest);
+  assert.equal((await get(`/mine/${ownRequest._id}`)).body.installment, null);
+  const result = await post(`/${ownRequest._id}/settlement-choice`, { option: E.SETTLEMENT_OPTIONS.DEFER });
+  assert.equal(result.status, 409);
+  assert.match(result.body.message, /No university installment/);
+  assert.equal(update.mock.callCount(), 0);
+  assert.equal((await post(`/${ownRequest._id}/settlement-choice`, { option: E.SETTLEMENT_OPTIONS.PAY_NOW })).status, 200);
 });
 
 test('a settled request cannot change its settlement choice', async () => {
@@ -269,6 +281,25 @@ test('deferred confirmation requires the defer option before starting a transact
   const result = await post(`/${ownRequest._id}/deferred-confirmation`);
   assert.equal(result.status, 409);
   assert.deepEqual(result.body, { message: 'Choose add to next installment before confirming the deferred charge.' });
+});
+
+test('confirmation rechecks the installment inside the transaction', async () => {
+  const request = { ...ownRequest, settlement: { ...ownRequest.settlement, option: E.SETTLEMENT_OPTIONS.DEFER } };
+  const session = {};
+  mock.method(ExtraHoursRequest, 'findOne', () => ({ ...request, session: async () => request }));
+  mock.method(mongoose.connection, 'transaction', async (run) => run(session));
+  mock.method(AcademicTerm, 'findById', () => ({
+    select() { return this; },
+    session(value) { this.inTransaction = value === session; return this; },
+    async lean() {
+      return this.inTransaction ? ownRequest.term : {
+        ...ownRequest.term, installment: { label: 'Previously configured', dueDate: new Date() },
+      };
+    },
+  }));
+  const result = await post(`/${ownRequest._id}/deferred-confirmation`);
+  assert.equal(result.status, 409);
+  assert.match(result.body.message, /No university installment/);
 });
 
 test('another student, unapproved requests and missing requests all have the same 404', async () => {

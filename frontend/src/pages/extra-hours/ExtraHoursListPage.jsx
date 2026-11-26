@@ -2,26 +2,15 @@
 // Same list layout as the other request types (components/requests/RequestList.jsx). The Coordinator's list opens on Pending.
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import useAuth from '../../context/useAuth';
+import { canWorkInAdvising } from '../../utils/advising';
 import useExtraHours from '../../hooks/useExtraHours';
 import PageShell from '../../components/PageShell';
-import { controlClass, fieldLabelClass, primaryButtonClass, textLinkClass } from '../../components/ui/oxford';
-import { FilterBar, Pager, RequestTable, ResultLine, StatusFilter } from '../../components/requests/RequestList';
+import { primaryButtonClass, textLinkClass } from '../../components/ui/oxford';
+import { FilterBar, FilterSelect, Pager, RequestTable, ResultLine, StatusFilter } from '../../components/requests/RequestList';
 import { SETTLEMENT_OPTIONS, SETTLEMENT_STATUSES, optionsFor, statusLabel, money, dateTime } from '../../constants/extraHours';
 import { DECISION_STATUS_OPTIONS } from '../../constants/requestLists';
 import { ALL_STATUSES, listQuery, statusFromParams, emptyText } from '../../utils/requestStatus';
 import { AllSettlementRecords } from '../../components/extra-hours/StudentSettlement';
-
-function SelectFilter({ id, label, value, placeholder, options, onChange }) {
-  return (
-    <div className="min-w-0">
-      <label htmlFor={id} className={fieldLabelClass}>{label}</label>
-      <select id={id} value={value} onChange={(event) => onChange(event.target.value)} className={`${controlClass()} mt-1.5`}>
-        <option value="">{placeholder}</option>
-        {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-      </select>
-    </div>
-  );
-}
 
 export default function ExtraHoursListPage() {
   const { user } = useAuth();
@@ -41,11 +30,7 @@ export default function ExtraHoursListPage() {
   }, { replace: key !== 'page' });
 
   const status = statusFromParams(params, 'decision', defaultStatus);
-  const chips = [
-    get('settlementOption') && { key: 'option', label: `Settlement: ${SETTLEMENT_OPTIONS[get('settlementOption')] || 'selected'}`, onRemove: () => setFilter('settlementOption', '') },
-    get('settlementStatus') && { key: 'status', label: `Settlement status: ${SETTLEMENT_STATUSES[get('settlementStatus')] || 'selected'}`, onRemove: () => setFilter('settlementStatus', '') },
-  ].filter(Boolean);
-  const filtered = Boolean(get('search') || get('advisor') || chips.length);
+  const filtered = Boolean(get('search') || get('advisor') || get('settlementOption') || get('settlementStatus'));
   const data = report.data;
   const totalPages = data ? Math.ceil(data.total / data.pageSize) : 0;
 
@@ -75,23 +60,27 @@ export default function ExtraHoursListPage() {
       description={coordinator ? 'Advisors asking for extra credit hours for a student, with eligibility and cost.' : advisor ? 'Requests you submitted. You can withdraw one until it is decided.' : 'Your requests. Open an approved request to pay or confirm an installment.'}
       actions={<>
         <button type="button" onClick={report.reload} disabled={report.loading} className={textLinkClass}>Refresh</button>
-        {advisor && <Link to="/extra-hours/new" className={primaryButtonClass}>Request extra hours</Link>}
+        {advisor && canWorkInAdvising(user) && <Link to="/students" className={primaryButtonClass}>Request extra hours</Link>}
       </>}
     >
       <FilterBar
         status={<StatusFilter label="Coordinator decision" options={DECISION_STATUS_OPTIONS} value={status} onChange={(value) => setFilter('decision', value)} />}
-        search={coordinator ? { label: 'Student ID', value: get('search'), onChange: (value) => setFilter('search', value), maxLength: 50, placeholder: 'Student ID, e.g. 64-12345' } : null}
+        search={(advisor || coordinator) ? {
+          label: advisor ? 'Search' : 'Student ID',
+          placeholder: advisor ? 'Student name or ID' : 'Student ID, e.g. 64-12345',
+          value: get('search'),
+          onChange: (value) => setFilter('search', value),
+          maxLength: 50,
+        } : null}
         advisor={coordinator ? {
           value: get('advisor'),
           onChange: (value) => setFilter('advisor', value),
           options: data?.advisors.map((option) => ({ value: option._id, label: option.fullName })) || (get('advisor') ? [{ value: get('advisor'), label: 'Selected advisor' }] : []),
         } : null}
-        more={<>
-          <SelectFilter id="extra-settlement-option" label="Settlement option" placeholder="All options" options={optionsFor(SETTLEMENT_OPTIONS)} value={get('settlementOption')} onChange={(value) => setFilter('settlementOption', value)} />
-          <SelectFilter id="extra-settlement-status" label="Settlement status" placeholder="All statuses" options={optionsFor(SETTLEMENT_STATUSES)} value={get('settlementStatus')} onChange={(value) => setFilter('settlementStatus', value)} />
+        fields={<>
+          <FilterSelect label="Settlement option" placeholder="All options" options={optionsFor(SETTLEMENT_OPTIONS)} value={get('settlementOption')} onChange={(value) => setFilter('settlementOption', value)} />
+          <FilterSelect label="Settlement status" placeholder="All statuses" options={optionsFor(SETTLEMENT_STATUSES)} value={get('settlementStatus')} onChange={(value) => setFilter('settlementStatus', value)} />
         </>}
-        moreCount={chips.length}
-        chips={chips}
         canClear={filtered}
         onClear={() => setParams(get('decision') ? { decision: get('decision') } : {}, { replace: true })}
       />

@@ -13,7 +13,9 @@ import { nextTerms } from '../services/graduationPlanService.js';
 import { deriveWorkflow } from '../services/workflowService.js';
 import { quoteExtraHours, assertEligible } from '../services/extraHoursRules.js';
 import { notificationEmailAllowlist, notificationEmailMode } from '../config/notificationEmail.js';
-import { payMyExtraHoursRequest } from '../controllers/extraHoursRequestController.js';
+import { confirmMyCardPayment, payMyExtraHoursRequest } from '../controllers/extraHoursRequestController.js';
+import { setGatewayClientForTests } from '../services/paymentGatewayService.js';
+import createStripeFake from '../services/stripeFakeTestUtils.js';
 
 const HOUR = 3600000;
 const MARKER = 'fixtures.notificationsUi.v1';
@@ -253,9 +255,9 @@ async function status(preview) {
 }
 
 export async function main(args = process.argv.slice(2)) {
-  if (args.includes('--help')) { console.log('npm run seed:notifications-ui -- [--dry-run | --reset | --cleanup | --status | --preview-emails | --simulate-gateway=failed|cancelled] [--scenario=default|no-open|outside-window|expired]\nSee src/seed/notificationsUi.md.'); return; }
+  if (args.includes('--help')) { console.log('npm run seed:notifications-ui -- [--dry-run | --reset | --cleanup | --status | --preview-emails | --simulate-gateway=failed|cancelled|succeeded] [--scenario=default|no-open|outside-window|expired]\nSee src/seed/notificationsUi.md.'); return; }
   const actions = args.filter((a) => !a.startsWith('--scenario='));
-  const allowed = ['--dry-run', '--reset', '--cleanup', '--status', '--preview-emails', '--simulate-gateway=failed', '--simulate-gateway=cancelled'];
+  const allowed = ['--dry-run', '--reset', '--cleanup', '--status', '--preview-emails', '--simulate-gateway=failed', '--simulate-gateway=cancelled', '--simulate-gateway=succeeded'];
   if (actions.length > 1 || actions.some((a) => !allowed.includes(a)) || args.filter((a) => a.startsWith('--scenario=')).length > 1) throw new Error('Use one documented action at a time.');
   const scenario = args.find((a) => a.startsWith('--scenario='))?.split('=')[1] || 'default';
   if (!scenarios.includes(scenario)) throw new Error('Unknown scenario.');
@@ -268,10 +270,26 @@ export async function main(args = process.argv.slice(2)) {
     if (!await M.Setting.exists({ key: MARKER })) throw new Error('Seed the notification UI fixtures first.');
     const request = await M.ExtraHoursRequest.findById(fixtureId('extra:gateway'));
     if (!request || !['awaiting_payment_choice', 'failed', 'cancelled'].includes(request.settlement.status)) throw new Error('Gateway fixture is already paid or missing. Reset fixtures before replaying.');
+    if (await M.FinancialRecord.exists({ extraHoursRequest: request._id, status: 'initiated' })) {
+      throw new Error('Finish the open checkout before simulating another gateway attempt.');
+    }
     const user = await M.Student.findById(ref('gateway'));
-    const res = { locals: {}, json() {} };
-    await payMyExtraHoursRequest({ user, params: { id: String(request._id) }, body: { method: 'gateway', gatewayOutcome: simulation.split('=')[1] } }, res);
-    console.log('Real sandbox payment handler completed. Inspect notify.gateway student notifications and retry in the UI. No email was sent.');
+    const params = { id: String(request._id) };
+    const outcome = simulation.split('=')[1];
+    const stripe = createStripeFake();
+    const res = { set() {}, json(body) { this.body = body; } };
+    setGatewayClientForTests(stripe);
+    try {
+      await payMyExtraHoursRequest({ user, params, body: { method: 'gateway' } }, res);
+      const { id: sessionId } = stripe.lastSession();
+      const { recordId } = res.body.payment;
+      if (outcome === 'failed') stripe.decline(sessionId);
+      if (outcome === 'succeeded') stripe.pay(sessionId);
+      await confirmMyCardPayment({ user, params, body: { recordId, cancelled: outcome !== 'succeeded' } }, res);
+    } finally {
+      setGatewayClientForTests(null);
+    }
+    console.log(`Simulated Stripe checkout: ${outcome}. Inspect the notify.gateway inbox and transaction history.`);
     return;
   }
   if (actions.includes('--cleanup')) {

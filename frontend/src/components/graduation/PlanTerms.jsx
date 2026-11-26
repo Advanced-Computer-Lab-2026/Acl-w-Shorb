@@ -4,7 +4,7 @@ import { termLabel } from '../../constants/graduationPlans';
 import { hoursLabel } from '../../utils/advising';
 
 export default function PlanTerms({ plan }) {
-  if (!plan.terms.length) return <p className="text-sm text-gray-500">No terms in this plan.</p>;
+  if (!plan.terms.length) return <p className="text-muted">No terms in this plan.</p>;
   return (
     <div className="space-y-4">
       <ol className="space-y-6">
@@ -33,8 +33,8 @@ export default function PlanTerms({ plan }) {
         ))}
       </ol>
       {plan.exitExamCourse && (
-        <p className="text-sm text-gray-700">
-          <span className="font-medium">{plan.exitExamCourse.code}</span>
+        <p className="text-ink">
+          <span className="font-semibold">{plan.exitExamCourse.code}</span>
           {plan.exitExamCourse.name ? ` ${plan.exitExamCourse.name}` : ''} is covered by an approved exit exam instead of a term.
         </p>
       )}

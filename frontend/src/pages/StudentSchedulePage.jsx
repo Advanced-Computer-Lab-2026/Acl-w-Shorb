@@ -1,19 +1,27 @@
 import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { scheduleApi } from '../api/scheduleApi';
+import { termApi } from '../api/termApi';
 import ScheduleGrid from '../components/ScheduleGrid';
 import PrintButton from '../components/PrintButton';
 import CalendarSync from '../components/student/CalendarSync';
 import BackLink from '../components/ui/BackLink';
+import { SCHEDULE_STATES, STUDENT_TYPES } from '../constants/student';
+import useAuth from '../context/useAuth';
+import useDeadlineStatus from '../hooks/useDeadlineStatus';
 import errorMessage from '../utils/errorMessage';
+import { entityId } from '../utils/schedule';
 import './RecordView.css';
 import './StudentSchedulePage.css';
 
 const loadingSchedule = { loading: true, schedule: null, error: '' };
 
 export default function StudentSchedulePage() {
+  const { user } = useAuth();
   const [{ loading, schedule, error }, setRequest] = useState(loadingSchedule);
   const [attempt, setAttempt] = useState(0);
   const [filter, setFilter] = useState('');
+  const [advisingTerm, setAdvisingTerm] = useState(null);
   const title = useRef(null);
   const scheduleRef = useRef(null);
 
@@ -35,6 +43,27 @@ export default function StudentSchedulePage() {
   }, [attempt]);
 
   const events = schedule?.events ?? [];
+  const canRequestSlotChange = user?.studentType === STUDENT_TYPES.ADVISING
+    && schedule?.kind === 'advising'
+    && schedule.state === SCHEDULE_STATES.READY_FOR_REVIEW
+    && events.length > 0;
+  const termId = canRequestSlotChange ? entityId(schedule.term) : '';
+  const activeTerm = advisingTerm?.id === termId ? advisingTerm.data : null;
+  const { isKnown, isPassed, refreshDeadline } = useDeadlineStatus(activeTerm?.advisingClosesAt ?? activeTerm?.advisingDeadline);
+
+  useEffect(() => {
+    if (!termId) return;
+    let active = true;
+    termApi.getById(termId).then((data) => {
+      if (!active) return;
+      refreshDeadline();
+      setAdvisingTerm({ id: termId, data });
+    }).catch(() => {
+      if (active) setAdvisingTerm(null);
+    });
+    return () => { active = false; };
+  }, [termId, refreshDeadline]);
+
   const query = filter.trim().toLowerCase();
   const filteredEvents = query ? events.filter(({ courseCode, courseName }) => (
     courseCode?.toLowerCase().includes(query) || courseName?.toLowerCase().includes(query)
@@ -80,7 +109,10 @@ export default function StudentSchedulePage() {
                 </div>
               )}
               <div className="ml-auto flex flex-wrap items-start gap-x-5 gap-y-2">
-                {schedule?.state === 'processed' ? (
+                {canRequestSlotChange && activeTerm?.advisingOpen !== false && isKnown && !isPassed && (
+                  <Link className="record-action" to="/student/slot-changes/new?compose=1">Request a slot change</Link>
+                )}
+                {schedule?.state === SCHEDULE_STATES.PROCESSED ? (
                   <PrintButton targetRef={scheduleRef} documentTitle="My_Weekly_Schedule" />
                 ) : events.length > 0 && (
                   <p className="record-muted flex min-h-11 items-center text-sm">Printing is available after your schedule is processed.</p>

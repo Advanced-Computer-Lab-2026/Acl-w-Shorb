@@ -1,0 +1,105 @@
+@import '@fontsource/inter/latin-400.css';
+@import '@fontsource/inter/latin-600.css';
+@import '@fontsource/source-serif-4/latin-600.css';
+
+.auth-shell {
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  overflow: clip;
+  background: white;
+  color: #20272e;
+  font-family: Inter, system-ui, sans-serif;
+}
+.auth-masthead {
+  min-height: 4.5rem;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: .75rem clamp(1.5rem, 4vw, 4rem);
+  border-bottom: 1px solid #dddcd7;
+  color: #121752;
+  font-size: .875rem;
+}
+.auth-wordmark {
+  font: 600 1.8rem/1 'Source Serif 4', Georgia, serif;
+}
+.auth-layout { flex: 1; display: grid; align-content: center; }
+.auth-form {
+  width: min(100%, 31rem);
+  align-self: center;
+  justify-self: center;
+  padding: 3rem 1.5rem;
+  min-width: 0;
+}
+.auth-form > * + * { margin-top: 1.5rem; }
+.auth-form h1 { font: 600 clamp(2.25rem, 4vw, 2.5rem)/1.15 'Source Serif 4', Georgia, serif; color: #121752; }
+.auth-form label { display: block; color: #20272e; font-size: .875rem; font-weight: 600; }
+.auth-form input {
+  width: 100%; min-width: 0; min-height: 3rem; padding: .625rem .75rem;
+  background: white; border: 1px solid #929ba7; border-radius: 3px; color: #20272e;
+}
+.auth-form .auth-password { padding-right: 3rem; }
+.auth-form .auth-digit { text-align: center; padding-inline: 0; font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+.auth-form input[aria-invalid="true"] { border-color: #8f2732; }
+.auth-form :is(button, a, input):focus-visible { outline: 2px solid #121752; outline-offset: 3px; }
+.auth-primary {
+  display: flex; width: 100%; min-height: 3rem; align-items: center; justify-content: center; gap: .5rem;
+  background: #121752; color: white; border-radius: 3px; font-size: .875rem; font-weight: 600;
+}
+.auth-primary:hover { background: #0d1140; }
+.auth-primary:disabled { opacity: .6; cursor: wait; }
+.auth-description { font-size: .875rem; line-height: 1.6; color: #53606a; }
+.auth-description { margin-top: .75rem; }
+.auth-error { color: #8f2732; font-size: .875rem; }
+.auth-link { color: #121752; text-decoration: underline; text-underline-offset: 3px; font-size: .875rem; }
+.auth-scene { position: relative; display: grid; place-items: center; background: #f2f6fb; }
+.auth-clouds { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.auth-cloud {
+  position: absolute; width: 100%; opacity: .72;
+  animation: auth-cloud-drift linear infinite;
+}
+.auth-cloud svg { display: block; width: var(--cloud-width); }
+@keyframes auth-cloud-drift {
+  from { transform: translateX(calc(-1 * var(--cloud-width))); }
+  to { transform: translateX(100%); }
+}
+.sling-scene { width: min(100%, 48rem); padding: 1.5rem; color: #53606a; }
+.sling-scene svg { width: 100%; display: block; max-height: 12rem; }
+.sling-keys { display: none; }
+@media (min-width: 1024px) {
+  .auth-layout { grid-template-columns: minmax(0, 54fr) minmax(0, 46fr); align-content: stretch; }
+  .auth-form { grid-column: 2; grid-row: 1; }
+  .auth-scene { grid-column: 1; grid-row: 1; place-items: end start; border-right: 1px solid #dddcd7; }
+  .sling-scene svg { max-height: none; }
+}
+.sling-scene svg { overflow: visible; touch-action: none; user-select: none; }
+.sling-grab { cursor: grab; }
+.sling-grab:active { cursor: grabbing; }
+.sling-pouch { outline: none; }
+.sling-pouch:focus-visible .sling-hit { stroke: #121752; stroke-width: 2; }
+.sling-scene:has(.sling-pouch:focus-visible) .sling-keys { display: block; text-align: center; font-size: .75rem; }
+.sling-scene { position: relative; }
+.sling-spawn {
+  position: absolute; right: 1.5rem; bottom: .75rem; min-height: 2.75rem;
+  padding: .5rem 1rem; border: 1px solid #121752; border-radius: 3px;
+  background: #f2f6fb; color: #121752; font-size: .875rem; font-weight: 600;
+}
+.sling-spawn:hover { background: #eef0fa; }
+.sling-spawn:focus-visible { outline: 2px solid #121752; outline-offset: 3px; }
+.sling-balloon-pop { animation: sling-balloon-pop 260ms ease-out forwards; }
+@keyframes sling-balloon-pop {
+  from { opacity: 1; transform: scale(.65); }
+  to { opacity: 0; transform: scale(1.35); }
+}
+.sling-keys { position: absolute; left: 0; right: 0; }
+.sling-trail-fading { animation: sling-trail-fade 900ms linear forwards; }
+@keyframes sling-trail-fade {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .auth-cloud { animation-play-state: paused; }
+  .sling-spawn { display: none; }
+  .auth-shell .animate-spin { animation: none; }
+}

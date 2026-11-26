@@ -41,10 +41,14 @@ export async function createOffering(req, res) {
   res.status(201).json({ message: `${offering.courseCode} offering was created as an unpublished draft`, offering });
 }
 
-// PATCH /api/course-offerings/:id  { instructors?, eligibleGroups? }  (Req 25)
+// PATCH /api/course-offerings/:id  { instructors?, eligibleGroups?, removeTaughtSlots? }  (Req 25)
+// removeTaughtSlots (drafts only): also delete the slots taught by the instructors being removed.
 export async function updateOffering(req, res) {
-  const offering = await offerings.updateOffering(req.params.id, bodyOf(req), req.user);
-  res.json({ message: `${offering.courseCode} offering was updated`, offering });
+  const { removedSlots, ...offering } = await offerings.updateOffering(req.params.id, bodyOf(req), req.user);
+  const message = removedSlots?.length
+    ? `${offering.courseCode} offering was updated; ${removedSlots.join(', ')} ${removedSlots.length === 1 ? 'was' : 'were'} deleted`
+    : `${offering.courseCode} offering was updated`;
+  res.json({ message, offering });
 }
 
 // DELETE /api/course-offerings/:id  (Req 26)
@@ -72,12 +76,12 @@ export async function deleteSection(req, res) {
 // POST /api/course-offerings/:id/publish | /unpublish  (Req 27)
 export async function publishOffering(req, res) {
   const { offering } = await offerings.setPublished(req.params.id, true, req.user);
-  res.json({ message: `${offering.courseCode} offering was published`, offering });
+  res.json({ message: `${offering.courseCode} is published and can now be used in schedules`, offering });
 }
 
 export async function unpublishOffering(req, res) {
   const { offering, note } = await offerings.setPublished(req.params.id, false, req.user);
-  res.json({ message: `${offering.courseCode} offering was unpublished${note ? `. ${note}` : ''}`, offering });
+  res.json({ message: `${offering.courseCode} is unpublished and back to draft${note ? `. ${note}` : ''}`, offering });
 }
 
 // POST /api/course-offerings/publish | /unpublish  { term, offeringIds? }  → every draft / published one when omitted (Req 27)

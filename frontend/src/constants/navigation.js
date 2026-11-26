@@ -27,6 +27,7 @@ import { STUDENT_TYPES } from './student';
 
 export const NAV_LINKS = Object.freeze({
   [ROLES.ADMINISTRATOR]: [
+    { to: '/admin', label: 'Dashboard', icon: LayoutDashboard, end: true },
     { to: '/admin/courses', label: 'Course Catalogue', icon: BookOpen, end: true },
     { to: '/admin/terms', label: 'Academic Terms', icon: CalendarClock, end: true },
     { to: '/admin/offerings', label: 'Course Offerings', icon: CalendarRange, end: true },
@@ -38,6 +39,7 @@ export const NAV_LINKS = Object.freeze({
   [ROLES.STUDENT]: [
     { to: '/student', label: 'Dashboard', icon: LayoutDashboard, end: true },
     { to: '/student/schedule', label: 'My Schedule', icon: CalendarDays, end: true },
+    { to: '/student/registered-courses', label: 'Registered Courses', icon: BookOpen, end: true },
     { to: '/student/scheduling-preferences', label: 'Scheduling Preferences', icon: CalendarRange, end: true, studentType: STUDENT_TYPES.ADVISING },
     { to: '/student/slot-changes/new', label: 'Slot-change Requests', icon: CalendarClock, end: true, studentType: STUDENT_TYPES.ADVISING },
     { to: '/student/schedule/swap', label: 'Schedule Swap', icon: ArrowLeftRight, end: true, studentType: STUDENT_TYPES.NORMAL },
@@ -49,8 +51,8 @@ export const NAV_LINKS = Object.freeze({
     { to: '/student/graduation-plan', label: 'Graduation Plan', icon: GraduationCap, end: true, studentType: STUDENT_TYPES.ADVISING },
   ],
   [ROLES.ADVISOR]: [
-    { to: '/slot-change-requests', label: 'Slot-change Requests', icon: CalendarClock, end: false },
     { to: '/advisor', label: 'Dashboard', icon: LayoutDashboard, end: true },
+    { to: '/slot-change-requests', label: 'Slot-change Requests', icon: CalendarClock, end: false },
     { to: '/extra-hours', label: 'Extra-hours Requests', icon: BookOpen, end: false },
     { to: '/students', label: 'Advising Students', icon: UsersRound, end: false },
     { to: '/advisor/graduation-plans', label: 'Graduation Plans', icon: GraduationCap, end: false },

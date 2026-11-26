@@ -73,13 +73,12 @@ export function deferralProblem(request) {
 
 /**
  * R92: the installment the deferred charge is linked to. Terms store their "next university
- * installment" (AcademicTerm.installment); the label falls back when the term has none.
+ * installment" (AcademicTerm.installment), which must have a name and due date.
  */
 export function installmentFor(term) {
-  return {
-    label: term?.installment?.label || 'Next university installment',
-    dueDate: term?.installment?.dueDate || null,
-  };
+  const label = term?.installment?.label?.trim();
+  const dueDate = term?.installment?.dueDate;
+  return label && dueDate && Number.isFinite(new Date(dueDate).getTime()) ? { label, dueDate } : null;
 }
 
 export function settlementOptionFor(record) {

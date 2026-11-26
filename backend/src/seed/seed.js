@@ -131,6 +131,8 @@ async function buildDocuments() {
   const instructors = [
     ...data.doctors.map((d) => new Instructor({ ...d, kind: E.INSTRUCTOR_KINDS.DOCTOR })),
     ...data.tas.map((t) => new Instructor({ ...t, kind: E.INSTRUCTOR_KINDS.TA })),
+    ...data.visitingStaff.doctors.map((d) => new Instructor({ ...d, kind: E.INSTRUCTOR_KINDS.DOCTOR })),
+    ...data.visitingStaff.tas.map((t) => new Instructor({ ...t, kind: E.INSTRUCTOR_KINDS.TA })),
   ];
   const instructorByEmail = new Map(instructors.map((i) => [i.email, i]));
   // Same shape the offering service stores on offerings and slots.
@@ -554,9 +556,11 @@ async function buildDocuments() {
   };
 
   const current = buildTermOfferings(term, undefined);
-  const pastTerm = testTerms.find((t) => t.academicYear === data.PAST_TERM_PLAN.academicYear && t.season === data.PAST_TERM_PLAN.season);
-  if (!pastTerm) throw new Error('Seed: PAST_TERM_PLAN must name one of the testTerms');
-  const past = buildTermOfferings(pastTerm, data.PAST_TERM_PLAN);
+  const past = data.PAST_TERM_PLANS.map((plan) => {
+    const pastTerm = testTerms.find((t) => t.academicYear === plan.academicYear && t.season === plan.season);
+    if (!pastTerm) throw new Error(`Seed: past term plan ${plan.season} ${plan.academicYear} must name one of the testTerms`);
+    return buildTermOfferings(pastTerm, plan);
+  });
   assertNone(offeringProblems, 'course offerings');
   const { offeringByCode, sectionOf } = current;
   const isPublished = (code) => offeringByCode.get(code)?.status === E.PUBLICATION_STATUS.PUBLISHED;
@@ -1388,8 +1392,8 @@ async function buildDocuments() {
     FinancialRecord: financialRecords,
     WalletTransaction: walletTransactions,
     Notification: notifications,
-    CourseOffering: [...current.offerings, ...past.offerings],
-    Section: [...current.sections, ...past.sections],
+    CourseOffering: [...current.offerings, ...past.flatMap((p) => p.offerings)],
+    Section: [...current.sections, ...past.flatMap((p) => p.sections)],
     ScheduleGroup: scheduleGroups,
     Schedule: schedules,
     ScheduleActivity: activities,

@@ -5,15 +5,18 @@ import { useLocation, useParams } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 import AssignedSlot from '../components/student/AssignedSlot';
 import SlotChangeDecisionPanel from '../components/student/SlotChangeDecisionPanel';
+import useAuth from '../context/useAuth';
+import { canWorkInAdvising } from '../utils/advising';
 import {
-  DecisionArea, DecisionRecord, DecisionSaved, Fact, Facts, HistoryDetails, Quote, ReviewBody, ReviewHeader, ReviewLoading,
-  ReviewUnavailable, StudentLinks,
+  DecisionRecord, DecisionSaved, Fact, Facts, HistoryDetails, Quote, RecordRow, RecordSheet, ReviewBody, ReviewHeader,
+  ReviewFooter, ReviewLoading, ReviewUnavailable, StudentLinks,
 } from '../components/requests/RequestReview';
 import { getStaffSlotChangeRequest } from '../api/slotChangeApi';
 import { COMPONENT_LABELS, labelFor } from '../constants/student';
 import { SLOT_CHANGE_STATUS, SLOT_CHANGE_STATUS_LABELS } from '../constants/slotChanges';
 import { formatReviewDate, reviewBackLink } from '../utils/slotChangeReview';
 import errorMessage from '../utils/errorMessage';
+import { textLinkClass } from '../components/ui/oxford';
 
 const emptyResult = (id = null) => ({ id, request: null, error: '', unavailable: false });
 
@@ -25,6 +28,7 @@ const OUTCOMES = {
 
 export default function SlotChangeReviewDetailsPage() {
   const { id } = useParams();
+  const { user } = useAuth();
   const location = useLocation();
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState(emptyResult);
@@ -65,6 +69,22 @@ export default function SlotChangeReviewDetailsPage() {
     note: event.note && event.note.trim() !== response?.note?.trim() ? event.note : '',
   }));
 
+  // The Request and note rows start the sheet; the panel adds the comparison and the decision while it is pending.
+  const requestRows = (
+    <>
+      <RecordRow label="Request">
+        <Facts>
+          <Fact label={`Current ${component}`}><AssignedSlot slot={request.currentSlot} /></Fact>
+          <Fact label="Advisor">{request.advisor?.fullName || 'No advisor'}</Fact>
+          <Fact label="Submitted"><span className="tabular-nums">{formatReviewDate(request.createdAt)} UTC</span></Fact>
+        </Facts>
+        <StudentLinks studentId={request.student.id} links={['', 'schedule']} />
+      </RecordRow>
+      {request.preferenceNote && <RecordRow label="Student's note"><Quote>{request.preferenceNote}</Quote></RecordRow>}
+    </>
+  );
+  const historyLink = <HistoryDetails events={history} />;
+
   return (
     <ReviewBody>
       <ReviewHeader
@@ -72,41 +92,43 @@ export default function SlotChangeReviewDetailsPage() {
         title={`${request.course.code} ${component} change`}
         meta={[request.student.fullName, request.student.studentId, request.course.name]}
         status={{ value: request.status, label: labelFor(SLOT_CHANGE_STATUS_LABELS, request.status) }}
+        // Seats and the request's status can change while the page is open (another reviewer, the student withdrawing).
+        actions={<button type="button" onClick={reload} className={textLinkClass}>Refresh</button>}
       />
 
-      <div className="space-y-6">
-        <Facts>
-          <Fact label={`Current ${component}`}><AssignedSlot slot={request.currentSlot} /></Fact>
-          <Fact label="Advisor">{request.advisor?.fullName || 'No advisor'}</Fact>
-          <Fact label="Submitted"><span className="tabular-nums">{formatReviewDate(request.createdAt)} UTC</span></Fact>
-        </Facts>
-        {request.preferenceNote && <Quote label="Student's note">{request.preferenceNote}</Quote>}
-        <StudentLinks studentId={request.student.id} links={['', 'schedule']} />
-      </div>
-
-      {pending ? (
-        <SlotChangeDecisionPanel key={request.id} request={request} onDecided={(message) => { setSaved(message); reload(); }} />
+      {/* Approving and rejecting need the advising system; a removed Advisor only sees the request. */}
+      {pending && canWorkInAdvising(user) ? (
+        <SlotChangeDecisionPanel
+          key={request.id}
+          request={request}
+          onDecided={(message) => { setSaved(message); reload(); }}
+          leadingRows={requestRows}
+          history={historyLink}
+        />
       ) : (
-        <DecisionArea>
-          <h2 className="font-serif text-2xl font-semibold text-ink">Decision</h2>
-          {saved && <DecisionSaved message={saved} type="slot-changes" currentId={request.id} listPath={backTo} />}
-          {approved && (
-            <p className="flex flex-wrap items-center gap-x-3 text-ink">
-              <AssignedSlot slot={request.currentSlot} />
-              <ArrowRight aria-label="changed to" className="h-4 w-4 text-muted" />
-              <AssignedSlot slot={response?.approvedSlot} />
-            </p>
-          )}
-          <DecisionRecord
-            outcome={OUTCOMES[request.status] || labelFor(SLOT_CHANGE_STATUS_LABELS, request.status)}
-            by={request.status === SLOT_CHANGE_STATUS.WITHDRAWN ? undefined : response?.reviewedBy?.fullName}
-            at={response?.reviewedAt ? `${formatReviewDate(response.reviewedAt)} UTC` : request.withdrawnAt ? `${formatReviewDate(request.withdrawnAt)} UTC` : ''}
-            note={response?.note}
-          />
-        </DecisionArea>
+        <>
+          <RecordSheet>
+            {requestRows}
+            <RecordRow label="Decision">
+              {saved && <DecisionSaved message={saved} type="slot-changes" currentId={request.id} listPath={backTo} />}
+              {approved && (
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-ink">
+                  <AssignedSlot slot={request.currentSlot} />
+                  <ArrowRight aria-label="changed to" className="h-4 w-4 text-muted" />
+                  <AssignedSlot slot={response?.approvedSlot} />
+                </div>
+              )}
+              <DecisionRecord
+                outcome={OUTCOMES[request.status] || labelFor(SLOT_CHANGE_STATUS_LABELS, request.status)}
+                by={request.status === SLOT_CHANGE_STATUS.WITHDRAWN ? undefined : response?.reviewedBy?.fullName}
+                at={response?.reviewedAt ? `${formatReviewDate(response.reviewedAt)} UTC` : request.withdrawnAt ? `${formatReviewDate(request.withdrawnAt)} UTC` : ''}
+                note={response?.note}
+              />
+            </RecordRow>
+          </RecordSheet>
+          <ReviewFooter history={historyLink} />
+        </>
       )}
-
-      <HistoryDetails events={history} />
     </ReviewBody>
   );
 }

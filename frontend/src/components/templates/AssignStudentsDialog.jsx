@@ -4,14 +4,14 @@
 // picking one from another group or tutorial moves them. Their schedule becomes that tutorial's timetable.
 import { useEffect, useState } from 'react';
 import {
-  Search, Loader2, UsersRound, RotateCw, AlertCircle, ArrowRight, ArrowLeftRight, CheckCircle2,
+  Search, Loader2, UsersRound, RotateCw, AlertCircle, ArrowRight, CheckCircle2,
 } from 'lucide-react';
 import Dialog from '../ui/Dialog';
 import Button from '../ui/Button';
-import Badge from '../ui/Badge';
 import Alert from '../ui/Alert';
 import ProblemAlert from '../ui/ProblemAlert';
-import { inputClass } from '../offerings/fieldStyles';
+import { controlClass, fieldLabelClass } from '../ui/oxford';
+import { StatusText } from '../requests/RequestList';
 import { scheduleGroupApi } from '../../api/scheduleGroupApi';
 import errorMessage, { toProblem } from '../../utils/errorMessage';
 import { tutorialName } from './templateForm';
@@ -27,12 +27,12 @@ const blockedReason = (s, tutorial) => {
 };
 
 function CurrentGroup({ student, tutorial }) {
-  if (inTutorial(student, tutorial)) return <Badge color="green" icon={CheckCircle2}>In {tutorialName(tutorial).toLowerCase()}</Badge>;
-  if (!student.currentGroup) return <Badge color="gray">Not assigned yet</Badge>;
+  if (inTutorial(student, tutorial)) return <span className="text-sm"><StatusText status="published" label={`In ${tutorialName(tutorial).toLowerCase()}`} /></span>;
+  if (!student.currentGroup) return <span className="text-sm"><StatusText status="withdrawn" label="Not assigned yet" /></span>;
   return (
-    <span className="flex flex-wrap items-center gap-1.5">
-      <Badge color="amber" icon={ArrowRight}>Moves from {student.currentGroup.name}</Badge>
-      {student.hasOpenSwapRequest && <Badge color="red" icon={ArrowLeftRight}>Open swap request</Badge>}
+    <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
+      <span className="inline-flex items-center gap-1.5"><ArrowRight aria-hidden="true" className="h-4 w-4" />Moves from {student.currentGroup.name}</span>
+      {student.hasOpenSwapRequest && <span className="font-semibold text-maroon">Open swap request</span>}
     </span>
   );
 }
@@ -102,39 +102,39 @@ export default function AssignStudentsDialog({ template, onClose, onAssigned }) 
       </div>
     );
   } else if (loading && !result.key) {
-    list = <p className="flex items-center justify-center gap-2 py-10 text-gray-500"><Loader2 className="h-5 w-5 animate-spin" /> Loading students...</p>;
+    list = <p className="flex items-center justify-center gap-2 py-10 text-muted"><Loader2 className="h-5 w-5 animate-spin" /> Loading students...</p>;
   } else if (!result.students.length) {
     list = (
-      <div className="rounded-xl border border-dashed border-gray-300 py-10 text-center">
-        <UsersRound className="mx-auto h-8 w-8 text-gray-300" />
-        <p className="mt-2 font-semibold text-gray-900">{query ? 'No students match this search' : `No normal ${template.major} ${template.semester} students`}</p>
-        <p className="text-sm text-gray-500">Only active normal students of this major and semester can join this group.</p>
+      <div className="border-y border-rule py-10 text-center">
+        <UsersRound className="mx-auto h-8 w-8 text-muted/60" />
+        <p className="mt-2 font-semibold text-ink">{query ? 'No students match this search' : `No normal ${template.major} ${template.semester} students`}</p>
+        <p className="text-sm text-muted">Only active normal students of this major and semester can join this group.</p>
       </div>
     );
   } else {
     list = (
-      <ul className={`divide-y divide-gray-100 rounded-xl border border-gray-200 transition-opacity ${loading ? 'opacity-60' : ''}`}>
+      <ul className={`divide-y divide-rule border-y border-rule transition-opacity ${loading ? 'opacity-60' : ''}`}>
         {result.students.map((s) => {
           const reason = blockedReason(s, tutorial);
           const checked = selected.has(s.studentId);
           return (
             <li key={s.id}>
-              <label className={`flex items-start gap-3 px-4 py-3 ${reason ? 'cursor-not-allowed bg-gray-50' : 'cursor-pointer hover:bg-gray-50'} ${checked ? 'bg-indigo-50/60' : ''}`}>
+              <label className={`flex items-start gap-3 border-l-4 px-3 py-3 ${checked ? 'border-l-indigo-600' : 'border-l-transparent'} ${reason ? 'cursor-not-allowed bg-canvas' : 'cursor-pointer hover:bg-canvas'} ${checked ? 'bg-canvas' : ''}`}>
                 <input
                   type="checkbox"
                   checked={checked}
                   disabled={Boolean(reason) || saving}
                   onChange={() => toggle(s)}
                   aria-label={`Select ${s.fullName}`}
-                  className="mt-1 h-4 w-4 cursor-pointer rounded accent-indigo-600 disabled:cursor-not-allowed"
+                  className="mt-1 h-4 w-4 cursor-pointer accent-indigo-600 disabled:cursor-not-allowed"
                 />
                 <span className="min-w-0 flex-1">
                   <span className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-semibold text-gray-900">{s.fullName} <span className="font-normal text-gray-500">· {s.studentId}</span></span>
+                    <span className="font-semibold text-ink">{s.fullName} <span className="font-normal text-muted">· {s.studentId}</span></span>
                     <CurrentGroup student={s} tutorial={tutorial} />
                   </span>
-                  <span className="block text-sm text-gray-500 [overflow-wrap:anywhere]">{s.email}</span>
-                  {reason && !inTutorial(s, tutorial) && <span className="block text-xs text-red-600">{reason}: it must be completed, withdrawn or expire before the student can move.</span>}
+                  <span className="block text-sm text-muted [overflow-wrap:anywhere]">{s.email}</span>
+                  {reason && !inTutorial(s, tutorial) && <span className="block text-xs text-maroon">{reason}: it must be completed, withdrawn or expire before the student can move.</span>}
                 </span>
               </label>
             </li>
@@ -167,9 +167,9 @@ export default function AssignStudentsDialog({ template, onClose, onAssigned }) 
       <ProblemAlert problem={problem} />
       {needsTutorial && (
         <fieldset>
-          <legend className="text-sm font-semibold text-gray-700">Tutorial</legend>
-          <p className="text-sm text-gray-500">The students get the same tutorial number in every course.</p>
-          <div className="mt-2 flex flex-wrap gap-2" role="radiogroup" aria-label="Tutorial">
+          <legend className={fieldLabelClass}>Tutorial</legend>
+          <p className="text-sm text-muted">The students get the same tutorial number in every course.</p>
+          <div className="mt-2 flex flex-wrap border-l border-t border-rule" role="radiogroup" aria-label="Tutorial">
             {tutorials.map((t) => {
               const active = tutorial === t.number;
               const full = t.seatsLeft === 0;
@@ -177,8 +177,8 @@ export default function AssignStudentsDialog({ template, onClose, onAssigned }) 
                 <label
                   key={t.number}
                   // Ring on keyboard focus only: the dialog focuses the first tutorial on open, which must not look chosen.
-                  className={`flex cursor-pointer flex-col rounded-xl border px-3 py-2 text-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-indigo-500 ${
-                    active ? 'border-indigo-600 bg-indigo-50 text-indigo-700' : 'border-gray-200 text-gray-700 hover:bg-gray-50'
+                  className={`flex min-h-11 min-w-36 flex-1 cursor-pointer flex-col border-b border-r border-rule border-l-4 px-3 py-2 text-sm text-ink has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-indigo-600 ${
+                    active ? 'border-l-indigo-600 bg-canvas' : 'border-l-transparent bg-white hover:bg-canvas'
                   }`}
                 >
                   <input type="radio" name="tutorial" value={t.number} checked={active} onChange={() => pickTutorial(t.number)} disabled={saving} className="sr-only" />
@@ -186,25 +186,25 @@ export default function AssignStudentsDialog({ template, onClose, onAssigned }) 
                     {active && <CheckCircle2 aria-hidden="true" className="h-4 w-4" />}
                     {tutorialName(t.number)}
                   </span>
-                  <span className={`text-xs ${full ? 'font-semibold text-red-600' : 'text-gray-500'}`}>
+                  <span className={`text-xs ${full ? 'font-semibold text-maroon' : 'text-muted'}`}>
                     {t.seatsLeft == null ? '' : full ? 'Full' : `${t.seatsLeft} seat${t.seatsLeft === 1 ? '' : 's'} left`}
                   </span>
                 </label>
               );
             })}
           </div>
-          {!tutorial && <p className="mt-2 text-sm text-amber-700">Choose a tutorial first.</p>}
+          {!tutorial && <p className="mt-2 text-sm font-semibold text-maroon">Choose a tutorial first.</p>}
         </fieldset>
       )}
       <div className="relative">
-        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
         <input
           type="search"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Search by name, student ID or email"
           aria-label="Search students"
-          className={`${inputClass()} pl-9`}
+          className={`${controlClass()} pl-9`}
         />
       </div>
       {result.truncated && <Alert variant="notice">Showing the first 200 matches. Search to narrow the list.</Alert>}

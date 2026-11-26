@@ -70,7 +70,7 @@ test('slot rejection uses a single deduplicated student notification within the 
   assert.equal(note.recipient, studentId);
   assert.equal(note.type, 'slot_change_decided');
   assert.match(note.message, /CSEN 701.*rejected.*No suitable alternative/);
-  assert.equal(note.link, '/student/slot-changes/new');
+  assert.equal(note.link, '/student/slot-changes/new?tab=history');
   assert.equal(note.email, undefined, 'these decisions remain in-app only');
 });
 

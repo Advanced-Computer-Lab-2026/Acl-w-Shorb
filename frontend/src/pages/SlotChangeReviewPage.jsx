@@ -4,8 +4,8 @@ import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import PageShell from '../components/PageShell';
 import DateField from '../components/ui/DateField';
-import { controlClass, fieldLabelClass, textLinkClass } from '../components/ui/oxford';
-import { FilterBar, Pager, RequestTable, ResultLine, StatusFilter } from '../components/requests/RequestList';
+import { textLinkClass } from '../components/ui/oxford';
+import { FilterBar, FilterSelect, Pager, RequestTable, ResultLine, StatusFilter } from '../components/requests/RequestList';
 import useAuth from '../context/useAuth';
 import { ROLES, homeFor } from '../constants/roles';
 import { COMPONENT_LABELS, labelFor } from '../constants/student';
@@ -41,11 +41,11 @@ export default function SlotChangeReviewPage() {
   const to = get('submittedTo');
   const courseLabel = options.courses.find((option) => String(option.id) === course);
   const chips = [
-    course && { key: 'course', label: `Course: ${courseLabel ? courseLabel.code : 'selected'}`, onRemove: () => list.update('course', '') },
+    coordinator && course && { key: 'course', label: `Course: ${courseLabel ? courseLabel.code : 'selected'}`, onRemove: () => list.update('course', '') },
     from && { key: 'from', label: `From ${chipDate(from)}`, onRemove: () => list.update('submittedFrom', '') },
     to && { key: 'to', label: `To ${chipDate(to)}`, onRemove: () => list.update('submittedTo', '') },
   ].filter(Boolean);
-  const filtered = Boolean(list.search.trim() || get('search') || get('advisor') || get('student') || chips.length);
+  const filtered = Boolean(list.search.trim() || get('search') || get('advisor') || get('student') || course || chips.length);
 
   const rows = list.requests.map((request) => ({
     id: request.id,
@@ -77,14 +77,10 @@ export default function SlotChangeReviewPage() {
           error: options.error,
           onRetry: () => setRevision((value) => value + 1),
         } : null}
+        // Advisors have no Advisor filter (they only see their own students), so Course is shown beside the search.
+        fields={!coordinator && <FilterSelect label="Course" placeholder="All courses" value={course} onChange={(value) => list.update('course', value)} options={options.courses.map((option) => ({ value: String(option.id), label: `${option.code} · ${option.name}` }))} />}
         more={<>
-          <div className="min-w-0">
-            <label htmlFor="slot-course-filter" className={fieldLabelClass}>Course</label>
-            <select id="slot-course-filter" value={course} onChange={(event) => list.update('course', event.target.value)} className={`${controlClass()} mt-1.5`}>
-              <option value="">All courses</option>
-              {options.courses.map((option) => <option key={option.id} value={String(option.id)}>{option.code} · {option.name}</option>)}
-            </select>
-          </div>
+          {coordinator && <FilterSelect label="Course" placeholder="All courses" value={course} onChange={(value) => list.update('course', value)} options={options.courses.map((option) => ({ value: String(option.id), label: `${option.code} · ${option.name}` }))} />}
           <DateField label="Submitted from (UTC)" value={from} onChange={(value) => list.update('submittedFrom', value)} invalid={Boolean(list.dateError)} />
           <DateField label="Submitted to (UTC)" value={to} onChange={(value) => list.update('submittedTo', value)} invalid={Boolean(list.dateError)} />
         </>}
@@ -107,7 +103,7 @@ export default function SlotChangeReviewPage() {
             empty={emptyText(DECISION_STATUS_OPTIONS, statusFromParams(list.params, 'status', defaultStatus), filtered, 'slot-change requests')}
           />
         )}
-        <Pager page={list.page} totalPages={list.totalPages} disabled={list.loading} onPage={(page) => list.update('page', String(page))} />
+        <Pager page={list.page} totalPages={list.totalPages} disabled={list.loading} onPage={(page) => list.update('page', String(page))} pageSize={get('pageSize') || '25'} onPageSize={(value) => list.update('pageSize', value)} />
       </div>
     </PageShell>
   );

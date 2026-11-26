@@ -98,7 +98,7 @@ export default function PaymentPanel({ request, isRetry, onResult }) {
               You will pay on Stripe&apos;s secure payment page and come back here when you finish.
             </p>
             {!gateway.loading && !gateway.configured && (
-              <p className="mt-1 text-sm text-amber-800">Card payments are temporarily unavailable. You can pay from your wallet or add the amount to your next installment.</p>
+              <p className="mt-1 text-sm text-amber-800">Card payments are temporarily unavailable. You can pay from your wallet{request.installment ? ' or add the amount to your next installment' : ''}.</p>
             )}
           </div>
           <Button

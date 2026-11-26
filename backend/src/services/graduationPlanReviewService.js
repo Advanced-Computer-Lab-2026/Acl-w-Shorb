@@ -271,7 +271,12 @@ export async function decidePlan(coordinator, planId, body) {
         { session, returnDocument: 'after', runValidators: true },
       );
       if (!saved) {
-        const current = await GraduationPlan.findById(planId).select('status').session(session).lean();
+        const current = await GraduationPlan.findById(planId).select('status decision.status').session(session).lean();
+        // A plan rejected a moment ago (e.g. by another Coordinator) is a draft again: say so instead of "not found".
+        // A draft that was never decided stays private to its Advisor (404).
+        if (current?.status === STATUS.DRAFT && current.decision?.status === E.DECISION_STATUS.REJECTED) {
+          throw httpError(409, 'This plan was already rejected and returned to its Advisor. Reload to see the decision.');
+        }
         if (!current || current.status === STATUS.DRAFT) throw httpError(404, 'Graduation plan not found.');
         throw httpError(409, `This plan was already ${current.status}. Reload it to see the decision.`);
       }

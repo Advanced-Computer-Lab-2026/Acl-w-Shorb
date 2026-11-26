@@ -1,163 +1,100 @@
-// Student directory results (Req 7, 8 for Coordinators / Administrators; Req 50-53 for Advisors).
-// Req 50: every row shows the assigned Advisor, workflow status, blocking step and last update time.
-// Req 53: select a row (or its name link) to open the student's pages; the current search is kept for "Back".
-import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { AlertCircle, ChevronRight, RefreshCw, RotateCcw, SearchX } from 'lucide-react';
-import StatusBadge from './StatusBadge';
-import Badge from '../ui/Badge';
-import Button from '../ui/Button';
-import EmptyState from '../ui/EmptyState';
-import {
-  ADVISING_REASON_LABELS, BLOCKING_STEP_LABELS, PENDING_REQUEST_LABELS, labelFor,
-} from '../../constants/student';
+// Student directory results (Req 7, 8 for Coordinators / Administrators; Req 50-53 for Advisors), in the same
+// table style as the request lists. Req 50: every row shows the assigned Advisor, workflow status, blocking step
+// and last update time. Req 53: the whole row opens the student's record; the current search is kept for "Back".
+import { Link, useLocation } from 'react-router-dom';
+import { StatusText } from '../requests/RequestList';
+import { textLinkClass } from '../ui/oxford';
+import { ADVISING_REASON_LABELS, BLOCKING_STEP_LABELS, PENDING_REQUEST_LABELS, WORKFLOW_STATUS_LABELS, labelFor } from '../../constants/student';
 
 // "12 Oct 2026, 14:05": the last update needs its time, not just the day (Req 50).
 const formatUpdate = (iso) => new Date(iso).toLocaleString('en-GB', {
   day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
 });
 
-const initials = (name = '') => name.replace(/^(Dr|Eng|Prof)\.?\s+/i, '').split(/\s+/).filter(Boolean)
-  .slice(0, 2).map((part) => part[0].toUpperCase()).join('');
+const th = 'px-3 py-3 text-left text-sm font-semibold text-indigo-600 first:pl-1 last:pr-1';
+const td = 'px-3 py-4 align-top first:pl-1 last:pr-1';
 
-const th = 'px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider';
-
-function AdvisorCell({ advisor, currentUserId, studentType }) {
+function advisorText(student, currentUserId) {
+  const advisor = student.assignedAdvisor;
   // Only advising students are assigned an Advisor (Req 14).
-  if (!advisor && studentType === 'normal') return <span className="text-sm text-gray-400">Not applicable</span>;
-  if (!advisor) return <span className="text-sm italic text-gray-400">Unassigned</span>;
+  if (!advisor) return <span className="text-muted">{student.studentType === 'normal' ? '—' : 'Unassigned'}</span>;
   const isMe = currentUserId && String(advisor._id) === String(currentUserId);
-  return (
-    <div className="min-w-0">
-      <p className="text-sm font-medium text-gray-900">{advisor.fullName}</p>
-      {isMe && <span className="mt-1 inline-block"><Badge color="indigo">You</Badge></span>}
-    </div>
-  );
+  return <>{advisor.fullName}{isMe && <span className="text-muted"> (you)</span>}</>;
 }
 
-const StudentTable = ({
-  students, loading, error, onRetry, onReset, hasFilters = false, currentUserId, showStudentType = true,
-}) => {
-  const navigate = useNavigate();
+export default function StudentTable({
+  students, loading, error, onRetry, hasFilters = false, currentUserId, showStudentType = true,
+}) {
   const { search } = useLocation();
-  const navigationState = { directorySearch: search };
-  const open = (student) => navigate(`/students/${student.id}`, { state: navigationState });
-
-  if (loading && students.length === 0) {
-    return (
-      <div role="status" className="space-y-3" aria-label="Loading students">
-        {[0, 1, 2, 3].map((i) => <div key={i} className="h-16 animate-pulse rounded-xl bg-gray-100" />)}
-      </div>
-    );
-  }
+  const state = { directorySearch: search };
 
   if (error) {
     return (
-      <div role="alert" className="flex flex-col gap-4 rounded-xl border border-red-200 bg-red-50 p-4 text-red-700 sm:flex-row sm:items-center">
-        <div className="flex flex-1 items-start gap-2">
-          <AlertCircle aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0" />
-          <p className="text-sm">{error}</p>
-        </div>
-        <div className="flex shrink-0 gap-2">
-          {onRetry && <Button variant="secondary" icon={RefreshCw} onClick={onRetry}>Try again</Button>}
-          {onReset && hasFilters && <Button variant="secondary" icon={RotateCcw} onClick={onReset}>Reset all filters</Button>}
-        </div>
+      <div role="alert" className="flex flex-wrap items-center gap-x-4 border-y border-rule py-4">
+        <p className="font-semibold text-maroon">{error}</p>
+        {onRetry && <button type="button" onClick={onRetry} className={textLinkClass}>Try again</button>}
       </div>
     );
   }
-
-  if (!students.length) {
-    return (
-      <EmptyState
-        icon={SearchX}
-        title={hasFilters ? 'No students match your search' : 'No students yet'}
-        description={hasFilters ? 'Check the student ID, name or email, or remove some filters.' : 'Students will appear here once their accounts exist.'}
-        action={hasFilters && onReset ? <Button variant="secondary" icon={RotateCcw} onClick={onReset}>Reset all filters</Button> : null}
-      />
-    );
+  if (loading && !students.length) {
+    return <div role="status" aria-label="Loading students" className="space-y-px border-t-2 border-indigo-600">{[0, 1, 2].map((row) => <div key={row} className="h-16 border-b border-rule bg-white/60 motion-safe:animate-pulse" />)}</div>;
   }
 
   return (
-    // relative: keeps the sr-only header text inside the scroll area, so phones never scroll the whole page.
-    <div className={`relative overflow-x-auto rounded-xl border border-gray-200 bg-white transition-opacity ${loading ? 'opacity-60' : ''}`}>
-      <table className="min-w-full divide-y divide-gray-200">
-        <caption className="sr-only">Students matching your search. Select a row or a name to open the student&apos;s pages.</caption>
-        <thead className="bg-indigo-900 text-white">
-          <tr>
+    <div className={`overflow-x-auto transition-opacity ${loading ? 'opacity-60' : ''}`}>
+      <table aria-busy={loading} className="w-full min-w-[44rem] border-t-2 border-indigo-600 text-[15px]">
+        <caption className="sr-only">Students matching your search. Open a student&apos;s name to see their record.</caption>
+        <thead>
+          <tr className="border-b border-[#75818a]">
             <th scope="col" className={th}>Student</th>
             <th scope="col" className={th}>Programme</th>
             <th scope="col" className={th}>Advisor</th>
-            <th scope="col" className={th}>Workflow</th>
+            <th scope="col" className={th}>Status</th>
             <th scope="col" className={th}>Last update</th>
-            <th scope="col" className="w-10 px-2"><span className="sr-only">Open</span></th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-gray-100">
-          {students.map((student) => {
-            const reasons = student.advisingReasons || [];
-            const pending = student.pendingRequestTypes || [];
-            return (
-              <tr
-                key={student.id}
-                onClick={(event) => {
-                  // The ID and email can be double-clicked to copy them without opening the student.
-                  if (event.target.closest('a, [data-copyable]') || event.ctrlKey || event.metaKey || event.shiftKey || window.getSelection()?.toString()) return;
-                  open(student);
-                }}
-                className="group cursor-pointer align-top transition-colors hover:bg-indigo-50/60"
-              >
-                <td className="min-w-[16rem] px-4 py-4">
-                  <div className="flex items-start gap-3">
-                    <div aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-sm font-semibold text-indigo-700">
-                      {initials(student.fullName)}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <Link to={`/students/${student.id}`} state={navigationState} className="rounded text-sm font-semibold text-indigo-900 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-indigo-600">
-                        {student.fullName}
-                      </Link>
-                      <p data-copyable className="w-fit cursor-text select-all font-mono text-xs text-gray-700">{student.studentId}</p>
-                      <p data-copyable className="max-w-[13rem] cursor-text truncate text-xs text-gray-500" title={student.email}>{student.email}</p>
-                    </div>
-                  </div>
-                </td>
-                <td className="min-w-[12rem] px-4 py-4">
-                  <p className="whitespace-nowrap text-sm text-gray-900">
-                    {labelFor({ UNDECLARED: 'Undeclared' }, student.major)} · Semester {student.currentSemester ?? '—'}
-                  </p>
-                  {showStudentType && <p className="text-xs capitalize text-gray-500">{student.studentType} student</p>}
-                  {reasons.length > 0 && (
-                    <div className="mt-1.5 flex max-w-xs flex-wrap gap-1" aria-label="Advising reasons">
-                      {reasons.map((r) => <Badge key={r} color="violet">{labelFor(ADVISING_REASON_LABELS, r)}</Badge>)}
-                    </div>
-                  )}
-                </td>
-                <td className="min-w-[9rem] px-4 py-4">
-                  <AdvisorCell advisor={student.assignedAdvisor} currentUserId={currentUserId} studentType={student.studentType} />
-                </td>
-                <td className="min-w-[13rem] px-4 py-4">
-                  <StatusBadge status={student.workflowStatus} />
-                  <p className="mt-1.5 text-xs text-gray-500">
-                    <span className="font-medium text-gray-700">Blocking step:</span>{' '}
-                    {student.blockingStep ? labelFor(BLOCKING_STEP_LABELS, student.blockingStep) : 'None'}
-                  </p>
-                  {pending.length > 0 && (
-                    <p className="mt-1 text-xs text-amber-800">
-                      <span className="font-medium">Pending:</span> {pending.map((p) => labelFor(PENDING_REQUEST_LABELS, p)).join(', ')}
-                    </p>
-                  )}
-                </td>
-                <td className="whitespace-nowrap px-4 py-4 text-sm text-gray-500">
-                  {student.lastUpdate ? <time dateTime={student.lastUpdate}>{formatUpdate(student.lastUpdate)}</time> : 'No updates yet'}
-                </td>
-                <td className="px-2 py-4 text-gray-300 group-hover:text-indigo-600">
-                  <ChevronRight aria-hidden="true" className="h-5 w-5" />
-                </td>
-              </tr>
-            );
-          })}
+        <tbody>
+          {!students.length ? (
+            <tr className="border-b border-rule"><td colSpan={5} className={`${td} text-muted`}>{hasFilters ? 'No students match these filters.' : 'No students yet.'}</td></tr>
+          ) : students.map((student) => (
+            <tr key={student.id} className="relative border-b border-rule transition-colors hover:bg-white focus-within:bg-white">
+              <td className={`${td} min-w-[11rem]`}>
+                {/* The name link stretches over the whole row, so the row opens the record with one keyboard stop. */}
+                <Link to={`/students/${student.id}`} state={state} className="font-semibold text-ink after:absolute after:inset-0 after:content-[''] hover:underline hover:decoration-1 hover:underline-offset-4 focus-visible:outline-none focus-visible:after:outline focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-indigo-600">
+                  {student.fullName}
+                </Link>
+                {/* relative z-10 lifts the ID and email above the row overlay so they can be selected and copied (Req 38). */}
+                <span className="relative z-10 mt-0.5 block w-fit select-text text-sm tabular-nums text-muted">{student.studentId}</span>
+                {student.email && <span className="relative z-10 block max-w-[14rem] select-text truncate text-sm text-muted" title={student.email}>{student.email}</span>}
+              </td>
+              <td className={`${td} whitespace-nowrap text-ink`}>
+                {labelFor({ UNDECLARED: 'Undeclared' }, student.major)} · Semester {student.currentSemester ?? '—'}
+                {showStudentType && <span className="mt-0.5 block text-sm capitalize text-muted">{student.studentType}</span>}
+                {/* Req 52: the advising reasons the "Advising reason" filter matches on, as plain text. */}
+                {student.advisingReasons?.length > 0 && (
+                  <span className="mt-0.5 block whitespace-normal text-sm text-muted">{student.advisingReasons.map((reason) => labelFor(ADVISING_REASON_LABELS, reason)).join(', ')}</span>
+                )}
+              </td>
+              <td className={`${td} min-w-[9rem] text-ink`}>{advisorText(student, currentUserId)}</td>
+              <td className={`${td} min-w-[12rem]`}>
+                {student.workflowStatus
+                  ? <StatusText status={student.workflowStatus} label={labelFor(WORKFLOW_STATUS_LABELS, student.workflowStatus)} />
+                  : <span className="text-muted">No schedule yet</span>}
+                <span className="mt-0.5 block text-sm text-muted">
+                  {student.blockingStep ? `Waiting on: ${labelFor(BLOCKING_STEP_LABELS, student.blockingStep).toLowerCase()}` : 'Nothing blocking'}
+                </span>
+                {/* Req 52: the open request types, so the "Pending request" filter's result is visible on the row. */}
+                {student.pendingRequestTypes?.length > 0 && (
+                  <span className="mt-0.5 block text-sm text-ink">Pending: {student.pendingRequestTypes.map((type) => labelFor(PENDING_REQUEST_LABELS, type).toLowerCase()).join(', ')}</span>
+                )}
+              </td>
+              <td className={`${td} whitespace-nowrap tabular-nums text-ink`}>
+                {student.lastUpdate ? <time dateTime={student.lastUpdate}>{formatUpdate(student.lastUpdate)}</time> : <span className="text-muted">No updates yet</span>}
+              </td>
+            </tr>
+          ))}
         </tbody>
       </table>
     </div>
   );
-};
-
-export default StudentTable;
+}
