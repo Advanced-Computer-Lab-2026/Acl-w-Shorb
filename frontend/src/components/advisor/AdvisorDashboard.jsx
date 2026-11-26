@@ -84,17 +84,11 @@ function AssignedStudents({ advisorId }) {
     if (student.workflowStatus === WORKFLOW_STATUS.PROCESSED) continue;
     files.find((file) => file.matches(student))?.records.push(student);
   }
-  const needsAttention = files.reduce((sum, file) => sum + file.records.length, 0);
 
   return (
     <section className="case-attention" aria-labelledby="advisor-attention-title">
       <header className="offering-status-header">
-        <div>
-          <h2 className="record-heading" id="advisor-attention-title">Students requiring your attention</h2>
-          {result?.students && (
-            <p className="record-muted">{needsAttention} of {students.length} assigned students · Current term</p>
-          )}
-        </div>
+        <h2 className="record-heading" id="advisor-attention-title">Students requiring your attention</h2>
         <Link className="record-action" to={`/students?advisor=${encodeURIComponent(advisorId)}`}>View all assigned students</Link>
       </header>
       {!result ? <p className="record-muted" role="status">Loading your assigned students…</p> : result.error ? (
@@ -109,7 +103,6 @@ function AssignedStudents({ advisorId }) {
           files={files}
           label="Student case files"
           emptyMessage="No students require this action."
-          describe={(records) => `${records.length} assigned ${records.length === 1 ? 'student' : 'students'}`}
           renderRow={(student, file) => <AssignedStudentRow key={student.id} student={student} file={file} />}
         />
       )}

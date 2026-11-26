@@ -1,0 +1,31 @@
+.preference-wizard,
+.preference-saved {
+  height: 540px;
+  padding: 24px;
+  border: 1px solid #dddcd7;
+  background: white;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 23px;
+}
+
+.preference-saved { grid-template-rows: auto minmax(0, 1fr) auto; gap: 18px; }
+.preference-form { min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 18px; }
+.preference-fields { min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; padding-right: 8px; }
+.preference-steps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); border-bottom: 1px solid #dddcd7; padding-bottom: 17px; }
+.preference-steps button { position: relative; display: flex; flex-direction: column; align-items: center; gap: 9px; padding: 0 5px; font-size: 13px; color: #53606a; text-align: center; }
+.preference-step-number { display: grid; place-items: center; width: 32px; height: 32px; border: 1px solid #c7d0df; border-radius: 50%; background: white; position: relative; z-index: 1; }
+.preference-steps button:not(:last-child)::after { content: ''; position: absolute; top: 16px; left: calc(50% + 16px); width: calc(100% - 32px); border-top: 1px solid #c7d0df; }
+.preference-steps [aria-current='step'] { color: #121752; font-weight: 600; }
+.preference-steps [aria-current='step'] .preference-step-number { background: #121752; color: white; border-color: #121752; }
+.preference-steps .is-complete .preference-step-number { background: #e0e7f3; }
+.preference-register > div { display: grid; grid-template-columns: 156px minmax(0, 1fr); gap: 18px; padding: 14px 0; border-bottom: 1px solid #dddcd7; line-height: 1.55; }
+.preference-register > div:last-child { border-bottom: 0; }
+.preference-register dt { color: #53606a; font-weight: 500; }
+.preference-register dd { display: grid; gap: 5px; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 760px) {
+  .preference-wizard, .preference-saved { height: 560px; padding: 15px; }
+  .preference-steps button { font-size: 10px; overflow-wrap: anywhere; }
+  .preference-fields { padding-right: 4px; }
+  .preference-register > div { grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 12px 0; }
+}

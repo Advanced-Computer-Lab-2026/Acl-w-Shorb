@@ -86,28 +86,31 @@ function pendingFiles(students) {
   return files;
 }
 
-function studentCount(records) {
-  return new Set(records.map(({ student }) => student.id)).size;
+function uniqueStudents(records) {
+  const seen = new Set();
+  return records.filter(({ student }) => {
+    if (seen.has(student.id)) return false;
+    seen.add(student.id);
+    return true;
+  });
 }
 
 function StudentsNeedingAttention({ students }) {
   const files = pendingFiles(students);
-  const allRecords = [...files.values()].flat();
 
   return (
     <section className="case-attention" aria-labelledby="coordinator-attention-title">
       <header className="offering-status-header">
-        <div>
-          <h2 className="record-heading" id="coordinator-attention-title">Students needing attention</h2>
-          <p className="record-muted">{allRecords.length} pending · {studentCount(allRecords)} students</p>
-        </div>
+        <h2 className="record-heading" id="coordinator-attention-title">Students needing attention</h2>
         <Link className="record-action" to="/coordinator/requests">View all requests</Link>
       </header>
       <CaseFiles
-        files={REQUEST_FILES.map((file) => ({ ...file, records: files.get(file.type) }))}
+        files={REQUEST_FILES.map((file) => {
+          const records = files.get(file.type);
+          return { ...file, records, previewRecords: uniqueStudents(records) };
+        })}
         label="Request files"
         emptyMessage="No pending requests in this category."
-        describe={(records) => `${records.length} pending · ${studentCount(records)} students`}
         renderRow={({ request, student }, selected) => (
           <li className="case-row" key={request.id}>
             <div>

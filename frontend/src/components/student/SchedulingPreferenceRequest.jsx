@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Info, Plus, Trash2 } from 'lucide-react';
 import OxfordButton from '../ui/OxfordButton';
-import StepRail from '../ui/StepRail';
 import { controlClass, fieldLabelClass, textLinkClass } from '../ui/oxford';
 import { DEFAULT_SCHEDULE_CONFIG } from '../../constants/schedulePeriods';
-import { COMPONENT_TYPES, DAYS, formatPreferenceDate, minuteToTime, preferenceDescription, schedulePeriodRange } from '../../utils/schedulingPreferences';
+import { COMPONENT_TYPES, DAYS, minuteToTime, preferenceDescription, schedulePeriodRange } from '../../utils/schedulingPreferences';
 import errorMessage from '../../utils/errorMessage';
 
 const STEPS = [
@@ -180,7 +179,37 @@ export function PreferenceSummary({ items = [], note, courseOptions, empty }) {
   );
 }
 
-export default function SchedulingPreferenceRequest({ data, onSubmit }) {
+export function PreferenceRegister({ items = [], note, courseOptions }) {
+  const ranked = [...items].sort((left, right) => left.priority - right.priority);
+  const groups = [
+    ['Days', ['preferred_day', 'avoided_day']],
+    ['Time periods', ['preferred_time_range', 'avoided_time_range']],
+    ['Preferred groups', ['preferred_group']],
+    ['Desired days off', ['day_off']],
+  ];
+  return (
+    <dl className="preference-register">
+      {groups.map(([label, kinds]) => {
+        const preferences = ranked.filter((item) => kinds.includes(item.kind));
+        return (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{preferences.length ? preferences.map((item, index) => (
+              <div key={item._id || index}>
+                {preferenceDescription(item, courseOptions)}
+                {item.note && <p className="text-sm text-muted">{item.note}</p>}
+              </div>
+            )) : <span className="text-muted">Not specified</span>}</dd>
+          </div>
+        );
+      })}
+      <div><dt>Priorities</dt><dd>{ranked.length ? <ol className="list-inside list-decimal space-y-1">{ranked.map((item, index) => <li key={item._id || index}>{preferenceDescription(item, courseOptions)}</li>)}</ol> : 'Not specified'}</dd></div>
+      <div><dt>Additional note</dt><dd>{note || 'Not specified'}</dd></div>
+    </dl>
+  );
+}
+
+export default function SchedulingPreferenceRequest({ data, onSubmit, onCancel }) {
   const [items, setItems] = useState(() => toDraft(data.items));
   const [note, setNote] = useState(data.note || '');
   const [stepIndex, setStepIndex] = useState(0);
@@ -264,31 +293,20 @@ export default function SchedulingPreferenceRequest({ data, onSubmit }) {
 
   return (
     <>
-      <section className="rounded-sm border border-rule bg-white p-4 sm:p-6" aria-labelledby="preference-step-heading">
-        <div className="grid gap-6 md:grid-cols-[11rem_minmax(0,1fr)] lg:grid-cols-[13rem_minmax(0,1fr)]">
-          <div>
-            <div className="md:hidden">
-              <details className="border-y border-rule">
-                <summary className="min-h-11 cursor-pointer py-2.5 text-sm font-semibold text-indigo-600">All steps</summary>
-                <StepRail steps={STEPS} current={step.key} orientation="vertical" onSelect={selectStep} disabled={saving} />
-              </details>
-            </div>
-            <div className="hidden md:block">
-              <StepRail steps={STEPS} current={step.key} orientation="vertical" onSelect={selectStep} disabled={saving} />
-            </div>
-          </div>
-
-          <div className="min-w-0 space-y-4">
-            <p className="text-sm font-semibold text-muted">Step {stepIndex + 1} of {STEPS.length}</p>
-            <div className="h-1 bg-indigo-50" aria-hidden="true">
-              <div className="h-full bg-indigo-600" style={{ width: `${((stepIndex + 1) / STEPS.length) * 100}%` }} />
-            </div>
+      <section className="preference-wizard" aria-labelledby="preference-step-heading">
+          <nav className="preference-steps" aria-label="Preference steps">
+            {STEPS.map((candidate, index) => (
+              <button key={candidate.key} type="button" disabled={saving} aria-current={index === stepIndex ? 'step' : undefined} className={index < stepIndex ? 'is-complete' : ''} onClick={() => selectStep(candidate.key)}>
+                <span className="preference-step-number">{index + 1}</span>
+                <span>{candidate.label}</span>
+              </button>
+            ))}
+          </nav>
+          <div className="preference-form">
             <h2 id="preference-step-heading" ref={stepHeading} tabIndex={-1} className="font-serif text-2xl font-semibold text-ink">{step.label}</h2>
-
+            <div className="preference-fields space-y-4" role="region" aria-label={`${step.label} preferences`} tabIndex={0}>
             {categoryItems && (
               <>
-                {step.key === 'times' && <p className="text-sm text-muted">Choose one period or a range of consecutive periods from My Schedule.</p>}
-                {!categoryItems.length && <p className="text-sm text-muted">No preferences added for this step.</p>}
                 {categoryItems.map((item) => (
                   <fieldset key={item.key} className="min-w-0 space-y-2 rounded-sm border border-rule px-3 pb-3">
                     <legend className="px-1 text-sm font-semibold text-ink">{LABELS[item.kind]}</legend>
@@ -316,7 +334,6 @@ export default function SchedulingPreferenceRequest({ data, onSubmit }) {
 
             {step.key === 'priorities' && (
               <>
-                <p className="text-sm text-muted">Put the most important preference first. You can add context to any preference.</p>
                 {items.length ? (
                   <ol className="divide-y divide-rule border-y border-rule">
                     {items.map((item, index) => (
@@ -353,12 +370,14 @@ export default function SchedulingPreferenceRequest({ data, onSubmit }) {
 
             {error && <p role="alert" className="text-sm font-semibold text-maroon">{error}</p>}
             {notice && <p role="status" className="text-sm font-semibold text-indigo-600">{notice}</p>}
+            </div>
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-rule pt-4">
+              {onCancel && <OxfordButton variant="secondary" disabled={saving} onClick={onCancel}>Cancel editing</OxfordButton>}
               {stepIndex > 0 && <OxfordButton variant="secondary" disabled={saving} onClick={() => goTo(stepIndex - 1)}>Back</OxfordButton>}
               <div className="ml-auto">
                 {review ? (
                   <OxfordButton loading={saving} loadingText="Submitting…" onClick={submit}>
-                    {data.updatedAt ? 'Submit revised request' : 'Submit request'}
+                    {data.updatedAt ? 'Save changes' : 'Submit preferences'}
                   </OxfordButton>
                 ) : (
                   <OxfordButton onClick={() => { if (validate(categoryItems || items)) goTo(stepIndex + 1); }}>Continue</OxfordButton>
@@ -366,19 +385,12 @@ export default function SchedulingPreferenceRequest({ data, onSubmit }) {
               </div>
             </div>
           </div>
-        </div>
       </section>
 
       <aside className="flex items-start gap-3 rounded-sm bg-indigo-50 px-4 py-3 text-sm text-indigo-600">
         <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
         <p>Your advisor will consider these preferences alongside course requirements, availability, and timetable rules.</p>
       </aside>
-      {data.updatedAt && (
-        <details className="rounded-sm border border-rule bg-white px-4 py-3 sm:px-6">
-          <summary className="cursor-pointer text-sm font-semibold text-indigo-600">Last submission</summary>
-          <p className="mt-2 text-sm text-muted"><time dateTime={data.updatedAt}>{formatPreferenceDate(data.updatedAt)}</time></p>
-        </details>
-      )}
     </>
   );
 }
