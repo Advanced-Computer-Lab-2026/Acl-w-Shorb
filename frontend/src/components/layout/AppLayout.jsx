@@ -65,7 +65,7 @@ export default function AppLayout({ children }) {
       />
       <div className="lg:pl-20">
         <TopNav menuOpen={menuOpen} menuButtonRef={menuButtonRef} onOpenMenu={() => setMenuOpen(true)}
-          unread={unread} ringing={greetingRing === true} inboxKey={key} inboxOpen={inbox?.key === key}
+          unread={unread} ringing={greetingRing === true} inboxOpen={inbox?.key === key}
           onOpenInbox={openInbox} onCloseInbox={closeInbox} />
         <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
           {children || <Outlet context={{ unread, openInbox }} />}

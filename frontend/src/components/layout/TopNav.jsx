@@ -5,7 +5,7 @@ import useAuth from '../../context/useAuth';
 import { ROLES } from '../../constants/roles';
 import NotificationInbox from './NotificationInbox';
 
-export default function TopNav({ menuOpen, menuButtonRef, onOpenMenu, unread, ringing, inboxKey, inboxOpen, onOpenInbox, onCloseInbox }) {
+export default function TopNav({ menuOpen, menuButtonRef, onOpenMenu, unread, ringing, inboxOpen, onOpenInbox, onCloseInbox }) {
   const { user } = useAuth();
   const historyPath = user?.role === ROLES.STUDENT ? '/student/notifications' : '/notifications';
 
@@ -23,7 +23,7 @@ export default function TopNav({ menuOpen, menuButtonRef, onOpenMenu, unread, ri
         <Menu className="size-5" aria-hidden="true" />
       </button>
 
-      <NotificationInbox routeKey={inboxKey} unread={unread} ringing={ringing} open={inboxOpen}
+      <NotificationInbox unread={unread} ringing={ringing} open={inboxOpen}
         onOpen={onOpenInbox} onClose={onCloseInbox} historyPath={historyPath} />
     </header>
   );
