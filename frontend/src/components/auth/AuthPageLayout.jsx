@@ -35,8 +35,7 @@ export default function AuthPageLayout() {
   return (
     <main className="auth-shell">
       <header className="auth-masthead">
-        <span className="auth-wordmark">GUC</span>
-        <span>German University in Cairo</span>
+        <span className="auth-wordmark">GUC Compass</span>
       </header>
       <div className="auth-layout">
         <section className={`auth-form${animation}`}>
