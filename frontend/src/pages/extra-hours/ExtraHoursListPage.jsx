@@ -30,11 +30,7 @@ export default function ExtraHoursListPage() {
   }, { replace: key !== 'page' });
 
   const status = statusFromParams(params, 'decision', defaultStatus);
-  const chips = [
-    get('settlementOption') && { key: 'option', label: `Settlement: ${SETTLEMENT_OPTIONS[get('settlementOption')] || 'selected'}`, onRemove: () => setFilter('settlementOption', '') },
-    get('settlementStatus') && { key: 'status', label: `Settlement status: ${SETTLEMENT_STATUSES[get('settlementStatus')] || 'selected'}`, onRemove: () => setFilter('settlementStatus', '') },
-  ].filter(Boolean);
-  const filtered = Boolean(get('search') || get('advisor') || chips.length);
+  const filtered = Boolean(get('search') || get('advisor') || get('settlementOption') || get('settlementStatus'));
   const data = report.data;
   const totalPages = data ? Math.ceil(data.total / data.pageSize) : 0;
 
@@ -81,12 +77,10 @@ export default function ExtraHoursListPage() {
           onChange: (value) => setFilter('advisor', value),
           options: data?.advisors.map((option) => ({ value: option._id, label: option.fullName })) || (get('advisor') ? [{ value: get('advisor'), label: 'Selected advisor' }] : []),
         } : null}
-        more={<>
+        fields={<>
           <FilterSelect label="Settlement option" placeholder="All options" options={optionsFor(SETTLEMENT_OPTIONS)} value={get('settlementOption')} onChange={(value) => setFilter('settlementOption', value)} />
           <FilterSelect label="Settlement status" placeholder="All statuses" options={optionsFor(SETTLEMENT_STATUSES)} value={get('settlementStatus')} onChange={(value) => setFilter('settlementStatus', value)} />
         </>}
-        moreCount={chips.length}
-        chips={chips}
         canClear={filtered}
         onClear={() => setParams(get('decision') ? { decision: get('decision') } : {}, { replace: true })}
       />
