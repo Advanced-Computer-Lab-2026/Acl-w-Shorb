@@ -7,7 +7,6 @@ import StatusRing from '../../components/dashboard/StatusRing';
 import { COORDINATOR_REQUEST_TYPES } from '../../constants/coordinatorRequests';
 import { STUDENT_TYPES } from '../../constants/student';
 import { COORDINATOR_STEPS, PAYMENT_STEPS, WORKFLOW_STATUS } from '../../constants/workflow';
-import useAuth from '../../context/useAuth';
 import useAcademicTerms from '../../hooks/useAcademicTerms';
 import { formatCairoDateTime } from '../../utils/advising';
 import errorMessage from '../../utils/errorMessage';
@@ -129,7 +128,6 @@ function StudentsNeedingAttention({ students }) {
 }
 
 function CoordinatorWork({ termId }) {
-  const { user } = useAuth();
   const [result, setResult] = useState(null);
   const [attempt, setAttempt] = useState(0);
 
@@ -156,12 +154,7 @@ function CoordinatorWork({ termId }) {
             ) : <p className="record-muted" role="status">Loading schedule status and pending requests…</p>}
           </div>
         )}
-        <section className="coordinator-identity" aria-labelledby="coordinator-identity-name">
-          <h2 className="record-heading" id="coordinator-identity-name">{user.fullName}</h2>
-          <p className="record-muted">Coordinator</p>
-          <a href={`mailto:${user.email}`}>{user.email}</a>
-          <AdminStamp title="Coordinator" />
-        </section>
+        <AdminStamp title="Coordinator" />
       </div>
       {result?.students && <StudentsNeedingAttention students={result.students} />}
     </>

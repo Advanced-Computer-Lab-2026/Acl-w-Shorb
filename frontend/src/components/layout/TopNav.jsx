@@ -10,15 +10,15 @@ export default function TopNav({ menuOpen, menuButtonRef, onOpenMenu, unread, ri
   const historyPath = user?.role === ROLES.STUDENT ? '/student/notifications' : '/notifications';
 
   return (
-    <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-gray-200 bg-white px-4 sm:px-6">
+    <header className="sticky top-0 z-20 flex min-h-[4.5rem] items-center gap-3 border-b border-[#dddcd7] bg-white px-4 sm:px-6">
       <button
         ref={menuButtonRef}
         type="button"
         onClick={onOpenMenu}
         aria-controls="app-sidebar"
         aria-expanded={menuOpen}
-        aria-label="Open menu"
-        className="grid size-10 place-items-center rounded-lg text-gray-600 transition-colors hover:bg-gray-100 hover:text-gray-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500 lg:hidden"
+        aria-label={menuOpen ? 'Collapse navigation' : 'Expand navigation'}
+        className="grid size-10 place-items-center rounded border border-[#c7d0df] text-[#121752] transition-colors hover:bg-[#e0e7f3] focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500"
       >
         <Menu className="size-5" aria-hidden="true" />
       </button>
