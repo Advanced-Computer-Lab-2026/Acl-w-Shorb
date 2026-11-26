@@ -41,7 +41,8 @@ export function StatusFilter({ label = 'Status', options, value, onChange }) {
 // search: { value, onChange, label, placeholder }; advisor: { value, onChange, options, error, onRetry } (optional)
 // fields: extra always-visible filters; more: filters behind "More filters"; chips: [{ key, label, onRemove }]
 // statusBelow: the status row sits under the filter box (the standard on every list); false puts it above.
-export function FilterBar({ status, statusBelow = true, search, advisor, fields, more, moreCount = 0, chips = [], canClear, onClear, dateError, label = 'Filters' }) {
+// stretch: the fields share the whole width of the box (one row where they fit) instead of fixed-width columns.
+export function FilterBar({ status, statusBelow = true, search, advisor, fields, more, moreCount = 0, chips = [], canClear, onClear, dateError, label = 'Filters', stretch = false }) {
   const [toggled, setOpen] = useState(moreCount > 0);
   // With nothing else in the box, the extra filters are the filters: show them, no "More filters" toggle.
   const onlyMore = Boolean(more) && !search && !advisor && !fields;
@@ -52,7 +53,7 @@ export function FilterBar({ status, statusBelow = true, search, advisor, fields,
   );
 
   return (
-    <div className="list-filters space-y-3">
+    <div className={`list-filters space-y-3 ${stretch ? 'list-filters--stretch' : ''}`}>
       {!statusBelow && status}
       <SharedFilterBar
         label={label}
@@ -71,19 +72,20 @@ export function FilterBar({ status, statusBelow = true, search, advisor, fields,
         // Clear filters is our own button, always laid out and only shown when something is set, so the box keeps
         // one height. With "More filters" it shares that toggle's line; without it, it ends the filter row itself,
         // so a box with only a few filters stays one row tall.
-        secondaryControls={more && !onlyMore && <>
+        // stretch: Clear filters goes on that line too (always laid out), so the fields reach the box's right edge.
+        secondaryControls={more && !onlyMore ? <>
           <button type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)} className={textLinkClass}>
             {open ? 'Fewer filters' : `More filters${moreCount > 0 ? ` (${moreCount})` : ''}`}
             <ChevronDown aria-hidden="true" className={`h-4 w-4 transition-transform ${open ? 'rotate-180' : ''}`} />
           </button>
           {clearButton}
-        </>}
+        </> : stretch && clearButton}
       >
         {advisor && <SelectField appearance="filter" label="Advisor" value={advisor.value} onChange={advisor.onChange} options={advisor.options} placeholder="All advisors" />}
         {fields}
         {/* The extra filters start their own row (see RequestList.css). */}
         {open && <div className="list-filters__more">{more}</div>}
-        {(!more || onlyMore) && <div className="flex items-end justify-end self-end">{clearButton}</div>}
+        {(!more || onlyMore) && !stretch && <div className="flex items-end justify-end self-end">{clearButton}</div>}
       </SharedFilterBar>
       {statusBelow && status}
       {dateError && <p role="alert" className="text-sm font-semibold text-maroon">{dateError}</p>}

@@ -6,6 +6,8 @@ import { SelectField } from '../components/ui/FormFields';
 import { textLinkClass } from '../components/ui/oxford';
 import { FilterBar, FilterSelect, ResultLine, StatusText } from '../components/requests/RequestList';
 import errorMessage from '../utils/errorMessage';
+import '../components/ui/RecordTable.css';
+import '../components/ui/DataCard.css';
 
 const dateFormatter = new Intl.DateTimeFormat('en-GB', {
   dateStyle: 'medium',
@@ -22,38 +24,36 @@ function actionLabel(action) {
   return action === 'reopened' ? 'Reopened' : 'Processed';
 }
 
-const th = 'px-3 py-3 text-left text-sm font-semibold text-indigo-600 first:pl-1 last:pr-1';
-const td = 'px-3 py-4 align-top first:pl-1 last:pr-1';
-
-// Same table style as the request and student lists. On a student's record the student column is left out.
+// The table inside the same white card as the course offerings (DataCard.css). On a student's record the student
+// column is left out.
 function ActivityTable({ activities, showStudent }) {
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full min-w-[44rem] border-t-2 border-indigo-600 text-[15px]">
+    <div className="relative overflow-x-auto" role="region" aria-label="Schedule activity" tabIndex={0}>
+      <table className="record-table min-w-[44rem]">
         <caption className="sr-only">Schedule processing and reopening history, newest first</caption>
         <thead>
-          <tr className="border-b border-[#75818a]">
-            {showStudent && <th scope="col" className={th}>Student ID</th>}
-            <th scope="col" className={th}>Action</th>
-            <th scope="col" className={th}>Version</th>
-            <th scope="col" className={th}>Staff member</th>
-            <th scope="col" className={th}>Date and time</th>
-            <th scope="col" className={th}>Reopening reason</th>
+          <tr>
+            {showStudent && <th scope="col">Student ID</th>}
+            <th scope="col">Action</th>
+            <th scope="col">Version</th>
+            <th scope="col">Staff member</th>
+            <th scope="col">Date and time</th>
+            <th scope="col">Reopening reason</th>
           </tr>
         </thead>
         <tbody>
           {activities.map((activity) => (
-            <tr key={activity.id} className="border-b border-rule">
-              {showStudent && <td className={`${td} whitespace-nowrap tabular-nums text-ink`}>{activity.studentId}</td>}
-              <td className={`${td} whitespace-nowrap`}><StatusText status={activity.action === 'reopened' ? 'pending' : 'processed'} label={actionLabel(activity.action)} /></td>
-              <td className={`${td} whitespace-nowrap tabular-nums text-ink`}>v{activity.scheduleVersion}</td>
-              <td className={`${td} min-w-[11rem]`}>
+            <tr key={activity.id}>
+              {showStudent && <td className="whitespace-nowrap tabular-nums text-ink">{activity.studentId}</td>}
+              <td className="whitespace-nowrap"><StatusText status={activity.action === 'reopened' ? 'pending' : 'processed'} label={actionLabel(activity.action)} /></td>
+              <td className="whitespace-nowrap tabular-nums text-ink">v{activity.scheduleVersion}</td>
+              <td className="min-w-[11rem]">
                 <span className="block text-ink">{activity.staff?.fullName || 'Staff member unavailable'}</span>
                 <span className="block break-all text-sm text-muted">{activity.staff?.email || 'Email unavailable'}</span>
                 <span className="block text-sm capitalize text-muted">{activity.staff?.role || 'Role unavailable'}</span>
               </td>
-              <td className={`${td} whitespace-nowrap tabular-nums text-ink`}>{formatDate(activity.occurredAt)}</td>
-              <td className={`${td} max-w-xs text-ink`}>{activity.reopeningReason || <span className="text-muted">—</span>}</td>
+              <td className="whitespace-nowrap tabular-nums text-ink">{formatDate(activity.occurredAt)}</td>
+              <td className="max-w-xs text-ink">{activity.reopeningReason || <span className="text-muted">—</span>}</td>
             </tr>
           ))}
         </tbody>
@@ -157,6 +157,7 @@ export default function ScheduleActivityHistoryPage({ studentId = null, studentN
 
       <FilterBar
         label="Schedule history filters"
+        stretch
         search={{ label: 'Search', value: search, onChange: setSearch, placeholder: studentId ? 'Staff name or email' : 'Student ID or staff' }}
         fields={<>
           <FilterSelect label="Action" placeholder="All actions" value={action} onChange={setAction} options={[{ value: 'processed', label: 'Processed' }, { value: 'reopened', label: 'Reopened' }]} />
@@ -177,22 +178,22 @@ export default function ScheduleActivityHistoryPage({ studentId = null, studentN
       />
       {exportError && <p role="alert" className="font-semibold text-maroon">{exportError}</p>}
 
-      <div className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-x-4">
-          <ResultLine loading={loading} count={activities.length} noun="entry" plural="entries" hidden={Boolean(error)} />
-          {studentId && exportButton}
+      {error ? (
+        <div role="alert" className="flex flex-wrap items-center gap-x-4 border-y border-rule py-4">
+          <p className="font-semibold text-maroon">{error}</p>
+          <button type="button" className={textLinkClass} onClick={() => { setLoading(true); setError(''); setAttempt((value) => value + 1); }}>Try again</button>
         </div>
-        {error ? (
-          <div role="alert" className="flex flex-wrap items-center gap-x-4 border-y border-rule py-4">
-            <p className="font-semibold text-maroon">{error}</p>
-            <button type="button" className={textLinkClass} onClick={() => { setLoading(true); setError(''); setAttempt((value) => value + 1); }}>Try again</button>
+      ) : (
+        <div aria-busy={loading} className={`data-card record-table-surface space-y-3 transition-opacity ${loading ? 'opacity-60' : ''}`}>
+          <div className="flex flex-wrap items-center justify-between gap-x-4">
+            <ResultLine loading={loading} count={activities.length} noun="entry" plural="entries" />
+            {studentId && exportButton}
           </div>
-        ) : !loading && activities.length === 0 ? (
-          <p className="border-y border-rule py-4 text-muted">{filtered ? 'No entries match these filters.' : studentId ? 'No processing or reopening yet for this student.' : 'No processing or reopening yet.'}</p>
-        ) : (
-          <div className={loading ? 'opacity-60' : ''}><ActivityTable activities={activities} showStudent={!studentId} /></div>
-        )}
-      </div>
+          {!loading && activities.length === 0
+            ? <p className="border-y border-rule py-4 text-muted">{filtered ? 'No entries match these filters.' : studentId ? 'No processing or reopening yet for this student.' : 'No processing or reopening yet.'}</p>
+            : <ActivityTable activities={activities} showStudent={!studentId} />}
+        </div>
+      )}
     </section>
   );
 }

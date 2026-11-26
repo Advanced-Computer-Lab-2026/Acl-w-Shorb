@@ -26,7 +26,9 @@
 .data-card.record-table-surface .record-table :is(th, td) { text-align: start; }
 .data-card.record-table-surface .record-table .data-center { text-align: center; }
 .data-card.record-table-surface .record-table .data-end { text-align: end; }
-.data-card .record-table tr > :first-child { padding-inline-start: 0.75rem; }
-.data-card .record-table tr > :last-child { padding-inline-end: 0.75rem; }
+/* .data-card.record-table-surface outranks RecordTable.css's zero edge padding, whichever file loads last
+   (route chunks load their CSS in visiting order). The space keeps the first heading off the band's edge. */
+.data-card.record-table-surface .record-table tr > :first-child { padding-inline-start: 1rem; }
+.data-card.record-table-surface .record-table tr > :last-child { padding-inline-end: 1rem; }
 .data-card .data-row-link { cursor: pointer; transition: background-color 150ms; }
 .data-card .data-row-link:is(:hover, :focus-within) { background: #eef2ff; }
