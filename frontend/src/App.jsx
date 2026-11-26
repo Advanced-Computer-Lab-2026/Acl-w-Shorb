@@ -49,6 +49,8 @@ const CourseOfferingsPage = lazy(() => import('./pages/admin/CourseOfferingsPage
 const CourseOfferingDetailPage = lazy(() => import('./pages/admin/CourseOfferingDetailPage'));
 const CourseOfferingSetupPage = lazy(() => import('./pages/admin/CourseOfferingSetupPage'));
 const AcademicTermsPage = lazy(() => import('./pages/admin/AcademicTermsPage'));
+const AcademicTermDetailPage = lazy(() => import('./pages/admin/AcademicTermDetailPage'));
+const AcademicTermFormPage = lazy(() => import('./pages/admin/AcademicTermFormPage'));
 const UserAccountsPage = lazy(() => import('./pages/admin/UserAccountsPage'));
 const AdvisorManagementPage = lazy(() => import('./pages/AdvisorManagementPage'));
 const ScheduleTemplatesPage = lazy(() => import('./pages/coordinator/ScheduleTemplatesPage'));
@@ -178,6 +180,9 @@ function App() {
               <Route path="offerings/:id" element={<CourseOfferingDetailPage />} />
               <Route path="offerings/:id/setup/:step?" element={<CourseOfferingSetupPage />} />
               <Route path="terms" element={<AcademicTermsPage />} />
+              <Route path="terms/new" element={<AcademicTermFormPage />} />
+              <Route path="terms/:id" element={<AcademicTermDetailPage />} />
+              <Route path="terms/:id/edit" element={<AcademicTermFormPage />} />
               <Route path="users" element={<UserAccountsPage />} />
               <Route path="*" element={<Navigate to="/admin/courses" replace />} />
             </Route>
