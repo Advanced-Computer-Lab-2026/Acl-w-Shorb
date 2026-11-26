@@ -1,235 +1,144 @@
-import { useEffect, useState } from 'react';
-import {
-  ArrowLeftRight, ArrowRight, Bell, BookOpen, CalendarCheck, CalendarClock,
-  CalendarDays, Clock3, GraduationCap, Loader2, MapPin, ReceiptText,
-  RefreshCw, ClipboardCheck,
-} from 'lucide-react';
-import { Link } from 'react-router-dom';
-import useAuth from '../context/useAuth';
-import { STUDENT_TYPES } from '../constants/student';
-import AdvisorCard from '../components/AdvisorCard';
-import { listMyNotifications } from '../api/notificationApi';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ArrowRight, Check, Copy } from 'lucide-react';
+import NotificationBellIcon from '../components/NotificationBellIcon';
+import { Link, useOutletContext } from 'react-router-dom';
 import { scheduleApi } from '../api/scheduleApi';
+import { studentApi } from '../api/studentApi';
+import { swapApi } from '../api/swapApi';
+import DayTimeline from '../components/student/DayTimeline';
+import { SCHEDULE_STATES, STUDENT_TYPES } from '../constants/student';
+import useAuth from '../context/useAuth';
 import errorMessage from '../utils/errorMessage';
+import { studentDay } from '../utils/studentDay';
+import './RecordView.css';
+import './StudentLandingPage.css';
 
-const DAY_CODES = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
-
-function nextStudentSlot(events = []) {
-  const now = new Date();
-  const candidates = events.flatMap((event) => {
-    const dayIndex = DAY_CODES.indexOf(event.day);
-    if (dayIndex < 0 || !event.startTime) return [];
-    const [hours, minutes] = event.startTime.split(':').map(Number);
-    if (!Number.isFinite(hours) || !Number.isFinite(minutes)) return [];
-    const occurrence = new Date(now);
-    occurrence.setSeconds(0, 0);
-    occurrence.setDate(now.getDate() + ((dayIndex - now.getDay() + 7) % 7));
-    occurrence.setHours(hours, minutes, 0, 0);
-    if (occurrence.getTime() <= now.getTime()) occurrence.setDate(occurrence.getDate() + 7);
-    return [{ ...event, occurrence }];
-  });
-  candidates.sort((a, b) => a.occurrence - b.occurrence);
-  return candidates[0] || null;
+async function loadSchedule() {
+  try {
+    return await scheduleApi.getMySchedule();
+  } catch (error) {
+    if (error.response?.status === 404 && error.response.data?.message === 'No schedule found for this student in the active term.') return null;
+    throw error;
+  }
 }
 
-function formatSlotDay(slot) {
-  if (!slot?.occurrence) return slot?.day || '';
-  return new Intl.DateTimeFormat(undefined, {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-  }).format(new Date(slot.occurrence));
-}
-
-function UnreadMessages() {
-  const [notifications, setNotifications] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-
+function useDashboardRequest(load) {
+  const [result, setResult] = useState(null);
+  const [attempt, setAttempt] = useState(0);
+  const refresh = useCallback(() => setAttempt(n => n + 1), []);
   useEffect(() => {
-    let ignore = false;
-    listMyNotifications({ unreadOnly: true, limit: 4 })
-      .then((data) => { if (!ignore) setNotifications(data.notifications || []); })
-      .catch((err) => { if (!ignore) setError(errorMessage(err, 'Unread messages could not be loaded.')); })
-      .finally(() => { if (!ignore) setLoading(false); });
-    return () => { ignore = true; };
-  }, []);
-
-  return (
-    <section aria-labelledby="unread-messages-title">
-      <div className="mb-3 flex items-center justify-between gap-4">
-        <h2 id="unread-messages-title" className="font-serif text-2xl font-semibold leading-tight text-ink">Unread messages</h2>
-        <Link to="/student/notifications" className="inline-flex items-center gap-1.5 text-sm font-semibold text-indigo-600 underline decoration-1 underline-offset-4 hover:decoration-2">
-          View all <ArrowRight aria-hidden="true" className="h-4 w-4" />
-        </Link>
-      </div>
-      <div className="border-t border-gray-200 pt-3">
-        {loading ? (
-          <p role="status" className="flex items-center gap-2 py-3 text-sm text-gray-500">
-            <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin text-indigo-600" /> Loading messages…
-          </p>
-        ) : error ? (
-          <p role="alert" className="text-sm text-red-700">{error}</p>
-        ) : notifications.length === 0 ? (
-          <div className="flex items-center gap-3 py-3">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-700">
-              <Bell aria-hidden="true" className="h-4 w-4" />
-            </span>
-            <div>
-              <p className="font-semibold text-gray-950">You’re all caught up</p>
-              <p className="mt-0.5 text-sm text-gray-500">There are no unread messages.</p>
-            </div>
-          </div>
-        ) : (
-          <div className="divide-y divide-gray-200">
-            {notifications.map((notification) => (
-              <Link
-                key={notification.id}
-                to={notification.link?.startsWith('/') ? notification.link : '/notifications'}
-                className="group block py-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500"
-              >
-                <div className="flex items-start gap-3">
-                  <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-indigo-600" aria-label="Unread" />
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-gray-950 group-hover:text-indigo-700">{notification.title}</p>
-                    <p className="mt-0.5 line-clamp-1 text-sm text-gray-600">{notification.message}</p>
-                  </div>
-                </div>
-              </Link>
-            ))}
-          </div>
-        )}
-      </div>
-    </section>
-  );
+    let active = true;
+    load().then(data => {
+      if (active) setResult({ data });
+    }).catch(error => {
+      if (active) setResult({ error });
+    });
+    return () => { active = false; };
+  }, [load, attempt]);
+  return { ...result, loading: !result, refresh };
 }
 
-function UpNext() {
-  const [slot, setSlot] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+function Retry({ request, message }) {
+  return <div role="alert" className="student-day-error">
+    <p>{errorMessage(request.error, message)}</p>
+    <button className="record-action" onClick={request.refresh}>Try again</button>
+  </div>;
+}
 
-  useEffect(() => {
-    let ignore = false;
-    scheduleApi.getMySchedule()
-      .then((data) => { if (!ignore) setSlot(nextStudentSlot(data.events || [])); })
-      .catch((err) => {
-        if (ignore) return;
-        if (err?.response?.status === 404) setSlot(null);
-        else setError(errorMessage(err, 'Your upcoming slot could not be loaded.'));
-      })
-      .finally(() => { if (!ignore) setLoading(false); });
-    return () => { ignore = true; };
-  }, []);
+function AttentionLink({ to, children }) {
+  return <section>
+    <h2 className="record-heading">Needs attention</h2>
+    <Link className="student-day-row" to={to}>{children}<ArrowRight size={16} aria-hidden="true" /></Link>
+  </section>;
+}
 
-  return (
-    <section aria-labelledby="up-next-title" className="border-y border-gray-200 py-5">
-      <div className="mb-4 flex items-center justify-between gap-4">
-        <h2 id="up-next-title" className="font-serif text-2xl font-semibold leading-tight text-ink">Up next</h2>
-        <Link to="/student/schedule" className="inline-flex items-center gap-1.5 text-sm font-semibold text-indigo-600 underline decoration-1 underline-offset-4 hover:decoration-2">
-          View schedule <ArrowRight aria-hidden="true" className="h-4 w-4" />
-        </Link>
-      </div>
-      {loading ? (
-        <p role="status" className="flex items-center gap-2 text-sm text-gray-500">
-          <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin text-indigo-600" /> Finding your next slot…
-        </p>
-      ) : error ? (
-        <p role="alert" className="text-sm text-red-700">{error}</p>
-      ) : !slot ? (
-        <p className="text-sm text-gray-500">No upcoming slots are scheduled.</p>
-      ) : (
-        <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
-          <div className="min-w-0">
-            <p className="text-xl font-bold text-gray-950">
-              {slot.courseCode ? `${slot.courseCode} · ` : ''}{slot.courseName || slot.label || 'Scheduled slot'}
-            </p>
-            {slot.type && (
-              <p className="mt-1 text-sm font-medium capitalize text-indigo-700">
-                {slot.type}{slot.label && slot.label !== slot.type ? ` · ${slot.label}` : ''}
-              </p>
-            )}
-          </div>
-          <dl className="grid gap-2 text-sm text-gray-700">
-            <div className="flex items-center gap-2">
-              <Clock3 aria-hidden="true" className="h-4 w-4 text-gray-400" />
-              <dt className="sr-only">Time</dt>
-              <dd>{formatSlotDay(slot)} · {slot.startTime}{slot.endTime ? `–${slot.endTime}` : ''}</dd>
-            </div>
-            {slot.room && (
-              <div className="flex items-center gap-2">
-                <MapPin aria-hidden="true" className="h-4 w-4 text-gray-400" />
-                <dt className="sr-only">Location</dt>
-                <dd>{slot.room}</dd>
-              </div>
-            )}
-          </dl>
-        </div>
-      )}
-    </section>
-  );
+function EligibleSwaps() {
+  const swaps = useDashboardRequest(swapApi.listEligibleRequests);
+  if (swaps.error) return <Retry request={swaps} message="Couldn’t check eligible swaps." />;
+  if (!swaps.data?.length) return null;
+  return <AttentionLink to="/student/swaps">Review eligible swap requests</AttentionLink>;
+}
+
+function AdvisorContact() {
+  const request = useDashboardRequest(studentApi.getMyAdvisor);
+  const advisor = request.data?.advisor;
+  const [copyStatus, setCopyStatus] = useState('');
+  const resetCopyStatus = useRef(null);
+
+  useEffect(() => () => clearTimeout(resetCopyStatus.current), []);
+
+  async function copyEmail() {
+    try {
+      await navigator.clipboard.writeText(advisor.email);
+      clearTimeout(resetCopyStatus.current);
+      setCopyStatus('Email copied');
+      resetCopyStatus.current = setTimeout(() => setCopyStatus(''), 2000);
+    } catch {
+      clearTimeout(resetCopyStatus.current);
+      setCopyStatus('Could not copy email');
+    }
+  }
+
+  return <footer className="student-day-advisor">
+    <h2 className="student-day-advisor-title">My advisor</h2>
+    {request.loading ? <p role="status">Loading advisor contact…</p>
+      : request.error ? <Retry request={request} message="Couldn’t load your advisor." />
+      : advisor ? <>
+        <p className="student-day-advisor-name">{advisor.fullName}</p>
+        {advisor.email && <div className="student-day-advisor-email">
+          <a className="record-action" href={'mailto:' + advisor.email}>{advisor.email}</a>
+          <button className="student-day-copy-email" type="button" title={copyStatus || 'Copy advisor email'}
+            aria-label="Copy advisor email" onClick={copyEmail}>
+            {copyStatus === 'Email copied' ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}
+          </button>
+          <span role="status" className={copyStatus === 'Could not copy email' ? 'student-day-error' : 'sr-only'}>{copyStatus}</span>
+        </div>}
+      </> : <p>No advisor assigned yet.</p>}
+  </footer>;
 }
 
 export default function StudentLandingPage() {
   const { user } = useAuth();
-  const firstName = user?.fullName?.trim().split(/\s+/)[0] || 'Student';
-  const hour = new Date().getHours();
-  const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  const { unread, openInbox } = useOutletContext();
+  const schedule = useDashboardRequest(loadSchedule);
+  const [instant, setInstant] = useState(() => new Date());
+  useEffect(() => {
+    let timer;
+    function tick() {
+      clearTimeout(timer);
+      setInstant(new Date());
+      timer = setTimeout(tick, 60000 - Date.now() % 60000);
+    }
+    timer = setTimeout(tick, 60000 - Date.now() % 60000);
+    window.addEventListener('focus', tick);
+    return () => { clearTimeout(timer); window.removeEventListener('focus', tick); };
+  }, []);
+  const day = studentDay(schedule.data?.events ?? [], instant);
   const advising = user?.studentType === STUDENT_TYPES.ADVISING;
-
-  const actions = advising ? [
-    { to: '/student/schedule', label: 'My Schedule', icon: CalendarDays },
-    { to: '/student/slot-changes/new', label: 'Slot-change Requests', icon: CalendarClock },
-    { to: '/student/graduation-plan', label: 'Graduation Plan', icon: GraduationCap },
-    { to: '/student/extra-hours', label: 'Extra Hours', icon: ReceiptText },
-    { to: '/student/exit-exams', label: 'Exit Exam Requests', icon: ClipboardCheck },
-    { to: '/student/academic-history', label: 'Academic History', icon: BookOpen },
-  ] : [
-    { to: '/student/schedule', label: 'My Schedule', icon: CalendarDays },
-    { to: '/student/schedule/swap', label: 'Schedule Swap', icon: ArrowLeftRight },
-    { to: '/student/swaps', label: 'Swap Requests', icon: RefreshCw },
-    { to: '/student/calendar', label: 'Calendar Sync', icon: CalendarCheck },
-    { to: '/student/academic-history', label: 'Academic History', icon: BookOpen },
-  ];
-
+  const review = advising && schedule.data?.state === SCHEDULE_STATES.READY_FOR_REVIEW;
   return (
-    <div className="space-y-8">
-      <header>
-        <h1 className="font-serif text-4xl font-semibold text-ink">{greeting}, {firstName}</h1>
-        {user?.currentSemester != null && (
-          <p className="mt-1 text-sm font-medium text-gray-500">Semester {user.currentSemester}</p>
-        )}
+    <article className="record-view student-dashboard">
+      <header className="record-header">
+        <h1 className="record-title">{user?.fullName ? `Hello, ${user.fullName}!` : 'Hello!'}</h1>
       </header>
-
-      <UpNext />
-
-      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
-        {advising && (
-          <div className="lg:col-span-5">
-            <AdvisorCard showHeadingDivider />
-          </div>
-        )}
-        <div className={advising ? 'lg:col-span-7' : 'lg:col-span-12'}>
-          <UnreadMessages />
+      <section aria-label="Today's timetable">
+        <div className="student-day-controls">
+          <Link className="record-action" to="/student/schedule">Go to Schedule <ArrowRight size={16} aria-hidden="true" /></Link>
         </div>
-      </div>
-
-      <section aria-labelledby="important-actions-title">
-        <h2 id="important-actions-title" className="mb-3 font-serif text-2xl font-semibold leading-tight text-ink">Important actions</h2>
-        {/* A ruled list like the coordinator Dashboard's Quick access (no card box, no icons). */}
-        <div className="grid grid-cols-1 gap-x-8 border-t border-rule sm:grid-cols-2 lg:grid-cols-3">
-          {actions.map(({ to, label }) => (
-            <Link
-              key={to}
-              to={to}
-              className="group flex min-h-14 items-center gap-3 border-b border-rule py-3 text-sm font-semibold text-ink transition-colors hover:bg-white hover:text-indigo-700"
-            >
-              <span className="min-w-0 flex-1">{label}</span>
-              <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0 text-gray-400 group-hover:text-indigo-600" />
-            </Link>
-          ))}
-        </div>
+        {schedule.loading ? <p className="record-status" role="status">Loading your timetable…</p>
+          : schedule.error ? <Retry request={schedule} message="Couldn’t load your timetable." />
+          : <DayTimeline key={day.date} day={day} preview={review} />}
       </section>
-    </div>
+      <div className="student-day-secondary">
+        {review && <AttentionLink to="/student/schedule">Review your advising schedule</AttentionLink>}
+        {user?.studentType === STUDENT_TYPES.NORMAL && <EligibleSwaps />}
+      </div>
+      {unread > 0 && <div className="student-day-inbox">
+        <NotificationBellIcon />
+        <p>{unread} unread notification{unread === 1 ? '' : 's'}</p>
+        <button type="button" className="record-action" onClick={(event) => openInbox(event.currentTarget)}>Open inbox</button>
+      </div>}
+      {advising && <AdvisorContact />}
+    </article>
   );
 }

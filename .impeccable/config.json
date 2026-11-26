@@ -11,6 +11,15 @@
         ],
         "createdAt": "2026-11-21T19:42:32.417Z",
         "reason": "user confirmed: Tailwind indigo scale is remapped to the sidebar navy #121752 in tailwind.config.js (user asked to use that dark blue everywhere); bg-indigo-600 here renders navy, not purple"
+      },
+      {
+        "rule": "ai-color-palette",
+        "value": "*",
+        "files": [
+          "frontend/src/components/advisor/AdvisorDashboard.jsx"
+        ],
+        "createdAt": "2026-11-26T09:33:27.964Z",
+        "reason": "Claude triage: Tailwind indigo scale is remapped to the app's navy #121752 in tailwind.config.js (Oxford style used app-wide), no purple/violet is rendered"
       }
     ]
   }

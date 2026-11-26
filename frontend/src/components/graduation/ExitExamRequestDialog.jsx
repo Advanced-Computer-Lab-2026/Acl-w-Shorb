@@ -1,9 +1,10 @@
 // Req 108: the advisor asks for an exit exam for the student's only remaining failed course.
 import { useState } from 'react';
+import { Loader2 } from 'lucide-react';
 import Dialog from '../ui/Dialog';
-import Button from '../ui/Button';
 import ProblemAlert from '../ui/ProblemAlert';
 import { SelectField, TextAreaField } from '../ui/FormFields';
+import { primaryButtonClass, secondaryButtonClass } from '../ui/oxford';
 import { exitExamApi } from '../../api/exitExamApi';
 import { toProblem } from '../../utils/errorMessage';
 import { JUSTIFICATION_LABELS } from '../../constants/graduationPlans';
@@ -48,8 +49,10 @@ export default function ExitExamRequestDialog({ open, studentId, courseCode, onC
       onSubmit={submit}
       footer={(
         <>
-          <Button variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button>
-          <Button type="submit" loading={busy}>Send request</Button>
+          <button type="button" onClick={onClose} disabled={busy} className={secondaryButtonClass}>Cancel</button>
+          <button type="submit" disabled={busy} className={primaryButtonClass}>
+            {busy && <Loader2 aria-hidden="true" className="h-4 w-4 motion-safe:animate-spin" />}Send request
+          </button>
         </>
       )}
     >

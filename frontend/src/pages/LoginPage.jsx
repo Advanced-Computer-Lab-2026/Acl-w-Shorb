@@ -58,9 +58,9 @@ const LoginPage = () => {
           <input id="login-email" type="email" name="email" autoComplete="username" required
             value={formData.email} onChange={handleChange} placeholder="name@guc.edu.eg" />
         </div>
-        <PasswordInput label="Password" id="login-password" name="password" required autoComplete="current-password"
+        <PasswordInput label="Password" id="login-password" name="password" placeholder="Password*" required autoComplete="current-password"
           value={formData.password} onChange={(password) => setFormData((current) => ({ ...current, password }))} />
-        <Link className="auth-link block w-fit" to="/forgot-password" state={{ email: formData.email }}>Forgot password?</Link>
+        <Link className="auth-link ml-auto block w-fit" to="/forgot-password" state={{ email: formData.email }}>Forgot password?</Link>
         <button type="submit" className="auth-primary" disabled={loading}>
           {loading && <Loader2 size={16} className="motion-safe:animate-spin" />}
           {loading ? 'Signing in…' : 'Sign in'}
