@@ -26,14 +26,13 @@ export default function AppLayout({ children }) {
     setInbox(null);
     if (restoreFocus) inbox?.trigger.focus();
   };
+  const closeMenu = () => {
+    setMenuOpen(false);
+    menuButtonRef.current?.focus();
+  };
 
   useEffect(() => {
     if (!menuOpen) return undefined;
-    const desktop = window.matchMedia('(min-width: 1024px)');
-    const previousOverflow = document.body.style.overflow;
-    const updateScrollLock = () => {
-      document.body.style.overflow = desktop.matches ? previousOverflow : 'hidden';
-    };
     const onKeyDown = (event) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return;
       setMenuOpen(false);
@@ -41,30 +40,20 @@ export default function AppLayout({ children }) {
     };
 
     window.addEventListener('keydown', onKeyDown);
-    desktop.addEventListener('change', updateScrollLock);
-    updateScrollLock();
     return () => {
       window.removeEventListener('keydown', onKeyDown);
-      desktop.removeEventListener('change', updateScrollLock);
-      document.body.style.overflow = previousOverflow;
     };
   }, [menuOpen]);
 
   return (
-    <div className="app-layout min-h-screen bg-canvas">
+    <div className="app-layout min-h-screen bg-[#e4eaf2] pl-16">
       <Sidebar
         open={menuOpen}
-        onOpen={() => setMenuOpen(true)}
-        onClose={() => setMenuOpen(false)}
-        onNavigate={() => {
-          if (menuOpen && !window.matchMedia('(min-width: 1024px)').matches) {
-            setMenuOpen(false);
-            menuButtonRef.current?.focus();
-          }
-        }}
+        onClose={closeMenu}
+        onNavigate={menuOpen ? closeMenu : undefined}
       />
-      <div className="lg:pl-20">
-        <TopNav menuOpen={menuOpen} menuButtonRef={menuButtonRef} onOpenMenu={() => setMenuOpen(true)}
+      <div className="min-w-0">
+        <TopNav menuOpen={menuOpen} menuButtonRef={menuButtonRef} onOpenMenu={() => setMenuOpen((value) => !value)}
           unread={unread} ringing={greetingRing === true} inboxOpen={inbox?.key === key}
           onOpenInbox={openInbox} onCloseInbox={closeInbox} />
         <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">

@@ -4,7 +4,6 @@ import { Menu } from 'lucide-react';
 import useAuth from '../../context/useAuth';
 import { ROLES } from '../../constants/roles';
 import NotificationInbox from './NotificationInbox';
-import './Wordmark.css';
 
 export default function TopNav({ menuOpen, menuButtonRef, onOpenMenu, unread, ringing, inboxOpen, onOpenInbox, onCloseInbox }) {
   const { user } = useAuth();
@@ -18,13 +17,12 @@ export default function TopNav({ menuOpen, menuButtonRef, onOpenMenu, unread, ri
         onClick={onOpenMenu}
         aria-controls="app-sidebar"
         aria-expanded={menuOpen}
-        aria-label="Open menu"
-        className="grid size-10 place-items-center rounded-lg text-gray-600 transition-colors hover:bg-gray-100 hover:text-gray-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500 lg:hidden"
+        aria-label={menuOpen ? 'Collapse navigation' : 'Expand navigation'}
+        className="grid size-10 place-items-center rounded border border-[#c7d0df] text-[#121752] transition-colors hover:bg-[#e0e7f3] focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500"
       >
         <Menu className="size-5" aria-hidden="true" />
       </button>
 
-      <span className="app-wordmark">GUC Compass</span>
       <NotificationInbox unread={unread} ringing={ringing} open={inboxOpen}
         onOpen={onOpenInbox} onClose={onCloseInbox} historyPath={historyPath} />
     </header>
