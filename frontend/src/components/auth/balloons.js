@@ -20,7 +20,7 @@ function touchesPaper({ x: cx, y: cy, size }, vertices) {
   return inside;
 }
 
-export default function createBalloons(svg, panel, button, spawnLeft) {
+export default function createBalloons(svg, panel, spawnLeft) {
   const layer = svg.querySelector('.sling-balloons');
   const clip = svg.querySelector('#sling-balloon-clip rect');
   const active = new Set();
@@ -50,15 +50,8 @@ export default function createBalloons(svg, panel, button, spawnLeft) {
     }
     frame = active.size ? requestAnimationFrame(rise) : 0;
   }
-  function spawn() {
-    const { start, end } = bounds();
-    const size = 1.35 + Math.random() * 0.55;
-    const margin = (radiusX + 1) * size;
-    const left = Math.max(start.x, spawnLeft) + margin;
-    const right = end.x - margin;
-    if (right < left) return;
-    const x = left + Math.random() * (right - left);
-    const y = end.y + (radiusY + 1) * size;
+  function spawn(x, bottom, size) {
+    const y = bottom + (radiusY + 1) * size;
     const riseSpeed = 32 + Math.random() * 68;
     const node = document.createElementNS(svg.namespaceURI, 'g');
     const shape = document.createElementNS(svg.namespaceURI, 'use');
@@ -69,8 +62,18 @@ export default function createBalloons(svg, panel, button, spawnLeft) {
     active.add({ x, y, size, riseSpeed, originY: y, born: performance.now(), node, shape });
     if (!frame) frame = requestAnimationFrame(rise);
   }
-  button.addEventListener('click', spawn);
   return {
+    spawnAt(x) {
+      spawn(x, bounds().end.y, 1.35 + Math.random() * 0.55);
+    },
+    spawnRandom() {
+      const { start, end } = bounds();
+      const size = 1.35 + Math.random() * 0.55;
+      const margin = (radiusX + 1) * size;
+      const left = Math.max(start.x, spawnLeft) + margin;
+      const right = end.x - margin;
+      if (right >= left) spawn(left + Math.random() * (right - left), end.y, size);
+    },
     hit(x, y, angle, bank, outline, scale) {
       if (!active.size) return;
       const cos = Math.cos(angle);
@@ -92,10 +95,6 @@ export default function createBalloons(svg, panel, button, spawnLeft) {
       cancelAnimationFrame(frame);
       frame = 0;
       layer.replaceChildren();
-    },
-    dispose() {
-      button.removeEventListener('click', spawn);
-      this.clear();
     },
   };
 }

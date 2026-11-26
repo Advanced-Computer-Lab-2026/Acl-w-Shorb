@@ -2,7 +2,7 @@
 // can be opened next. State is shown in words and a check, not by colour alone.
 //   horizontal  a row of steps above the form (wide screens): a bar on top of each, navy when current or done
 //   vertical    a list (narrow screens, inside the "Step 3 of 7" disclosure)
-import { ArrowLeft, ArrowRight, Check } from 'lucide-react';
+import { Check } from 'lucide-react';
 import { primaryButtonClass, secondaryButtonClass, textLinkClass } from './oxford';
 import ButtonWithBlockers from './ButtonWithBlockers';
 import './StepRail.css';
@@ -132,28 +132,23 @@ export function StepNavigation({ steps, current, onSelect, disabled, slidingIndi
   );
 }
 
-// The end of every step, the same everywhere: the previous step on the left; stopping and the main action
-// on the right. The draft keeps whatever was saved.
+// The end of every step, the same everywhere and laid out like the course catalogue's "Add a course":
+// Back on the left; "Save and exit" and the main action on the right. The draft keeps whatever was saved.
 export function StepFooter({
-  onBack, backLabel, onExit, exitLabel = 'Save and exit', onContinue, continueLabel = 'Save and continue',
-  continueDisabled = false, continueBlockers, continueBlockedAction, busy, busyLabel = 'Saving…', primary = true, arrow = true, note,
+  onBack, backLabel = 'Back', onExit, exitLabel = 'Save and exit', onContinue, continueLabel = 'Continue',
+  continueDisabled = false, continueBlockers, continueBlockedAction, busy, busyLabel = 'Saving…', primary = true, note,
 }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-t border-rule pt-6">
-      <div className="min-h-11">
-        {onBack && (
-          <button type="button" onClick={onBack} disabled={busy} className={textLinkClass}>
-            <ArrowLeft aria-hidden="true" className="h-4 w-4" />{backLabel}
-          </button>
-        )}
-      </div>
-      <div className="flex flex-wrap items-center justify-end gap-x-6 gap-y-3">
+    <div className="grid grid-cols-[1fr_auto] items-center gap-2 border-t border-rule pt-4">
+      {onBack && (
+        <button type="button" onClick={onBack} disabled={busy} className={`${textLinkClass} justify-self-start`}>{backLabel}</button>
+      )}
+      <div className="col-start-2 flex flex-wrap items-center justify-end gap-x-5 gap-y-2">
         {note && <p className="text-sm text-muted">{note}</p>}
         {onExit && <button type="button" onClick={onExit} disabled={busy} className={textLinkClass}>{exitLabel}</button>}
         {onContinue && (
-          <ButtonWithBlockers blockers={continueBlockers} blockedAction={continueBlockedAction} onClick={onContinue} disabled={busy || continueDisabled} className={primary ? primaryButtonClass : secondaryButtonClass}>
+          <ButtonWithBlockers blockers={continueBlockers} blockedAction={continueBlockedAction} onClick={onContinue} disabled={busy || continueDisabled} className={`${primary ? primaryButtonClass : secondaryButtonClass} min-w-[10rem]`}>
             {busy ? busyLabel : continueLabel}
-            {!busy && arrow && <ArrowRight aria-hidden="true" className="h-4 w-4" />}
           </ButtonWithBlockers>
         )}
       </div>

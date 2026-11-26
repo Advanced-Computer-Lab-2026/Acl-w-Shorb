@@ -15,7 +15,7 @@ const forkTransform = `translate(${home.x} ${home.y}) scale(${artworkScale}) tra
 const rearAnchor = { x: home.x + (80 - home.x) * artworkScale, y: home.y + (233 - home.y) * artworkScale };
 const frontAnchor = { x: home.x + (130 - home.x) * artworkScale, y: home.y + (257 - home.y) * artworkScale };
 
-export default function Slingshot() {
+export default function Slingshot({ tapToSpawn }) {
   const scene = useRef(null);
   const spawnButton = useRef(null);
   useEffect(() => {
@@ -24,12 +24,14 @@ export default function Slingshot() {
     const plane = svg.querySelector('.sling-plane');
     const bands = svg.querySelectorAll('.sling-band');
     const panel = svg.closest('.auth-scene');
-    const balloons = createBalloons(svg, panel, spawnButton.current, frontAnchor.x + 60);
+    const button = spawnButton.current;
+    const balloons = createBalloons(svg, panel, frontAnchor.x + 60);
     const masthead = svg.closest('.auth-shell').querySelector('.auth-masthead');
     const trail = svg.querySelector('.sling-trail');
     const impact = svg.querySelector('.sling-impact');
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     let drag = null;
+    let pressedSlingshot = false;
     let frame = 0;
     let offset = { x: 0, y: 0 };
 
@@ -182,6 +184,14 @@ export default function Slingshot() {
     function point(e) {
       return new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse());
     }
+    function rememberPress(e) {
+      if (e.isPrimary) pressedSlingshot = Boolean(e.target.closest('.sling-grab'));
+    }
+    function spawnAtClick(e) {
+      // A slingshot drag can deliver its click to the SVG because it captures the pointer.
+      if (reducedMotion.matches || e.detail === 0 || pressedSlingshot || e.target.closest('.sling-grab')) return;
+      balloons.spawnAt(point(e).x);
+    }
     function down(e) {
       if (drag || !e.isPrimary || e.button !== 0 || !e.target.closest('.sling-grab')) return;
       e.preventDefault();
@@ -225,6 +235,11 @@ export default function Slingshot() {
     }
     const pointerEvents = { pointerdown: down, pointermove: move, pointerup: up, pointercancel: cancel, lostpointercapture: cancel };
     for (const [name, handler] of Object.entries(pointerEvents)) svg.addEventListener(name, handler);
+    if (tapToSpawn) {
+      panel.addEventListener('pointerdown', rememberPress, true);
+      panel.addEventListener('click', spawnAtClick);
+    }
+    button?.addEventListener('click', balloons.spawnRandom);
     pouch.addEventListener('keydown', keyDown);
     pouch.addEventListener('keyup', keyUp);
     pouch.addEventListener('blur', blurPouch);
@@ -234,16 +249,21 @@ export default function Slingshot() {
     reset();
     return () => {
       for (const [name, handler] of Object.entries(pointerEvents)) svg.removeEventListener(name, handler);
+      if (tapToSpawn) {
+        panel.removeEventListener('pointerdown', rememberPress, true);
+        panel.removeEventListener('click', spawnAtClick);
+      }
+      button?.removeEventListener('click', balloons.spawnRandom);
       pouch.removeEventListener('keydown', keyDown);
       pouch.removeEventListener('keyup', keyUp);
       pouch.removeEventListener('blur', blurPouch);
       reducedMotion.removeEventListener('change', reset);
       reducedMotion.removeEventListener('change', balloons.clear);
-      balloons.dispose();
+      balloons.clear();
       window.removeEventListener('blur', blur);
       reset();
     };
-  }, []);
+  }, [tapToSpawn]);
 
   return (
     <figure className="sling-scene">
@@ -288,7 +308,7 @@ export default function Slingshot() {
         </g>
       </svg>
       <span id="sling-keys" className="sling-keys">Hold Space to draw, release to launch. Escape resets.</span>
-      <button ref={spawnButton} type="button" className="sling-spawn">Spawn balloon</button>
+      {!tapToSpawn && <button ref={spawnButton} type="button" className="sling-spawn">Spawn balloon</button>}
     </figure>
   );
 }

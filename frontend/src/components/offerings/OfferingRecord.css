@@ -21,3 +21,7 @@
 @media (prefers-reduced-motion: reduce) {
   .offering-class-indicator { transition: none; }
 }
+
+/* Class tables: tighter rows than the default record table. */
+.class-table .record-table :is(th, td) { padding-block: 0.5rem; }
+.class-table .record-table thead th { font-size: 0.875rem; color: var(--record-muted, #53606a); font-weight: 600; }

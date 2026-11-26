@@ -1,0 +1,37 @@
+/* Offerings list (Req 23): the table sits in a white card like the course catalogue. */
+.offerings-card {
+  min-width: 0;
+  padding: 1rem;
+  background: #fff;
+  color: #20272e;
+  font-family: 'Record Inter', Inter, system-ui, Avenir, Helvetica, Arial, sans-serif;
+}
+
+/* Header row: tinted band with the navy rule underneath (not above). */
+/* Higher specificity than RecordTable.css's navy top rule, so it wins whichever stylesheet loads last. */
+.offerings-card.record-table-surface .record-table { border-top: 0; }
+.offerings-card .record-table thead th {
+  background: #f3f4f9;
+  border-bottom: 2px solid var(--record-navy, #121752);
+  color: var(--record-navy, #121752);
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  padding-block: 0.8rem;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+.offerings-card .record-table tr > :first-child { padding-inline-start: 0.75rem; }
+.offerings-card .record-table tr > :last-child { padding-inline-end: 0.75rem; }
+
+/* Publication status: a filled green dot (published) or a hollow grey ring (draft),
+   so the two differ by shape as well as colour. */
+.offering-status-dot {
+  display: inline-block;
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 9999px;
+  vertical-align: middle;
+}
+.offering-status-dot--published { background: #15803d; box-shadow: 0 0 0 3px #dcfce7; }
+.offering-status-dot--draft { background: #fff; border: 2px solid #9ca3af; }

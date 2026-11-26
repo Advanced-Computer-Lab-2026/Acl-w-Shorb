@@ -66,7 +66,6 @@ const LoginPage = () => {
           {loading ? 'Signing in…' : 'Sign in'}
         </button>
       </form>
-      <p className="auth-contact">Don’t have an account? <a className="auth-link" href="mailto:coordinator@guc.edu.eg">Contact administration</a></p>
     </>
   );
 };
