@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
-import { ArrowRight } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ArrowRight, Check, Copy } from 'lucide-react';
 import NotificationBellIcon from '../components/NotificationBellIcon';
 import { Link, useOutletContext } from 'react-router-dom';
 import { scheduleApi } from '../api/scheduleApi';
@@ -62,12 +62,37 @@ function EligibleSwaps() {
 function AdvisorContact() {
   const request = useDashboardRequest(studentApi.getMyAdvisor);
   const advisor = request.data?.advisor;
+  const [copyStatus, setCopyStatus] = useState('');
+  const resetCopyStatus = useRef(null);
+
+  useEffect(() => () => clearTimeout(resetCopyStatus.current), []);
+
+  async function copyEmail() {
+    try {
+      await navigator.clipboard.writeText(advisor.email);
+      clearTimeout(resetCopyStatus.current);
+      setCopyStatus('Email copied');
+      resetCopyStatus.current = setTimeout(() => setCopyStatus(''), 2000);
+    } catch {
+      clearTimeout(resetCopyStatus.current);
+      setCopyStatus('Could not copy email');
+    }
+  }
+
   return <footer className="student-day-advisor">
+    <h2 className="student-day-advisor-title">My advisor</h2>
     {request.loading ? <p role="status">Loading advisor contact…</p>
       : request.error ? <Retry request={request} message="Couldn’t load your advisor." />
       : advisor ? <>
         <p className="student-day-advisor-name">{advisor.fullName}</p>
-        {advisor.email && <a className="record-action" href={'mailto:' + advisor.email}>{advisor.email}</a>}
+        {advisor.email && <div className="student-day-advisor-email">
+          <a className="record-action" href={'mailto:' + advisor.email}>{advisor.email}</a>
+          <button className="student-day-copy-email" type="button" title={copyStatus || 'Copy advisor email'}
+            aria-label="Copy advisor email" onClick={copyEmail}>
+            {copyStatus === 'Email copied' ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}
+          </button>
+          <span role="status" className={copyStatus === 'Could not copy email' ? 'student-day-error' : 'sr-only'}>{copyStatus}</span>
+        </div>}
       </> : <p>No advisor assigned yet.</p>}
   </footer>;
 }
