@@ -1,5 +1,5 @@
 import { Suspense, useState } from 'react';
-import { Outlet, useLocation } from 'react-router-dom';
+import { Outlet, useLocation, useMatch } from 'react-router-dom';
 import Slingshot from './Slingshot';
 import './AuthPageLayout.css';
 
@@ -30,6 +30,7 @@ function Clouds() {
 
 export default function AuthPageLayout() {
   const { state } = useLocation();
+  const isLogin = Boolean(useMatch('/login'));
   const animation = state?.animateEntry ? ' animate-auth-in motion-reduce:animate-none' : '';
   return (
     <main className="auth-shell">
@@ -43,7 +44,7 @@ export default function AuthPageLayout() {
             <Outlet />
           </Suspense>
         </section>
-        <div className="auth-scene"><Clouds /><Slingshot /></div>
+        <div className="auth-scene"><Clouds /><Slingshot tapToSpawn={isLogin} /></div>
       </div>
     </main>
   );
