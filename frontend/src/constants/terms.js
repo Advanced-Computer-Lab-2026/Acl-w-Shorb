@@ -49,7 +49,12 @@ export const formatDeadline = (iso) => (iso
   })
   : '—');
 
-/** current / upcoming / ended / past, for the status badge. */
+/** How each term status reads on the terms list and a term's page. */
+export const TERM_STATUS_LABELS = Object.freeze({
+  current: 'Current', upcoming: 'Upcoming', ended: 'Ended', past: 'Not current',
+});
+
+/** current / upcoming / ended / past, for the status shown with a term. */
 export function termStatus(term, now = new Date()) {
   if (term.isCurrent) return 'current';
   if (new Date(term.termEnd) < now) return 'ended';

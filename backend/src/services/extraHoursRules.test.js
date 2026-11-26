@@ -62,6 +62,17 @@ test('Req 85/86: filters combine, search is literal, and role scopes cannot be w
   assert.throws(() => extraHoursFilters({}, { role: 'student', studentType: 'normal' }), /available/);
 });
 
+test('advisor search matches student name or ID within the advisor’s requests', () => {
+  const advisor = { role: 'advisor', _id: 'aaaaaaaaaaaaaaaaaaaaaaaa', advising: { isMember: true } };
+  const { filter } = extraHoursFilters({ search: '  Ali.  ', decision: 'pending' }, advisor);
+  const match = { $regex: 'Ali\\.', $options: 'i' };
+  assert.deepEqual(filter, {
+    'requestedBy.user': advisor._id,
+    'decision.status': 'pending',
+    $or: [{ 'studentSnapshot.studentId': match }, { 'studentSnapshot.fullName': match }],
+  });
+});
+
 /* Req 60 + 83 (TA, 2026-11-20): in the bachelor semester the 34-hour and +3 limits do not apply. */
 const project = { course: 'proj', creditHours: 30, state: 'active', source: 'bachelor_project' };
 const core = (id, hours = 4) => ({ ...course(id, hours), courseType: 'core', discipline: 'cs' });

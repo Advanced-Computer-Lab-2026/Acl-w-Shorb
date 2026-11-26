@@ -1,7 +1,7 @@
 // Rows of "major + recommended semester" for the course form. Display only: values come from useCourseForm().
 import { Plus, X } from 'lucide-react';
 import { SelectField } from '../ui/FormFields';
-import { textLinkClass } from '../ui/oxford';
+import { fieldLabelClass, textLinkClass } from '../ui/oxford';
 import { MAJOR_LABELS, SEMESTERS, toOptions } from '../../constants/courses';
 
 const MAJOR_OPTIONS = toOptions(MAJOR_LABELS);
@@ -14,7 +14,7 @@ export default function PlacementsEditor({ placements, error, onChange, onAdd, o
 
   return (
     <fieldset className="space-y-3">
-      <legend className={portal ? 'sr-only' : 'text-sm font-semibold text-gray-700'}>Taught in</legend>
+      <legend className={portal ? fieldLabelClass : 'text-sm font-semibold text-gray-700'}>Taught in</legend>
       {!portal && (
         <p className="text-sm text-gray-500">Each major and the semester the course is recommended in. Choose All majors for common courses.</p>
       )}

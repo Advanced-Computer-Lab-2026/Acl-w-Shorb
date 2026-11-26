@@ -98,7 +98,7 @@ export async function listCourses(req, res) {
 
     if (semester != null && semester !== '') {
         const n = Number(semester);
-        if (!Number.isInteger(n) || n < 1 || n > 12) throw httpError(400, 'Semester must be a whole number from 1 to 12');
+        if (!Number.isInteger(n) || n < 1 || n > 10) throw httpError(400, 'Semester must be a whole number from 1 to 10');
         filter.placements = { $elemMatch: major ? { major: { $in: majors }, semester: n } : { semester: n } };
     } else if (major) {
         filter['placements.major'] = { $in: majors };

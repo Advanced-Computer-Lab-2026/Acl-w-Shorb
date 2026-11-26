@@ -59,7 +59,7 @@ export default function ClassesStep({
     <div className="space-y-8">
       <StepHeading title={SLOT_TYPE_PLURALS[type]}>
         {hours
-          ? `${offering.courseCode} has ${hoursText(hours)} of ${label}s a week, so each group meets ${meetings === 1 ? 'once' : `${meetings} times`}. Add a group for every ${label} that runs.`
+          ? `Each ${label} meets ${meetings === 1 ? 'once' : `${meetings} times`} a week (${hoursText(hours)}).`
           : `${offering.courseCode} has no ${label} hours in the catalogue.`}
       </StepHeading>
 

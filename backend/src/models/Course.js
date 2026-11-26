@@ -19,7 +19,7 @@ const CASE_INSENSITIVE = { locale: 'en', strength: 2 };
 const placementSchema = new Schema(
   {
     major: { type: String, enum: E.PLACEMENT_MAJORS, required: true },
-    semester: { type: Number, required: true, min: 1, max: 12 },
+    semester: { type: Number, required: true, min: 1, max: 10 }, // the bachelor programme has 10 semesters
   },
   { _id: false },
 );

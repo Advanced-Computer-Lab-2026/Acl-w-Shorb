@@ -76,12 +76,12 @@ export async function deleteSection(req, res) {
 // POST /api/course-offerings/:id/publish | /unpublish  (Req 27)
 export async function publishOffering(req, res) {
   const { offering } = await offerings.setPublished(req.params.id, true, req.user);
-  res.json({ message: `${offering.courseCode} offering was published`, offering });
+  res.json({ message: `${offering.courseCode} is published and can now be used in schedules`, offering });
 }
 
 export async function unpublishOffering(req, res) {
   const { offering, note } = await offerings.setPublished(req.params.id, false, req.user);
-  res.json({ message: `${offering.courseCode} offering was unpublished${note ? `. ${note}` : ''}`, offering });
+  res.json({ message: `${offering.courseCode} is unpublished and back to draft${note ? `. ${note}` : ''}`, offering });
 }
 
 // POST /api/course-offerings/publish | /unpublish  { term, offeringIds? }  → every draft / published one when omitted (Req 27)

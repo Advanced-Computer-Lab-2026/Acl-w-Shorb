@@ -1,6 +1,7 @@
 // Req 22, 25: the offering's instructors: the doctors who teach its lectures and the TAs who teach its
 // tutorials and labs. Doctors and TAs are not user accounts; they only exist to teach classes.
-// Picking someone from the list adds them straight away.
+// Picking someone from the list adds them straight away. The picker sits above the list, high on the page,
+// so its long list opens downwards.
 import { useId } from 'react';
 import { X, AlertTriangle } from 'lucide-react';
 import { accountRow } from './offeringForm';
@@ -23,6 +24,29 @@ export default function InstructorsEditor({
 
   return (
     <div className="space-y-4">
+
+      {accounts.loading && <p role="status" className="text-sm text-muted">Loading doctors and TAs…</p>}
+      {accounts.error && (
+        <p role="alert" className="flex flex-wrap items-center gap-x-3 text-sm text-maroon">
+          {accounts.error}
+          <button type="button" onClick={accounts.retry} className={textLinkClass}>Try again</button>
+        </p>
+      )}
+      {!accounts.loading && !accounts.error && available.length > 0 && (
+        <div className="max-w-md">
+          <label htmlFor={id} className={fieldLabelClass}>Add a doctor or TA</label>
+          <select id={id} value="" disabled={disabled} onChange={(e) => add(e.target.value)} className={`${controlClass()} mt-1`}>
+            <option value="">Choose someone…</option>
+            {kinds.map((kind) => (
+              <optgroup key={kind} label={INSTRUCTOR_KIND_PLURALS[kind]}>
+                {available.filter((a) => a.kind === kind).map((a) => (
+                  <option key={a._id} value={a._id}>{a.fullName}{a.department ? ` · ${a.department}` : ''}</option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+        </div>
+      )}
       {value.length === 0 ? (
         <p className="text-muted">No one added yet.</p>
       ) : (
@@ -51,29 +75,6 @@ export default function InstructorsEditor({
             </li>
           ))}
         </ul>
-      )}
-
-      {accounts.loading && <p role="status" className="text-sm text-muted">Loading doctors and TAs…</p>}
-      {accounts.error && (
-        <p role="alert" className="flex flex-wrap items-center gap-x-3 text-sm text-maroon">
-          {accounts.error}
-          <button type="button" onClick={accounts.retry} className={textLinkClass}>Try again</button>
-        </p>
-      )}
-      {!accounts.loading && !accounts.error && available.length > 0 && (
-        <div className="max-w-md">
-          <label htmlFor={id} className={fieldLabelClass}>Add a doctor or TA</label>
-          <select id={id} value="" disabled={disabled} onChange={(e) => add(e.target.value)} className={`${controlClass()} mt-1`}>
-            <option value="">Choose someone…</option>
-            {kinds.map((kind) => (
-              <optgroup key={kind} label={INSTRUCTOR_KIND_PLURALS[kind]}>
-                {available.filter((a) => a.kind === kind).map((a) => (
-                  <option key={a._id} value={a._id}>{a.fullName}{a.department ? ` · ${a.department}` : ''}</option>
-                ))}
-              </optgroup>
-            ))}
-          </select>
-        </div>
       )}
     </div>
   );

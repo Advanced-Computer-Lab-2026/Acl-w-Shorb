@@ -3,11 +3,14 @@
 // Choosing the course creates the draft; every later step saves into it, so the Administrator can stop at any
 // step and continue later from the offerings list. Any step can be opened next from the list on the left;
 // leaving a step with unsaved changes saves them first. The step is part of the URL: /admin/offerings/:id/setup/:step.
+// Laid out like the catalogue's "Add a course": one card with the title, the step tabs, a scrolling step body and a
+// pinned footer (Back, Save and exit, Continue).
 import { useEffect, useRef, useState } from 'react';
 import {
   Link, Navigate, useLocation, useNavigate, useParams,
 } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
+import BackLink from '../../components/ui/BackLink';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
 import TransientStatus from '../../components/ui/TransientStatus';
 import { ProblemText } from '../../components/ui/ProblemAlert';
@@ -25,23 +28,41 @@ import { courseOfferingApi } from '../../api/courseOfferingApi';
 import errorMessage, { toProblem } from '../../utils/errorMessage';
 import { OFFERING_STATUS, SLOT_TYPES } from '../../constants/courseOfferings';
 import { textLinkClass } from '../../components/ui/oxford';
+import '../RecordView.css';
+import './CourseFormPage.css';
 
 const listPath = (termId) => `/admin/offerings${termId ? `?term=${termId}` : ''}`;
 
-function Header({
-  backTo, title, meta, aside,
+// Step tabs show the label only (like "Add a course"); done / needs-fixing still show as a check or a maroon bar.
+const tabsOf = (steps) => steps.map((step) => ({ ...step, summary: undefined }));
+
+function SetupWizard({
+  backTo, title, meta, aside, steps, current, onSelect, disabled, bodyRef, children, footer,
 }) {
   return (
-    <header className="space-y-4 border-b border-rule pb-6">
-      <Link to={backTo} className={textLinkClass}><ArrowLeft aria-hidden="true" className="h-4 w-4" />Course offerings</Link>
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div className="min-w-0">
-          <h1 className="break-words font-serif text-4xl font-semibold leading-tight text-ink">{title}</h1>
-          {meta && <p className="mt-2 text-muted">{meta}</p>}
+    <div className="course-create">
+      <BackLink to={backTo}>Back to offerings</BackLink>
+      <div className="record-view course-create-wizard">
+        <div className="course-create-form">
+          <div className="course-create-content">
+            <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
+              <div className="min-w-0">
+                <h1 className="record-title break-words">{title}</h1>
+                {meta && <p className="record-muted mt-1">{meta}</p>}
+              </div>
+              {aside}
+            </div>
+            <div className="record-section">
+              <StepNavigation steps={tabsOf(steps)} current={current} onSelect={onSelect} disabled={disabled} slidingIndicator />
+            </div>
+            <div ref={bodyRef} className="course-create-body space-y-6" role="region" aria-labelledby="step-heading" tabIndex={0}>
+              {children}
+            </div>
+          </div>
+          {footer}
         </div>
-        {aside}
       </div>
-    </header>
+    </div>
   );
 }
 
@@ -62,39 +83,42 @@ function NewOffering() {
   }, [attempt]);
 
   const steps = [
-    { key: 'course', label: 'Course', summary: 'Choose the course and term', done: false },
-    { key: 'groups', label: 'Who takes it', summary: 'Filled in from the catalogue', done: false },
-    { key: 'staff', label: 'Teaching staff', summary: 'Doctors and TAs', done: false },
-    { key: 'classes', label: 'Lectures, tutorials, labs', summary: 'Days, times, rooms and seats', done: false },
-    { key: 'review', label: 'Review and publish', summary: 'See the whole draft', done: false },
+    { key: 'course', label: 'Course', done: false },
+    { key: 'groups', label: 'Who takes it', done: false },
+    { key: 'staff', label: 'Teaching staff', done: false },
+    { key: 'classes', label: 'Classes', done: false },
+    { key: 'review', label: 'Review', done: false },
   ];
   const backTo = listPath(initialTerm);
 
+  const frame = (content, footer) => (
+    <SetupWizard backTo={backTo} title="New course offering" steps={steps} current="course" onSelect={() => {}} disabled footer={footer}>
+      {content}
+    </SetupWizard>
+  );
+
+  if (!terms.list) {
+    return frame(terms.error ? (
+      <p role="alert" className="flex flex-wrap items-center gap-x-3 text-maroon">
+        {terms.error}
+        <button type="button" onClick={() => setAttempt((n) => n + 1)} className={textLinkClass}>Try again</button>
+      </p>
+    ) : <p role="status" className="text-muted">Loading…</p>, null);
+  }
+
   return (
-    <div className="space-y-8">
-      <Header backTo={backTo} title="New course offering" meta="Saved as a draft after the first step. Stop whenever you like and continue later." />
-      <div className="space-y-10">
-        <StepNavigation steps={steps} current="course" onSelect={() => {}} disabled />
-        <section aria-labelledby="step-heading" className="min-w-0">
-          {terms.error && (
-            <p role="alert" className="flex flex-wrap items-center gap-x-3 text-maroon">
-              {terms.error}
-              <button type="button" onClick={() => setAttempt((n) => n + 1)} className={textLinkClass}>Try again</button>
-            </p>
-          )}
-          {!terms.list && !terms.error && <p role="status" className="text-muted">Loading…</p>}
-          {terms.list && (
-            <CourseStep
-              terms={terms.list}
-              initialTermId={initialTerm}
-              cancelTo={backTo}
-              onCancel={() => navigate(backTo)}
-              onCreated={(offering) => navigate(setupPath(offering._id, 'groups'), { replace: true, state: { notice: `${offering.courseCode} draft created in ${offering.term?.name || 'the term'}.` } })}
-            />
-          )}
-        </section>
-      </div>
-    </div>
+    <CourseStep
+      terms={terms.list}
+      initialTermId={initialTerm}
+      cancelTo={backTo}
+      onCancel={() => navigate(backTo)}
+      frame={frame}
+      onCreated={(offering, { exit }) => {
+        const where = offering.term?.name || 'the term';
+        if (exit) navigate(listPath(offering.term?._id || initialTerm), { state: { flash: `${offering.courseCode} draft saved in ${where}. Continue it from the list whenever you like.` } });
+        else navigate(setupPath(offering._id, 'groups'), { replace: true, state: { notice: `${offering.courseCode} draft created in ${where}.` } });
+      }}
+    />
   );
 }
 
@@ -106,6 +130,7 @@ function ExistingSetup({ id, step }) {
     offering, loading, error, notFound, reload, retry,
   } = useOfferingDetails(id);
   const stepRef = useRef(null);
+  const bodyRef = useRef(null);
   const [leaving, setLeaving] = useState(false);
   const [notice, setNotice] = useState(() => location.state?.notice || '');
   const [publishing, setPublishing] = useState(false);
@@ -122,6 +147,7 @@ function ExistingSetup({ id, step }) {
   useEffect(() => {
     if (firstRender.current) { firstRender.current = false; return; }
     window.scrollTo({ top: 0 });
+    if (bodyRef.current) bodyRef.current.scrollTop = 0;
     document.getElementById('step-heading')?.focus({ preventScroll: true });
   }, [step]);
 
@@ -159,7 +185,9 @@ function ExistingSetup({ id, step }) {
       const saved = await handle.save();
       setLeaving(false);
       if (!saved) return;
-      message = message || `${steps[index].label} saved.`;
+      // A step may return its own message (e.g. which classes were deleted along with it).
+      if (typeof saved === 'string') message = `${saved}.`;
+      else message = message || `${steps[index].label} saved.`;
     }
     // Within the setup the page stays mounted, so the message is set here; other pages read it from the state.
     if (to.startsWith(setupPath(id))) {
@@ -217,17 +245,16 @@ function ExistingSetup({ id, step }) {
     content = <Step key={`${current}-${id}`} {...shared} type={SLOT_TYPES.includes(current) ? current : undefined} />;
   }
 
-  // One footer for every step, laid out the same way: the previous step on the left, stopping and the main action
-  // on the right. On the review the main action is Publish (or Unpublish once it is published).
-  const back = prev ? { onBack: () => goStep(prev.key), backLabel: prev.label } : {};
+  // One footer for every step, laid out the same way: Back on the left, "Save and exit" and the main action on the
+  // right. On the review the main action is Publish (or Unpublish once it is published).
+  const back = prev ? { onBack: () => goStep(prev.key) } : {};
   let footer;
   if (current === 'review') {
     const blocked = !published && publishBlockers(offering).length > 0;
     footer = (
       <StepFooter
         {...back}
-        onExit={() => navigate(backTo)}
-        exitLabel="Back to offerings"
+        onExit={exit}
         onContinue={() => setPublished(!published)}
         continueLabel={published ? 'Unpublish' : 'Publish'}
         continueDisabled={blocked}
@@ -236,40 +263,30 @@ function ExistingSetup({ id, step }) {
         busy={publishing}
         busyLabel={published ? 'Unpublishing…' : 'Publishing…'}
         primary={!published}
-        arrow={false}
         note={blocked ? 'Fix the items above to publish.' : null}
       />
     );
   } else {
-    footer = (
-      <StepFooter
-        {...back}
-        onExit={current === 'course' ? () => navigate(backTo) : exit}
-        exitLabel={current === 'course' ? 'Back to offerings' : 'Save and exit'}
-        onContinue={() => goStep(next.key)}
-        continueLabel={current === 'course' ? 'Continue' : 'Save and continue'}
-        busy={leaving}
-      />
-    );
+    footer = <StepFooter {...back} onExit={exit} onContinue={() => goStep(next.key)} busy={leaving} />;
   }
 
   return (
-    <div className="space-y-8">
-      <Header
+    <>
+      <SetupWizard
         backTo={backTo}
         title={`${published ? 'Edit' : 'Set up'} ${offering.courseCode} ${offering.course?.name || ''}`}
-        meta={`${offering.term.name} · ${published ? 'Published' : 'Draft, saved as you go'}`}
+        meta={`${offering.term.name} · ${published ? 'Published' : 'Draft'}`}
         aside={<Link to={`/admin/offerings/${id}`} className={textLinkClass}>View offering</Link>}
-      />
-
-      <div className="space-y-10">
-        <StepNavigation steps={steps} current={current} onSelect={goStep} disabled={leaving} />
-        <section aria-labelledby="step-heading" className="min-w-0 space-y-6">
-          {notice && <TransientStatus message={notice} onDismiss={setNotice} />}
-          {content}
-          <div className="pt-4">{footer}</div>
-        </section>
-      </div>
+        steps={steps}
+        current={current}
+        onSelect={goStep}
+        disabled={leaving}
+        bodyRef={bodyRef}
+        footer={footer}
+      >
+        {notice && <TransientStatus message={notice} onDismiss={setNotice} />}
+        {content}
+      </SetupWizard>
 
       <ConfirmDialog
         compact
@@ -284,7 +301,7 @@ function ExistingSetup({ id, step }) {
       >
         This action is irreversible.
       </ConfirmDialog>
-    </div>
+    </>
   );
 }
 

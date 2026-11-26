@@ -1,12 +1,14 @@
 // Req 23: Administrator views the course offerings of an academic term and opens one.
 // Req 22: "New offering" opens the step-by-step setup page. Req 24: copy offerings from an earlier term.
-// Req 27: publish / unpublish the selected offerings, or every draft of the term.
+// Req 27: publish / unpublish the selected offerings, or every draft (or every published offering) of the term.
+// With the Drafts / Published filter on, only the action that fits that status is offered.
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
-  ArrowRight, ChevronRight, Copy, Plus, Search,
+  AlertTriangle, ArrowRight, ChevronRight, Copy, Info, Plus, Search,
 } from 'lucide-react';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
+import Dialog from '../../components/ui/Dialog';
 import { ProblemText } from '../../components/ui/ProblemAlert';
 import FilterBar from '../../components/ui/FilterBar';
 import TransientStatus from '../../components/ui/TransientStatus';
@@ -24,22 +26,53 @@ const MAJOR_OPTIONS = ELIGIBLE_MAJORS.filter((m) => m.value !== 'ALL');
 const SEMESTER_OPTIONS = SEMESTERS.map((s) => ({ value: String(s), label: `Semester ${s}` }));
 const termLabel = (t) => `${t.name}${t.isCurrent ? ' (current)' : ''}${t.isEnded ? ' (ended)' : ''}`;
 
-// What a bulk action or a copy did, as text next to the list: what happened, then any offering it skipped and why.
-function Feedback({ feedback, onDismiss }) {
-  const failed = feedback.failed || [];
-  const items = [
-    ...(feedback.unpublished || []).filter((o) => o.note).map((o) => ({ id: o._id, code: o.courseCode, text: o.note })),
-    ...failed.map((f) => ({ id: f._id, code: f.courseCode, text: f.reasons.join('; ') })),
-  ];
-  if (!items.length) return <TransientStatus message={feedback.message} onDismiss={onDismiss} />;
+// What a bulk action did when something needs reading: the offerings it couldn't publish / unpublish and why,
+// notes on the ones it did (Advisor drafts still using them), or the error that stopped it. Shown as a pop-up.
+function BulkResultDialog({ result, onClose }) {
+  const { feedback, problem, publish } = result;
+  const failed = feedback?.failed || [];
+  const notes = (feedback?.unpublished || []).filter((o) => o.note);
+  const verb = publish ? 'published' : 'unpublished';
+  const done = feedback ? (feedback[verb] || []).length : 0;
+  let title = 'Check these offerings';
+  if (problem) title = `Could not ${publish ? 'publish' : 'unpublish'} the offerings`;
+  else if (failed.length) title = `${failed.length} offering${failed.length === 1 ? '' : 's'} could not be ${verb}`;
 
   return (
-    <div role="status" className="max-w-3xl space-y-1">
-      <p className="text-ink">{feedback.message}</p>
-      <ul className="divide-y divide-rule border-y border-rule text-[15px]">
-        {items.map((i) => <li key={i.id} className="py-2"><span className="font-semibold text-ink">{i.code}</span> <span className="text-ink">{i.text}</span></li>)}
-      </ul>
-    </div>
+    <Dialog
+      open
+      size="md"
+      appearance="record"
+      onClose={onClose}
+      title={title}
+      description={done ? `${done} offering${done === 1 ? ' was' : 's were'} ${verb}.` : undefined}
+      footer={<button type="button" onClick={onClose} className={primaryButtonClass}>OK</button>}
+    >
+      {problem ? (
+        <div role="alert" className="rounded-sm bg-red-50 px-3 py-2 text-sm text-maroon"><ProblemText problem={problem} /></div>
+      ) : (
+        <ul className="divide-y divide-gray-100 rounded-sm border border-gray-200 text-sm">
+          {failed.map((f) => (
+            <li key={f._id} className="flex gap-3 px-4 py-2.5">
+              <AlertTriangle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-maroon" />
+              <span className="min-w-0">
+                <span className="font-semibold text-ink">{f.courseCode}</span>
+                <ul className="mt-0.5 space-y-0.5 text-muted">{f.reasons.map((r) => <li key={r}>{r}</li>)}</ul>
+              </span>
+            </li>
+          ))}
+          {notes.map((o) => (
+            <li key={o._id} className="flex gap-3 px-4 py-2.5">
+              <Info aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600" />
+              <span className="min-w-0">
+                <span className="font-semibold text-ink">{o.courseCode}</span>
+                <span className="mt-0.5 block text-muted">{o.note}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Dialog>
   );
 }
 
@@ -85,13 +118,13 @@ export default function CourseOfferingsPage() {
   const readOnly = Boolean(selectedTerm?.isEnded);
 
   const [feedback, setFeedback] = useState(() => (location.state?.flash ? { message: location.state.flash } : null));
-  const [problem, setProblem] = useState(null);
-  const [running, setRunning] = useState(null); // 'publish' | 'unpublish' | 'publishAll'
-  const [confirmAll, setConfirmAll] = useState(false);
+  const [running, setRunning] = useState(null); // 'publish' | 'unpublish' | 'publishAll' | 'unpublishAll'
+  const [confirmAll, setConfirmAll] = useState(null); // 'publish' | 'unpublish' while asking
+  const [bulkResult, setBulkResult] = useState(null); // { publish, feedback?, problem? } shown as a pop-up
   const [copying, setCopying] = useState(false);
   const [selection, setSelection] = useState({ termId: null, ids: new Set() });
 
-  // A message from the previous page (e.g. "CSEN 401 offering was deleted") is shown once.
+  // A message from the previous page (e.g. "CSEN 401 was deleted with its 6 classes") is shown once.
   useEffect(() => {
     if (location.state?.flash) navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
   }, [location, navigate]);
@@ -99,23 +132,35 @@ export default function CourseOfferingsPage() {
   const visible = new Set(offerings.map((o) => o._id));
   const selected = new Set(selection.termId === termId ? [...selection.ids].filter((id) => visible.has(id)) : []);
   const setSelected = (ids) => setSelection({ termId, ids });
-  const clearFeedback = () => { setFeedback(null); setProblem(null); };
+  const clearFeedback = () => setFeedback(null);
 
+  // Everything went through: a short status line. Anything refused, noted or failed: a pop-up.
   const runBulk = async (publish, ids) => {
     clearFeedback();
-    setRunning(ids ? (publish ? 'publish' : 'unpublish') : 'publishAll');
+    const action = publish ? 'publish' : 'unpublish';
+    setRunning(ids ? action : `${action}All`);
     try {
-      setFeedback(await courseOfferingApi.setPublishedForTerm(termId, publish, ids));
+      const result = await courseOfferingApi.setPublishedForTerm(termId, publish, ids);
+      const needsReading = result.failed?.length > 0 || (result.unpublished || []).some((o) => o.note);
+      if (needsReading) setBulkResult({ publish, feedback: result });
+      else setFeedback({ message: result.message });
       setSelected(new Set());
       list.reload();
     } catch (err) {
-      setProblem(toProblem(err, `Could not ${publish ? 'publish' : 'unpublish'} the offerings.`));
+      setBulkResult({ publish, problem: toProblem(err, `Could not ${action} the offerings.`) });
       list.reload();
     } finally {
       setRunning(null);
-      setConfirmAll(false);
+      setConfirmAll(null);
     }
   };
+
+  // Drafts filter: only publishing applies; Published filter: only unpublishing.
+  const canPublish = filters.status !== 'published';
+  const canUnpublish = filters.status !== 'draft';
+  let allAction = null;
+  if (filters.status === 'published') allAction = counts.published > 0 ? 'unpublish' : null;
+  else allAction = counts.draft > 0 ? 'publish' : null;
 
   const newTo = `/admin/offerings/new${termId ? `?term=${termId}` : ''}`;
   const termEmpty = hasResult && counts.all === 0 && !list.hasFilters;
@@ -211,17 +256,15 @@ export default function CourseOfferingsPage() {
       </FilterBar>
 
       {readOnly && <p className="text-muted">{selectedTerm.name} has ended, so its offerings are read-only.</p>}
-      {feedback && <Feedback feedback={feedback} onDismiss={setFeedback} />}
-      {problem && <div role="alert" className="max-w-prose text-maroon"><ProblemText problem={problem} /></div>}
+      {feedback && <TransientStatus message={feedback.message} onDismiss={setFeedback} />}
 
       {!termEmpty && (
         <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-6 gap-y-3">
           {selected.size > 0 ? (
+            // The count and "Clear selection" live at the top of the table card.
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-              <span className="text-sm font-semibold text-ink">{selected.size} selected</span>
-              <button type="button" onClick={() => runBulk(true, [...selected])} disabled={Boolean(running)} className={primaryButtonClass}>{running === 'publish' ? 'Publishing…' : 'Publish'}</button>
-              <button type="button" onClick={() => runBulk(false, [...selected])} disabled={Boolean(running)} className={secondaryButtonClass}>{running === 'unpublish' ? 'Unpublishing…' : 'Unpublish'}</button>
-              <button type="button" onClick={() => setSelected(new Set())} disabled={Boolean(running)} className={textLinkClass}>Clear selection</button>
+              {canPublish && <button type="button" onClick={() => runBulk(true, [...selected])} disabled={Boolean(running)} className={primaryButtonClass}>{running === 'publish' ? 'Publishing…' : `Publish ${selected.size}`}</button>}
+              {canUnpublish && <button type="button" onClick={() => runBulk(false, [...selected])} disabled={Boolean(running)} className={canPublish ? secondaryButtonClass : primaryButtonClass}>{running === 'unpublish' ? 'Unpublishing…' : `Unpublish ${selected.size}`}</button>}
             </div>
           ) : (
             <StatusFilter
@@ -235,9 +278,9 @@ export default function CourseOfferingsPage() {
               ]}
             />
           )}
-          {!readOnly && hasResult && counts.draft > 0 && selected.size === 0 && (
-            <button type="button" onClick={() => { clearFeedback(); setConfirmAll(true); }} disabled={Boolean(running)} className={textLinkClass}>
-              Publish all ready drafts<ArrowRight aria-hidden="true" className="h-4 w-4" />
+          {!readOnly && hasResult && allAction && selected.size === 0 && (
+            <button type="button" onClick={() => { clearFeedback(); setConfirmAll(allAction); }} disabled={Boolean(running)} className={textLinkClass}>
+              {allAction === 'publish' ? 'Publish all ready drafts' : `Unpublish all ${counts.published}`}<ArrowRight aria-hidden="true" className="h-4 w-4" />
             </button>
           )}
         </div>
@@ -246,16 +289,20 @@ export default function CourseOfferingsPage() {
       {body}
 
       <ConfirmDialog
-        open={confirmAll}
-        title={`Publish the drafts of ${selectedTerm?.name}?`}
-        confirmLabel="Publish drafts"
-        confirmVariant="primary"
-        loading={running === 'publishAll'}
-        onConfirm={() => runBulk(true)}
-        onCancel={() => setConfirmAll(false)}
+        open={Boolean(confirmAll)}
+        title={confirmAll === 'unpublish' ? `Unpublish every offering of ${selectedTerm?.name}?` : `Publish the drafts of ${selectedTerm?.name}?`}
+        confirmLabel={confirmAll === 'unpublish' ? 'Unpublish all' : 'Publish drafts'}
+        confirmVariant={confirmAll === 'unpublish' ? 'danger' : 'primary'}
+        loading={running === 'publishAll' || running === 'unpublishAll'}
+        onConfirm={() => runBulk(confirmAll === 'publish')}
+        onCancel={() => setConfirmAll(null)}
       >
-        Drafts that aren&apos;t ready stay drafts, and you&apos;ll see why.
+        {confirmAll === 'unpublish'
+          ? 'Every published offering of the term goes back to draft. Ones that can’t be unpublished stay published, and you’ll see why.'
+          : 'Drafts that aren’t ready stay drafts, and you’ll see why.'}
       </ConfirmDialog>
+
+      {bulkResult && <BulkResultDialog result={bulkResult} onClose={() => setBulkResult(null)} />}
 
       {copying && selectedTerm && (
         <DuplicateOfferingsDialog
