@@ -1,6 +1,6 @@
 @import '@fontsource/inter/latin-400.css';
 @import '@fontsource/inter/latin-600.css';
-@import '@fontsource/source-serif-4/latin-600.css';
+@import '../layout/Wordmark.css';
 
 .auth-shell {
   min-height: 100svh;
@@ -20,9 +20,6 @@
   border-bottom: 1px solid #dddcd7;
   color: #121752;
   font-size: .875rem;
-}
-.auth-wordmark {
-  font: 600 1.8rem/1 'Source Serif 4', Georgia, serif;
 }
 .auth-layout { flex: 1; display: grid; align-content: center; }
 .auth-form {

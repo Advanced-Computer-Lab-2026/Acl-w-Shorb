@@ -1,0 +1,7 @@
+@import '@fontsource/source-serif-4/latin-600.css';
+
+.app-wordmark {
+  color: #121752;
+  font: 600 1.8rem/1 'Source Serif 4', Georgia, serif;
+  white-space: nowrap;
+}

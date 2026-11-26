@@ -4,13 +4,14 @@ import { Menu } from 'lucide-react';
 import useAuth from '../../context/useAuth';
 import { ROLES } from '../../constants/roles';
 import NotificationInbox from './NotificationInbox';
+import './Wordmark.css';
 
 export default function TopNav({ menuOpen, menuButtonRef, onOpenMenu, unread, ringing, inboxOpen, onOpenInbox, onCloseInbox }) {
   const { user } = useAuth();
   const historyPath = user?.role === ROLES.STUDENT ? '/student/notifications' : '/notifications';
 
   return (
-    <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-gray-200 bg-white px-4 sm:px-6">
+    <header className="sticky top-0 z-20 flex min-h-[4.5rem] items-center gap-3 border-b border-[#dddcd7] bg-white px-4 sm:px-6">
       <button
         ref={menuButtonRef}
         type="button"
@@ -23,6 +24,7 @@ export default function TopNav({ menuOpen, menuButtonRef, onOpenMenu, unread, ri
         <Menu className="size-5" aria-hidden="true" />
       </button>
 
+      <span className="app-wordmark">GUC Compass</span>
       <NotificationInbox unread={unread} ringing={ringing} open={inboxOpen}
         onOpen={onOpenInbox} onClose={onCloseInbox} historyPath={historyPath} />
     </header>
