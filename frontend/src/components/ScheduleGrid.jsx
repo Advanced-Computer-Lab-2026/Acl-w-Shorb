@@ -1,34 +1,8 @@
 import { useState } from 'react';
 import Dialog from './ui/Dialog';
 import CourseDetailModal from './CourseDetailModal';
+import { DEFAULT_SCHEDULE_CONFIG, schedulePeriodForTime } from '../constants/schedulePeriods';
 import './ScheduleGrid.css';
-
-// Modular configuration for class periods by major.
-// eslint-disable-next-line react-refresh/only-export-components
-export const MAJOR_PERIOD_CONFIGS = {
-  engineering: {
-    id: 'engineering',
-    name: 'Engineering Major',
-    periods: [
-      { id: 'P1', title: '1st Period', startTime: '08:15', endTime: '09:45' },
-      { id: 'P2', title: '2nd Period', startTime: '10:00', endTime: '11:30' },
-      { id: 'P3', title: '3rd Period', startTime: '11:45', endTime: '13:15' },
-      { id: 'P4', title: '4th Period', startTime: '13:45', endTime: '15:15' },
-      { id: 'P5', title: '5th Period', startTime: '15:45', endTime: '17:15' },
-    ],
-  },
-  management: {
-    id: 'management',
-    name: 'Management Major',
-    periods: [
-      { id: 'P1', title: '1st Period', startTime: '08:30', endTime: '10:00' },
-      { id: 'P2', title: '2nd Period', startTime: '10:15', endTime: '11:45' },
-      { id: 'P3', title: '3rd Period', startTime: '12:00', endTime: '13:30' },
-      { id: 'P4', title: '4th Period', startTime: '14:00', endTime: '15:30' },
-      { id: 'P5', title: '5th Period', startTime: '15:45', endTime: '17:15' },
-    ],
-  },
-};
 
 // GUC teaches Saturday to Thursday.
 const DAYS_MAP = [
@@ -40,12 +14,6 @@ const DAYS_MAP = [
   { code: 'THU', label: 'Thursday' },
 ];
 
-const parseTimeToMinutes = (timeStr) => {
-  if (!timeStr) return 0;
-  const [h, m] = timeStr.split(':').map(Number);
-  return h * 60 + m;
-};
-
 export default function ScheduleGrid({
   events = [],
   scheduledEvents = events,
@@ -56,7 +24,7 @@ export default function ScheduleGrid({
   fitToWidth = false,
   simplifiedSlots = false,
   compact = false,
-  majorConfig = MAJOR_PERIOD_CONFIGS.engineering,
+  majorConfig = DEFAULT_SCHEDULE_CONFIG,
 }) {
   const [selectedEvent, setSelectedEvent] = useState(null);
   const { periods } = majorConfig;
@@ -65,12 +33,7 @@ export default function ScheduleGrid({
 
   // "SAT-P2": the day and period a class falls in, or null when it fits no period.
   const slotKey = (event) => {
-    const eventStart = parseTimeToMinutes(event.startTime);
-    const period = periods.find(({ startTime, endTime }) => {
-      const periodStart = parseTimeToMinutes(startTime);
-      return Math.abs(eventStart - periodStart) <= 15
-        || (eventStart >= periodStart && eventStart < parseTimeToMinutes(endTime));
-    });
+    const period = schedulePeriodForTime(event.startTime, periods);
     return period ? `${event.day}-${period.id}` : null;
   };
   // Taken periods come from the whole schedule, so a class hidden by a filter never leaves its period "Free".

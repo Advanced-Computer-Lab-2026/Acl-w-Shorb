@@ -261,6 +261,7 @@ export async function buildWorkflowDashboard({ termId } = {}) {
       major: student.major,
       currentSemester: student.currentSemester,
       assignedAdvisor: student.assignedAdvisor,
+      hasSchedule: Boolean(schedule),
       workflowStatus: useRequestBlocker ? context.statusOverride : workflow.status,
       blockingStep: useRequestBlocker ? context.blockingStep : workflow.blockingStep,
       awaitingRole: useRequestBlocker ? context.awaitingRole

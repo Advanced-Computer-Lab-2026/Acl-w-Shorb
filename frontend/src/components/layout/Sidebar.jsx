@@ -2,88 +2,11 @@
 // Full-height navy rail on desktop that expands over the page when clicked; a drawer on phones.
 // The signed-in user and Log out sit at the bottom (there is no top bar).
 import { NavLink } from 'react-router-dom';
-import { GraduationCap, BookOpen, ChevronDown, ChevronUp, Loader2 } from 'lucide-react';
+import { GraduationCap } from 'lucide-react';
 import useAuth from '../../context/useAuth';
 import { navLinksFor } from '../../constants/navigation';
-import { courseApi } from '../../api/courseApi';
-import { useState, useEffect } from 'react';
-import { ROLES, ROLE_LABELS } from '../../constants/roles';
+import { PROFILE_ROLES, ROLE_LABELS } from '../../constants/roles';
 import LogoutButton from './LogoutButton';
-
-function RegisteredCoursesSection({ userId, collapsed, onNavigate }) {
-  const [isOpen, setIsOpen] = useState(false);
-  const [data, setData] = useState({ courses: [], totalCreditHours: 0 });
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
-
-  useEffect(() => {
-    if (isOpen && userId) {
-      courseApi.getCurrentCourses(userId)
-        .then(res => {
-          setData(res);
-          setError(null);
-        })
-        .catch(err => {
-          setError('Failed to load courses');
-          console.error(err);
-        })
-        .finally(() => setLoading(false));
-    }
-  }, [isOpen, userId]);
-
-  return (
-    <div className="mt-4 pt-4 border-t border-indigo-800">
-      <button
-        onClick={() => setIsOpen(!isOpen)}
-        className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 text-indigo-200 hover:bg-white/5 hover:text-white ${collapsed ? 'lg:justify-center lg:px-2' : ''}`}
-      >
-        <BookOpen className="w-5 h-5" />
-        <span className={collapsed ? 'lg:sr-only' : ''}>Registered Courses</span>
-        {!collapsed && (
-          <span className="ml-auto">
-            {isOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-          </span>
-        )}
-      </button>
-
-      {isOpen && !collapsed && (
-        <div className="mt-2 space-y-1 px-3">
-          {loading ? (
-            <div className="flex items-center gap-2 py-2 text-xs text-indigo-300">
-              <Loader2 className="w-3 h-3 animate-spin" />
-              <span>Loading...</span>
-            </div>
-          ) : error ? (
-            <div className="py-2 text-xs text-red-300">{error}</div>
-          ) : (
-            <>
-              <div className="px-3 py-1 text-[10px] uppercase tracking-wider text-indigo-400 font-bold">
-                Total Credits: {data.totalCreditHours}
-              </div>
-              <div className="space-y-1">
-                {data.courses.map((course) => (
-                  <NavLink
-                    key={course._id}
-                    to={`/courses/${course.term}/${course.course}`}
-                    onClick={onNavigate}
-                    className={({ isActive }) => `flex items-center gap-3 rounded-lg px-3 py-2 text-xs transition-colors ${
-                      isActive ? 'bg-white/10 text-white' : 'text-indigo-300 hover:bg-white/5 hover:text-white'
-                    }`}
-                  >
-                    {course.courseCode}
-                  </NavLink>
-                ))}
-                {data.courses.length === 0 && (
-                  <div className="px-3 py-2 text-xs text-indigo-400 italic">No courses registered</div>
-                )}
-              </div>
-            </>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
 
 // "Dr. Tarek Samir" -> "TS" (titles like Dr./Eng. are skipped).
 const initials = (name = '') => name.split(/\s+/).filter((w) => w && !/^(dr|eng|prof)\.?$/i.test(w)).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
@@ -91,6 +14,18 @@ const initials = (name = '') => name.split(/\s+/).filter((w) => w && !/^(dr|eng|
 function SidebarContent({ onNavigate, collapsed }) {
   const { user } = useAuth();
   const links = navLinksFor(user).filter((link) => !link.to.endsWith('/notifications'));
+  const accountClass = `flex min-w-0 flex-1 items-center gap-3 p-1.5 ${collapsed ? 'lg:flex-none' : ''}`;
+  const account = (
+    <>
+      <span className="grid size-9 shrink-0 place-items-center rounded-full bg-indigo-500 text-xs font-bold text-white" aria-hidden="true">
+        {initials(user?.fullName)}
+      </span>
+      <span className={collapsed ? 'min-w-0 lg:sr-only' : 'min-w-0'}>
+        <span className="block truncate text-sm font-semibold text-white">{user?.fullName}</span>
+        <span className="block text-xs text-indigo-200">{ROLE_LABELS[user?.role]}</span>
+      </span>
+    </>
+  );
 
   return (
     <>
@@ -98,7 +33,7 @@ function SidebarContent({ onNavigate, collapsed }) {
         <div className="grid size-9 shrink-0 place-items-center bg-white/10">
           <GraduationCap className="h-5 w-5 text-white" />
         </div>
-        <span className={`font-serif text-xl font-semibold text-white ${collapsed ? 'lg:hidden' : ''}`}>GUC Portal</span>
+        <span className={`font-serif text-xl font-semibold text-white ${collapsed ? 'lg:sr-only' : ''}`}>GUC Compass</span>
       </div>
 
       <nav className="py-3" aria-label="Main">
@@ -119,28 +54,19 @@ function SidebarContent({ onNavigate, collapsed }) {
             <span className={collapsed ? 'lg:sr-only' : ''}>{label}</span>
           </NavLink>
         ))}
-
-        {user?.role === ROLES.STUDENT && (
-          <RegisteredCoursesSection userId={user._id} collapsed={collapsed} onNavigate={onNavigate} />
-        )}
       </nav>
 
       <div className={`mt-auto flex items-center gap-2 border-t border-white/10 px-3 py-3 ${collapsed ? 'lg:flex-col lg:px-2' : ''}`}>
-        {/* The left side (avatar + name) opens the profile; only the icon on the right logs out. */}
-        <NavLink
-          to="/profile"
-          onClick={onNavigate}
-          title={collapsed ? `${user?.fullName} · open profile` : 'Open profile'}
-          className={({ isActive }) => `flex min-w-0 flex-1 items-center gap-3 p-1.5 transition-colors hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 ${collapsed ? 'lg:flex-none' : ''} ${isActive ? 'bg-white/10' : ''}`}
-        >
-          <span className="grid size-9 shrink-0 place-items-center rounded-full bg-indigo-500 text-xs font-bold text-white">
-            {initials(user?.fullName)}
-          </span>
-          <span className={`min-w-0 ${collapsed ? 'lg:hidden' : ''}`}>
-            <span className="block truncate text-sm font-semibold text-white">{user?.fullName}</span>
-            <span className="block text-xs text-indigo-200">{ROLE_LABELS[user?.role]}</span>
-          </span>
-        </NavLink>
+        {PROFILE_ROLES.includes(user?.role) ? (
+          <NavLink
+            to="/profile"
+            onClick={onNavigate}
+            title={collapsed ? `${user?.fullName} · open profile` : 'Open profile'}
+            className={({ isActive }) => `${accountClass} transition-colors hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 ${isActive ? 'bg-white/10' : ''}`}
+          >
+            {account}
+          </NavLink>
+        ) : <div className={accountClass}>{account}</div>}
         <LogoutButton tone="dark" />
       </div>
     </>

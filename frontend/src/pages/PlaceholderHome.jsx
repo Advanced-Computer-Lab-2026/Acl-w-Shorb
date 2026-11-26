@@ -1,6 +1,4 @@
-// Home page for Advisors (/advisor) and the fallback for unknown Coordinator paths. Advisors get the full
-// dashboard (components/advisor/AdvisorDashboard); everyone else gets their profile facts, unread messages
-// (Req 5) and their upcoming slot.
+// Fallback home with profile facts, unread messages (Req 5), and the upcoming slot.
 import { useEffect, useState } from 'react';
 import { ArrowLeft, ArrowRight, CheckCircle2, Clock3, MapPin, RefreshCw } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -8,7 +6,6 @@ import useAuth from '../context/useAuth';
 import { ROLE_LABELS, ROLES, homeFor } from '../constants/roles';
 import { STUDENT_TYPES } from '../constants/student';
 import AdvisorCard from '../components/AdvisorCard';
-import AdvisorDashboard from '../components/advisor/AdvisorDashboard';
 import Alert from '../components/ui/Alert';
 import { textLinkClass } from '../components/ui/oxford';
 import { listMyNotifications } from '../api/notificationApi';
@@ -49,11 +46,6 @@ function formatSlotDay(slot) {
 
 const sectionTitle = 'font-serif text-2xl font-semibold leading-tight text-ink';
 const inlineLink = textLinkClass.replace('min-h-11 ', '');
-
-function greeting(now = new Date()) {
-  const hour = now.getHours();
-  return hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
-}
 
 function SectionLoading({ children }) {
   return (
@@ -174,10 +166,10 @@ function UpcomingSlot({ isStudent }) {
 }
 
 // Profile facts as a quiet label/value row (ID, type, faculty, title, department …).
-function ProfileFacts({ rows, inline = false }) {
+function ProfileFacts({ rows }) {
   if (rows.length === 0) return null;
   return (
-    <dl className={inline ? 'contents' : 'flex flex-wrap gap-x-10 gap-y-2'}>
+    <dl className="flex flex-wrap gap-x-10 gap-y-2">
       {rows.map(({ label, value }) => (
         <div key={label} className="min-w-0">
           <dt className="text-sm text-muted">{label}</dt>
@@ -193,7 +185,6 @@ export default function PlaceholderHome() {
   const name = user?.fullName || 'Name unavailable';
   const role = ROLE_LABELS[user?.role] || 'User';
   const isStudent = user?.role === ROLES.STUDENT;
-  const isAdvisor = user?.role === ROLES.ADVISOR;
   const isAdministrator = user?.role === ROLES.ADMINISTRATOR;
 
   const rows = [
@@ -220,17 +211,6 @@ export default function PlaceholderHome() {
       <UpcomingSlot isStudent={isStudent} />
     </>
   );
-
-  if (isAdvisor && user?.id) {
-    // The greeting keeps the name and role; title and department sit with the term facts.
-    const header = (
-      <div>
-        <h1 className="font-serif text-4xl font-semibold text-ink">Dashboard</h1>
-        <p className="mt-1 text-base text-muted">{greeting()}, <span className="font-semibold text-ink">{name}</span> · {role}</p>
-      </div>
-    );
-    return <AdvisorDashboard user={user} header={header} facts={<ProfileFacts rows={rows} inline />} aside={aside} />;
-  }
 
   // Any other role (e.g. a Coordinator on an unknown /coordinator/... path): profile, messages, next slot.
   const home = homeFor(user);

@@ -54,9 +54,10 @@ test('dashboard shows swap participants, completed settlements, and live process
   };
   const blocked = { ...ready, _id: 'blocked-schedule', student: 'blocked', items: [] };
   const processed = { _id: 'processed-schedule', student: 'processed', state: 'processed' };
+  const assigned = { _id: 'assigned-schedule', student: 'requester', state: 'processed' };
   t.mock.method(AcademicTerm, 'findOne', () => query({ _id: 'term' }));
   t.mock.method(Student, 'find', () => query(students));
-  t.mock.method(Schedule, 'find', (filter) => query(filter._id ? [ready, blocked] : [processed, ready, blocked]));
+  t.mock.method(Schedule, 'find', (filter) => query(filter._id ? [ready, blocked] : [processed, ready, blocked, assigned]));
   t.mock.method(SwapRequest, 'find', () => query([
     { _id: 'new-swap', requester: 'requester', status: 'open' },
     { _id: 'old-swap', requester: 'requester', completedBy: 'partner', status: 'completed' },
@@ -75,6 +76,8 @@ test('dashboard shows swap participants, completed settlements, and live process
   const dashboard = await buildWorkflowDashboard();
   const [requester, partner, processedRow, readyRow, blockedRow, newRow, expiredRow] = dashboard.data;
   assert.equal(dashboard.count, students.length);
+  assert.equal(requester.hasSchedule, true);
+  assert.equal(expiredRow.hasSchedule, false);
   assert.deepEqual(requester.requests.map((request) => request.status), ['open', 'completed']);
   assert.equal(requester.requestsAwaitingAction[0].awaitingRole, 'swap_partner');
   assert.equal(partner.requests[0].status, 'completed');

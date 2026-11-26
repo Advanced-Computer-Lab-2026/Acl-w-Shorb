@@ -19,14 +19,14 @@ import {
 import {
   controlClass, fieldLabelClass, primaryButtonClass, secondaryButtonClass, textLinkClass,
 } from '../../ui/oxford';
-import { MAJOR_PERIOD_CONFIGS } from '../../ScheduleGrid';
+import { DEFAULT_SCHEDULE_CONFIG } from '../../../constants/schedulePeriods';
 
 // Must match TEACHING_HOURS in the backend: the timetable grid only draws 08:15-17:15.
 const TEACHING_DAY = Object.freeze({ start: '08:15', end: '17:15' });
 
 // The periods the timetable grid draws; picking one fills both times.
 const ORDINALS = ['1st', '2nd', '3rd', '4th', '5th'];
-const PERIODS = MAJOR_PERIOD_CONFIGS.engineering.periods.map((p, i) => ({
+const PERIODS = DEFAULT_SCHEDULE_CONFIG.periods.map((p, i) => ({
   value: p.id, label: `${ORDINALS[i] ?? `${i + 1}th`} period, ${p.startTime}–${p.endTime}`, startTime: p.startTime, endTime: p.endTime,
 }));
 const CUSTOM = 'custom';

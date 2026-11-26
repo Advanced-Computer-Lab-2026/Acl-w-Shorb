@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { userApi } from '../../api/userApi';
 import { extraHoursApi } from '../../api/extraHoursApi';
 import useExtraHours from '../../hooks/useExtraHours';
@@ -91,7 +91,7 @@ export default function ExtraHoursNewPage() {
   }
   return <PageShell title="Request extra credit hours" backTo="/extra-hours" backLabel="Back to requests">
     {studentId ? <>
-      <button type="button" onClick={() => setParams({})} className={textLinkClass}>Choose a different student</button>
+      <Link to="/students" className={textLinkClass}>Choose a different student</Link>
       <RequestForm key={studentId} studentId={studentId} />
     </> : <section className="space-y-5" aria-labelledby="choose-student">
       <h2 id="choose-student" className="font-serif text-2xl font-semibold text-ink">Choose an advising student</h2>
