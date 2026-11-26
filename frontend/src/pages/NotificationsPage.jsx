@@ -1,12 +1,10 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
-import { ArrowLeft, ArrowRight, Bell, Check, CheckCheck, CircleAlert, Loader2, Mail, RefreshCw, Search, Settings, Volume2, VolumeX, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowLeft, ArrowRight, CircleAlert, Ellipsis, Loader2, Search, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { listMyNotifications, markAllNotificationsRead, markNotificationRead, markNotificationUnread, getUnreadNotificationCount } from '../api/notificationApi';
 import useAuth from '../context/useAuth';
 import { homeFor } from '../constants/roles';
 import errorMessage from '../utils/errorMessage';
-import { isNotificationSoundEnabled, setNotificationSoundEnabled, subscribeNotificationSound, prepareNotificationAudio, playNotificationSound } from '../utils/notificationSound';
-import { areNotificationPopupsEnabled, setNotificationPopupsEnabled, subscribeNotificationPopups } from '../utils/notificationPopups';
 import './RecordView.css';
 import './NotificationsPage.css';
 
@@ -32,14 +30,32 @@ function groupByDate(notifications) {
   return [...groups.values()];
 }
 
-function NotificationItem({ notification, onRead, onUnread, busy }) {
+function NotificationItem({ notification, onRead, onChangeRead, busy }) {
   const unread = !notification.isRead;
   const link = typeof notification.link === 'string' && /^\/(?![\\/])/.test(notification.link) ? notification.link : '';
   const date = new Date(notification.createdAt);
-  const MarkIcon = unread ? Check : Mail;
+  const [actionsOpen, setActionsOpen] = useState(false);
+  const actionsRef = useRef(null);
+  const triggerRef = useRef(null);
+  const actionRef = useRef(null);
+
+  useEffect(() => {
+    if (!actionsOpen) return;
+    actionRef.current.focus();
+    const dismissOutside = (event) => {
+      if (!actionsRef.current?.contains(event.target)) setActionsOpen(false);
+    };
+    document.addEventListener('pointerdown', dismissOutside);
+    return () => document.removeEventListener('pointerdown', dismissOutside);
+  }, [actionsOpen]);
+
+  const closeActions = () => {
+    setActionsOpen(false);
+    triggerRef.current.focus();
+  };
+
   return <article className={`notification-chronology-item${unread ? ' is-unread' : ''}`}>
     <time dateTime={notification.createdAt}>{Number.isFinite(date.getTime()) ? clock.format(date) : '—'}</time>
-    <span className="notification-chronology-dot" aria-hidden="true" />
     <div className="notification-chronology-body">
       <h3>{notification.title}{unread && <span className="sr-only"> (Unread)</span>}</h3>
       {notification.message && <p>{notification.message}</p>}
@@ -51,29 +67,54 @@ function NotificationItem({ notification, onRead, onUnread, busy }) {
         {notification.actionRequired && <span className="notification-chronology-required"><CircleAlert size={13} aria-hidden="true" /> Action required</span>}
       </div>}
     </div>
-    <button type="button" onClick={() => unread ? onRead(notification.id) : onUnread(notification.id)} disabled={busy}
-      aria-label={`Mark as ${unread ? 'read' : 'unread'}: ${notification.title}`}
-      title={unread ? 'Mark as read' : 'Mark as unread'} className="notification-page-icon">
-      <MarkIcon size={18} aria-hidden="true" />
-    </button>
+    {unread && <span className="notification-chronology-dot" aria-hidden="true" />}
+    <div className="notification-chronology-actions" ref={actionsRef}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setActionsOpen(false);
+      }}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && actionsOpen) {
+          event.preventDefault();
+          closeActions();
+        }
+      }}>
+      <button type="button" className="notification-page-icon" ref={triggerRef}
+        aria-label={`Actions for ${notification.title}`} aria-expanded={actionsOpen} aria-disabled={busy}
+        onClick={() => { if (!busy) setActionsOpen(!actionsOpen); }}>
+        <Ellipsis size={18} aria-hidden="true" />
+      </button>
+      {actionsOpen && <div className="notification-chronology-popover">
+        <button type="button" ref={actionRef} disabled={busy} onClick={() => {
+          closeActions();
+          void onChangeRead(notification.id, unread, triggerRef.current);
+        }}>
+          {unread ? 'Mark as read' : 'Mark as unread'}
+        </button>
+      </div>}
+    </div>
   </article>;
 }
 export default function NotificationsPage() {
   const { user } = useAuth();
-  const soundEnabled = useSyncExternalStore(subscribeNotificationSound, () => isNotificationSoundEnabled(user?._id), () => false);
-  const popupsEnabled = useSyncExternalStore(subscribeNotificationPopups, () => areNotificationPopupsEnabled(user?._id), () => false);
-  const [soundError, setSoundError] = useState('');
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [activeFilter, setActiveFilter] = useState('all');
+  const [unreadOnly, setUnreadOnly] = useState(false);
+  const [actionRequiredOnly, setActionRequiredOnly] = useState(false);
   const [search, setSearch] = useState('');
-  const unreadOnly = activeFilter === 'unread';
-  const actionRequiredOnly = activeFilter === 'action';
   const [unreadCount, setUnreadCount] = useState(0);
   const [cursor, setCursor] = useState(null);
   const [busy, setBusy] = useState(false);
   const [refresh, setRefresh] = useState(0);
+  const unreadFilterRef = useRef(null);
+  const pendingFocus = useRef(null);
+
+  useEffect(() => {
+    if (busy || !pendingFocus.current) return;
+    const trigger = pendingFocus.current;
+    pendingFocus.current = null;
+    if (!trigger.isConnected && document.activeElement === document.body) unreadFilterRef.current?.focus();
+  }, [busy]);
 
   useEffect(() => {
     let active = true;
@@ -125,9 +166,8 @@ export default function NotificationsPage() {
   }, [visibleIds, busy, loading, actionRequiredOnly]);
 
   const reload = () => { setError(''); setLoading(true); setRefresh((value) => value + 1); };
-  const filter = (value) => {
-    if (value === activeFilter) return;
-    setError(''); setNotifications([]); setCursor(null); setLoading(true); setActiveFilter(value);
+  const changeFilter = (setter, checked) => {
+    setError(''); setNotifications([]); setCursor(null); setLoading(true); setter(checked);
   };
   const changeSearch = (value) => {
     setError(''); setNotifications([]); setCursor(null); setLoading(true); setSearch(value);
@@ -141,10 +181,11 @@ export default function NotificationsPage() {
     } catch (err) { setError(errorMessage(err, 'Could not load older notifications.')); }
     finally { setBusy(false); }
   };
-  const handleReadState = async (id, read) => {
+  const handleReadState = async (id, read, trigger) => {
     setBusy(true); setError('');
     try {
       const updated = await (read ? markNotificationRead(id) : markNotificationUnread(id));
+      if (trigger && document.activeElement === trigger) pendingFocus.current = trigger;
       setNotifications((items) => items.map((item) => item.id === id ? { ...item, ...updated } : item)
         .filter((item) => (!unreadOnly || !item.isRead) && (!actionRequiredOnly || item.actionRequired)));
       setUnreadCount((value) => Math.max(0, value + (read ? -1 : 1)));
@@ -153,33 +194,21 @@ export default function NotificationsPage() {
     finally { setBusy(false); }
   };
   const handleMarkRead = (id) => handleReadState(id, true);
-  const handleMarkUnread = (id) => handleReadState(id, false);
   const handleMarkAllRead = async () => {
     setBusy(true); setError('');
     try { await markAllNotificationsRead(); reload(); }
     catch (err) { setError(errorMessage(err, 'Could not mark notifications as read.')); }
     finally { setBusy(false); }
   };
-  const toggleSound = async () => {
-    setSoundError('');
-    setNotificationSoundEnabled(user._id, !soundEnabled);
-    if (!soundEnabled) {
-      const ready = await prepareNotificationAudio();
-      if (ready && isNotificationSoundEnabled(user._id)) playNotificationSound(user._id);
-      else if (isNotificationSoundEnabled(user._id)) setSoundError('Sound could not play. Check your browser or tab audio settings, then try again.');
-    }
-  };
-
   const groups = groupByDate(notifications);
   return <article className="record-view notification-page">
     <Link className="notification-page-link notification-page-back" to={homeFor(user)}><ArrowLeft size={16} aria-hidden="true" /> Back to home</Link>
     <header className="notification-page-header">
       <div>
         <h1 className="record-title">Notifications</h1>
-        <p className="record-muted">Updates and requests relevant to you.</p>
       </div>
-      <button type="button" className="notification-page-primary" onClick={handleMarkAllRead} disabled={busy || loading || unreadCount === 0}>
-        <CheckCheck size={16} aria-hidden="true" /> Mark all read
+      <button type="button" className="notification-page-link notification-page-mark-all" onClick={handleMarkAllRead} disabled={busy || loading || unreadCount === 0}>
+        Mark all as read
       </button>
     </header>
 
@@ -192,39 +221,14 @@ export default function NotificationsPage() {
         {search && <button type="button" className="notification-page-icon" onClick={() => changeSearch('')}
           disabled={busy} aria-label="Clear search"><X size={17} aria-hidden="true" /></button>}
       </div>
-      <div className="notification-page-controls">
-        <details className="notification-page-prefs" onKeyDown={(event) => {
-          if (event.key === 'Escape' && event.currentTarget.open) {
-            event.preventDefault();
-            event.currentTarget.open = false;
-            event.currentTarget.querySelector('summary').focus();
-          }
-        }}>
-          <summary className="notification-page-outline"><Settings size={16} aria-hidden="true" /> Preferences</summary>
-          <div>
-            <h2>Notification preferences</h2>
-            <button type="button" onClick={() => setNotificationPopupsEnabled(user._id, !popupsEnabled)}
-              aria-pressed={popupsEnabled} aria-label="Notification popups">
-              <Bell size={16} aria-hidden="true" /> Popups <strong>{popupsEnabled ? 'On' : 'Off'}</strong>
-            </button>
-            <button type="button" onClick={toggleSound} aria-pressed={soundEnabled} aria-label="Notification sound">
-              {soundEnabled ? <Volume2 size={16} aria-hidden="true" /> : <VolumeX size={16} aria-hidden="true" />}
-              Sound <strong>{soundEnabled ? 'On' : 'Off'}</strong>
-            </button>
-          </div>
-        </details>
-        <button type="button" className="notification-page-icon" onClick={reload} disabled={busy || loading}
-          aria-label="Refresh notifications" title="Refresh notifications"><RefreshCw size={18} aria-hidden="true" /></button>
-      </div>
     </div>
-    {soundError && <p role="status" className="record-error">{soundError}</p>}
 
     <div className="notification-page-tabs">
       <div role="group" aria-label="Filter notifications">
-        {[['all', 'All'], ['unread', 'Unread'], ['action', 'Action required']].map(([value, label]) => (
-          <button key={value} type="button" aria-pressed={activeFilter === value} disabled={busy}
-            onClick={() => filter(value)}>{label}</button>
-        ))}
+        <label><input type="checkbox" ref={unreadFilterRef} checked={unreadOnly} disabled={busy}
+          onChange={(event) => changeFilter(setUnreadOnly, event.target.checked)} /> Unread</label>
+        <label><input type="checkbox" checked={actionRequiredOnly} disabled={busy}
+          onChange={(event) => changeFilter(setActionRequiredOnly, event.target.checked)} /> Action required</label>
       </div>
       {unreadCount > 0 && <p>{unreadCount} unread</p>}
     </div>
@@ -232,18 +236,17 @@ export default function NotificationsPage() {
     {error && <p role="alert" className="record-error">{error} <button type="button" onClick={reload}
       disabled={busy || loading} className="notification-page-link">Retry</button></p>}
     {loading && <p role="status" className="notification-page-loading"><Loader2 size={16} className="animate-spin" aria-hidden="true" /> Loading notifications…</p>}
-    {!loading && !error && !notifications.length && <div className="notification-page-empty">
-      <h2 className="record-heading">{search.trim() ? 'No matching notifications' : actionRequiredOnly ? 'No actions required' : unreadOnly ? 'No unread notifications' : 'No notifications yet'}</h2>
+    {!loading && !error && !notifications.length && !cursor && <div className="notification-page-empty">
+      <h2 className="record-heading">{search.trim() ? 'No matching notifications' : unreadOnly && actionRequiredOnly ? 'No unread notifications requiring action' : actionRequiredOnly ? 'No actions required' : unreadOnly ? 'No unread notifications' : 'No notifications yet'}</h2>
     </div>}
     {groups.length > 0 && <div className="notification-chronology">
       {groups.map(({ key, title, items }) => <section key={key} aria-label={title}>
         <h2 className="record-heading">{title}</h2>
         {items.map((notification) => <NotificationItem key={notification.id} notification={notification}
-          onRead={handleMarkRead} onUnread={handleMarkUnread} busy={busy || loading} />)}
+          onRead={handleMarkRead} onChangeRead={handleReadState} busy={busy || loading} />)}
       </section>)}
     </div>}
-    {groups.length > 0 && !loading && <footer className="notification-page-footer">
-      <p>Showing {notifications.length} notification{notifications.length === 1 ? '' : 's'}</p>
+    {(groups.length > 0 || cursor) && !loading && <footer className="notification-page-footer">
       {cursor ? <button type="button" onClick={loadMore} disabled={busy} className="notification-page-outline">
         {busy ? 'Working…' : 'Load older notifications'}
       </button> : <span>End of notifications</span>}
