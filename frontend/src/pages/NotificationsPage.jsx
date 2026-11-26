@@ -1,10 +1,11 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { Bell, CheckCheck, Loader2, Mail, MailOpen, RefreshCw, Search, Volume2, VolumeX, X } from 'lucide-react';
+import { Bell, CheckCheck, Mail, MailOpen, RefreshCw, Search, Volume2, VolumeX, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { listMyNotifications, markAllNotificationsRead, markNotificationRead, markNotificationUnread, getUnreadNotificationCount } from '../api/notificationApi';
 import PageShell from '../components/PageShell';
 import useAuth from '../context/useAuth';
 import { homeFor } from '../constants/roles';
+import { controlClass, primaryButtonClass, secondaryButtonClass, textLinkClass } from '../components/ui/oxford';
 import errorMessage from '../utils/errorMessage';
 import { isNotificationSoundEnabled, setNotificationSoundEnabled, subscribeNotificationSound, prepareNotificationAudio, playNotificationSound } from '../utils/notificationSound';
 import { areNotificationPopupsEnabled, setNotificationPopupsEnabled, subscribeNotificationPopups } from '../utils/notificationPopups';
@@ -22,26 +23,28 @@ function dayGroup(value) {
 function NotificationItem({ notification, onRead, onUnread, busy }) {
   const unread = !notification.isRead;
   const link = typeof notification.link === 'string' && notification.link.startsWith('/') && !notification.link.startsWith('//') ? notification.link : '';
-  const tone = notification.tone === 'warning' ? 'text-amber-800' : notification.tone === 'error' ? 'text-red-700' : 'text-gray-900';
-  return <article className={`border-b border-gray-200 px-5 py-4 ${notification.actionRequired ? 'bg-yellow-50' : unread ? 'bg-indigo-50/60' : 'bg-white'}`}>
-    <div className="flex items-start justify-between gap-4">
-      <div className="min-w-0 space-y-2">
-        <div className="flex items-center gap-2">
-          <h3 className={`font-semibold ${tone}`}>{notification.title}</h3>
-          {unread && <span className="text-xs font-semibold text-indigo-700">Unread</span>}
-          {notification.actionRequired && <span className="text-xs font-semibold text-yellow-800">Action required</span>}
+  const tone = notification.tone === 'warning' ? 'text-amber-800' : notification.tone === 'error' ? 'text-maroon' : 'text-ink';
+  // Unread = a navy bar on the left edge plus the word "Unread"; action required = maroon text (never colour alone).
+  return <article className={`relative border-b border-rule py-4 pl-5 pr-1 ${unread ? 'bg-white' : ''}`}>
+    {unread && <span aria-hidden="true" className="absolute inset-y-0 left-0 w-1 bg-indigo-600" />}
+    <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
+      <div className="min-w-0 space-y-1.5">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <h3 className={`${unread ? 'font-semibold' : 'font-medium'} ${tone}`}>{notification.title}</h3>
+          {unread && <span className="text-sm font-semibold text-indigo-600">Unread</span>}
+          {notification.actionRequired && <span className="text-sm font-semibold text-maroon">Action required</span>}
         </div>
-        <p className="whitespace-pre-wrap break-words text-sm text-gray-600">{notification.message}</p>
-        <time className="block text-xs text-gray-500" dateTime={notification.createdAt}>
+        <p className="whitespace-pre-wrap break-words text-[15px] text-ink">{notification.message}</p>
+        <time className="block text-sm tabular-nums text-muted" dateTime={notification.createdAt}>
           {new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(notification.createdAt))}
         </time>
-        {link && <Link className="inline-block text-sm font-semibold text-indigo-700 hover:underline focus-visible:outline focus-visible:outline-2" to={link}
+        {link && <Link className={textLinkClass} to={link}
           onClick={() => { if (unread && !busy) void onRead(notification.id); }}>{notification.actionLabel || 'View details'}</Link>}
       </div>
       <button type="button" onClick={() => unread ? onRead(notification.id) : onUnread(notification.id)} disabled={busy}
         aria-label={`Mark as ${unread ? 'read' : 'unread'}: ${notification.title}`}
-        className="inline-flex shrink-0 items-center gap-2 rounded-xl border border-indigo-200 bg-white px-3 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-50 focus-visible:outline focus-visible:outline-2 disabled:opacity-60">
-        {unread ? <MailOpen className="h-4 w-4" /> : <Mail className="h-4 w-4" />}<span className="whitespace-nowrap">Mark {unread ? 'read' : 'unread'}</span>
+        className={`${secondaryButtonClass} shrink-0 self-start`}>
+        {unread ? <MailOpen className="h-4 w-4" aria-hidden="true" /> : <Mail className="h-4 w-4" aria-hidden="true" />}<span className="whitespace-nowrap">Mark {unread ? 'read' : 'unread'}</span>
       </button>
     </div>
   </article>;
@@ -163,25 +166,25 @@ export default function NotificationsPage() {
     actions={<>
       <button type="button" onClick={() => setNotificationPopupsEnabled(user._id, !popupsEnabled)} aria-pressed={popupsEnabled}
         aria-label="Notification popups" title="Turn notification popups on or off for this account in this browser"
-        className="inline-flex items-center gap-2 rounded-xl border border-gray-200 px-4 py-2 text-sm font-medium focus-visible:outline focus-visible:outline-2">
-        <Bell className="h-4 w-4" />Popups {popupsEnabled ? 'on' : 'off'}
+        className={secondaryButtonClass}>
+        <Bell className="h-4 w-4" aria-hidden="true" />Popups {popupsEnabled ? 'on' : 'off'}
       </button>
       <button type="button" onClick={toggleSound} aria-pressed={soundEnabled} aria-label="Notification sound" title="Turn notification sound on or off for this account in this browser"
-        className="inline-flex items-center gap-2 rounded-xl border border-gray-200 px-4 py-2 text-sm font-medium focus-visible:outline focus-visible:outline-2">
+        className={secondaryButtonClass}>
         {soundEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}Sound {soundEnabled ? 'on' : 'off'}
       </button>
-      <button type="button" onClick={reload} disabled={busy || loading} className="inline-flex items-center gap-2 rounded-xl border border-gray-200 px-4 py-2 text-sm font-medium disabled:opacity-60"><RefreshCw className="h-4 w-4" />Refresh</button>
-      <button type="button" onClick={handleMarkAllRead} disabled={busy || loading || unreadCount === 0} className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"><CheckCheck className="h-4 w-4" />Mark all read</button>
+      <button type="button" onClick={reload} disabled={busy || loading} className={secondaryButtonClass}><RefreshCw className="h-4 w-4" />Refresh</button>
+      <button type="button" onClick={handleMarkAllRead} disabled={busy || loading || unreadCount === 0} className={primaryButtonClass}><CheckCheck className="h-4 w-4" />Mark all read</button>
     </>}>
-    {soundError && <p role="status" className="text-sm text-amber-800">{soundError}</p>}
+    {soundError && <p role="status" className="font-semibold text-amber-800">{soundError}</p>}
     <div className="relative max-w-xl">
       <label htmlFor="notification-search" className="sr-only">Search notifications</label>
-      <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-3 h-5 w-5 text-gray-500" />
+      <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-3.5 h-5 w-5 text-muted" />
       <input id="notification-search" type="search" value={search} maxLength={200} disabled={busy}
         onChange={(event) => changeSearch(event.target.value)} placeholder="Search notifications"
-        className="w-full rounded-xl border border-gray-300 bg-white py-2.5 pl-10 pr-12 text-sm text-gray-900 placeholder:text-gray-500 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:opacity-60 [&::-webkit-search-cancel-button]:appearance-none" />
+        className={`${controlClass()} pl-10 pr-12 [&::-webkit-search-cancel-button]:appearance-none`} />
       {search && <button type="button" onClick={() => changeSearch('')} disabled={busy} aria-label="Clear search"
-        className="absolute right-1 top-1 rounded-lg p-2 text-gray-500 hover:bg-gray-100 focus-visible:outline focus-visible:outline-2 disabled:opacity-60"><X aria-hidden="true" className="h-5 w-5" /></button>}
+        className="absolute right-1 top-1 rounded-sm p-2 text-muted hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 disabled:opacity-60"><X aria-hidden="true" className="h-5 w-5" /></button>}
     </div>
     <div className="flex items-end justify-between border-b border-rule">
       {/* Underline tabs, the same as the coordinator Requests page. */}
@@ -191,20 +194,19 @@ export default function NotificationsPage() {
       </div>
       <p className="pb-3 text-sm text-muted">{unreadCount} unread</p>
     </div>
-    {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error} <button type="button" onClick={reload} disabled={busy || loading} className="font-semibold underline">Retry</button></div>}
-    {loading && <p role="status" className="flex items-center gap-2 py-6 text-sm text-gray-600"><Loader2 className="h-4 w-4 animate-spin" />Loading notifications…</p>}
-    {!loading && !error && notifications.length === 0 && <div className="py-12 text-center">
-      <Bell className="mx-auto h-8 w-8 text-gray-400" />
-      <p className="mt-3 font-semibold text-gray-900">{search.trim() ? 'No matching notifications' : actionRequiredOnly ? 'No actions required' : unreadOnly ? 'You’re all caught up' : 'No notifications yet'}</p>
-      <p className="mt-2 text-sm text-gray-600">{search.trim() ? 'Try another search or choose a different tab.' : actionRequiredOnly ? 'Requests that need your attention will appear here.' : unreadOnly ? 'Read updates are available in All.' : 'Schedule updates and request decisions will appear here.'}</p>
+    {error && <div role="alert" className="flex flex-wrap items-center gap-x-4 border-y border-rule py-4"><p className="font-semibold text-maroon">{error}</p><button type="button" onClick={reload} disabled={busy || loading} className={textLinkClass}>Try again</button></div>}
+    {loading && <p role="status" className="border-y border-rule py-6 text-muted motion-safe:animate-pulse">Loading notifications…</p>}
+    {!loading && !error && notifications.length === 0 && <div className="border-y border-rule py-10">
+      <p className="font-semibold text-ink">{search.trim() ? 'No matching notifications' : actionRequiredOnly ? 'No actions required' : unreadOnly ? 'You’re all caught up' : 'No notifications yet'}</p>
+      <p className="mt-1 text-muted">{search.trim() ? 'Try another search or choose a different tab.' : actionRequiredOnly ? 'Requests that need your attention will appear here.' : unreadOnly ? 'Read updates are available in All.' : 'Schedule updates and request decisions will appear here.'}</p>
     </div>}
     {['Today', 'Yesterday', 'Earlier'].map((group) => {
       const items = notifications.filter((n) => dayGroup(n.createdAt) === group);
       return items.length > 0 && <section key={group} aria-label={group}>
-        <h2 className="py-3 text-sm font-semibold text-gray-600">{group}</h2>
+        <h2 className="border-b border-[#75818a] py-3 text-[13px] font-semibold uppercase tracking-[0.08em] text-muted">{group}</h2>
         {items.map((notification) => <NotificationItem key={notification.id} notification={notification} onRead={handleMarkRead} onUnread={handleMarkUnread} busy={busy || loading} />)}
       </section>;
     })}
-    {cursor && <button type="button" onClick={loadMore} disabled={busy || loading} className="rounded-xl border border-gray-300 px-4 py-2 text-sm font-semibold disabled:opacity-60">{busy ? 'Working…' : 'Load older notifications'}</button>}
+    {cursor && <button type="button" onClick={loadMore} disabled={busy || loading} className={secondaryButtonClass}>{busy ? 'Working…' : 'Load older notifications'}</button>}
   </PageShell>;
 }

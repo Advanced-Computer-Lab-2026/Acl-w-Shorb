@@ -1,38 +1,47 @@
+// Req 122: pending-work dashboard (Coordinator). Every student's system-derived workflow status, blocking step and
+// requests awaiting action, grouped by student type, request type and Advisor. Same look as the student directory.
 import { useEffect, useMemo, useState } from 'react';
-import { AlertCircle, ClipboardList, Filter, Loader2, RefreshCw, UsersRound } from 'lucide-react';
+import { ArrowLeft, RefreshCw } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { workflowDashboardApi } from '../../api/workflowDashboardApi';
-import StatusBadge from '../../components/student/StatusBadge';
-import Button from '../../components/ui/Button';
-import EmptyState from '../../components/ui/EmptyState';
-import { BLOCKING_STEP_LABELS, PENDING_REQUEST_LABELS, labelFor } from '../../constants/student';
+import { FilterBar, FilterSelect, Pager, StatusFilter, StatusText } from '../../components/requests/RequestList';
+import { secondaryButtonClass, textLinkClass } from '../../components/ui/oxford';
+import { BLOCKING_STEP_LABELS, PENDING_REQUEST_LABELS, WORKFLOW_STATUS_LABELS, labelFor } from '../../constants/student';
 import errorMessage from '../../utils/errorMessage';
 
 const GROUP_LABELS = {
   studentType: { normal: 'Normal students', advising: 'Advising students' },
   requestType: PENDING_REQUEST_LABELS,
 };
+const TYPES = [{ value: 'all', label: 'All students' }, { value: 'advising', label: 'Advising students' }, { value: 'normal', label: 'Normal students' }];
+const REQUEST_OPTIONS = Object.entries(PENDING_REQUEST_LABELS).map(([value, label]) => ({ value, label }));
 
 const formatDate = (value) => value
   ? new Date(value).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
   : 'No activity recorded';
 
+const th = 'px-3 py-3 text-left text-sm font-semibold text-indigo-600 first:pl-1 last:pr-1';
+const td = 'px-3 py-4 align-top first:pl-1 last:pr-1';
+
+// One grouping as a ruled list of figures: label left, number right.
 const GroupSummary = ({ title, groups, labels }) => (
-  <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm" aria-labelledby={`${title}-heading`}>
-    <div className="flex items-center justify-between gap-3">
-      <h2 id={`${title}-heading`} className="text-sm font-bold uppercase tracking-wide text-gray-700">{title}</h2>
-      <span className="text-xs text-gray-500">{Object.values(groups).reduce((total, items) => total + items.length, 0)} students</span>
+  <section aria-labelledby={`${title}-heading`} className="min-w-0 p-5">
+    <div className="flex items-baseline justify-between gap-3">
+      <h2 id={`${title}-heading`} className="text-sm font-semibold text-ink">{title}</h2>
+      <span className="text-sm text-muted">{Object.values(groups).reduce((total, items) => total + items.length, 0)} students</span>
     </div>
-    <div className="mt-4 space-y-3">
-      {Object.entries(groups).length === 0 ? (
-        <p className="text-sm text-gray-500">Nothing is waiting in this group.</p>
-      ) : Object.entries(groups).map(([key, students]) => (
-        <div key={key} className="flex items-center justify-between gap-3 border-b border-gray-100 pb-3 last:border-0 last:pb-0">
-          <span className="text-sm text-gray-700">{labels[key] || key}</span>
-          <span className="rounded-full bg-indigo-50 px-2.5 py-1 text-sm font-bold tabular-nums text-indigo-700">{students.length}</span>
-        </div>
-      ))}
-    </div>
+    {Object.keys(groups).length === 0 ? (
+      <p className="mt-3 text-sm text-muted">Nothing is waiting in this group.</p>
+    ) : (
+      <ul className="mt-3">
+        {Object.entries(groups).map(([key, students]) => (
+          <li key={key} className="flex items-baseline justify-between gap-3 border-b border-rule py-2 text-sm last:border-0">
+            <span className="min-w-0 text-ink">{labels[key] || key}</span>
+            <b className="font-serif text-2xl font-semibold tabular-nums text-indigo-600">{students.length}</b>
+          </li>
+        ))}
+      </ul>
+    )}
   </section>
 );
 
@@ -42,43 +51,45 @@ function DashboardRow({ student }) {
   const actionRows = requests.filter((request, index) => request.type !== 'slot_change' || index === firstSlotChange);
   const slotChangesUrl = `/slot-change-requests?${new URLSearchParams({ student: student.id, search: student.studentId, status: 'pending' })}`;
   return (
-    <tr className="align-top transition-colors hover:bg-indigo-50/50">
-      <td className="min-w-[15rem] px-4 py-4">
-        <Link to={`/students/${student.id}`} className="rounded text-sm font-semibold text-indigo-900 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-indigo-600">
+    <tr className="relative border-b border-rule transition-colors hover:bg-white focus-within:bg-white">
+      <td className={`${td} min-w-[11rem]`}>
+        {/* The name link stretches over the row, so the row opens the student's record. */}
+        <Link to={`/students/${student.id}`} className="font-semibold text-ink after:absolute after:inset-0 after:content-[''] hover:underline hover:decoration-1 hover:underline-offset-4 focus-visible:outline-none focus-visible:after:outline focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-indigo-600">
           {student.fullName}
         </Link>
-        <p className="font-mono text-xs text-gray-600">{student.studentId}</p>
-        <p className="truncate text-xs text-gray-500" title={student.email}>{student.email}</p>
+        <span className="relative z-10 mt-0.5 block w-fit select-text text-sm tabular-nums text-muted">{student.studentId}</span>
+        {student.email && <span className="relative z-10 block max-w-[14rem] select-text truncate text-sm text-muted" title={student.email}>{student.email}</span>}
       </td>
-      <td className="whitespace-nowrap px-4 py-4">
-        <p className="text-sm capitalize text-gray-900">{student.studentType} student</p>
-        <p className="text-xs text-gray-500">{student.major} · Semester {student.currentSemester ?? '—'}</p>
+      <td className={`${td} whitespace-nowrap text-ink`}>
+        <span className="capitalize">{student.studentType} student</span>
+        <span className="mt-0.5 block text-sm text-muted">{student.major} · Semester {student.currentSemester ?? '—'}</span>
       </td>
-      <td className="min-w-[10rem] px-4 py-4">
-        <p className="text-sm font-medium text-gray-900">{student.assignedAdvisor?.fullName || 'Unassigned'}</p>
-        {student.assignedAdvisor?.email && <p className="truncate text-xs text-gray-500">{student.assignedAdvisor.email}</p>}
+      <td className={`${td} min-w-[9rem] text-ink`}>
+        {student.assignedAdvisor?.fullName || <span className="text-muted">Unassigned</span>}
+        {student.assignedAdvisor?.email && <span className="block max-w-[14rem] truncate text-sm text-muted">{student.assignedAdvisor.email}</span>}
       </td>
-      <td className="min-w-[14rem] px-4 py-4">
-        <StatusBadge status={student.workflowStatus} />
-        <p className="mt-2 text-xs text-gray-600">
-          <span className="font-semibold text-gray-800">Blocking step:</span>{' '}
-          {labelFor(BLOCKING_STEP_LABELS, student.blockingStep)}
-        </p>
+      <td className={`${td} min-w-[12rem]`}>
+        {student.workflowStatus
+          ? <StatusText status={student.workflowStatus} label={labelFor(WORKFLOW_STATUS_LABELS, student.workflowStatus)} />
+          : <span className="text-muted">No schedule yet</span>}
+        <span className="mt-0.5 block text-sm text-muted">
+          <span className="font-semibold text-ink">Blocking step:</span> {labelFor(BLOCKING_STEP_LABELS, student.blockingStep)}
+        </span>
       </td>
-      <td className="min-w-[18rem] px-4 py-4">
+      <td className={`${td} min-w-[12rem]`}>
         {requests.length ? (
-          <div className="space-y-2">
+          <div className="space-y-1">
             {actionRows.map((request) => (
-              <div key={`${request.type}-${request.id}`} className="flex items-start gap-2">
-                {request.type === 'slot_change' ? <Link to={slotChangesUrl} className="rounded text-xs font-semibold leading-5 text-indigo-700 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500">View slot changes<span className="sr-only"> for {student.fullName}</span></Link> : <span className="text-xs leading-5 text-gray-700">
+              request.type === 'slot_change'
+                ? <Link key={`${request.type}-${request.id}`} to={slotChangesUrl} className={`${textLinkClass} relative z-10 !min-h-0`}>View slot changes<span className="sr-only"> for {student.fullName}</span></Link>
+                : <p key={`${request.type}-${request.id}`} className="text-ink">
                   Awaiting {request.awaitingRole === 'student' ? 'student' : request.awaitingRole === 'coordinator' ? 'Coordinator' : 'Advisor action'}
-                </span>}
-              </div>
+                </p>
             ))}
           </div>
-        ) : <span className="text-sm text-gray-400">No request awaiting action</span>}
+        ) : <span className="text-muted">No request awaiting action</span>}
       </td>
-      <td className="whitespace-nowrap px-4 py-4 text-xs text-gray-500">{formatDate(student.lastUpdate)}</td>
+      <td className={`${td} whitespace-nowrap tabular-nums text-ink`}>{formatDate(student.lastUpdate)}</td>
     </tr>
   );
 }
@@ -92,6 +103,8 @@ export default function WorkflowDashboardPage() {
   const [advisor, setAdvisor] = useState('');
   const [search, setSearch] = useState('');
   const [revision, setRevision] = useState(0);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
 
   useEffect(() => {
     let active = true;
@@ -133,60 +146,91 @@ export default function WorkflowDashboardPage() {
     return [...unique.values()].sort((a, b) => a.fullName.localeCompare(b.fullName));
   }, [dashboard]);
 
-  if (loading && !dashboard) {
-    return <div role="status" className="flex min-h-64 items-center justify-center gap-2 text-sm text-gray-600"><Loader2 className="h-5 w-5 animate-spin text-indigo-600" /> Loading pending work...</div>;
-  }
+  const advisorOptions = advisors.map((item) => ({ value: String(item._id), label: item.fullName }));
+  const totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
+  const currentPage = Math.min(page, totalPages);
+  const pageRows = rows.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+  const hasFilters = Boolean(search.trim() || studentType || requestType || advisor);
+  const clearFilters = () => { setSearch(''); setStudentType(''); setRequestType(''); setAdvisor(''); setPage(1); };
+  // Changing any filter returns to the first page.
+  const change = (setter) => (value) => { setter(value); setPage(1); };
+  const groupedAdvisors = dashboard?.grouped?.byAdvisor || {};
 
-  if (error && !dashboard) {
-    return (
-      <div role="alert" className="flex flex-col gap-4 rounded-2xl border border-red-200 bg-red-50 p-5 text-red-800 sm:flex-row sm:items-center">
-        <div className="flex flex-1 items-start gap-3"><AlertCircle className="mt-0.5 h-5 w-5 shrink-0" /><p className="text-sm">{error}</p></div>
-        <Button variant="secondary" icon={RefreshCw} onClick={load}>Try again</Button>
-      </div>
-    );
-  }
-
-  const groupedAdvisors = (dashboard?.grouped?.byAdvisor || {});
   return (
     <div className="space-y-6">
-      <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight text-gray-900">Pending work</h1>
-          <p className="mt-2 max-w-2xl text-gray-600">See every student&apos;s system-derived workflow status, what is blocking progress, and who needs to act next.</p>
+      <header className="space-y-4">
+        <Link to="/coordinator" className={textLinkClass}><ArrowLeft aria-hidden="true" className="h-4 w-4" />Back to dashboard</Link>
+        <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+          <div className="min-w-0">
+            <h1 className="font-serif text-4xl font-semibold text-ink">Pending work</h1>
+            <p className="mt-2 max-w-2xl text-muted">See every student&apos;s system-derived workflow status, what is blocking progress, and who needs to act next.</p>
+          </div>
+          <button type="button" onClick={load} disabled={loading} className={secondaryButtonClass}>
+            <RefreshCw aria-hidden="true" className={`h-4 w-4 ${loading ? 'motion-safe:animate-spin' : ''}`} />{loading ? 'Refreshing...' : 'Refresh'}
+          </button>
         </div>
-        <Button variant="secondary" icon={RefreshCw} onClick={load} disabled={loading}>{loading ? 'Refreshing...' : 'Refresh'}</Button>
       </header>
 
-      {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</div>}
+      {error && dashboard && <p role="alert" className="border-y border-rule py-3 font-semibold text-maroon">{error}</p>}
 
-      <div className="grid gap-4 md:grid-cols-3">
-        <GroupSummary title="By student type" groups={dashboard?.grouped?.byStudentType || {}} labels={GROUP_LABELS.studentType} />
-        <GroupSummary title="By request type" groups={dashboard?.grouped?.byRequestType || {}} labels={GROUP_LABELS.requestType} />
-        <GroupSummary title="By advisor" groups={groupedAdvisors} labels={Object.fromEntries(advisors.map((item) => [String(item._id), item.fullName]))} />
-      </div>
-
-      <section className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm" aria-label="Pending-work students">
-        <div className="space-y-4 border-b border-gray-100 p-4 sm:p-5">
-          <div className="flex items-center gap-2"><ClipboardList className="h-5 w-5 text-indigo-700" /><h2 className="text-lg font-bold text-gray-900">Workflow queue</h2><span className="text-sm text-gray-500">({rows.length})</span></div>
-          <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_repeat(3,minmax(10rem,14rem))]">
-            <label className="sr-only" htmlFor="workflow-search">Search pending work</label>
-            <input id="workflow-search" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search by student ID, name or email" className="rounded-xl border border-gray-300 px-3 py-2.5 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200" />
-            <label className="relative"><span className="sr-only">Student type</span><select value={studentType} onChange={(event) => setStudentType(event.target.value)} className="w-full appearance-none rounded-xl border border-gray-300 bg-white px-3 py-2.5 text-sm"><option value="">All student types</option><option value="normal">Normal students</option><option value="advising">Advising students</option></select></label>
-            <label className="relative"><span className="sr-only">Request type</span><select value={requestType} onChange={(event) => setRequestType(event.target.value)} className="w-full appearance-none rounded-xl border border-gray-300 bg-white px-3 py-2.5 text-sm"><option value="">All request types</option>{Object.entries(PENDING_REQUEST_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-            <label className="relative"><span className="sr-only">Advisor</span><select value={advisor} onChange={(event) => setAdvisor(event.target.value)} className="w-full appearance-none rounded-xl border border-gray-300 bg-white px-3 py-2.5 text-sm"><option value="">All advisors</option>{advisors.map((item) => <option key={item._id} value={item._id}>{item.fullName}</option>)}</select></label>
+      {!dashboard && error ? (
+        <div role="alert" className="flex flex-wrap items-center gap-x-4 border-y border-rule py-4">
+          <p className="font-semibold text-maroon">{error}</p>
+          <button type="button" onClick={load} className={textLinkClass}>Try again</button>
+        </div>
+      ) : !dashboard ? (
+        <div role="status" aria-label="Loading pending work" className="space-y-px border-t-2 border-indigo-600">
+          {[0, 1, 2].map((row) => <div key={row} className="h-16 border-b border-rule bg-white/60 motion-safe:animate-pulse" />)}
+          <span className="sr-only">Loading pending work...</span>
+        </div>
+      ) : (
+        <>
+          {/* Grouped counts: a framed row of three ruled lists of figures (same frame as the dashboard's pending-work grid). */}
+          <div className="grid grid-cols-1 divide-y divide-rule border border-t-4 border-rule border-t-indigo-600 md:grid-cols-3 md:divide-x md:divide-y-0">
+            <GroupSummary title="By student type" groups={dashboard.grouped?.byStudentType || {}} labels={GROUP_LABELS.studentType} />
+            <GroupSummary title="By request type" groups={dashboard.grouped?.byRequestType || {}} labels={GROUP_LABELS.requestType} />
+            <GroupSummary title="By advisor" groups={groupedAdvisors} labels={Object.fromEntries(advisors.map((item) => [String(item._id), item.fullName]))} />
           </div>
-          <p className="flex items-center gap-2 text-sm text-gray-500"><Filter className="h-4 w-4" /> {rows.length} of {dashboard?.count || 0} students shown</p>
-        </div>
-        <div className="overflow-x-auto">
-          {rows.length ? (
-            <table className="min-w-[1100px] divide-y divide-gray-200">
-              <caption className="sr-only">Students and their current workflow blockers</caption>
-              <thead className="bg-indigo-900 text-left text-xs font-semibold uppercase tracking-wider text-white"><tr><th className="px-4 py-3">Student</th><th className="px-4 py-3">Programme</th><th className="px-4 py-3">Advisor</th><th className="px-4 py-3">Workflow</th><th className="px-4 py-3">Awaiting action</th><th className="px-4 py-3">Last update</th></tr></thead>
-              <tbody className="divide-y divide-gray-100">{rows.map((student) => <DashboardRow key={student.id} student={student} />)}</tbody>
-            </table>
-          ) : <div className="p-6"><EmptyState icon={UsersRound} title="No pending-work records match" description="Try clearing one of the filters or searching for a different student." /></div>}
-        </div>
-      </section>
+
+          <FilterBar
+            statusBelow
+            status={<StatusFilter label="Student type" options={TYPES} value={studentType || 'all'} onChange={(value) => change(setStudentType)(value === 'all' ? '' : value)} />}
+            search={{ label: 'Search pending work', value: search, onChange: change(setSearch), maxLength: 200, placeholder: 'Search by student ID, name or email' }}
+            advisor={{ value: advisor, onChange: change(setAdvisor), options: advisorOptions }}
+            fields={<FilterSelect label="Request type" placeholder="All request types" value={requestType} options={REQUEST_OPTIONS} onChange={change(setRequestType)} />}
+            canClear={hasFilters}
+            onClear={clearFilters}
+          />
+
+          <div>
+            <p role="status" className="mb-2 text-sm text-muted">{rows.length} of {dashboard.count || 0} students shown</p>
+            <div className={`relative overflow-x-auto transition-opacity ${loading ? 'opacity-60' : ''}`}>
+              <table aria-busy={loading} className="w-full min-w-[56rem] border-t-2 border-indigo-600 text-[15px]">
+                <caption className="sr-only">Students and their current workflow blockers. Open a student&apos;s name to see their record.</caption>
+                <thead>
+                  <tr className="border-b border-[#75818a]">
+                    <th scope="col" className={th}>Student</th>
+                    <th scope="col" className={th}>Programme</th>
+                    <th scope="col" className={th}>Advisor</th>
+                    <th scope="col" className={th}>Workflow</th>
+                    <th scope="col" className={th}>Awaiting action</th>
+                    <th scope="col" className={th}>Last update</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {pageRows.length ? pageRows.map((student) => <DashboardRow key={student.id} student={student} />) : (
+                    <tr className="border-b border-rule"><td colSpan={6} className={`${td} text-muted`}>
+                      <p className="font-semibold text-ink">No pending-work records match</p>
+                      <p>Try clearing one of the filters or searching for a different student.</p>
+                    </td></tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <Pager page={currentPage} totalPages={totalPages} onPage={setPage} pageSize={pageSize} onPageSize={(value) => { setPageSize(Number(value)); setPage(1); }} />
+        </>
+      )}
     </div>
   );
 }
