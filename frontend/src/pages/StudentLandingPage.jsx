@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowRight, Check, Copy } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { useCallback, useEffect, useState } from 'react';
+import { ArrowRight } from 'lucide-react';
+import NotificationBellIcon from '../components/NotificationBellIcon';
+import { Link, useOutletContext } from 'react-router-dom';
 import { scheduleApi } from '../api/scheduleApi';
 import { studentApi } from '../api/studentApi';
 import { swapApi } from '../api/swapApi';
@@ -98,6 +102,7 @@ function AdvisorContact() {
 
 export default function StudentLandingPage() {
   const { user } = useAuth();
+  const { unread, openInbox } = useOutletContext();
   const schedule = useDashboardRequest(loadSchedule);
   const [instant, setInstant] = useState(() => new Date());
   useEffect(() => {
@@ -131,6 +136,11 @@ export default function StudentLandingPage() {
         {review && <AttentionLink to="/student/schedule">Review your advising schedule</AttentionLink>}
         {user?.studentType === STUDENT_TYPES.NORMAL && <EligibleSwaps />}
       </div>
+      {unread > 0 && <div className="student-day-inbox">
+        <NotificationBellIcon />
+        <p>{unread} unread notification{unread === 1 ? '' : 's'}</p>
+        <button type="button" className="record-action" onClick={(event) => openInbox(event.currentTarget)}>Open inbox</button>
+      </div>}
       {advising && <AdvisorContact />}
     </article>
   );
