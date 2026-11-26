@@ -8,7 +8,8 @@
 }
 
 /* Header row: tinted band with the navy rule underneath (not above). */
-.offerings-card .record-table { border-top: 0; }
+/* Higher specificity than RecordTable.css's navy top rule, so it wins whichever stylesheet loads last. */
+.offerings-card.record-table-surface .record-table { border-top: 0; }
 .offerings-card .record-table thead th {
   background: #f3f4f9;
   border-bottom: 2px solid var(--record-navy, #121752);
