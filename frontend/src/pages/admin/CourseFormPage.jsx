@@ -1,5 +1,8 @@
 // Reqs 18 and 20: add a course (/admin/courses/new) or edit one (/admin/courses/:id/edit).
 // Logic lives in useCourseForm().
+// Add: one page that grows. Each "Continue" checks what is shown so far and adds the next section underneath;
+// the last one turns it into "Create course". The tabs at the top jump to a section and follow the scroll.
+// Edit: the whole course as a record sheet of fields.
 import { useEffect, useId, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import useCourseForm from '../../hooks/useCourseForm';
@@ -12,7 +15,6 @@ import { StepNavigation } from '../../components/ui/StepRail';
 import { controlClass, fieldLabelClass, primaryButtonClass, secondaryButtonClass, textLinkClass } from '../../components/ui/oxford';
 import PlacementsEditor from '../../components/courses/PlacementsEditor';
 import PrerequisitePicker from '../../components/courses/PrerequisitePicker';
-import CourseFormReview from '../../components/courses/CourseFormReview';
 import {
   COURSE_TYPE_LABELS, FACULTY_LABELS, SEASON_LABELS, toOptions,
 } from '../../constants/courses';
@@ -24,9 +26,9 @@ const STATIONS = [
   { key: 'hours', label: 'Teaching hours', fields: ['hours'] },
   { key: 'curriculum', label: 'Curriculum and offering', fields: ['placements', 'offeringSeasons'] },
   { key: 'optional', label: 'Optional details', fields: ['prerequisites'] },
-  { key: 'review', label: 'Review', fields: [] },
 ];
-const REVIEW = STATIONS.length - 1;
+const LAST = STATIONS.length - 1;
+const smooth = () => (window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');
 
 // A part of the form: one step of the "Add a course" wizard, or one row of the edit page's record sheet.
 function Section({ title, embedded, children }) {
@@ -46,11 +48,10 @@ function CourseForm({ id }) {
   const topRef = useRef(null);
   const wizardContent = useRef(null);
   const stepBody = useRef(null);
-  const stepHeading = useRef(null);
-  const previousStep = useRef(0);
-  const [step, setStep] = useState(0);
-  const [furthestStep, setFurthestStep] = useState(0);
-  const [returnToReview, setReturnToReview] = useState(false);
+  const sectionRefs = useRef([]);
+  const shownBefore = useRef(0);
+  const [shown, setShown] = useState(0); // index of the last section on the page
+  const [inView, setInView] = useState(0); // the section the tabs mark as current
   const catalogueSearch = location.state?.catalogueSearch || '';
 
   // replace: the form leaves the history once saved, so the browser's Back doesn't reopen it.
@@ -64,14 +65,16 @@ function CourseForm({ id }) {
   useEffect(() => {
     if (flow.error) topRef.current?.scrollIntoView({ behavior: id ? 'smooth' : 'instant', block: 'center' });
   }, [flow.error, id]);
+  // A section just added: bring it to the top and move focus to its heading.
   useEffect(() => {
-    if (previousStep.current !== step) {
-      if (wizardContent.current) wizardContent.current.scrollTop = 0;
-      if (stepBody.current) stepBody.current.scrollTop = 0;
-      stepHeading.current?.focus();
+    if (shown > shownBefore.current) {
+      const section = sectionRefs.current[shown];
+      section?.scrollIntoView({ block: 'start', behavior: smooth() });
+      section?.querySelector('h2')?.focus({ preventScroll: true });
+      setInView(shown);
     }
-    previousStep.current = step;
-  }, [step]);
+    shownBefore.current = shown;
+  }, [shown]);
 
   // Edit -> back to the course; create -> back to the catalogue (with its filters).
   const backTo = flow.isEdit ? `/admin/courses/${id}` : `/admin/courses${catalogueSearch}`;
@@ -133,7 +136,7 @@ function CourseForm({ id }) {
                   type="checkbox"
                   checked={form.offeringSeasons.includes(value)}
                   onChange={() => flow.toggleSeason(value)}
-                  className="h-4 w-4 accent-[#121752]"
+                  className="ml-1 h-4 w-4 shrink-0 accent-[#121752]"
                 />
                 {label}
               </label>
@@ -158,7 +161,7 @@ function CourseForm({ id }) {
             type="checkbox"
             checked={form.isBachelorProject}
             onChange={(e) => flow.setField('isBachelorProject', e.target.checked)}
-            className="h-4 w-4 accent-[#121752]"
+            className="ml-1 h-4 w-4 shrink-0 accent-[#121752]"
           />
           This is the bachelor project
         </label>
@@ -193,80 +196,84 @@ function CourseForm({ id }) {
     );
   }
 
-  const rail = STATIONS.map((station, index) => ({
-    ...station,
-    locked: index > furthestStep,
-    done: index < furthestStep,
-    attention: station.fields.some((field) => errors[field]),
-  }));
-
-  const editReviewStep = (index) => {
-    setReturnToReview(true);
-    setStep(index);
-  };
-
-  const firstInvalidStep = (before) => {
-    const invalid = flow.validateFields(STATIONS.slice(0, before).flatMap(({ fields }) => fields));
+  const firstInvalid = (upTo) => {
+    const invalid = flow.validateFields(STATIONS.slice(0, upTo + 1).flatMap(({ fields }) => fields));
     return STATIONS.findIndex(({ fields }) => fields.some((field) => invalid.includes(field)));
   };
 
-  const selectStep = (key) => {
-    const next = STATIONS.findIndex((station) => station.key === key);
-    if (flow.saving || next < 0 || next > furthestStep || next === step) return;
-    const invalid = next > step ? firstInvalidStep(next) : -1;
-    setReturnToReview(next !== REVIEW && (returnToReview || step === REVIEW));
-    setStep(invalid >= 0 ? invalid : next);
+  const rail = STATIONS.map((station, index) => ({
+    ...station,
+    locked: index > shown,
+    done: index < shown && !station.fields.some((field) => errors[field]),
+    attention: station.fields.some((field) => errors[field]),
+  }));
+
+  const jumpTo = (key) => {
+    const index = STATIONS.findIndex((station) => station.key === key);
+    if (index < 0 || index > shown) return;
+    const section = sectionRefs.current[index];
+    section?.scrollIntoView({ block: 'start', behavior: smooth() });
+    section?.querySelector('h2')?.focus({ preventScroll: true });
+    setInView(index);
+  };
+
+  // The tabs follow the scroll: the current section is the last one whose top has reached the top of the view.
+  const trackScroll = (event) => {
+    const top = event.currentTarget.getBoundingClientRect().top + 96;
+    let current = 0;
+    sectionRefs.current.slice(0, shown + 1).forEach((section, index) => {
+      if (section && section.getBoundingClientRect().top <= top) current = index;
+    });
+    const { scrollTop, scrollHeight, clientHeight } = event.currentTarget;
+    if (scrollHeight - scrollTop - clientHeight < 4) current = shown;
+    setInView(current);
   };
 
   const advance = (event) => {
     event.preventDefault();
     if (flow.saving) return;
-    const target = returnToReview || step === REVIEW ? REVIEW : step + 1;
-    const invalid = firstInvalidStep(target);
+    const invalid = firstInvalid(shown);
     if (invalid >= 0) {
-      const activeForm = event.currentTarget;
-      setStep(invalid);
-      requestAnimationFrame(() => (activeForm.querySelector('[aria-invalid="true"]') || stepHeading.current)?.focus());
+      const formElement = event.currentTarget;
+      sectionRefs.current[invalid]?.scrollIntoView({ block: 'start', behavior: smooth() });
+      setInView(invalid);
+      requestAnimationFrame(() => formElement.querySelector('[aria-invalid="true"]')?.focus({ preventScroll: true }));
       return;
     }
-    if (step === REVIEW) {
-      flow.submit();
-      return;
-    }
-    setFurthestStep((previous) => Math.max(previous, target));
-    setReturnToReview(false);
-    setStep(target);
+    if (shown < LAST) setShown(shown + 1);
+    else flow.submit();
   };
 
   return (
     <div className="course-create">
       {backLink}
       <div className="record-view course-create-wizard">
-        <form onSubmit={advance} noValidate className="course-create-form" aria-labelledby="step-heading">
-          <div ref={wizardContent} className="course-create-content">
-            <h1 className="record-title">Add a course</h1>
+        <form onSubmit={advance} noValidate className="course-create-form" aria-labelledby="course-create-title">
+          <div ref={wizardContent} onScroll={trackScroll} className="course-create-content">
+            <h1 id="course-create-title" className="record-title">Add a course</h1>
             <div className="record-section">
-              <StepNavigation steps={rail} current={STATIONS[step].key} onSelect={selectStep} disabled={flow.saving} slidingIndicator />
+              <StepNavigation steps={rail} current={STATIONS[inView].key} onSelect={jumpTo} disabled={flow.saving} slidingIndicator />
             </div>
-            <h2 id="step-heading" ref={stepHeading} className="sr-only" tabIndex={-1}>{STATIONS[step].label}</h2>
-            <div ref={stepBody} className="course-create-body space-y-4" role="region" aria-labelledby="step-heading" tabIndex={0}>
+            <div ref={stepBody} onScroll={trackScroll} className="course-create-body space-y-8" role="region" aria-label="Course details" tabIndex={0}>
               {flow.error && <p ref={topRef} role="alert" className="record-error text-sm">{flow.error}</p>}
-              {step === REVIEW ? (
-                <CourseFormReview form={form} totalHours={flow.totalHours} onEdit={editReviewStep} disabled={flow.saving} />
-              ) : sections[step]}
+              {STATIONS.slice(0, shown + 1).map((station, index) => (
+                <section
+                  key={station.key}
+                  ref={(el) => { sectionRefs.current[index] = el; }}
+                  aria-labelledby={`course-section-${station.key}`}
+                  className={`scroll-mt-2 space-y-4 ${index > 0 ? 'border-t border-rule pt-8 animate-step-in' : ''}`}
+                >
+                  <h2 id={`course-section-${station.key}`} tabIndex={-1} className="font-serif text-2xl font-semibold leading-tight text-ink focus:outline-none">{station.label}</h2>
+                  {sections[index]}
+                </section>
+              ))}
             </div>
           </div>
           <div className="course-create-actions">
-            {(step > 0 || returnToReview) && (
-              <button type="button" className={`${textLinkClass} course-create-back`} onClick={() => {
-                setStep(returnToReview ? REVIEW : step - 1);
-                setReturnToReview(false);
-              }} disabled={flow.saving}>Back</button>
-            )}
             <div className="course-create-primary-actions">
               <button type="button" className={textLinkClass} onClick={goBack} disabled={flow.saving}>Cancel</button>
               <button type="submit" className={`${primaryButtonClass} course-create-continue`} disabled={flow.saving}>
-                {flow.saving ? 'Creating…' : step === REVIEW ? 'Create course' : returnToReview ? 'Return to review' : 'Continue'}
+                {flow.saving ? 'Creating…' : shown < LAST ? 'Continue' : 'Create course'}
               </button>
             </div>
           </div>

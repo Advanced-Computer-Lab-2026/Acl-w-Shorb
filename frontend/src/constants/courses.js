@@ -15,7 +15,7 @@ export const DISCIPLINE_LABELS = Object.freeze({
 
 export const FACULTY_LABELS = Object.freeze({ MET: 'MET' });
 
-export const SEMESTERS = Object.freeze([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]); // backend allows 1-12
+export const SEMESTERS = Object.freeze([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]); // the programme has 10 semesters; backend allows 1-10
 
 // { core: 'Core', ... } -> [{ value: 'core', label: 'Core' }, ...] for SelectField.
 export const toOptions = (labels) => Object.entries(labels).map(([value, label]) => ({ value, label }));
