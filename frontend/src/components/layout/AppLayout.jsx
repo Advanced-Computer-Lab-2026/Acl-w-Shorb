@@ -49,6 +49,7 @@ export default function AppLayout({ children }) {
     <div className="app-layout min-h-screen bg-[#e4eaf2] pl-16">
       <Sidebar
         open={menuOpen}
+        onOpen={() => setMenuOpen(true)}
         onClose={closeMenu}
         onNavigate={menuOpen ? closeMenu : undefined}
       />

@@ -30,7 +30,7 @@ function SidebarAccount({ user, onNavigate }) {
   );
 }
 
-export default function Sidebar({ open, onClose, onNavigate }) {
+export default function Sidebar({ open, onOpen, onClose, onNavigate }) {
   const { user } = useAuth();
   const groups = new Map();
   for (const link of navLinksFor(user)) {
@@ -45,6 +45,9 @@ export default function Sidebar({ open, onClose, onNavigate }) {
       <aside
         id="app-sidebar"
         className={`app-sidebar fixed inset-y-0 left-0 z-40 flex flex-col ${open ? 'is-open' : 'is-collapsed'}`}
+        onClick={(event) => {
+          if (!open && !event.target.closest('a, button')) onOpen();
+        }}
       >
         <div className="sidebar-brand">
           <svg className="sidebar-mark" viewBox="0 0 48 48" fill="none" aria-hidden="true">
