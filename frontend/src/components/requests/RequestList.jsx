@@ -133,6 +133,9 @@ const STATUS_TONES = {
   deferred_to_next_installment: 'bg-emerald-700', swap_expired: 'bg-maroon',
   // Schedule templates and offerings.
   published: 'bg-emerald-700', draft: 'bg-indigo-600',
+  // Academic terms and user accounts.
+  current: 'bg-emerald-700', upcoming: 'bg-indigo-600', ended: 'bg-muted', past: 'bg-muted',
+  active: 'bg-emerald-700', inactive: 'bg-maroon',
   // Financial records.
   initiated: 'bg-indigo-600', succeeded: 'bg-emerald-700', settled: 'bg-emerald-700', outstanding: 'bg-indigo-600',
   failed: 'bg-maroon', cancelled: 'bg-muted', refunded: 'bg-muted', voided: 'bg-muted',

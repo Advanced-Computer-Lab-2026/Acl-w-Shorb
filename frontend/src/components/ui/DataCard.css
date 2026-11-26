@@ -1,0 +1,32 @@
+/* A list page's table in a white card, the same look as the course offerings table (OfferingsTable.css):
+   Inter, a tinted header band with the navy rule under it (none above), rows that highlight on hover.
+   Use with RecordTable.css: <div className="data-card record-table-surface"><table className="record-table">. */
+.data-card {
+  min-width: 0;
+  padding: 1rem;
+  background: #fff;
+  color: #20272e;
+  font-family: 'Record Inter', Inter, system-ui, Avenir, Helvetica, Arial, sans-serif;
+}
+
+/* Higher specificity than RecordTable.css's navy top rule, so it wins whichever stylesheet loads last. */
+.data-card.record-table-surface .record-table { border-top: 0; }
+.data-card.record-table-surface .record-table thead th {
+  background: #f3f4f9;
+  border-bottom: 2px solid var(--record-navy, #121752);
+  color: var(--record-navy, #121752);
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  padding-block: 0.8rem;
+  text-align: start;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+.data-card.record-table-surface .record-table :is(th, td) { text-align: start; }
+.data-card.record-table-surface .record-table .data-center { text-align: center; }
+.data-card.record-table-surface .record-table .data-end { text-align: end; }
+.data-card .record-table tr > :first-child { padding-inline-start: 0.75rem; }
+.data-card .record-table tr > :last-child { padding-inline-end: 0.75rem; }
+.data-card .data-row-link { cursor: pointer; transition: background-color 150ms; }
+.data-card .data-row-link:is(:hover, :focus-within) { background: #eef2ff; }

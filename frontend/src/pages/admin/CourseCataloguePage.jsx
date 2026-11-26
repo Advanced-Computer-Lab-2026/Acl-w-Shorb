@@ -1,24 +1,17 @@
 // Req 19: Administrator views the course catalogue. Logic lives in useCourseCatalogue().
+// Laid out like Course offerings: serif title with the actions, the filter bar, then the table card.
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { BookOpen, Loader2, Plus, RotateCcw, Upload } from 'lucide-react';
+import { Plus, Upload } from 'lucide-react';
 import { importCourses } from '../../api/courseCatalogueApi';
 import useCourseCatalogue from '../../hooks/useCourseCatalogue';
 import errorMessage from '../../utils/errorMessage';
-import Alert from '../../components/ui/Alert';
-import Button from '../../components/ui/Button';
-import EmptyState from '../../components/ui/EmptyState';
+import PageHeader from '../../components/ui/PageHeader';
 import CourseFilterBar from '../../components/courses/CourseFilterBar';
 import CourseTable from '../../components/courses/CourseTable';
-import './CourseCataloguePage.css';
-
-function TableSkeleton() {
-  return (
-    <div className="bg-white border border-gray-200 rounded-2xl p-4 space-y-3" role="status" aria-label="Loading courses">
-      {[1, 2, 3, 4, 5].map((i) => <div key={i} className="h-10 rounded-lg bg-gray-100 animate-pulse" />)}
-    </div>
-  );
-}
+import '../../components/ui/RecordTable.css';
+import '../../components/ui/DataCard.css';
+import { primaryButtonClass, secondaryButtonClass, textLinkClass } from '../../components/ui/oxford';
 
 export default function CourseCataloguePage() {
   const catalogue = useCourseCatalogue();
@@ -91,28 +84,24 @@ export default function CourseCataloguePage() {
 
   let content;
   if (error) {
-    content = <Alert>{error}</Alert>;
+    content = <p role="alert" className="text-maroon">{error}</p>;
   } else if (loading && courses.length === 0) {
-    content = <TableSkeleton />;
+    content = <p role="status" className="text-muted">Loading the catalogue…</p>;
   } else if (courses.length === 0) {
     content = hasFilters ? (
-      <EmptyState
-        icon={BookOpen}
-        title="No courses match your filters"
-        description="Try a different search or clear the filters."
-        action={<Button variant="secondary" onClick={clearFilters}>Clear filters</Button>}
-      />
+      <p className="flex flex-wrap items-center gap-x-3 text-muted">
+        No courses match these filters.
+        <button type="button" onClick={clearFilters} className={textLinkClass}>Clear filters</button>
+      </p>
     ) : (
-      <EmptyState
-        icon={BookOpen}
-        title="The catalogue is empty"
-        description="Add the first course to get started."
-        action={<Button icon={Plus} onClick={newCourse}>New course</Button>}
-      />
+      <p className="flex flex-wrap items-center gap-x-3 text-muted">
+        The catalogue is empty.
+        <button type="button" onClick={newCourse} className={textLinkClass}>Add the first course</button>
+      </p>
     );
   } else {
     content = (
-      <div aria-busy={loading} className={`space-y-3 transition-opacity ${loading ? 'opacity-60' : ''}`}>
+      <div aria-busy={loading} className={`transition-opacity ${loading ? 'opacity-60' : ''}`}>
         <CourseTable courses={courses} catalogueSearch={catalogueSearch} pageIndex={pageIndex} onPageChange={goToPage} />
       </div>
     );
@@ -120,46 +109,45 @@ export default function CourseCataloguePage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="course-catalogue-title">Course Catalogue</h1>
-        <div className="flex flex-wrap gap-3">
-          <input ref={fileInput} type="file" accept=".csv,text/csv" className="hidden" aria-label="Upload course CSV" onChange={uploadCsv} disabled={importing} />
-          <Button variant="secondary" icon={Upload} loading={importing} loadingText="Importing…" onClick={() => fileInput.current?.click()}>Upload CSV</Button>
-          <Button icon={Plus} onClick={newCourse}>New course</Button>
-        </div>
-      </div>
-      <Alert variant="success">
-        {notice && (
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span>{notice}</span>
-            {undoId && (
-              <button
-                type="button"
-                onClick={undoDelete}
-                disabled={undoing}
-                className="inline-flex items-center gap-1 font-semibold text-green-800 underline hover:text-green-900 disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-green-600 rounded"
-              >
-                {undoing ? <Loader2 className="w-4 h-4 animate-spin" /> : <RotateCcw className="w-4 h-4" />}
-                {undoing ? 'Restoring...' : 'Undo'}
-              </button>
-            )}
-          </div>
+      <PageHeader
+        title="Course catalogue"
+        actions={(
+          <>
+            <input ref={fileInput} type="file" accept=".csv,text/csv" className="hidden" aria-label="Upload course CSV" onChange={uploadCsv} disabled={importing} />
+            <button type="button" onClick={() => fileInput.current?.click()} disabled={importing} className={secondaryButtonClass}>
+              <Upload aria-hidden="true" className="h-4 w-4" />{importing ? 'Importing…' : 'Upload CSV'}
+            </button>
+            <button type="button" onClick={newCourse} className={primaryButtonClass}><Plus aria-hidden="true" className="h-4 w-4" />New course</button>
+          </>
         )}
-      </Alert>
-      <Alert>{undoError}</Alert>
-      <Alert>{importError}</Alert>
+      />
+
+      <CourseFilterBar catalogue={catalogue} />
+
+      {notice && (
+        <p role="status" className="flex flex-wrap items-center gap-x-3 text-ink">
+          {notice}
+          {undoId && <button type="button" onClick={undoDelete} disabled={undoing} className={textLinkClass}>{undoing ? 'Restoring…' : 'Undo'}</button>}
+        </p>
+      )}
+      {(undoError || importError) && <p role="alert" className="text-maroon">{undoError || importError}</p>}
       {rowErrors.length > 0 && (
-        <div className="max-h-80 overflow-auto rounded-xl border border-red-200 bg-white">
-          <table className="w-full text-left text-sm">
-            <caption className="px-4 py-3 text-left font-semibold text-red-800">CSV errors — correct the file and upload it again</caption>
-            <thead className="bg-red-50 text-red-900"><tr><th scope="col" className="px-4 py-2">Row</th><th scope="col" className="px-4 py-2">Column</th><th scope="col" className="px-4 py-2">Error</th></tr></thead>
-            <tbody className="divide-y divide-gray-100">
-              {rowErrors.map((issue, index) => <tr key={index}><td className="px-4 py-3 align-top">{issue.row}</td><td className="px-4 py-3 align-top">{issue.column}</td><td className="px-4 py-3">{issue.message}</td></tr>)}
-            </tbody>
-          </table>
+        <div className="data-card record-table-surface">
+          <p className="mb-3 font-semibold text-maroon">Fix these rows in the CSV and upload it again.</p>
+          <div className="max-h-80 overflow-auto">
+            <table className="record-table">
+              <caption className="sr-only">CSV errors</caption>
+              <thead><tr><th scope="col" className="w-20">Row</th><th scope="col" className="w-40">Column</th><th scope="col">Problem</th></tr></thead>
+              <tbody>
+                {rowErrors.map((issue, index) => (
+                  <tr key={index}><td className="tabular-nums">{issue.row}</td><td>{issue.column}</td><td>{issue.message}</td></tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
-      <CourseFilterBar catalogue={catalogue} />
+
       {content}
     </div>
   );

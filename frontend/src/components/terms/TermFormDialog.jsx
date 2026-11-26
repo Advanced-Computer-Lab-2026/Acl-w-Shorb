@@ -2,12 +2,10 @@
 // the backend blocks advising and swap actions after their deadline. The date rules (termRules.js) are
 // checked as the form is filled; picking a year and season pre-fills a typical calendar.
 import { useState } from 'react';
-import { CalendarRange, AlertTriangle, Info } from 'lucide-react';
 import Dialog from '../ui/Dialog';
-import Button from '../ui/Button';
-import Alert from '../ui/Alert';
-import ProblemAlert from '../ui/ProblemAlert';
+import { ProblemText } from '../ui/ProblemAlert';
 import { SelectField, TextField } from '../ui/FormFields';
+import { primaryButtonClass, secondaryButtonClass } from '../ui/oxford';
 import { termApi } from '../../api/termApi';
 import { toProblem } from '../../utils/errorMessage';
 import {
@@ -21,12 +19,13 @@ import {
 const DATE_FIELDS = ['termStart', 'termEnd', 'teachingStart', 'teachingEnd', 'advisingDeadline', 'swapDeadline'];
 const DAY = 24 * 60 * 60 * 1000;
 
+// One part of the form, labelled like the rows of a record sheet (small caps), with an optional one-line note.
 function Section({ title, description, children }) {
   return (
-    <section className="space-y-4">
+    <section className="space-y-3 border-t border-rule pt-5 first:border-t-0 first:pt-0">
       <div>
-        <h3 className="text-sm font-semibold uppercase tracking-wide text-gray-500">{title}</h3>
-        {description && <p className="mt-1 text-sm text-gray-500">{description}</p>}
+        <h3 className="text-[13px] font-semibold uppercase tracking-[0.08em] text-muted">{title}</h3>
+        {description && <p className="mt-1 text-sm text-muted">{description}</p>}
       </div>
       {children}
     </section>
@@ -123,39 +122,37 @@ export default function TermFormDialog({
   return (
     <Dialog
       open
-      size="xl"
+      size="lg"
       title={editing ? `Edit ${term.name}` : 'New academic term'}
-      description={editing
-        ? 'Change the term dates or deadlines. Students and staff see the new deadlines straight away.'
-        : 'Pick the academic year and season first: a typical calendar is filled in for you to adjust.'}
+      description={editing ? 'New deadlines apply straight away.' : 'Pick the year and season; a typical calendar is filled in for you.'}
       busy={saving}
       onClose={onClose}
       onSubmit={submit}
       footer={(
         <>
-          <Button variant="secondary" onClick={onClose} disabled={saving}>Cancel</Button>
-          <Button type="submit" loading={saving} loadingText="Saving...">{editing ? 'Save changes' : 'Create term'}</Button>
+          <button type="button" onClick={onClose} disabled={saving} className={secondaryButtonClass}>Cancel</button>
+          <button type="submit" disabled={saving} className={primaryButtonClass}>{saving ? 'Saving…' : editing ? 'Save changes' : 'Create term'}</button>
         </>
       )}
     >
-      <ProblemAlert problem={problem} />
+      {problem && <div role="alert" className="rounded-sm bg-red-50 px-3 py-2 text-sm text-maroon"><ProblemText problem={problem} /></div>}
 
-      <Section title="Term">
+      <Section
+        title="Term"
+        description={editing ? 'Year and season are fixed once the term has offerings, templates or schedules.' : 'Winter teaches Sep–Jan, Spring Feb–Jun, Summer 4 weeks from Jul or Aug.'}
+      >
         <div className="grid gap-4 sm:grid-cols-2">
-          <TextField label="Academic year" icon={CalendarRange} value={values.academicYear} onChange={set('academicYear')} error={errors.academicYear} placeholder="2027/2028" />
-          <SelectField label="Season" value={values.season} onChange={set('season')} error={errors.season} options={SEASON_OPTIONS} placeholder="Choose a season" />
+          <TextField appearance="portal" label="Academic year" value={values.academicYear} onChange={set('academicYear')} error={errors.academicYear} placeholder="2027/2028" />
+          <SelectField appearance="portal" label="Season" value={values.season} onChange={set('season')} error={errors.season} options={SEASON_OPTIONS} placeholder="Choose a season" />
         </div>
-        <p className="text-sm text-gray-500">
-          Teaching runs September to January (Winter), February to June (Spring), or 4 weeks starting in July or August (Summer). Consecutive terms are at least 1 week apart.
-          {editing && ' The academic year and season cannot change once the term has course offerings, templates or schedules.'}
-        </p>
       </Section>
 
-      <Section title="Dates" description="The term wraps teaching: it can start up to 4 weeks before teaching (registration and advising) and end up to 4 weeks after it (exams).">
+      <Section title="Dates" description="The term can start up to 4 weeks before teaching and end up to 4 weeks after it.">
         <div className="grid gap-4 sm:grid-cols-2">
           {TERM_DAY_FIELDS.map(({ name: field, label }) => (
             <TextField
               key={field}
+              appearance="portal"
               type="date"
               label={label}
               value={values[field]}
@@ -166,53 +163,44 @@ export default function TermFormDialog({
             />
           ))}
         </div>
+        {allDatesSet && !Object.keys(findErrors()).some((f) => DATE_FIELDS.includes(f)) && (
+          <p className="text-sm text-muted">
+            {name}: {weeks(values.termStart, values.termEnd)} weeks, {weeks(values.teachingStart, values.teachingEnd)} of them teaching
+            ({formatDay(values.teachingStart)} – {formatDay(values.teachingEnd)}).
+          </p>
+        )}
       </Section>
 
-      <Section title="Deadlines" description="Actions are blocked right after the time shown.">
+      <Section title="Deadlines" description="Actions are blocked right after the time set.">
         <div className="grid gap-4 sm:grid-cols-2">
-          {TERM_DEADLINE_FIELDS.map(({ name: field, label, hint }) => (
+          {TERM_DEADLINE_FIELDS.map(({ name: field, label }) => (
             <TextField
               key={field}
+              appearance="portal"
               type="datetime-local"
               label={label}
               value={values[field]}
               onChange={set(field)}
               error={errors[field]}
-              hint={field === 'swapDeadline'
-                ? `${hint} Must be in the first 2 weeks of teaching.`
-                : `${hint} From the term start to the end of the 2nd week of teaching.`}
+              hint={field === 'swapDeadline' ? 'Whole-schedule swaps. Within the first 2 weeks of teaching.' : 'Advising schedules, slot changes, preferences. By the end of teaching week 2.'}
               min={bounds[field]?.min}
               max={bounds[field]?.max}
             />
           ))}
         </div>
         {pastDeadlines?.length > 0 && (
-          <Alert variant="warning" icon={AlertTriangle}>
-            The {pastDeadlines.map((f) => f.label.toLowerCase()).join(' and ')} {pastDeadlines.length === 1 ? 'has' : 'have'} already passed, so those actions are blocked as soon as the term is created.
-          </Alert>
+          <p className="text-sm text-maroon">
+            The {pastDeadlines.map((f) => f.label.toLowerCase()).join(' and ')} {pastDeadlines.length === 1 ? 'has' : 'have'} already passed, so {pastDeadlines.length === 1 ? 'it is' : 'they are'} closed as soon as the term is created.
+          </p>
         )}
       </Section>
 
-      {allDatesSet && !Object.keys(findErrors()).some((f) => DATE_FIELDS.includes(f)) && (
-        <Alert variant="notice" icon={Info}>
-          {name}: {weeks(values.termStart, values.termEnd)} weeks, teaching {weeks(values.teachingStart, values.teachingEnd)} weeks
-          ({formatDay(values.teachingStart)} to {formatDay(values.teachingEnd)}). Swaps close {new Date(values.swapDeadline).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })},
-          advising {new Date(values.advisingDeadline).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}.
-        </Alert>
-      )}
-
-      <Section title="Next installment (optional)" description="Due between the term start and 6 months after the term ends. Used later to charge deferred extra-hours payments.">
+      <Section title="Next installment" description="Optional. Used to charge deferred extra-hours payments.">
         <div className="grid gap-4 sm:grid-cols-2">
-          <TextField label="Installment name" value={values.installmentLabel} onChange={set('installmentLabel')} error={errors.installmentLabel} placeholder="Spring 2027 installment" />
-          <TextField type="date" label="Due date" value={values.installmentDueDate} onChange={set('installmentDueDate')} error={errors.installmentDueDate} min={values.termStart || undefined} />
+          <TextField appearance="portal" label="Name" value={values.installmentLabel} onChange={set('installmentLabel')} error={errors.installmentLabel} placeholder="Spring 2027 installment" />
+          <TextField appearance="portal" type="date" label="Due date" value={values.installmentDueDate} onChange={set('installmentDueDate')} error={errors.installmentDueDate} min={values.termStart || undefined} />
         </div>
       </Section>
-
-      <Alert variant="notice" icon={Info}>
-        {term?.isCurrent
-          ? `${term.name} is the current term. The next term becomes current by itself when it starts.`
-          : 'A term becomes the current term by itself on its start date; students, advisors and coordinators then work in it.'}
-      </Alert>
     </Dialog>
   );
 }

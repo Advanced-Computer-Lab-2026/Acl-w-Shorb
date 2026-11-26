@@ -37,6 +37,11 @@
     grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
     align-items: start;
   }
+
+  /* One filter beside the search (e.g. User accounts): the search gets the wider part. */
+  .filter-bar__fields:has(.filter-bar__search + .filter-bar__criteria > :only-child) {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  }
 }
 
 .filter-bar__actions {
