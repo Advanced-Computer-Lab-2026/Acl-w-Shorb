@@ -3,6 +3,7 @@ import 'dotenv/config';
 import bcrypt from 'bcryptjs';
 import mongoose from 'mongoose';
 import { createHash } from 'node:crypto';
+import { pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
 import * as E from '../constants/index.js';
 import {
@@ -16,7 +17,7 @@ import personSnapshot from '../utils/personSnapshot.js';
 const DAY = 24 * 60 * 60 * 1000;
 const DEADLINE_BACKUP_KEY = 'fixtures.slotChangeEdgeCases.deadline';
 const idFor = (key) => new mongoose.Types.ObjectId(createHash('sha256').update(`slot-change-edge-cases-v1:${key}`).digest('hex').slice(0, 24));
-const studentKeys = ['repeated', 'pending', 'dense', 'sparse', 'empty', 'processed', 'no-schedule'];
+const studentKeys = ['repeated', 'pending', 'dense', 'sparse', 'empty', 'processed', 'no-schedule', 'guided'];
 const studentIds = studentKeys.map((key) => idFor(`student:${key}`));
 const courseIds = [0, 1, 2, 3].map((index) => idFor(`course:${index}`));
 const staffIds = [idFor('advisor'), idFor('coordinator')];
@@ -24,8 +25,9 @@ const options = new Set(process.argv.slice(2));
 const allowedOptions = ['--dry-run', '--cleanup', '--open-deadline', '--help'];
 
 // Each assigned component references ONE section with several meetings, matching the real model.
-function buildFixtures(term, passwordHash, now = new Date()) {
-  const ago = (hours) => new Date(now.getTime() - hours * 60 * 60 * 1000);
+export function buildSlotChangeEdgeFixtures(term, passwordHash, { guidedOnly = false, now = new Date() } = {}) {
+  const referenceTime = guidedOnly ? Math.min(now.getTime(), term.advisingDeadline.getTime()) : now.getTime();
+  const ago = (hours) => new Date(referenceTime - hours * 60 * 60 * 1000);
   const advisor = new Staff({
     _id: staffIds[0], fullName: 'Slot Edge Advisor', email: `slot.edge.advisor${E.EMAIL_DOMAINS.STAFF}`,
     passwordHash, role: E.ROLES.ADVISOR, advising: { isMember: true },
@@ -34,20 +36,24 @@ function buildFixtures(term, passwordHash, now = new Date()) {
     _id: staffIds[1], fullName: 'Slot Edge Coordinator', email: `slot.edge.coordinator${E.EMAIL_DOMAINS.STAFF}`,
     passwordHash, role: E.ROLES.COORDINATOR,
   });
-  const students = studentKeys.map((key, index) => new Student({
-    _id: studentIds[index], fullName: `Slot Edge ${key}`,
-    email: `slot.edge.${key}${E.EMAIL_DOMAINS.STUDENT}`, passwordHash,
-    studentId: `98-9500${index + 1}`, studentType: E.STUDENT_TYPES.ADVISING,
-    major: E.MAJORS.CS, currentSemester: 7, assignedAdvisor: advisor._id,
-    advisorHistory: [{ advisor: advisor._id, assignedBy: coordinator._id, assignedAt: ago(72) }],
-  }));
+  const keys = guidedOnly ? ['guided'] : studentKeys;
+  const students = keys.map((key) => {
+    const index = studentKeys.indexOf(key);
+    return new Student({
+      _id: studentIds[index], fullName: `Slot Edge ${key}`,
+      email: `slot.edge.${key}${E.EMAIL_DOMAINS.STUDENT}`, passwordHash,
+      studentId: `98-9500${index + 1}`, studentType: E.STUDENT_TYPES.ADVISING,
+      major: E.MAJORS.CS, currentSemester: 7, assignedAdvisor: advisor._id,
+      advisorHistory: [{ advisor: advisor._id, assignedBy: coordinator._id, assignedAt: ago(72) }],
+    });
+  });
   const names = [
     'Repeated Lectures Tutorials and Laboratories',
     'Distributed Systems and Advanced Database Implementation with Extended Course Names',
     'Dense Timetable Boundary Periods',
     'Independent Study Lecture Only',
   ];
-  const courses = names.map((name, index) => new Course({
+  const courses = (guidedOnly ? names.slice(0, 2) : names).map((name, index) => new Course({
     _id: courseIds[index], code: `EDGE ${951 + index}`, name, creditHours: 3,
     contactHours: { lecture: 2, tutorial: index === 3 ? 0 : 2, lab: index === 3 ? 0 : 2 },
     courseType: E.COURSE_TYPES.CORE, offeringSeasons: [term.season],
@@ -76,8 +82,9 @@ function buildFixtures(term, passwordHash, now = new Date()) {
         };
       }),
     })));
-  const schedules = students.filter((student) => !student._id.equals(studentIds[6])).map((student, index) => {
-    const key = studentKeys[index];
+  const schedules = students.map((student, index) => {
+    const key = keys[index];
+    if (key === 'no-schedule') return null;
     const courseIndexes = key === 'empty' ? [] : key === 'sparse' ? [3] : key === 'dense' ? [0, 1, 2, 3] : [0, 1];
     const processed = key === 'processed';
     return new Schedule({
@@ -97,20 +104,36 @@ function buildFixtures(term, passwordHash, now = new Date()) {
         };
       }),
     });
-  });
-  const pendingSchedule = schedules[1];
-  const requests = ['lecture', 'lab'].map((componentType, index) => {
-    const item = pendingSchedule.items[index];
+  }).filter(Boolean);
+
+  function pendingRequest({ key, schedule, item, componentType, meeting, note }) {
+    const student = students.find((candidate) => candidate._id.equals(schedule.student));
+    const submittedAt = ago(24);
     return new SlotChangeRequest({
-      _id: idFor(`request:pending:${componentType}`), term: term._id, schedule: pendingSchedule._id,
-      scheduleItem: item._id, student: students[1]._id, studentSnapshot: personSnapshot(students[1]),
+      _id: idFor(`request:${key}`), term: term._id, schedule: schedule._id,
+      scheduleItem: item._id, student: student._id, studentSnapshot: personSnapshot(student),
       advisor: advisor._id, course: item.course, courseCode: item.courseCode, componentType,
       currentSection: item.sections[componentType], status: E.SLOT_CHANGE_STATUS.PENDING,
-      preferenceNote: 'All three meetings of this component should be unavailable for a duplicate request.',
-      history: [{ to: E.SLOT_CHANGE_STATUS.PENDING, by: personSnapshot(students[1]), at: ago(24) }],
-      createdAt: ago(24), updatedAt: ago(24),
+      ...(meeting && { meetingId: meeting._id, currentMeeting: meeting.toObject() }),
+      preferenceNote: note,
+      history: [{ to: E.SLOT_CHANGE_STATUS.PENDING, by: personSnapshot(student), at: submittedAt }],
+      createdAt: submittedAt, updatedAt: submittedAt,
     });
-  });
+  }
+
+  const pendingSchedule = schedules.find((schedule) => schedule._id.equals(idFor('schedule:pending')));
+  const requests = guidedOnly ? [] : ['lecture', 'lab'].map((componentType, index) => pendingRequest({
+    key: `pending:${componentType}`, schedule: pendingSchedule, item: pendingSchedule.items[index], componentType,
+    note: 'All three meetings of this component should be unavailable for a duplicate request.',
+  }));
+  const guidedSchedule = schedules.find((schedule) => schedule._id.equals(idFor('schedule:guided')));
+  const guidedItem = guidedSchedule.items[0];
+  const tutorial = sections.find((section) => section._id.equals(guidedItem.sections.tutorial));
+  requests.push(pendingRequest({
+    key: 'guided:tutorial:2', schedule: guidedSchedule, item: guidedItem, componentType: E.COMPONENT_TYPES.TUTORIAL,
+    meeting: tutorial.meetings[1], note: 'I would prefer an earlier period for Tutorial 2.',
+  }));
+
   for (const schedule of schedules) {
     for (const item of schedule.items) {
       for (const section of sections) {
@@ -118,9 +141,10 @@ function buildFixtures(term, passwordHash, now = new Date()) {
       }
     }
   }
-  students.forEach((student, index) => {
+  students.forEach((student) => {
     student.workflow = deriveWorkflow(student, term._id, {
-      schedule: schedules[index] || null, pendingSlotChange: index === 1,
+      schedule: schedules.find((schedule) => schedule.student.equals(student._id)) || null,
+      pendingSlotChange: requests.some((request) => request.student.equals(student._id)),
     }, now);
   });
   const fixtures = { students, staff: [advisor, coordinator], courses, offerings, sections, schedules, requests };
@@ -145,11 +169,14 @@ async function assertFixtureOwnership(fixtures, session) {
 }
 
 function checkScenarios({ students, sections, schedules, requests }) {
-  assert.equal(students.length, 7);
-  assert.equal(requests.length, 2);
-  const expectedMeetings = [18, 18, 28, 1, 0, 18];
+  assert.equal(students.length, 8);
+  assert.equal(requests.length, 3);
+  const expectedMeetings = { repeated: 18, pending: 18, dense: 28, sparse: 1, empty: 0, processed: 18, guided: 18 };
   const assignedCounts = new Map();
-  schedules.forEach((schedule, index) => {
+  assert.equal(schedules.length, Object.keys(expectedMeetings).length);
+  for (const [key, expectedCount] of Object.entries(expectedMeetings)) {
+    const schedule = schedules.find((candidate) => candidate._id.equals(idFor(`schedule:${key}`)));
+    assert.ok(schedule, `Missing schedule for ${key}`);
     const occupied = new Set();
     let count = 0;
     for (const item of schedule.items) {
@@ -165,9 +192,22 @@ function checkScenarios({ students, sections, schedules, requests }) {
         }
       }
     }
-    assert.equal(count, expectedMeetings[index], `Meeting count for ${studentKeys[index]}`);
-  });
+    assert.equal(count, expectedCount, `Meeting count for ${key}`);
+  }
   for (const section of sections) assert.equal(section.assignedCount, assignedCounts.get(String(section._id)) || 0);
+
+  const guided = schedules.find((schedule) => schedule._id.equals(idFor('schedule:guided')));
+  const guidedRequests = requests.filter((request) => request.schedule.equals(guided._id));
+  assert.equal(guided.state, E.SCHEDULE_STATES.READY_FOR_REVIEW);
+  assert.equal(guidedRequests.length, 1);
+  const [request] = guidedRequests;
+  const tutorial = sections.find((section) => section._id.equals(guided.items[0].sections.tutorial));
+  assert.equal(request.status, E.SLOT_CHANGE_STATUS.PENDING);
+  assert.equal(request.componentType, E.COMPONENT_TYPES.TUTORIAL);
+  assert.ok(request.scheduleItem.equals(guided.items[0]._id));
+  assert.ok(request.currentSection.equals(tutorial._id));
+  assert.ok(request.meetingId.equals(tutorial.meetings[1]._id));
+  assert.ok(request.currentMeeting._id.equals(request.meetingId));
 }
 
 async function openDeadline(term, session) {
@@ -244,7 +284,7 @@ async function main() {
     ? { _id: idFor('dry-run-term'), season: E.SEASONS.WINTER }
     : await AcademicTerm.findOne({ isCurrent: true });
   if (!term) throw new Error('No current academic term exists. Create a term in the app before running this script.');
-  const fixtures = buildFixtures(term, await bcrypt.hash(password, 10));
+  const fixtures = buildSlotChangeEdgeFixtures(term, await bcrypt.hash(password, 10));
   checkScenarios(fixtures);
   const documents = Object.values(fixtures).flat();
   for (const document of documents) await document.validate();
@@ -268,7 +308,7 @@ async function main() {
   }
   console.log(`Slot-change edge-case fixtures ready in database "${mongoose.connection.name}" for ${term.name}.`);
   console.table(fixtures.students.map((student, index) => ({
-    email: student.email, scenario: ['3 meetings per component; no pending requests', 'Pending lecture and lab block all their meetings', '28 meetings across all days/periods; long text', 'Lecture only; five days off; last period', 'Ready for review; zero courses/events', 'Processed; composer unavailable', 'No schedule; composer unavailable'][index],
+    email: student.email, scenario: ['3 meetings per component; no pending requests', 'Pending lecture and lab block all their meetings', '28 meetings across all days/periods; long text', 'Lecture only; five days off; last period', 'Ready for review; zero courses/events', 'Processed; composer unavailable', 'No schedule; composer unavailable', 'Guided request: EDGE 951 Tutorial 2 is pending; Tutorials 1 and 3 can be requested'][index],
   })));
   console.log(`Password for demo accounts: ${password}\nPage: http://localhost:5173/student/slot-changes/new`);
   if (!options.has('--open-deadline') && !term.isBeforeAdvisingDeadline()) {
@@ -276,12 +316,14 @@ async function main() {
   }
 }
 
-try {
-  await main();
-} catch (error) {
-  // Connection errors may embed credentials. Keep the message actionable without printing the URI.
-  console.error(`Slot-change edge-case failed: ${error.message.replace(/mongodb(?:\+srv)?:\/\/\S+/g, '[MongoDB URI redacted]')}`);
-  process.exitCode = 1;
-} finally {
-  await mongoose.disconnect();
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  try {
+    await main();
+  } catch (error) {
+    // Connection errors may embed credentials. Keep the message actionable without printing the URI.
+    console.error(`Slot-change edge-case failed: ${error.message.replace(/mongodb(?:\+srv)?:\/\/\S+/g, '[MongoDB URI redacted]')}`);
+    process.exitCode = 1;
+  } finally {
+    await mongoose.disconnect();
+  }
 }

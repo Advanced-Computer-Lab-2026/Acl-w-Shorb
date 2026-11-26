@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import Dialog from './ui/Dialog';
 import CourseDetailModal from './CourseDetailModal';
-import { DEFAULT_SCHEDULE_CONFIG } from '../constants/schedulePeriods';
+import { DEFAULT_SCHEDULE_CONFIG, schedulePeriodForTime } from '../constants/schedulePeriods';
 import './ScheduleGrid.css';
 
 // GUC teaches Saturday to Thursday.
@@ -13,12 +13,6 @@ const DAYS_MAP = [
   { code: 'WED', label: 'Wednesday' },
   { code: 'THU', label: 'Thursday' },
 ];
-
-const parseTimeToMinutes = (timeStr) => {
-  if (!timeStr) return 0;
-  const [h, m] = timeStr.split(':').map(Number);
-  return h * 60 + m;
-};
 
 export default function ScheduleGrid({
   events = [],
@@ -38,12 +32,7 @@ export default function ScheduleGrid({
   const coursesBySlot = new Map();
 
   for (const event of events) {
-    const eventStart = parseTimeToMinutes(event.startTime);
-    const period = periods.find(({ startTime, endTime }) => {
-      const periodStart = parseTimeToMinutes(startTime);
-      return Math.abs(eventStart - periodStart) <= 15
-        || (eventStart >= periodStart && eventStart < parseTimeToMinutes(endTime));
-    });
+    const period = schedulePeriodForTime(event.startTime, periods);
     if (!period) continue;
     const key = `${event.day}-${period.id}`;
     const courses = coursesBySlot.get(key) ?? [];

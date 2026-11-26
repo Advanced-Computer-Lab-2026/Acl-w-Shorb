@@ -25,3 +25,17 @@ export const MAJOR_PERIOD_CONFIGS = {
 };
 
 export const DEFAULT_SCHEDULE_CONFIG = MAJOR_PERIOD_CONFIGS.engineering;
+
+function toMinutes(time) {
+  if (!time) return 0;
+  const [hours, minutes] = time.split(':').map(Number);
+  return hours * 60 + minutes;
+}
+
+export function schedulePeriodForTime(startTime, periods = DEFAULT_SCHEDULE_CONFIG.periods) {
+  const start = toMinutes(startTime);
+  return periods.find((period) => {
+    const periodStart = toMinutes(period.startTime);
+    return Math.abs(start - periodStart) <= 15 || (start >= periodStart && start < toMinutes(period.endTime));
+  });
+}
