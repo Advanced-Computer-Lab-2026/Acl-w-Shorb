@@ -15,14 +15,14 @@ import {
   INSTRUCTOR_KIND_FOR_SLOT, INSTRUCTOR_KIND_LABELS, INSTRUCTOR_KIND_PLURALS, cohortKey, parseCohortKey,
 } from '../../constants/courseOfferings';
 import { inputClass, labelClass, iconButtonClass, linkButtonClass } from './fieldStyles';
-import { MAJOR_PERIOD_CONFIGS } from '../ScheduleGrid';
+import { DEFAULT_SCHEDULE_CONFIG } from '../../constants/schedulePeriods';
 
 // Must match TEACHING_HOURS in the backend: the timetable grid only draws 08:15-17:15.
 const TEACHING_DAY = Object.freeze({ start: '08:15', end: '17:15' });
 
 // Shortcut for the times: picking "2nd Slot" fills 10:00-11:30. Same periods the timetable grid draws.
 const ORDINALS = ['1st', '2nd', '3rd', '4th', '5th'];
-const TIME_SLOTS = MAJOR_PERIOD_CONFIGS.engineering.periods
+const TIME_SLOTS = DEFAULT_SCHEDULE_CONFIG.periods
   .map((p, i) => ({ value: p.id, label: `${ORDINALS[i] ?? `${i + 1}th`} Slot (${p.startTime}–${p.endTime})`, startTime: p.startTime, endTime: p.endTime }));
 /** The slot whose times the meeting uses exactly, or '' for a custom time. */
 const timeSlotOf = (m) => TIME_SLOTS.find((s) => s.startTime === m.startTime && s.endTime === m.endTime)?.value ?? '';
