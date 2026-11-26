@@ -27,6 +27,7 @@ import { STUDENT_TYPES } from './student';
 
 export const NAV_LINKS = Object.freeze({
   [ROLES.ADMINISTRATOR]: [
+    { to: '/admin', label: 'Dashboard', icon: LayoutDashboard, end: true },
     { to: '/admin/courses', label: 'Course Catalogue', icon: BookOpen, end: true },
     { to: '/admin/terms', label: 'Academic Terms', icon: CalendarClock, end: true },
     { to: '/admin/offerings', label: 'Course Offerings', icon: CalendarRange, end: true },

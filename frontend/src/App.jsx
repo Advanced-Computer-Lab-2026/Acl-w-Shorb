@@ -43,6 +43,7 @@ const CourseDetails = lazy(() => import('./pages/CourseDetailPage'));
 
 import AppLayout from './components/layout/AppLayout';
 const CourseCataloguePage = lazy(() => import('./pages/admin/CourseCataloguePage'));
+const AdminDashboardPage = lazy(() => import('./pages/admin/AdminDashboardPage'));
 const CourseDetailsPage = lazy(() => import('./pages/admin/CourseDetailsPage'));
 const CourseFormPage = lazy(() => import('./pages/admin/CourseFormPage'));
 const CourseOfferingsPage = lazy(() => import('./pages/admin/CourseOfferingsPage'));
@@ -167,7 +168,7 @@ function App() {
             </Route>
             <Route path="/courses/:termId/:courseId" element={<ProtectedRoute roles={[ROLES.STUDENT]}><CourseDetails /></ProtectedRoute>} />
             <Route path="/admin" element={<ProtectedRoute roles={[ROLES.ADMINISTRATOR]}><Outlet /></ProtectedRoute>}>
-              <Route index element={<Navigate to="/admin/courses" replace />} />
+              <Route index element={<AdminDashboardPage />} />
               <Route path="courses" element={<CourseCataloguePage />} />
               <Route path="courses/new" element={<CourseFormPage />} />
               <Route path="courses/:id" element={<CourseDetailsPage />} />

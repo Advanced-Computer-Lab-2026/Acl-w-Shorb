@@ -11,7 +11,7 @@ export const ROLE_HOME = Object.freeze({
   [ROLES.STUDENT]: '/student',
   [ROLES.ADVISOR]: '/advisor',
   [ROLES.COORDINATOR]: '/coordinator',
-  [ROLES.ADMINISTRATOR]: '/admin/courses',
+  [ROLES.ADMINISTRATOR]: '/admin',
 });
 
 export const ROLE_LABELS = Object.freeze({
