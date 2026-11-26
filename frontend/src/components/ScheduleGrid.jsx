@@ -31,14 +31,50 @@ export default function ScheduleGrid({
   const activeDays = new Set(scheduledEvents.map(({ day }) => day));
   const coursesBySlot = new Map();
 
-  for (const event of events) {
+  // "SAT-P2": the day and period a class falls in, or null when it fits no period.
+  const slotKey = (event) => {
     const period = schedulePeriodForTime(event.startTime, periods);
-    if (!period) continue;
-    const key = `${event.day}-${period.id}`;
+    return period ? `${event.day}-${period.id}` : null;
+  };
+  // Taken periods come from the whole schedule, so a class hidden by a filter never leaves its period "Free".
+  const takenSlots = new Set(scheduledEvents.map(slotKey).filter(Boolean));
+
+  for (const event of events) {
+    const key = slotKey(event);
+    if (!key) continue;
     const courses = coursesBySlot.get(key) ?? [];
     courses.push(event);
     coursesBySlot.set(key, courses);
   }
+
+  // The classes in one day and period, each a button that opens the course (or picks it for a slot change).
+  const renderClasses = (code, label, column) => (coursesBySlot.get(`${code}-${column.id}`) ?? []).map((event, index) => {
+    const highlighted = onEventClick ? event === highlightedEvent
+      : Boolean(highlightedCourseCode && event.courseCode === highlightedCourseCode);
+    const dimmed = Boolean((onEventClick ? highlightedEvent : highlightedCourseCode) && !highlighted);
+    const type = event.type || event.slotLabel;
+    const time = `${event.startTime}–${event.endTime}`;
+    const usesPeriodTime = event.startTime === column.startTime && event.endTime === column.endTime;
+    return (
+      <button
+        type="button"
+        key={`${event.courseCode}-${index}`}
+        className="timetable-event"
+        data-highlighted={highlighted}
+        data-dimmed={dimmed}
+        disabled={isEventDisabled?.(event)}
+        aria-pressed={onEventClick ? highlighted : undefined}
+        aria-label={`[${event.courseCode || 'Course'}] ${event.courseName || ''}, ${type || 'class'}, ${label}, ${time}${event.room ? `, ${event.room}` : ''}. ${onEventClick ? 'Select for slot-change request' : 'View course details'}`}
+        onClick={() => onEventClick ? onEventClick(event) : setSelectedEvent(event)}
+      >
+        <span className="timetable-course">{event.courseName || event.courseCode}</span>
+        <span className="timetable-meta">
+          {[event.courseName && event.courseCode, type, !simplifiedSlots && event.room].filter(Boolean).join(' · ')}
+        </span>
+        {!simplifiedSlots && !usesPeriodTime && <span className="timetable-meta">{time}</span>}
+      </button>
+    );
+  });
 
   return (
     <>
@@ -67,35 +103,10 @@ export default function ScheduleGrid({
                 <tr key={code}>
                   <th scope="row">{label}</th>
                   {activeDays.has(code) ? periods.map((column) => (
-                    <td key={column.id}>
-                      {(coursesBySlot.get(`${code}-${column.id}`) ?? []).map((event, index) => {
-                        const highlighted = onEventClick ? event === highlightedEvent
-                          : Boolean(highlightedCourseCode && event.courseCode === highlightedCourseCode);
-                        const dimmed = Boolean((onEventClick ? highlightedEvent : highlightedCourseCode) && !highlighted);
-                        const type = event.type || event.slotLabel;
-                        const time = `${event.startTime}–${event.endTime}`;
-                        const usesPeriodTime = event.startTime === column.startTime && event.endTime === column.endTime;
-                        return (
-                          <button
-                            type="button"
-                            key={`${event.courseCode}-${index}`}
-                            className="timetable-event"
-                            data-highlighted={highlighted}
-                            data-dimmed={dimmed}
-                            disabled={isEventDisabled?.(event)}
-                            aria-pressed={onEventClick ? highlighted : undefined}
-                            aria-label={`[${event.courseCode || 'Course'}] ${event.courseName || ''}, ${type || 'class'}, ${label}, ${time}${event.room ? `, ${event.room}` : ''}. ${onEventClick ? 'Select for slot-change request' : 'View course details'}`}
-                            onClick={() => onEventClick ? onEventClick(event) : setSelectedEvent(event)}
-                          >
-                            <span className="timetable-course">{event.courseName || event.courseCode}</span>
-                            <span className="timetable-meta">
-                              {[event.courseName && event.courseCode, type, !simplifiedSlots && event.room].filter(Boolean).join(' · ')}
-                            </span>
-                            {!simplifiedSlots && !usesPeriodTime && <span className="timetable-meta">{time}</span>}
-                          </button>
-                        );
-                      })}
-                    </td>
+                    // A day with classes: every period without one says "Free".
+                    takenSlots.has(`${code}-${column.id}`)
+                      ? <td key={column.id}>{renderClasses(code, label, column)}</td>
+                      : <td key={column.id} className="timetable-free">Free</td>
                   )) : (
                     <td className="timetable-day-off" colSpan={periods.length}>Day off</td>
                   )}

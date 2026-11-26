@@ -1,37 +1,21 @@
 // Reqs 19 and 21: details of one course, with Edit and Delete. Logic lives in useCourseDetails().
+// Laid out like the course offering page: title and code, Edit beside them, then one record sheet.
+// Delete sits at the bottom, away from Edit; a deleted course offers Restore instead.
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { BookX, Pencil, RotateCcw, Trash2 } from 'lucide-react';
 import useCourseDetails from '../../hooks/useCourseDetails';
-import Alert from '../../components/ui/Alert';
-import BackLink from '../../components/ui/BackLink';
-import Badge from '../../components/ui/Badge';
-import Button from '../../components/ui/Button';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
-import EmptyState from '../../components/ui/EmptyState';
+import TransientStatus from '../../components/ui/TransientStatus';
 import {
-  COURSE_TYPE_COLORS, COURSE_TYPE_LABELS, DISCIPLINE_LABELS, FACULTY_LABELS, MAJOR_LABELS, SEASON_LABELS,
+  Fact, Facts, Quote, RecordRow, RecordSheet, ReviewHeader, ReviewLoading, ReviewUnavailable,
+} from '../../components/requests/RequestReview';
+import { primaryButtonClass, textLinkClass } from '../../components/ui/oxford';
+import {
+  COURSE_TYPE_LABELS, DISCIPLINE_LABELS, FACULTY_LABELS, SEASON_LABELS,
 } from '../../constants/courses';
+import { groupLabel } from '../../constants/courseOfferings';
 
 const formatDate = (value) => new Date(value).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-
-function HoursTile({ label, value, highlight = false }) {
-  return (
-    <div className={`rounded-xl p-4 text-center ${highlight ? 'bg-indigo-600 text-white' : 'bg-indigo-50 text-indigo-700'}`}>
-      <p className="text-2xl font-bold">{value}</p>
-      <p className={`text-xs font-medium mt-1 ${highlight ? 'text-indigo-100' : 'text-indigo-600'}`}>{label}</p>
-    </div>
-  );
-}
-
-function Detail({ label, children }) {
-  return (
-    <div className="py-3 sm:grid sm:grid-cols-4 sm:gap-4">
-      <dt className="text-sm font-semibold text-gray-700">{label}</dt>
-      <dd className="mt-1 text-sm text-gray-700 sm:col-span-3 sm:mt-0">{children}</dd>
-    </div>
-  );
-}
 
 function CourseDetails({ id }) {
   const navigate = useNavigate();
@@ -53,120 +37,89 @@ function CourseDetails({ id }) {
     }
   }, [location.state, location.pathname, navigate]);
 
-  const backLink = <BackLink to={cataloguePath}>Back to catalogue</BackLink>;
+  const [dismissed, setDismissed] = useState(''); // the success message last faded out
+  const backLabel = 'Back to catalogue';
 
-  if (loading) {
-    return (
-      <div className="space-y-6">
-        {backLink}
-        <div className="h-96 rounded-2xl bg-white border border-gray-200 animate-pulse" role="status" aria-label="Loading course" />
-      </div>
-    );
-  }
-  if (notFound) {
-    return (
-      <div className="space-y-6">
-        {backLink}
-        <EmptyState
-          icon={BookX}
-          title="Course not found"
-          description="The link may be wrong, or the course no longer exists."
-          action={<Button variant="secondary" onClick={() => navigate(cataloguePath)}>Back to catalogue</Button>}
-        />
-      </div>
-    );
-  }
-  if (error) {
-    return (
-      <div className="space-y-6">
-        {backLink}
-        <Alert>{error}</Alert>
-      </div>
-    );
-  }
+  if (loading) return <><ReviewHeader backTo={cataloguePath} backLabel={backLabel} /><ReviewLoading label="Loading the course…" /></>;
+  if (notFound) return <ReviewUnavailable backTo={cataloguePath} title="Course not found" message="The link may be wrong, or the course no longer exists." />;
+  if (error) return <ReviewUnavailable backTo={cataloguePath} title="Couldn't load the course" message={error} />;
 
   const { lecture, tutorial, lab } = course.contactHours;
+  const weekly = [['Lecture', lecture], ['Tutorial', tutorial], ['Lab', lab]].filter(([, h]) => h).map(([t, h]) => `${t} ${h}h`).join(' · ');
+  const latest = details.restoredMessage || notice;
+  const message = latest !== dismissed ? latest : '';
+  const action = course.isArchived
+    ? <button type="button" onClick={details.restore} disabled={details.restoring} className={primaryButtonClass}>{details.restoring ? 'Restoring…' : 'Restore course'}</button>
+    : <button type="button" onClick={() => navigate(`/admin/courses/${course.id}/edit`, { state: { catalogueSearch } })} className={primaryButtonClass}>Edit course</button>;
+  const changed = [
+    `Added${course.createdBy ? ` by ${course.createdBy.fullName}` : ''} ${formatDate(course.createdAt)}`,
+    course.updatedBy && `updated by ${course.updatedBy.fullName} ${formatDate(course.updatedAt)}`,
+  ].filter(Boolean).join(' · ');
 
   return (
-    <div className="space-y-6">
-      {backLink}
-      <Alert variant="success">{details.restoredMessage || notice}</Alert>
-      <Alert>{details.restoreError}</Alert>
-      {course.isArchived && (
-        <Alert variant="warning">
-          This course was deleted
-          {course.archivedAt && ` on ${formatDate(course.archivedAt)}`}
-          {course.archivedBy && ` by ${course.archivedBy.fullName}`}. It is kept for past records and is hidden from the
-          catalogue. Restore it to use and edit it again.
-        </Alert>
-      )}
+    <div className="min-w-0 space-y-6">
+      <ReviewHeader
+        backTo={cataloguePath}
+        backLabel={backLabel}
+        title={`${course.code} ${course.name}`}
+        meta={[COURSE_TYPE_LABELS[course.courseType], FACULTY_LABELS[course.faculty] || course.faculty]}
+        status={course.isArchived ? { value: 'rejected', label: 'Deleted' } : undefined}
+        actions={action}
+      />
 
-      <div className="bg-white border border-gray-200 rounded-2xl p-6 space-y-6">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-3xl font-bold text-gray-900">{course.code}</h1>
-              <Badge color={COURSE_TYPE_COLORS[course.courseType]}>{COURSE_TYPE_LABELS[course.courseType]}</Badge>
-              {course.isArchived && <Badge>Deleted</Badge>}
-            </div>
-            <p className="text-gray-500 mt-2">{course.name}</p>
-          </div>
-          {course.isArchived ? (
-            <Button icon={RotateCcw} onClick={details.restore} loading={details.restoring} loadingText="Restoring...">
-              Restore course
-            </Button>
-          ) : (
-            <div className="flex gap-3">
-              <Button variant="secondary" icon={Pencil} onClick={() => navigate(`/admin/courses/${course.id}/edit`, { state: { catalogueSearch } })}>
-                Edit
-              </Button>
-              <Button variant="danger" icon={Trash2} onClick={details.openDelete}>Delete</Button>
-            </div>
+      {(message || details.restoreError || course.isArchived) && (
+        <div className="space-y-2">
+          {message && <TransientStatus message={message} onDismiss={() => setDismissed(latest)} />}
+          {details.restoreError && <p role="alert" className="text-maroon">{details.restoreError}</p>}
+          {course.isArchived && (
+            <p className="text-muted">
+              Deleted{course.archivedAt && ` ${formatDate(course.archivedAt)}`}{course.archivedBy && ` by ${course.archivedBy.fullName}`}.
+              It is hidden from the catalogue and kept for past records; restore it to use it again.
+            </p>
           )}
         </div>
+      )}
 
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <HoursTile label="Lecture hours" value={lecture} />
-          <HoursTile label="Tutorial hours" value={tutorial} />
-          <HoursTile label="Lab hours" value={lab} />
-          <HoursTile label="Credit hours" value={course.creditHours} highlight />
-        </div>
+      <RecordSheet>
+        <RecordRow label="Course">
+          <Facts>
+            <Fact label="Credit hours"><span className="tabular-nums">{course.creditHours}</span></Fact>
+            <Fact label="Weekly hours">{weekly || 'None'}</Fact>
+            <Fact label="Discipline">{DISCIPLINE_LABELS[course.discipline] || course.discipline}</Fact>
+            <Fact label="Bachelor project">{course.isBachelorProject ? 'Yes' : 'No'}</Fact>
+          </Facts>
+        </RecordRow>
+        <RecordRow label="Curriculum">
+          <Facts>
+            <Fact label="Taught in">{course.placements.length ? course.placements.map(groupLabel).join(', ') : <span className="text-muted">Not set</span>}</Fact>
+            <Fact label="Offered in">{course.offeringSeasons.map((s) => SEASON_LABELS[s]).join(', ')}</Fact>
+            <Fact label="Prerequisites">
+              {course.prerequisites.length ? (
+                <span className="flex flex-wrap gap-x-4 gap-y-1">
+                  {course.prerequisites.map((p) => (
+                    <Link key={p._id} to={`/admin/courses/${p._id}`} state={{ catalogueSearch }} title={p.name} className="font-semibold text-indigo-600 underline decoration-1 underline-offset-4 hover:decoration-2">
+                      {p.code}
+                    </Link>
+                  ))}
+                </span>
+              ) : <span className="text-muted">None</span>}
+            </Fact>
+          </Facts>
+        </RecordRow>
+        <RecordRow label="Description">
+          {course.description ? <Quote>{course.description}</Quote> : <p className="text-muted">No description</p>}
+        </RecordRow>
+      </RecordSheet>
 
-        <dl className="divide-y divide-gray-100 border-t border-gray-100">
-          <Detail label="Taught in">
-            {course.placements.map((p) => `${MAJOR_LABELS[p.major]} · Semester ${p.semester}`).join(', ')}
-          </Detail>
-          <Detail label="Offered in">{course.offeringSeasons.map((s) => SEASON_LABELS[s]).join(', ')}</Detail>
-          <Detail label="Discipline">{DISCIPLINE_LABELS[course.discipline] || course.discipline}</Detail>
-          <Detail label="Faculty">{FACULTY_LABELS[course.faculty] || course.faculty}</Detail>
-          <Detail label="Bachelor project">{course.isBachelorProject ? 'Yes' : 'No'}</Detail>
-          <Detail label="Prerequisites">
-            {course.prerequisites.length ? (
-              <div className="flex flex-wrap gap-2">
-                {course.prerequisites.map((p) => (
-                  <Link
-                    key={p._id}
-                    to={`/admin/courses/${p._id}`}
-                    state={{ catalogueSearch }}
-                    title={p.name}
-                    className="inline-flex items-center rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-200 hover:bg-indigo-100 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-                  >
-                    {p.code}
-                  </Link>
-                ))}
-              </div>
-            ) : <span className="text-gray-500">None</span>}
-          </Detail>
-          <Detail label="Description">{course.description || <span className="text-gray-500">No description</span>}</Detail>
-        </dl>
-
-        <p className="border-t border-gray-100 pt-4 text-xs text-gray-500">
-          Added{course.createdBy && ` by ${course.createdBy.fullName}`} on {formatDate(course.createdAt)}
-          {course.updatedBy && ` · Last updated by ${course.updatedBy.fullName} on ${formatDate(course.updatedAt)}`}
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-rule pt-4">
+        {!course.isArchived
+          ? <button type="button" onClick={details.openDelete} className={textLinkClass.replace('text-indigo-600', 'text-maroon')}>Delete course</button>
+          : <span />}
+        <p className="text-sm text-muted">{changed}</p>
       </div>
 
       <ConfirmDialog
+        compact
         open={details.confirmOpen}
         title={`Delete ${course.code}?`}
         confirmLabel="Delete course"
@@ -175,7 +128,7 @@ function CourseDetails({ id }) {
         onConfirm={details.confirmDelete}
         onCancel={details.closeDelete}
       >
-        It will be hidden from the catalogue and can no longer be edited. Past records that use it are kept.
+        It will be hidden from the catalogue and can no longer be edited. Past records that use it are kept, and you can restore it.
       </ConfirmDialog>
     </div>
   );

@@ -66,6 +66,14 @@
   vertical-align: middle;
 }
 
+.timetable .timetable-free {
+  color: var(--timetable-muted);
+  font-size: 0.875rem;
+  text-align: center;
+  vertical-align: middle;
+}
+.timetable[data-compact='true'] .timetable-free { font-size: 0.8125rem; }
+
 .timetable-event {
   display: block;
   width: 100%;

@@ -37,3 +37,27 @@
 .list-filters .list-filters__more > :first-child {
   grid-column-start: 1;
 }
+
+/* stretch (Financial records, Schedule activity): the fields share the box's whole width. Flex instead of the grid's
+   fixed columns: the search takes twice a field's share, and the "More filters" fields start their own row (the
+   ::before line break) and fill it too. Clear filters sits on the line below the fields (RequestList.jsx). */
+.list-filters--stretch .filter-bar__fields.filter-bar__fields.filter-bar__fields {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.list-filters--stretch .filter-bar__fields > *,
+.list-filters--stretch .filter-bar__criteria > *,
+.list-filters--stretch .list-filters__more > * {
+  flex: 1 1 11rem;
+  min-width: 0;
+}
+
+.list-filters--stretch .filter-bar__fields > .filter-bar__search {
+  flex: 2 1 20rem;
+}
+
+.list-filters--stretch .list-filters__more::before {
+  content: '';
+  flex-basis: 100%;
+}

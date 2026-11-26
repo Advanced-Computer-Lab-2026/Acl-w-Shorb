@@ -1,69 +1,54 @@
-// Reqs 16, 17: every academic term with its dates and deadlines. Each deadline shows whether it is
-// still open, because the actions it controls are blocked right after it.
-import { Pencil, Lock, LockOpen } from 'lucide-react';
-import Badge from '../ui/Badge';
-import TermStatusBadge from './TermStatusBadge';
-import { iconButtonClass } from '../offerings/fieldStyles';
-import { formatDay, formatDeadline, termStatus } from '../../constants/terms';
+// Reqs 16, 17: every academic term, one line each, in the same table card as the course catalogue.
+// The name opens the term's page (its full dates, deadlines and installment, and Edit).
+import { Link, useNavigate } from 'react-router-dom';
+import { StatusText } from '../requests/RequestList';
+import { TERM_STATUS_LABELS, formatDay, termStatus } from '../../constants/terms';
+import '../ui/RecordTable.css';
+import '../ui/DataCard.css';
 
-function Deadline({ value, open }) {
-  return (
-    <div className="space-y-1">
-      <p className="whitespace-nowrap text-gray-900">{formatDeadline(value)}</p>
-      {open
-        ? <Badge color="green" icon={LockOpen}>Open</Badge>
-        : <Badge color="gray" icon={Lock}>Closed</Badge>}
-    </div>
-  );
-}
+const termPath = (term) => `/admin/terms/${term._id}`;
 
-function Range({ from, to }) {
+export default function TermsTable({ terms }) {
+  const navigate = useNavigate();
   return (
-    <p className="whitespace-nowrap text-gray-700">
-      {formatDay(from)} <span className="text-gray-400">to</span> {formatDay(to)}
-    </p>
-  );
-}
-
-export default function TermsTable({ terms, onEdit }) {
-  return (
-    <div className="relative overflow-x-auto">
-      <table className="w-full min-w-[60rem] divide-y divide-gray-200 text-sm">
-        <thead className="whitespace-nowrap bg-indigo-900 text-left text-xs font-medium uppercase tracking-wider text-white">
-          <tr>
-            <th scope="col" className="py-3 pl-5 pr-4">Term</th>
-            <th scope="col" className="px-4 py-3">Term dates</th>
-            <th scope="col" className="px-4 py-3">Teaching</th>
-            <th scope="col" className="px-4 py-3">Advising deadline</th>
-            <th scope="col" className="px-4 py-3">Swap deadline</th>
-            <th scope="col" className="px-4 py-3 text-right"><span className="sr-only">Actions</span></th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-gray-100 bg-white">
-          {terms.map((t) => (
-            <tr key={t._id} className={`align-top ${t.isCurrent ? 'bg-indigo-50/40' : ''}`}>
-              <td className="py-4 pl-5 pr-4">
-                <p className="font-semibold text-gray-900">{t.name}</p>
-                <div className="mt-1"><TermStatusBadge term={t} /></div>
-              </td>
-              <td className="px-4 py-4"><Range from={t.termStart} to={t.termEnd} /></td>
-              <td className="px-4 py-4"><Range from={t.teachingStart} to={t.teachingEnd} /></td>
-              <td className="px-4 py-4"><Deadline value={t.advisingDeadline} open={t.advisingOpen} /></td>
-              <td className="px-4 py-4"><Deadline value={t.swapDeadline} open={t.swapOpen} /></td>
-              <td className="px-4 py-4">
-                <div className="flex items-center justify-end gap-1">
-                  {/* Ended terms are read-only (like ended course offerings). */}
-                  {termStatus(t) !== 'ended' && (
-                    <button type="button" onClick={() => onEdit(t)} aria-label={`Edit ${t.name}`} title="Edit" className={iconButtonClass()}>
-                      <Pencil className="h-4 w-4" />
-                    </button>
-                  )}
-                </div>
-              </td>
+    <div className="data-card record-table-surface">
+      <p className="mb-3 text-sm text-muted">{terms.length} term{terms.length === 1 ? '' : 's'}</p>
+      <div className="relative overflow-x-auto" role="region" aria-label="Academic terms" tabIndex={0}>
+        <table className="record-table min-w-[44rem]">
+          <caption className="sr-only">Academic terms</caption>
+          <thead>
+            <tr>
+              <th scope="col">Term</th>
+              <th scope="col">Status</th>
+              <th scope="col">Teaching</th>
+              <th scope="col">Advising closes</th>
+              <th scope="col">Swaps close</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {terms.map((t) => {
+              const status = termStatus(t);
+              return (
+                <tr key={t._id} className="data-row-link" onClick={() => navigate(termPath(t))}>
+                  <th scope="row" className="whitespace-nowrap !font-normal">
+                    <Link
+                      to={termPath(t)}
+                      onClick={(e) => e.stopPropagation()}
+                      className="font-semibold text-indigo-600 hover:underline hover:underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600"
+                    >
+                      {t.name}
+                    </Link>
+                  </th>
+                  <td className="whitespace-nowrap"><StatusText status={status} label={TERM_STATUS_LABELS[status]} /></td>
+                  <td className="whitespace-nowrap tabular-nums">{formatDay(t.teachingStart)} – {formatDay(t.teachingEnd)}</td>
+                  <td className="whitespace-nowrap tabular-nums">{formatDay(t.advisingDeadline)}</td>
+                  <td className="whitespace-nowrap tabular-nums">{formatDay(t.swapDeadline)}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
