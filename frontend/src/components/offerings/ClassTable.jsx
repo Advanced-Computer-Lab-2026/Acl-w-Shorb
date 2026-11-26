@@ -52,11 +52,11 @@ export default function ClassTable({
         <caption className="sr-only">{caption}</caption>
         <thead>
           <tr>
-            <th scope="col" className="w-28">Group</th>
+            <th scope="col" className="w-40">Group</th>
             <th scope="col">Time</th>
             <th scope="col">Location</th>
             <th scope="col">Instructor</th>
-            <th scope="col" className="w-28 !text-right">Seats left</th>
+            <th scope="col" className="w-32 !pr-8 !text-right">Seats left</th>
             {actions && <th scope="col" className="w-px"><span className="sr-only">Actions</span></th>}
           </tr>
         </thead>
@@ -88,7 +88,7 @@ export default function ClassTable({
                     {slot.meetings.map((m) => <span key={m._id} className="block whitespace-nowrap">{m.room}</span>)}
                   </td>
                   <td className="[overflow-wrap:anywhere]">{teacher || <span className="text-maroon">No instructor</span>}</td>
-                  <td className="whitespace-nowrap text-right tabular-nums"><SeatsLeft slot={slot} /></td>
+                  <td className="whitespace-nowrap !pr-8 text-right tabular-nums"><SeatsLeft slot={slot} /></td>
                   {actions && <td className="whitespace-nowrap !py-1 text-right">{actions(slot)}</td>}
                 </tr>
               );
