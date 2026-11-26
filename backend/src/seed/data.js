@@ -457,6 +457,41 @@ export const advisingStudents = [
       { courseCode: 'CSEN 800', semester: 8, attempts: [{ attemptType: 'regular', result: 'passed', grade: { numeric: 2.0, letter: 'B' } }] },
     ],
   },
+  // Ziad Samir: test case for selecting mandatory courses (Req 61, 63). CS 7, good standing (28 hours), no
+  // schedule yet. He failed three semester-5 courses that are offered this Winter (CSEN 501, CSEN 503, CSEN 605:
+  // 14 hours), so after "Create draft" the Advisor ticks them in "Add courses" and adds them before anything else.
+  {
+    studentId: '58-7531',
+    fullName: 'Ziad Samir',
+    major: 'CS',
+    currentSemester: 7,
+    targetGpa: 2.3,
+    advisingReasons: ['more_than_two_failed_in_season'],
+    advisor: 1, // Dr. Karim Adel
+    historyCases: ['CSEN 501', 'CSEN 503', 'CSEN 605'].map((courseCode) => ({
+      courseCode, semester: 5, attempts: [
+        { attemptType: 'regular', result: 'failed', grade: { numeric: 5, letter: 'F' } },
+        { attemptType: 'first_makeup', result: 'failed', grade: { numeric: 5, letter: 'F' } },
+      ],
+    })),
+  },
+  // Tarek Mansour: test case for submitting a graduation plan (Req 103-107). Same position as Omar Zaki
+  // (CS 9, good standing, CSEN 800 passed) but with no plan yet, so a valid plan exists:
+  // Spring 2026/2027 = CSEN 1001, CSEN 1002, CSEN 1003, HUMA 1001 (16 h); Winter 2027/2028 = DMET 901, CSEN 901,
+  // CSEN 903 (12 h). Both stay within his limit, so the Advisor can save the draft and submit it.
+  {
+    studentId: '57-3579',
+    fullName: 'Tarek Mansour',
+    major: 'CS',
+    currentSemester: 9,
+    targetGpa: 2.1,
+    advisingReasons: ['transfer'],
+    transfer: { fromMajor: 'DMET', fromUniversity: 'GUC' },
+    advisor: 1, // Dr. Karim Adel
+    historyCases: [
+      { courseCode: 'CSEN 800', semester: 8, attempts: [{ attemptType: 'regular', result: 'passed', grade: { numeric: 1.7, letter: 'B+' } }] },
+    ],
+  },
 ];
 
 /* ------------------------------------------------------------------ */

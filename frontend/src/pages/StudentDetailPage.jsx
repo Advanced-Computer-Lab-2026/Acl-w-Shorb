@@ -143,7 +143,7 @@ export function StudentOverviewPage() {
             <Facts>
               <Fact label="Advisor">
                 <span className="flex flex-wrap items-center gap-x-4">
-                  <span>{advisor ? `${advisor.fullName}${isMe ? ' (you)' : ''}` : <span className="text-muted">Unassigned</span>}</span>
+                  <span>{advisor ? `${advisor.fullName}${isMe ? ' (you)' : ''}` : <span className="text-muted">Unassigned</span>}{advisor?.email && <span className="text-muted"> · {advisor.email}</span>}</span>
                   {canAssignAdvisor && (
                     <button type="button" onClick={() => { setSuccess(''); setAssigning(true); }} className={inlineLinkClass}>
                       {advisor ? 'Reassign' : 'Assign advisor'}

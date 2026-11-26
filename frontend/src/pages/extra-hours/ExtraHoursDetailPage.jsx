@@ -1,68 +1,28 @@
+// Reqs 95-96: one extra-hours request for the Advisor who made it and for the advising student it is for
+// (Req 90-94, 97: the student settles an approved request here). Status and decision history (Req 95); the Advisor
+// can withdraw a pending request after confirming (Req 96). The Coordinator decides on their own page (Req 85-87).
+// Laid out like every request page: header, one record sheet of ruled rows, history underneath
+// (components/requests/RequestReview.jsx).
 import { useRef, useState } from 'react';
 import { useLocation, useParams } from 'react-router-dom';
+import { Undo2 } from 'lucide-react';
 import useAuth from '../../context/useAuth';
 import { canWorkInAdvising } from '../../utils/advising';
 import useExtraHours from '../../hooks/useExtraHours';
 import { extraHoursApi } from '../../api/extraHoursApi';
 import errorMessage from '../../utils/errorMessage';
-import { SETTLEMENT_OPTIONS, dateTime, statusLabel } from '../../constants/extraHours';
-import PageShell from '../../components/PageShell';
-import Button from '../../components/ui/Button';
+import { SETTLEMENT_OPTIONS, dateTime, money, statusLabel } from '../../constants/extraHours';
+import { STATUS_TEXT } from '../../constants/requestLists';
+import { secondaryButtonClass, textLinkClass } from '../../components/ui/oxford';
+import ConfirmDialog from '../../components/ui/ConfirmDialog';
 import ExtraHoursSummary from '../../components/extra-hours/ExtraHoursSummary';
-
-import { DecisionBadge, RequestCostSummary, RequestDetailLayout } from '../../components/extra-hours/RequestDetailLayout';
-
 import StudentSettlement from '../../components/extra-hours/StudentSettlement';
 import CoordinatorExtraHoursReview from '../../components/extra-hours/CoordinatorExtraHoursReview';
+import {
+  DecisionRecord, Fact, Facts, HistoryDetails, RecordRow, RecordSheet, ReviewBody, ReviewFooter, ReviewHeader, ReviewLoading, ReviewUnavailable,
+} from '../../components/requests/RequestReview';
 
-function RequestCost({ request, actions }) {
-  const { decision, settlement, requestedBy } = request;
-  const costStatus = { pending: 'Pending approval', approved: 'Approved total' }[decision.status] || 'Requested total';
-  const settlementOption = SETTLEMENT_OPTIONS[settlement.option];
-  return <RequestCostSummary totalCost={request.totalCost} currency={request.currency} requestedHours={request.requestedHours} costStatus={costStatus} settlementStatus={settlement.status} actions={actions}
-    details={(requestedBy?.email || settlementOption) && <details className="mt-3 text-sm">
-      <summary className="w-fit cursor-pointer rounded py-1 font-semibold text-indigo-700 focus-visible:ring-2 focus-visible:ring-indigo-600">More request details</summary>
-      <dl className="mt-2 space-y-2">
-        {requestedBy?.email && <div><dt className="text-gray-600">Advisor email</dt><dd className="break-all">{requestedBy.email}</dd></div>}
-        {settlementOption && <div><dt className="text-gray-600">Settlement option</dt><dd>{settlementOption}</dd></div>}
-      </dl>
-    </details>}>
-      <div><dt className="text-gray-600">Requesting Advisor</dt><dd className="break-words font-semibold">{requestedBy?.fullName || 'Not recorded'}</dd></div>
-      <div><dt className="text-gray-600">Submitted (Cairo)</dt><dd className="font-semibold">{dateTime(request.createdAt)}</dd></div>
-  </RequestCostSummary>;
-}
-
-function HistoryEvent({ entry }) {
-  const automatic = !entry.by || (entry.from === 'not_applicable' && entry.to === 'awaiting_payment_choice');
-  return <li className="relative space-y-1 border-l border-gray-300 pb-5 pl-5 before:absolute before:-left-1 before:top-2 before:h-2 before:w-2 before:rounded-full before:bg-gray-500 last:pb-1">  
-    <p className="font-semibold text-gray-900">{statusLabel(entry.to)}</p>
-    <p className="break-words text-sm text-gray-600">
-      {automatic && 'System · '}{entry.by?.fullName ? entry.by.fullName + ' · ' : ''}{dateTime(entry.at)} (Cairo)
-    </p>
-    {entry.note && <p className="max-w-prose whitespace-pre-wrap break-words text-sm text-gray-700">{entry.note}</p>}
-  </li>;
-}
-
-function RequestHistory({ request }) {
-  const [expanded, setExpanded] = useState(false);
-  const events = (request.history ?? []).map((entry, index) => ({ entry, index }))
-    .sort((a, b) => (Date.parse(b.entry.at) || 0) - (Date.parse(a.entry.at) || 0) || b.index - a.index);
-  const latest = events[0];
-  const decision = request.decision;
-  const preview = latest?.entry ?? (decision.note ? { to: decision.status, by: decision.decidedBy, at: decision.decidedAt, note: decision.note } : null);
-  return <section aria-labelledby="request-history" className="space-y-3 border-t border-gray-200 pt-4">
-    <h2 id="request-history" className="text-xl font-semibold text-gray-900">Decision history</h2>
-    <ol id="request-history-events" className="ml-1">
-      {expanded && events.length > 0
-        ? events.map(({ entry, index }) => <HistoryEvent key={index} entry={entry} />)
-        : preview && <HistoryEvent entry={preview} />}
-    </ol>
-    {!events.length && !preview && <p className="text-sm text-gray-600">No history entries have been recorded.</p>}
-    {events.length > 1 && <button type="button" aria-expanded={expanded} aria-controls="request-history-events" onClick={() => setExpanded(!expanded)} className="rounded py-1 text-sm font-semibold text-indigo-700 underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-indigo-600">
-      {expanded ? 'Hide full history' : 'Show full history'}
-    </button>}
-  </section>;
-}
+const listPath = (search) => `/extra-hours${typeof search === 'string' && search.startsWith('?') ? search : ''}`;
 
 export default function ExtraHoursDetailPage() {
   const { id } = useParams();
@@ -75,8 +35,8 @@ export default function ExtraHoursDetailPage() {
 function RequestDetail({ id }) {
   const { user } = useAuth();
   const location = useLocation();
+  const backTo = listPath(location.state?.listSearch);
   const report = useExtraHours('detail', id);
-  const [note, setNote] = useState('');
   const [busy, setBusy] = useState('');
   // R90-R93: the settlement section reports status changes; the summary shows them without a reload
   // (a reload would unmount the section and its result message).
@@ -84,28 +44,20 @@ function RequestDetail({ id }) {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(location.state?.submitted ? 'Request submitted for Coordinator review.' : '');
   const [confirmWithdraw, setConfirmWithdraw] = useState(false);
-  const noteField = useRef(null);
   const withdrawTrigger = useRef(null);
   const request = report.data;
   const studentCanSettle = user.role === 'student' && request?.decision.status === 'approved';
   const pending = request?.decision.status === 'pending' && request.settlement.status === 'not_applicable'
     && !request.activatedAt && !request.cancellation?.cancelledAt;
-  const canReview = pending && user.role === 'coordinator' && !request.revokedAt;
   const canWithdraw = pending && user.role === 'advisor' && canWorkInAdvising(user) && String(request.requestedBy?.user) === String(user._id);
 
-  const mutate = async (action) => {
-    setBusy(action);
+  const withdraw = async () => {
+    setBusy('withdraw');
     setError('');
     setSuccess('');
     try {
-      if (action === 'withdraw') await extraHoursApi.withdraw(id);
-      else await extraHoursApi.decide(id, { status: action, note });
-      setSuccess({
-        withdraw: 'Request withdrawn.',
-        approved: 'Request approved. Hours remain inactive until settlement.',
-        rejected: 'Request rejected.',
-      }[action]);
-      setNote('');
+      await extraHoursApi.withdraw(id);
+      setSuccess('Request withdrawn.');
       setConfirmWithdraw(false);
       report.reload();
     } catch (err) {
@@ -115,57 +67,98 @@ function RequestDetail({ id }) {
     }
   };
 
-  const actionError = error && <div role="alert" className="space-y-2">
-    <p className="text-sm text-red-700">{error}</p>
-    <Button variant="secondary" size="sm" onClick={() => { setError(''); report.reload(); }}>Refresh request</Button>
-  </div>;
+  // Closing the dialog after a failed withdrawal also reloads, so the page shows what the server now holds.
+  const closeWithdraw = () => {
+    setConfirmWithdraw(false);
+    if (error) { setError(''); report.reload(); }
+    requestAnimationFrame(() => withdrawTrigger.current?.focus());
+  };
 
-  return <PageShell compact title="Extra-hours request" backTo="/extra-hours" backLabel="Back to requests"
-    description={request && <>
-      <span className="block break-all text-sm">Request ID {id}</span>
-      <span className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
-        <span className="min-w-0 break-words text-lg font-semibold text-gray-900">{request.studentSnapshot?.fullName || 'Student'} <span className="text-sm font-normal text-gray-600">· {request.studentSnapshot?.studentId || 'ID not recorded'}</span></span>
-        <DecisionBadge status={request.decision.status} />
-      </span>
-    </>}
-    actions={canReview
-      ? <Button onClick={() => noteField.current?.focus()} disabled={Boolean(busy)}>Review request</Button>
-      : canWithdraw && <Button ref={withdrawTrigger} variant="secondary" aria-expanded={confirmWithdraw} aria-controls="withdraw-confirmation" disabled={confirmWithdraw} onClick={() => setConfirmWithdraw(true)}>Withdraw request</Button>}>
-    {success && <p role="status" className="text-green-800">{success}</p>}
-    {report.loading && <p role="status">Loading request details…</p>}
-    {report.error && <div role="alert" className="space-y-3"><p className="text-red-700">{report.error}</p><Button variant="secondary" onClick={report.reload}>Try again</Button></div>}
-    {request && <div className="space-y-4">
-      {canWithdraw && <section id="withdraw-confirmation" hidden={!confirmWithdraw} aria-labelledby="withdraw-heading" className="space-y-3 border-t border-gray-200 pt-4">
-        {confirmWithdraw && <>
-          <h2 id="withdraw-heading" className="font-semibold text-gray-900">Withdraw this request?</h2>
-          <p className="text-sm text-gray-700">It will leave the Coordinator’s review queue. You can submit a new request afterward.</p>
-          <div className="flex flex-wrap gap-3">
-            <Button ref={(button) => button?.focus()} variant="secondary" disabled={Boolean(busy)} onClick={() => {
-              setConfirmWithdraw(false);
-              setError('');
-              requestAnimationFrame(() => withdrawTrigger.current?.focus());
-            }}>Keep request</Button>
-            <Button variant="danger" loading={busy === 'withdraw'} loadingText="Withdrawing…" onClick={() => mutate('withdraw')}>Confirm withdrawal</Button>
-          </div>
-          {actionError}
-        </>}
-      </section>}
-      <RequestDetailLayout summary={<RequestCost request={settlementUpdate ? { ...request, settlement: { ...request.settlement, ...settlementUpdate } } : request} />}>
-          <ExtraHoursSummary request={request} compact />
-          {studentCanSettle && <StudentSettlement request={{ id }} onSettlementChange={setSettlementUpdate} />}
-          {canReview && <form onSubmit={(event) => { event.preventDefault(); if (note.trim() && !busy) mutate('approved'); }} className="space-y-3 border-t border-gray-200 pt-4">
-            <h2 className="text-xl font-semibold text-gray-900">Review decision</h2>
-            <p className="max-w-prose text-sm text-gray-600">Approval rechecks eligibility and pricing. The student must settle the request before the approved hours become usable.</p>
-            <label htmlFor="decision-note" className="block text-sm font-semibold text-gray-700">Response note (required)</label>
-            <textarea ref={noteField} id="decision-note" name="responseNote" autoComplete="off" value={note} onChange={(event) => setNote(event.target.value)} required maxLength={2000} rows={4} disabled={Boolean(busy)} className="w-full scroll-mt-20 rounded-xl border border-gray-300 p-3 text-gray-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600" />
-            <div className="flex flex-wrap gap-3">
-              <Button type="submit" disabled={!note.trim() || Boolean(busy)} loading={busy === 'approved'} loadingText="Approving…">Approve request</Button>
-              <Button variant="secondary" disabled={!note.trim() || Boolean(busy)} loading={busy === 'rejected'} loadingText="Rejecting…" onClick={() => mutate('rejected')}>Reject request</Button>
-            </div>
-            {actionError}
-          </form>}
-          <RequestHistory request={request} />
-      </RequestDetailLayout>
-    </div>}
-  </PageShell>;
+  if (report.error && !request) return <ReviewUnavailable backTo={backTo} title="Couldn't load the request" message={report.error} onRetry={report.reload} />;
+  if (!request) return <><ReviewHeader backTo={backTo} /><ReviewLoading label="Loading request details…" /></>;
+
+  // The settlement section's latest status (Req 90-93) replaces the loaded one.
+  const shown = settlementUpdate ? { ...request, settlement: { ...request.settlement, ...settlementUpdate } } : request;
+  const { decision, settlement, requestedBy } = shown;
+  const student = request.studentSnapshot || {};
+  const costStatus = { pending: 'Pending approval', approved: 'Approved total' }[decision.status] || 'Requested total';
+  const settlementOption = SETTLEMENT_OPTIONS[settlement.option];
+  const decisionText = STATUS_TEXT[decision.status] || statusLabel(decision.status);
+
+  const history = (request.history ?? []).map((entry, index) => ({ entry, index }))
+    .sort((a, b) => (Date.parse(a.entry.at) || 0) - (Date.parse(b.entry.at) || 0) || a.index - b.index)
+    .map(({ entry, index }) => ({
+      key: index,
+      title: statusLabel(entry.to),
+      // Automatic steps (no person, or the move into the payment choice) are the system's.
+      by: entry.by?.fullName || ((!entry.by || (entry.from === 'not_applicable' && entry.to === 'awaiting_payment_choice')) ? 'System' : ''),
+      at: `${dateTime(entry.at)} (Cairo)`,
+      note: entry.note,
+    }));
+
+  return (
+    <ReviewBody>
+      <ReviewHeader
+        backTo={backTo}
+        title={`${request.requestedHours} extra hours`}
+        meta={[student.fullName || 'Student', student.studentId || 'ID not recorded', money(request.totalCost, request.currency)]}
+        status={{ value: decision.status, label: decisionText }}
+        actions={canWithdraw && (
+          <button ref={withdrawTrigger} type="button" className={secondaryButtonClass} aria-haspopup="dialog" onClick={() => setConfirmWithdraw(true)}>
+            <Undo2 aria-hidden="true" className="h-4 w-4" />Withdraw request
+          </button>
+        )}
+      />
+      {success && <p role="status" className="font-semibold text-emerald-800">{success}</p>}
+      {error && !confirmWithdraw && (
+        <div role="alert" className="space-y-1">
+          <p className="font-semibold text-maroon">{error}</p>
+          <button type="button" onClick={() => { setError(''); report.reload(); }} className={textLinkClass}>Refresh request</button>
+        </div>
+      )}
+
+      <RecordSheet>
+        <RecordRow label="Request">
+          <Facts>
+            <Fact label={costStatus}><span className="font-semibold tabular-nums">{money(request.totalCost, request.currency)}</span></Fact>
+            <Fact label="Credit hours"><span className="tabular-nums">{request.requestedHours}</span></Fact>
+            <Fact label="Requesting Advisor">{requestedBy?.fullName || 'Not recorded'}</Fact>
+            {requestedBy?.email && <Fact label="Advisor email"><span className="break-all">{requestedBy.email}</span></Fact>}
+            <Fact label="Submitted (Cairo)"><span className="tabular-nums">{dateTime(request.createdAt)}</span></Fact>
+            {settlement.status && settlement.status !== 'not_applicable' && <Fact label="Settlement status">{statusLabel(settlement.status)}</Fact>}
+            {settlementOption && <Fact label="Settlement option">{settlementOption}</Fact>}
+            <Fact label="Request ID"><span className="break-all text-sm tabular-nums">{id}</span></Fact>
+          </Facts>
+        </RecordRow>
+        <RecordRow label="Courses"><ExtraHoursSummary request={request} compact quietHeadings /></RecordRow>
+        {studentCanSettle && <RecordRow label="Settlement"><StudentSettlement request={{ id }} onSettlementChange={setSettlementUpdate} /></RecordRow>}
+        <RecordRow label="Decision">
+          {pending
+            ? <p className="text-muted">Waiting for the Coordinator’s decision.{canWithdraw ? ' You can withdraw the request until it is decided.' : ''}</p>
+            : <DecisionRecord
+              outcome={decision.status === 'approved' ? `Approved · settlement ${statusLabel(settlement.status).toLowerCase()}.` : decisionText}
+              by={decision.status === 'withdrawn' ? undefined : decision.decidedBy?.fullName}
+              at={decision.decidedAt ? dateTime(decision.decidedAt) : ''}
+              note={decision.note}
+            />}
+        </RecordRow>
+      </RecordSheet>
+
+      <ReviewFooter history={<HistoryDetails events={history} />} />
+
+      {canWithdraw && (
+        <ConfirmDialog
+          open={confirmWithdraw}
+          title="Withdraw this request?"
+          confirmLabel="Confirm withdrawal"
+          loading={busy === 'withdraw'}
+          error={error}
+          onConfirm={withdraw}
+          onCancel={closeWithdraw}
+        >
+          It will leave the Coordinator’s review queue. You can submit a new request afterward.
+        </ConfirmDialog>
+      )}
+    </ReviewBody>
+  );
 }

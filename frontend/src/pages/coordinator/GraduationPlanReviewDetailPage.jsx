@@ -109,7 +109,8 @@ export default function GraduationPlanReviewDetailPage() {
       <RecordSheet>
         <RecordRow label="Plan">
           <Facts>
-            <Fact label="Advisor">{plan.advisor?.fullName || 'Not recorded'}</Fact>
+            <Fact label="Student">{plan.student.fullName}{plan.student.email && <span className="block break-all text-sm text-muted">{plan.student.email}</span>}</Fact>
+            <Fact label="Advisor">{plan.advisor?.fullName || 'Not recorded'}{plan.advisor?.email && <span className="block break-all text-sm text-muted">{plan.advisor.email}</span>}</Fact>
             <Fact label="Submitted"><span className="tabular-nums">{formatCairoDateTime(plan.submittedAt)}</span></Fact>
           </Facts>
           <StudentLinks studentId={plan.student.id} links={['profile', 'academic-history']} />

@@ -147,16 +147,26 @@ export default function AdvisingDraftTools({
       )}
 
       <section aria-labelledby="draft-courses-title" className="space-y-3">
-        <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
-          <h3 id="draft-courses-title" className="font-serif text-2xl font-semibold text-ink">In the draft</h3>
-          {budget && (
-            <p className={`tabular-nums ${budget.over ? 'font-semibold text-maroon' : 'text-muted'}`} aria-live="polite">
-              {budget.used} of {budget.allowed} hours{budget.over ? ` · ${hoursLabel(budget.over)} over` : ` · ${hoursLabel(budget.remaining)} left`}
-              {budget.uncovered > 0 && ` · ${budget.uncovered} h need approved extra hours`}
-            </p>
-          )}
-        </div>
-        <div className="overflow-x-auto">
+        <h3 id="draft-courses-title" className="font-serif text-2xl font-semibold text-ink">In the draft</h3>
+        {/* Req 73: selected, allowed, extra and remaining credit hours, live while the draft is built
+            (ticked mandatory courses are counted before they are added). */}
+        {budget && (
+          <dl aria-live="polite" className="grid grid-cols-2 border-y border-rule sm:grid-cols-4 sm:divide-x sm:divide-rule">
+            {[
+              { label: 'Selected', value: `${budget.used} h`, note: budget.preview > 0 ? `Includes ${budget.preview} h ticked to add` : `${budget.mandatory} h mandatory` },
+              { label: 'Allowed', value: `${budget.allowed} h`, note: `${budget.baseAllowance} h base${budget.approvedExtra > 0 ? ` + ${budget.approvedExtra} h approved extra` : ''}` },
+              { label: 'Extra hours', value: `${budget.extraNeeded} h`, note: budget.uncovered > 0 ? `${budget.uncovered} h still need approval` : budget.extraNeeded > 0 ? 'Covered by approval' : 'None needed', alert: budget.uncovered > 0 },
+              { label: 'Remaining', value: budget.remaining < 0 ? `−${Math.abs(budget.remaining)} h` : `${budget.remaining} h`, note: budget.over ? `${hoursLabel(budget.over)} over the allowance` : 'Left to add', alert: budget.over > 0 },
+            ].map((figure) => (
+              <div key={figure.label} className="min-w-0 py-3 sm:px-4 sm:first:pl-0">
+                <dt className="text-sm text-muted">{figure.label}</dt>
+                <dd className={`font-serif text-2xl font-semibold tabular-nums ${figure.alert ? 'text-maroon' : 'text-ink'}`}>{figure.value}</dd>
+                <dd className={`text-sm ${figure.alert ? 'font-semibold text-maroon' : 'text-muted'}`}>{figure.note}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+        <div className="relative overflow-x-auto">
           <table className="w-full min-w-[44rem] border-t-2 border-indigo-600 text-[15px]">
             <caption className="sr-only">Courses in the draft with their slots</caption>
             <thead>
@@ -179,7 +189,11 @@ export default function AdvisingDraftTools({
                     <td className={`${td} min-w-[14rem]`}>
                       <span className="font-semibold text-ink">{item.courseCode}</span> <span className="text-ink">{item.courseName}</span>
                     </td>
-                    <td className={`${td} whitespace-nowrap text-muted`}>{item.isMandatory ? 'Mandatory' : SOURCE_LABELS[item.source] || 'Course'}</td>
+                    <td className={`${td} text-muted`}>
+                      <span className="block whitespace-nowrap">{item.isMandatory ? 'Mandatory' : SOURCE_LABELS[item.source] || 'Course'}</span>
+                      {/* Req 61: why it is mandatory (failed or not attended), also once it is in the draft. */}
+                      {item.isMandatory && mandatoryCourse && <span className="block text-sm">{mandatoryReason(mandatoryCourse)}</span>}
+                    </td>
                     <td className={`${td} text-right tabular-nums text-ink`}>{item.creditHours} h</td>
                     <td className={td}><SlotSummary item={item} /></td>
                     <td className={`${td} whitespace-nowrap text-right`}>
@@ -207,7 +221,7 @@ export default function AdvisingDraftTools({
           {mandatory.mustSelectBeforeOtherCourses.length > 0 && (
             <p className="text-ink">Add the mandatory {mandatory.mustSelectBeforeOtherCourses.join(', ')} before any other course, or request {mandatory.mustSelectBeforeOtherCourses.length === 1 ? 'its' : 'their'} removal.</p>
           )}
-          <div className="overflow-x-auto">
+          <div className="relative overflow-x-auto">
             <table className="w-full min-w-[44rem] border-t-2 border-indigo-600 text-[15px]">
               <caption className="sr-only">Courses that can be added: mandatory courses first, then the other eligible courses</caption>
               <thead>

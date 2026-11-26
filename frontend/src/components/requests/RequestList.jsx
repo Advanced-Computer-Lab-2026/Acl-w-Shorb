@@ -42,7 +42,10 @@ export function StatusFilter({ label = 'Status', options, value, onChange }) {
 // fields: extra always-visible filters; more: filters behind "More filters"; chips: [{ key, label, onRemove }]
 // statusBelow: the status row sits under the filter box (the standard on every list); false puts it above.
 export function FilterBar({ status, statusBelow = true, search, advisor, fields, more, moreCount = 0, chips = [], canClear, onClear, dateError, label = 'Filters' }) {
-  const [open, setOpen] = useState(moreCount > 0);
+  const [toggled, setOpen] = useState(moreCount > 0);
+  // With nothing else in the box, the extra filters are the filters: show them, no "More filters" toggle.
+  const onlyMore = Boolean(more) && !search && !advisor && !fields;
+  const open = onlyMore || toggled;
   const hiddenChips = open ? [] : chips;
   const clearButton = (
     <button type="button" onClick={onClear} disabled={!canClear} aria-hidden={!canClear} tabIndex={canClear ? 0 : -1} className={`${textLinkClass} ml-auto ${canClear ? '' : 'invisible'}`}>Clear filters</button>
@@ -68,7 +71,7 @@ export function FilterBar({ status, statusBelow = true, search, advisor, fields,
         // Clear filters is our own button, always laid out and only shown when something is set, so the box keeps
         // one height. With "More filters" it shares that toggle's line; without it, it ends the filter row itself,
         // so a box with only a few filters stays one row tall.
-        secondaryControls={more && <>
+        secondaryControls={more && !onlyMore && <>
           <button type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)} className={textLinkClass}>
             {open ? 'Fewer filters' : `More filters${moreCount > 0 ? ` (${moreCount})` : ''}`}
             <ChevronDown aria-hidden="true" className={`h-4 w-4 transition-transform ${open ? 'rotate-180' : ''}`} />
@@ -80,7 +83,7 @@ export function FilterBar({ status, statusBelow = true, search, advisor, fields,
         {fields}
         {/* The extra filters start their own row (see RequestList.css). */}
         {open && <div className="list-filters__more">{more}</div>}
-        {!more && <div className="flex items-end justify-end self-end">{clearButton}</div>}
+        {(!more || onlyMore) && <div className="flex items-end justify-end self-end">{clearButton}</div>}
       </SharedFilterBar>
       {statusBelow && status}
       {dateError && <p role="alert" className="text-sm font-semibold text-maroon">{dateError}</p>}
@@ -201,13 +204,27 @@ export function RequestTable({ caption, rows, loading, error, onRetry, empty, re
   );
 }
 
-export function Pager({ page, totalPages, onPage, disabled }) {
-  if (!totalPages || totalPages <= 1) return null;
+// pageSize + onPageSize (optional): a "Rows per page" choice on the left, shown even when everything fits on one page.
+export function Pager({ page, totalPages, onPage, disabled, pageSize, onPageSize, pageSizes = [25, 50, 100] }) {
+  const paged = totalPages > 1;
+  if (!paged && !onPageSize) return null;
   return (
-    <nav aria-label="Request pages" className="flex flex-wrap items-center justify-end gap-x-5">
-      <button type="button" disabled={disabled || page <= 1} onClick={() => onPage(page - 1)} className={textLinkClass}>Previous</button>
-      <span className="text-sm tabular-nums text-muted">Page {page} of {totalPages}</span>
-      <button type="button" disabled={disabled || page >= totalPages} onClick={() => onPage(page + 1)} className={textLinkClass}>Next</button>
-    </nav>
+    <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+      {onPageSize ? (
+        <label className="flex items-center gap-3 text-sm text-muted">
+          Rows per page
+          <select value={String(pageSize)} onChange={(event) => onPageSize(event.target.value)} disabled={disabled} className="min-h-9 border border-[#75818a] bg-white px-2 text-sm text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600">
+            {pageSizes.map((size) => <option key={size} value={size}>{size}</option>)}
+          </select>
+        </label>
+      ) : <span />}
+      {paged && (
+        <nav aria-label="Request pages" className="flex flex-wrap items-center gap-x-5">
+          <button type="button" disabled={disabled || page <= 1} onClick={() => onPage(page - 1)} className={textLinkClass}>Previous</button>
+          <span className="text-sm tabular-nums text-muted">Page {page} of {totalPages}</span>
+          <button type="button" disabled={disabled || page >= totalPages} onClick={() => onPage(page + 1)} className={textLinkClass}>Next</button>
+        </nav>
+      )}
+    </div>
   );
 }

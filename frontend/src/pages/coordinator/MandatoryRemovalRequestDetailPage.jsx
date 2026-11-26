@@ -117,7 +117,8 @@ export default function MandatoryRemovalRequestDetailPage() {
               {request.pairedCourse && <span className="text-muted"> · with {request.pairedCourse.code}</span>}
             </Fact>
             <Fact label="Mandatory because">{mandatoryReason(request.mandatoryBecause)}</Fact>
-            <Fact label="Requested by">{request.requestedBy?.fullName || 'Not recorded'}</Fact>
+            <Fact label="Student">{request.student.fullName}{request.student.email && <span className="block break-all text-sm text-muted">{request.student.email}</span>}</Fact>
+            <Fact label="Requested by">{request.requestedBy?.fullName || 'Not recorded'}{request.requestedBy?.email && <span className="block break-all text-sm text-muted">{request.requestedBy.email}</span>}</Fact>
             <Fact label="Submitted"><span className="tabular-nums">{formatCairoDateTime(request.submittedAt)}</span></Fact>
           </Facts>
           <StudentLinks studentId={request.student.id} />
