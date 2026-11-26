@@ -1,8 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowRight, Check, Copy } from 'lucide-react';
-import { Link } from 'react-router-dom';
-import { useCallback, useEffect, useState } from 'react';
-import { ArrowRight } from 'lucide-react';
 import NotificationBellIcon from '../components/NotificationBellIcon';
 import { Link, useOutletContext } from 'react-router-dom';
 import { scheduleApi } from '../api/scheduleApi';
