@@ -73,7 +73,7 @@ export function setupSteps(offering) {
     }),
     {
       key: 'review',
-      label: published ? 'Review' : 'Review and publish',
+      label: 'Review',
       summary: published ? 'Published' : blockers.length ? `${plural(blockers.length, 'thing')} to fix` : 'Ready to publish',
       done: published,
     },

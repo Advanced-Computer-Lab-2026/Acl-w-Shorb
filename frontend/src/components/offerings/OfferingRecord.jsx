@@ -1,11 +1,15 @@
-// Req 23: everything an offering holds, read-only, in two parts:
-//   People   who takes it and who teaches it, as a labelled record (doctors and TAs on their own lines)
-//   Classes  one tab per class type (lectures / tutorials / labs) with its table
+// Req 23: everything an offering holds, read-only, as one record sheet (like the financial record page):
+//   Taken by  the study groups that take it
+//   Staff     its doctors and TAs
+//   Classes   one tab per class type (lectures / tutorials / labs) with its table
 // Shown on the offering page and as the full draft on the review step; each part links to its setup step.
 // The open tab is kept in the URL (?classes=tutorial) so it survives a reload and the back button.
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import ClassTable from './ClassTable';
+import {
+  Fact, Facts, RecordRow, RecordSheet,
+} from '../requests/RequestReview';
 import { setupPath, slotTypesOf } from './offeringSteps';
 import {
   SLOT_TYPE_LABELS, SLOT_TYPE_PLURALS, groupLabel,
@@ -15,24 +19,17 @@ import './OfferingRecord.css';
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-function SectionHeading({ as: Heading, id, title }) {
-  return (
-    <div className="border-b border-rule pb-3">
-      <Heading id={id} className={Heading === 'h2' ? 'font-serif text-2xl font-semibold leading-tight text-ink' : 'font-serif text-xl font-semibold leading-tight text-ink'}>{title}</Heading>
-    </div>
-  );
-}
-
-// One labelled line of the People record; the Edit link sits at the end of the line it edits.
-function Line({
+// A sheet row whose content can be edited in a setup step: the Edit link sits at the row's top right.
+function EditableRow({
   label, editTo, editLabel, children,
 }) {
   return (
-    <div className="grid gap-x-8 gap-y-1 border-b border-rule py-4 sm:grid-cols-[10rem_minmax(0,1fr)_auto]">
-      <dt className="text-sm font-semibold text-ink">{label}</dt>
-      <dd className="min-w-0 text-ink">{children}</dd>
-      <dd className="sm:text-right">{editTo && <Link to={editTo} className={`${textLinkClass} !min-h-0`} aria-label={editLabel}>Edit</Link>}</dd>
-    </div>
+    <RecordRow label={label}>
+      <div className="flex items-start justify-between gap-6">
+        <div className="min-w-0 flex-1">{children}</div>
+        {editTo && <Link to={editTo} className={`${textLinkClass} !min-h-0 shrink-0`} aria-label={editLabel}>Edit</Link>}
+      </div>
+    </RecordRow>
   );
 }
 
@@ -64,38 +61,28 @@ function Names({ people, what }) {
   );
 }
 
-function People({ offering, editTo, headingLevel }) {
-  const headingId = useId();
+function People({ offering, editTo }) {
   const doctors = offering.instructors.filter((i) => i.kind === 'doctor');
   const tas = offering.instructors.filter((i) => i.kind === 'ta');
   const others = offering.instructors.filter((i) => !i.instructorId);
-  const names = (list) => list.map((i) => i.fullName).join(', ');
 
   return (
-    <section aria-labelledby={headingId}>
-      <SectionHeading as={headingLevel} id={headingId} title="People" />
-      <dl>
-        <Line label="Taken by" editTo={editTo('groups')} editLabel="Edit who takes it">
-          {offering.eligibleGroups.length ? offering.eligibleGroups.map(groupLabel).join(', ') : <span className="text-muted">No groups set</span>}
-        </Line>
-        <Line label={`Doctors${doctors.length ? ` (${doctors.length})` : ''}`} editTo={editTo('staff')} editLabel="Edit the doctors">
-          <Names people={doctors} what="doctors" />
-        </Line>
-        <Line label={`TAs${tas.length ? ` (${tas.length})` : ''}`} editTo={editTo('staff')} editLabel="Edit the TAs">
-          <Names people={tas} what="TAs" />
-        </Line>
-        {others.length > 0 && (
-          <Line label="Not a doctor or TA">
-            <span className="text-maroon">{names(others)}</span>
-          </Line>
-        )}
-      </dl>
-    </section>
+    <>
+      <EditableRow label="Taken by" editTo={editTo('groups')} editLabel="Edit who takes it">
+        <p className="text-ink">{offering.eligibleGroups.length ? offering.eligibleGroups.map(groupLabel).join(', ') : <span className="text-muted">No groups set</span>}</p>
+      </EditableRow>
+      <EditableRow label="Staff" editTo={editTo('staff')} editLabel="Edit the doctors and TAs">
+        <Facts>
+          <Fact label={`Doctors${doctors.length ? ` (${doctors.length})` : ''}`}><Names people={doctors} what="doctors" /></Fact>
+          <Fact label={`TAs${tas.length ? ` (${tas.length})` : ''}`}><Names people={tas} what="TAs" /></Fact>
+          {others.length > 0 && <Fact label="Other"><span className="text-maroon">{others.map((i) => i.fullName).join(', ')}</span></Fact>}
+        </Facts>
+      </EditableRow>
+    </>
   );
 }
 
-function Classes({ offering, editTo, headingLevel }) {
-  const headingId = useId();
+function Classes({ offering, editTo }) {
   const tabsId = useId();
   const tabList = useRef(null);
   const indicator = useRef(null);
@@ -146,22 +133,16 @@ function Classes({ offering, editTo, headingLevel }) {
   };
 
   if (!types.length) {
-    return (
-      <section aria-labelledby={headingId}>
-        <SectionHeading as={headingLevel} id={headingId} title="Classes" />
-        <p className="pt-4 text-muted">{offering.courseCode} has no class hours, so it has no lectures, tutorials or labs.</p>
-      </section>
-    );
+    return <RecordRow label="Classes"><p className="text-muted">{offering.courseCode} has no class hours, so it has no lectures, tutorials or labs.</p></RecordRow>;
   }
 
   const slots = offering.sections.filter((s) => s.type === current);
   const editLink = editTo(current);
 
   return (
-    <section aria-labelledby={headingId} className="space-y-5">
-      <SectionHeading as={headingLevel} id={headingId} title="Classes" />
-
-      <div ref={tabList} role="tablist" aria-label="Class types" onKeyDown={onKeyDown} className="offering-class-tabs relative flex gap-8 border-b border-rule">
+    <RecordRow label="Classes">
+      <div className="flex items-end justify-between gap-6 border-b border-rule">
+      <div ref={tabList} role="tablist" aria-label="Class types" onKeyDown={onKeyDown} className="offering-class-tabs relative flex min-w-0 gap-6">
         {types.map((type) => {
           const active = type === current;
           return (
@@ -175,7 +156,7 @@ function Classes({ offering, editTo, headingLevel }) {
               tabIndex={active ? 0 : -1}
               aria-label={`${SLOT_TYPE_PLURALS[type]}, ${plural(counts[type], 'group')}`}
               onClick={() => select(type)}
-              className={`shrink-0 whitespace-nowrap px-1 pb-3 pt-1 text-base font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-600 ${
+              className={`shrink-0 whitespace-nowrap px-0.5 pb-2.5 text-[15px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-600 ${
                 active ? 'text-indigo-700' : 'text-muted hover:text-ink'
               }`}
             >
@@ -186,31 +167,30 @@ function Classes({ offering, editTo, headingLevel }) {
         })}
         <span ref={indicator} aria-hidden="true" className="offering-class-indicator bg-indigo-600" />
       </div>
+      {editLink && <Link to={editLink} className={`${textLinkClass} !min-h-0 shrink-0 pb-3`}>Edit {SLOT_TYPE_PLURALS[current].toLowerCase()}</Link>}
+      </div>
 
-      <div id={`${tabsId}-panel`} role="tabpanel" aria-labelledby={`${tabsId}-${current}`} className="space-y-3">
-        {editLink && (
-          <div className="text-right">
-            <Link to={editLink} className={`${textLinkClass} !min-h-0`}>Edit {SLOT_TYPE_PLURALS[current].toLowerCase()}</Link>
-          </div>
-        )}
+      <div id={`${tabsId}-panel`} role="tabpanel" aria-labelledby={`${tabsId}-${current}`}>
         {slots.length
           ? <ClassTable caption={`${SLOT_TYPE_PLURALS[current]} of ${offering.courseCode}`} slots={slots} offering={offering} />
           : (
-            <p className={`border-t-2 border-indigo-600 py-4 ${offering.missingComponents.includes(current) ? 'font-semibold text-maroon' : 'text-muted'}`}>
+            <p className={`py-2 ${offering.missingComponents.includes(current) ? 'font-semibold text-maroon' : 'text-muted'}`}>
               No {SLOT_TYPE_LABELS[current].toLowerCase()}s yet.
             </p>
           )}
       </div>
-    </section>
+    </RecordRow>
   );
 }
 
-export default function OfferingRecord({ offering, headingLevel = 'h2', editable = false }) {
+// before: rows for the top of the sheet (the offering page puts the course facts there).
+export default function OfferingRecord({ offering, editable = false, before = null }) {
   const editTo = (step) => (editable ? setupPath(offering._id, step) : null);
   return (
-    <div className="space-y-14">
-      <People offering={offering} editTo={editTo} headingLevel={headingLevel} />
-      <Classes offering={offering} editTo={editTo} headingLevel={headingLevel} />
-    </div>
+    <RecordSheet>
+      {before}
+      <People offering={offering} editTo={editTo} />
+      <Classes offering={offering} editTo={editTo} />
+    </RecordSheet>
   );
 }

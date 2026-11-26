@@ -1,10 +1,11 @@
-// Req 22, 23: the lecture, tutorial or lab groups of one type: group, day, times, room, instructor,
-// maximum capacity, assigned students and the system-calculated remaining capacity.
+// Req 22, 23: the lecture, tutorial or lab groups of one type: group, time (day and times), location (room), instructor,
+// and the seats as remaining / maximum capacity (remaining is system-calculated).
 // Groups tagged with a study group (Reqs 28-30) are listed under that study group's heading, in the order the API
 // returns them, so "CS 5 · Group 1" is read once instead of on every row.
 // Used read-only on the offering page and the review step, and with row actions on the setup step.
 import { DAY_SHORT, slotName, studyGroupName, labelHidesNumber } from '../../constants/courseOfferings';
 import '../ui/RecordTable.css';
+import './OfferingRecord.css';
 
 /** [{ key, title, slots }] by study group, in first-seen order; untagged groups come last. */
 function byStudyGroup(slots) {
@@ -19,6 +20,19 @@ function byStudyGroup(slots) {
     .map(([key, list]) => ({ key, title: key || 'No study group', slots: list }));
 }
 
+function SeatsLeft({ slot }) {
+  const full = slot.remainingCapacity === 0;
+  return (
+    <>
+      <span aria-hidden="true" className={full ? 'font-semibold text-maroon' : undefined}>
+        {full ? 'Full' : slot.remainingCapacity}
+        <span className="font-normal text-muted"> / {slot.capacity}</span>
+      </span>
+      <span className="sr-only">{full ? 'Full, ' : `${slot.remainingCapacity} of `}{slot.capacity} seats left</span>
+    </>
+  );
+}
+
 export default function ClassTable({
   caption, slots, offering, actions, highlightId,
 }) {
@@ -30,38 +44,27 @@ export default function ClassTable({
   const parts = byStudyGroup(slots);
   // Headings only help when a study group has several groups; with one each, the tag goes under the name.
   const showHeadings = parts.some((p) => p.slots.length > 1) && (parts.length > 1 || parts[0]?.key !== '');
-  const columns = actions ? 7 : 6;
+  const columns = actions ? 6 : 5;
 
   return (
-    <div className="record-table-surface relative overflow-x-auto" role="region" aria-label={caption} tabIndex={0}>
-      {/* Fixed column widths, so the lecture, tutorial and lab tables line up one under the other. */}
-      <table className="record-table min-w-[44rem] table-fixed [&_th]:text-left [&_.record-number]:!text-right">
+    <div className="record-table-surface class-table relative overflow-x-auto" role="region" aria-label={caption} tabIndex={0}>
+      <table className="record-table min-w-[34rem] [&_th]:text-left">
         <caption className="sr-only">{caption}</caption>
-        <colgroup>
-          <col className="w-36" />
-          <col className="w-64" />
-          <col />
-          <col className="w-20" />
-          <col className="w-20" />
-          <col className="w-20" />
-          {actions && <col className="w-32" />}
-        </colgroup>
         <thead>
           <tr>
-            <th scope="col">Group</th>
-            <th scope="col">When and where</th>
+            <th scope="col" className="w-40">Group</th>
+            <th scope="col">Time</th>
+            <th scope="col">Location</th>
             <th scope="col">Instructor</th>
-            <th scope="col" className="record-number">Taken</th>
-            <th scope="col" className="record-number">Seats</th>
-            <th scope="col" className="record-number">Left</th>
-            {actions && <th scope="col"><span className="sr-only">Actions</span></th>}
+            <th scope="col" className="w-32 !pr-8 !text-right">Seats left</th>
+            {actions && <th scope="col" className="w-px"><span className="sr-only">Actions</span></th>}
           </tr>
         </thead>
         {parts.map((part) => (
           <tbody key={part.key}>
             {showHeadings && (
               <tr>
-                <th scope="colgroup" colSpan={columns} className="!pb-2 !pt-6 text-sm !font-semibold text-muted">
+                <th scope="colgroup" colSpan={columns} className="!pb-1 !pt-4 text-sm !font-semibold text-muted">
                   {part.title}
                 </th>
               </tr>
@@ -75,19 +78,18 @@ export default function ClassTable({
                     {slotName(slot)}
                     {extra && <span className="block text-sm font-normal text-muted">{extra}</span>}
                   </th>
+                  {/* One line per meeting in both columns, so a meeting's time and room stay side by side. */}
                   <td>
                     {slot.meetings.map((m) => (
-                      <span key={m._id} className="block whitespace-nowrap">
-                        <span className="tabular-nums">{DAY_SHORT[m.day] || m.day} {m.startTime}–{m.endTime}</span>
-                        <span className="text-muted"> · {m.room}</span>
-                      </span>
+                      <span key={m._id} className="block whitespace-nowrap tabular-nums">{DAY_SHORT[m.day] || m.day} {m.startTime}–{m.endTime}</span>
                     ))}
                   </td>
+                  <td>
+                    {slot.meetings.map((m) => <span key={m._id} className="block whitespace-nowrap">{m.room}</span>)}
+                  </td>
                   <td className="[overflow-wrap:anywhere]">{teacher || <span className="text-maroon">No instructor</span>}</td>
-                  <td className="record-number">{slot.assignedCount}</td>
-                  <td className="record-number">{slot.capacity}</td>
-                  <td className="record-number">{slot.remainingCapacity === 0 ? <span className="font-semibold text-maroon">Full</span> : slot.remainingCapacity}</td>
-                  {actions && <td className="whitespace-nowrap !py-1.5 text-right">{actions(slot)}</td>}
+                  <td className="whitespace-nowrap !pr-8 text-right tabular-nums"><SeatsLeft slot={slot} /></td>
+                  {actions && <td className="whitespace-nowrap !py-1 text-right">{actions(slot)}</td>}
                 </tr>
               );
             })}

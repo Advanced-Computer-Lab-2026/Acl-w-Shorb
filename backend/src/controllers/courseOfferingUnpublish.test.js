@@ -80,7 +80,7 @@ test('an offering used only by Advisor drafts can be unpublished, with a note ab
   const { offering } = await scenario([E.SCHEDULE_STATES.DRAFT, E.SCHEDULE_STATES.DRAFT]);
   const res = await unpublish(offering);
   assert.equal(res.status, 200, res.raw);
-  assert.match(res.body.message, /was unpublished\. 2 Advisor draft schedules still use it/);
+  assert.match(res.body.message, /back to draft\. 2 Advisor draft schedules still use it/);
   assert.equal(res.body.offering.status, E.PUBLICATION_STATUS.DRAFT);
   assert.equal(await statusOf(offering), E.PUBLICATION_STATUS.DRAFT);
 });
@@ -96,7 +96,7 @@ test('an unused offering unpublishes with the plain message and no note', async 
   const { offering } = await scenario([]);
   const res = await unpublish(offering);
   assert.equal(res.status, 200, res.raw);
-  assert.equal(res.body.message, `${offering.courseCode} offering was unpublished`);
+  assert.equal(res.body.message, `${offering.courseCode} is unpublished and back to draft`);
 });
 
 test('the Advisor draft keeps its item after the offering is unpublished', async () => {

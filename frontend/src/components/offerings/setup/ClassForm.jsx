@@ -5,7 +5,7 @@
 // its TAs for a tutorial or lab. People are added to the offering on the Teaching staff step.
 // Reqs 28-30: a group can be tagged with the major + semester and study group it is for.
 // The parent reads isDirty() / save() through `ref`, so leaving the step can save a finished form first.
-import { useImperativeHandle, useState } from 'react';
+import { useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronDown, Plus, X } from 'lucide-react';
 import { setupPath } from '../offeringSteps';
@@ -228,8 +228,15 @@ export default function ClassForm({
   const autoName = label.trim() || `${typeLabel} ${groupNumber || nextGroup}`;
   const legend = editing ? `Edit ${slotName(slot)}` : `New ${typeLabel.toLowerCase()}: ${autoName}`;
 
+  // Opened below the table: bring the form to the top of the step, so its dropdowns have room to open downwards.
+  const formEl = useRef(null);
+  useEffect(() => {
+    formEl.current?.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  }, []);
+
   return (
     <form
+      ref={formEl}
       noValidate
       onSubmit={(event) => { event.preventDefault(); save(); }}
       aria-labelledby="class-form-title"
@@ -328,7 +335,7 @@ export default function ClassForm({
 
       {(cohorts.length > 0 || cohort) && (
         <fieldset>
-          <legend className={fieldLabelClass}>Study group <span className="font-normal text-muted">(optional, used by schedule templates)</span></legend>
+          <legend className={fieldLabelClass}>Study group <span className="font-normal text-muted">(optional)</span></legend>
           <div className="mt-1 flex flex-wrap items-start gap-2">
             <select
               value={cohort}

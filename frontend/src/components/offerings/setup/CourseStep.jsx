@@ -41,7 +41,7 @@ function CourseFacts({ offering }) {
 export function CourseSummaryStep({ offering, onDelete }) {
   return (
     <div className="space-y-8">
-      <StepHeading title="Course">The course and term can&apos;t change once the draft exists.</StepHeading>
+      <StepHeading title="Course">The course and term are fixed once the draft exists.</StepHeading>
       <CourseFacts offering={offering} />
       {onDelete && (
         <div className="flex flex-wrap items-center gap-2 text-muted">
@@ -53,9 +53,14 @@ export function CourseSummaryStep({ offering, onDelete }) {
   );
 }
 
-/** A new offering: choose the term and the catalogue course, then the draft is created. */
+/**
+ * A new offering: choose the term and the catalogue course, then the draft is created.
+ * "Continue" creates it and opens the next step; "Save and exit" creates it and goes back to the list
+ * (with nothing chosen there is nothing to save, so it just leaves). `frame(content, footer)` lets the page
+ * place the footer in its own pinned action bar.
+ */
 export default function CourseStep({
-  terms, initialTermId, onCreated, onCancel, cancelTo,
+  terms, initialTermId, onCreated, onCancel, cancelTo, frame = (content, footer) => <>{content}{footer}</>,
 }) {
   const openTerms = terms.filter((t) => !t.isEnded);
   const [termId, setTermId] = useState(() => (openTerms.some((t) => t._id === initialTermId) ? initialTermId : (openTerms.find((t) => t.isCurrent) || openTerms[0])?._id || ''));
@@ -95,13 +100,17 @@ export default function CourseStep({
   }, [catalogue, query]);
   const course = catalogue.courses.find((c) => c._id === courseId);
 
-  const create = async () => {
-    if (!course) { setError('Choose a course from the list.'); return; }
+  const create = async ({ exit = false } = {}) => {
+    if (!course) {
+      if (exit) onCancel();
+      else setError('Choose a course from the list.');
+      return;
+    }
     setSaving(true);
     setProblem(null);
     try {
       const { offering } = await courseOfferingApi.create({ term: termId, course: course._id });
-      onCreated(offering);
+      onCreated(offering, { exit });
     } catch (err) {
       setProblem(toProblem(err, 'Could not create the draft.'));
       setSaving(false);
@@ -109,19 +118,18 @@ export default function CourseStep({
   };
 
   if (!openTerms.length) {
-    return (
+    return frame(
       <div className="space-y-4">
         <StepHeading title="Course">Courses are offered in an academic term, and every term has ended.</StepHeading>
         <Link to={cancelTo} className={textLinkClass}>Back to offerings</Link>
-      </div>
+      </div>,
+      null,
     );
   }
 
-  return (
+  const content = (
     <div className="space-y-8">
-      <StepHeading title="Course">
-        Choose what to offer. The draft is saved as soon as you continue, so you can stop at any step and pick it up later.
-      </StepHeading>
+      <StepHeading title="Course">The draft is saved when you continue.</StepHeading>
 
       {problem && <div role="alert" className="max-w-prose text-maroon"><ProblemText problem={problem} /></div>}
 
@@ -143,7 +151,7 @@ export default function CourseStep({
 
       <fieldset>
         <legend className="sr-only">Catalogue courses taught in {term?.season}</legend>
-        <div className="max-h-[26rem] overflow-y-auto border-y-2 border-t-indigo-600 border-b-rule" role="region" aria-label="Catalogue courses" tabIndex={0}>
+        <div className="border-y-2 border-t-indigo-600 border-b-rule">
           {loading && <p role="status" className="py-6 text-muted">Loading the catalogue…</p>}
           {!loading && catalogue.error && (
             <p role="alert" className="flex flex-wrap items-center gap-x-3 py-6 text-maroon">
@@ -190,14 +198,15 @@ export default function CourseStep({
         </div>
         {error && <p role="alert" className="mt-2 text-sm font-semibold text-maroon">{error}</p>}
       </fieldset>
-
-      <StepFooter
-        onContinue={create}
-        continueLabel={course ? `Create the ${course.code} draft` : 'Create the draft'}
-        busy={saving}
-        onExit={onCancel}
-        exitLabel="Cancel"
-      />
     </div>
   );
+
+  return frame(content, (
+    <StepFooter
+      onExit={() => create({ exit: true })}
+      onContinue={() => create()}
+      busy={saving}
+      busyLabel="Creating…"
+    />
+  ));
 }

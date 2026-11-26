@@ -18,10 +18,10 @@ export default function ReviewStep({
 
   return (
     <div className="space-y-10">
-      <StepHeading title={published ? 'Review' : 'Review and publish'}>
+      <StepHeading title="Review">
         {published
-          ? `Published${offering.publishedAt ? ` on ${formatDate(offering.publishedAt)}` : ''}. Students can be scheduled into it.`
-          : 'This is the whole draft. Students can only be scheduled into it once it is published.'}
+          ? `Published${offering.publishedAt ? ` on ${formatDate(offering.publishedAt)}` : ''}.`
+          : 'Students can be scheduled into it once it is published.'}
       </StepHeading>
 
       {problem && <div role="alert" className="max-w-prose text-maroon"><ProblemText problem={problem} /></div>}
@@ -45,7 +45,7 @@ export default function ReviewStep({
       )}
 
       <div className={blockers.length ? 'border-t border-rule pt-8' : ''}>
-        <OfferingRecord offering={offering} headingLevel="h3" editable={!readOnly} />
+        <OfferingRecord offering={offering} editable={!readOnly} />
       </div>
     </div>
   );

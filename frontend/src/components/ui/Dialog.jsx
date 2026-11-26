@@ -7,13 +7,33 @@
 import { useEffect, useId, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
+import './RecordTable.css'; // 'Record Inter' font, used by appearance="record"
 
 const SIZES = { md: 'max-w-lg', lg: 'max-w-2xl', xl: 'max-w-3xl', '2xl': 'max-w-5xl' }; // 2xl: wide tables, e.g. slot choices
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+// default: the Oxford look described above.
+// appearance="record": matches the record pages (e.g. Course offerings) it opens from: same Inter font,
+// serif navy title, and a tinted header band with the navy rule underneath, like their table headers.
+const LOOKS = {
+  default: {
+    panel: 'rounded-sm',
+    header: 'border-b border-rule px-4 py-4 sm:px-6 sm:py-5',
+    title: 'font-serif text-2xl font-semibold leading-tight text-ink',
+    description: 'mt-1.5 text-sm text-muted',
+  },
+  record: {
+    panel: 'overflow-hidden rounded-md text-ink [font-family:"Record_Inter",Inter,system-ui,sans-serif]',
+    header: 'border-b-2 border-indigo-600 bg-[#f3f4f9] px-4 py-4 sm:px-6',
+    title: 'font-serif text-2xl font-semibold leading-tight text-indigo-600',
+    description: 'mt-1 text-sm text-muted',
+  },
+};
+
 export default function Dialog({
-  open, title, description, size = 'lg', busy = false, onClose, onSubmit, footer, children,
+  open, title, description, size = 'lg', busy = false, onClose, onSubmit, footer, appearance = 'default', children,
 }) {
+  const look = LOOKS[appearance] || LOOKS.default;
   const titleId = useId();
   const panelRef = useRef(null);
   const bodyRef = useRef(null);
@@ -62,12 +82,12 @@ export default function Dialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className={`relative flex max-h-[90vh] w-full flex-col rounded-sm bg-white shadow-lg animate-pop-in ${SIZES[size] || SIZES.lg}`}
+        className={`relative flex max-h-[90vh] w-full flex-col bg-white shadow-lg animate-pop-in ${look.panel} ${SIZES[size] || SIZES.lg}`}
       >
-        <div className="flex items-start justify-between gap-4 border-b border-rule px-4 py-4 sm:px-6 sm:py-5">
+        <div className={`flex items-start justify-between gap-4 ${look.header}`}>
           <div className="min-w-0">
-            <h2 id={titleId} className="font-serif text-2xl font-semibold leading-tight text-ink">{title}</h2>
-            {description && <p className="mt-1.5 text-sm text-muted">{description}</p>}
+            <h2 id={titleId} className={look.title}>{title}</h2>
+            {description && <p className={look.description}>{description}</p>}
           </div>
           <button
             type="button"
