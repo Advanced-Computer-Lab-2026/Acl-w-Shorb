@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import PageShell from '../components/PageShell';
 import FullPageLoader from '../components/FullPageLoader';
@@ -48,6 +48,7 @@ function isDeadlineConflict(error) {
 
 export default function SlotChangeRequestPage() {
   const { user } = useAuth();
+  const [params] = useSearchParams();
   const workflowTermId = entityId(user?.workflow?.term);
   const history = useSlotChangeRequests();
   const [schedule, setSchedule] = useState(null);
@@ -58,9 +59,10 @@ export default function SlotChangeRequestPage() {
   const [loadError, setLoadError] = useState('');
   const [error, setError] = useState('');
   const [feedback, setFeedback] = useState(null);
-  const [composerOpen, setComposerOpen] = useState(false);
-  const [requestTab, setRequestTab] = useState('pending');
-  const [requestHistoryVisible, setRequestHistoryVisible] = useState(false);
+  const [composerOpen, setComposerOpen] = useState(params.get('compose') === '1');
+  const openHistory = params.get('tab') === 'history';
+  const [requestTab, setRequestTab] = useState(openHistory ? 'history' : 'pending');
+  const [requestHistoryVisible, setRequestHistoryVisible] = useState(openHistory);
   const [scheduleItemId, setScheduleItemId] = useState('');
   const [meetingValue, setMeetingValue] = useState('');
   const [preferenceNote, setPreferenceNote] = useState('');
@@ -119,7 +121,7 @@ export default function SlotChangeRequestPage() {
     const section = requestHistoryRef.current;
     section?.scrollIntoView({ block: 'start' });
     section?.querySelector('#slot-history-title')?.focus({ preventScroll: true });
-  }, [requestHistoryVisible]);
+  }, [requestHistoryVisible, loading]);
   useEffect(() => {
     const textarea = preferenceNoteRef.current;
     if (!textarea) return;
@@ -151,12 +153,6 @@ export default function SlotChangeRequestPage() {
   useEffect(() => {
     if (!loading && (deadlinePassed || loadError || !canRequest)) deadlineHeadingRef.current?.focus();
   }, [deadlinePassed, loadError, loading, canRequest]);
-
-  function handleOpenComposer() {
-    if (!canRequest) return;
-    setError('');
-    setComposerOpen(true);
-  }
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -336,7 +332,7 @@ export default function SlotChangeRequestPage() {
   }
 
   return (
-    <PageShell compact title="Slot-change requests" description="Request a different lecture, tutorial, or lab and track your advisor or coordinator's response." backTo="/student" backLabel="Back to student home" actions={!composerOpen ? <Button onClick={handleOpenComposer} disabled={busy}>Request a change</Button> : null}>
+    <PageShell compact title="Slot-change requests" description="Request a different lecture, tutorial, or lab and track your advisor or coordinator's response." backTo="/student/schedule" backLabel="Back to My Schedule">
       <div className="min-w-0 space-y-4 [&_button]:shadow-none motion-reduce:[&_button]:transition-none">
         {error && !(composerOpen && canRequest) && <p role="alert" className="border-y border-red-200 py-3 text-sm leading-6 text-red-700">{error}</p>}
         {!(composerOpen && canRequest) && requestHistory}

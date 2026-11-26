@@ -8,6 +8,9 @@ import { Loader2 } from 'lucide-react';
 import PageShell from '../../components/PageShell';
 import { controlClass, fieldLabelClass, primaryButtonClass, secondaryButtonClass, textLinkClass } from '../../components/ui/oxford';
 import ExtraHoursSummary from '../../components/extra-hours/ExtraHoursSummary';
+import Alert from '../../components/ui/Alert';
+import useAuth from '../../context/useAuth';
+import { canWorkInAdvising } from '../../utils/advising';
 
 // Req 83: an Advisor asks for extra credit hours for an advising student; eligibility and cost are checked before submitting.
 // The same Oxford look as the Coordinator's request pages: ruled rows, square controls, navy primary action.
@@ -67,6 +70,7 @@ function RequestForm({ studentId }) {
 }
 
 export default function ExtraHoursNewPage() {
+  const { user } = useAuth();
   const [params, setParams] = useSearchParams();
   const studentId = params.get('student');
   const [search, setSearch] = useState('');
@@ -79,6 +83,12 @@ export default function ExtraHoursNewPage() {
     catch (err) { setError(errorMessage(err)); }
     finally { setBusy(false); }
   };
+  // Reached by URL only: the list page hides this action for an Advisor removed from the advising system.
+  if (!canWorkInAdvising(user)) {
+    return <PageShell title="Request extra credit hours" backTo="/extra-hours" backLabel="Back to requests">
+      <Alert variant="notice">You are not in the advising system, so you cannot request extra hours.</Alert>
+    </PageShell>;
+  }
   return <PageShell title="Request extra credit hours" backTo="/extra-hours" backLabel="Back to requests">
     {studentId ? <>
       <button type="button" onClick={() => setParams({})} className={textLinkClass}>Choose a different student</button>

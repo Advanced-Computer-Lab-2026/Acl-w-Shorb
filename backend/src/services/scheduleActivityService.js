@@ -7,14 +7,31 @@ const HISTORY_ACTIONS = [
   E.SCHEDULE_ACTIVITY_ACTIONS.PROCESSED,
   E.SCHEDULE_ACTIVITY_ACTIONS.REOPENED,
 ];
+const DAY_MS = 86_400_000;
+const cairoDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Africa/Cairo', dateStyle: 'short' });
+
+// Find the first instant of the Cairo calendar day, including days that start with a DST jump.
+function cairoDayStart(day) {
+  const calendarDay = day.getUTCFullYear() * 10000 + (day.getUTCMonth() + 1) * 100 + day.getUTCDate();
+  let low = day.getTime() - DAY_MS;
+  let high = day.getTime() + DAY_MS;
+  while (low < high) {
+    const midpoint = Math.floor((low + high) / 2);
+    if (Number(cairoDate.format(midpoint).replaceAll('-', '')) < calendarDay) low = midpoint + 1;
+    else high = midpoint;
+  }
+  return new Date(low);
+}
 
 function parseDate(value, label) {
   if (value == null || value === '') return null;
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
     throw httpError(400, `${label} must use YYYY-MM-DD format.`);
   }
   const date = new Date(`${value}T00:00:00.000Z`);
-  if (Number.isNaN(date.getTime())) throw httpError(400, `${label} is invalid.`);
+  if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value || value.startsWith('0000')) {
+    throw httpError(400, `${label} is invalid.`);
+  }
   return date;
 }
 
@@ -32,11 +49,11 @@ function activityFilters({ action, from, to } = {}) {
   }
   if (fromDate || toDate) {
     filter.at = {};
-    if (fromDate) filter.at.$gte = fromDate;
+    if (fromDate) filter.at.$gte = cairoDayStart(fromDate);
     if (toDate) {
       const exclusiveEnd = new Date(toDate);
       exclusiveEnd.setUTCDate(exclusiveEnd.getUTCDate() + 1);
-      filter.at.$lt = exclusiveEnd;
+      filter.at.$lt = cairoDayStart(exclusiveEnd);
     }
   }
   return filter;

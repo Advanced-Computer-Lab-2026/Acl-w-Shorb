@@ -69,6 +69,7 @@ test('deadline reminders are grouped per eligible staff member and skipped for e
   const writes = t.mock.method(Notification, 'updateOne', async (filter, update) => {
     assert.match(filter.dedupeKey, /:48h:(advisor|unlisted)$/);
     assert.match(update.$setOnInsert.message, /7 open advising schedules/);
+    assert.equal(update.$setOnInsert.link, `/students?studentType=advising&advisor=${update.$setOnInsert.recipient}`);
     const allowed = update.$setOnInsert.recipient === 'advisor';
     assert.deepEqual(update.$setOnInsert.email, { requested: allowed, status: allowed ? 'pending' : 'skipped' });
   });

@@ -7,6 +7,7 @@ import { useRef, useState } from 'react';
 import { useLocation, useParams } from 'react-router-dom';
 import { Undo2 } from 'lucide-react';
 import useAuth from '../../context/useAuth';
+import { canWorkInAdvising } from '../../utils/advising';
 import useExtraHours from '../../hooks/useExtraHours';
 import { extraHoursApi } from '../../api/extraHoursApi';
 import errorMessage from '../../utils/errorMessage';
@@ -48,7 +49,7 @@ function RequestDetail({ id }) {
   const studentCanSettle = user.role === 'student' && request?.decision.status === 'approved';
   const pending = request?.decision.status === 'pending' && request.settlement.status === 'not_applicable'
     && !request.activatedAt && !request.cancellation?.cancelledAt;
-  const canWithdraw = pending && user.role === 'advisor' && String(request.requestedBy?.user) === String(user._id);
+  const canWithdraw = pending && user.role === 'advisor' && canWorkInAdvising(user) && String(request.requestedBy?.user) === String(user._id);
 
   const withdraw = async () => {
     setBusy('withdraw');

@@ -152,6 +152,14 @@ export default function useCourseForm(id, { onSaved }) {
   };
   const removePrerequisite = (code) => update('prerequisites', { prerequisites: form.prerequisites.filter((p) => p !== code) });
 
+  const validateFields = (fields) => {
+    const found = validate(form);
+    const stepErrors = Object.fromEntries(fields.map((field) => [field, found[field]]));
+    setErrors((current) => ({ ...current, ...stepErrors }));
+    setError('');
+    return fields.filter((field) => found[field]);
+  };
+
   const submit = async () => {
     const found = validate(form);
     setErrors(found);
@@ -209,6 +217,7 @@ export default function useCourseForm(id, { onSaved }) {
     // A course can't be its own prerequisite, so its own code is left out of the picker.
     prerequisiteOptions: courseOptions && courseOptions.filter((c) => c.code !== loaded.course?.code),
     optionsError,
+    validateFields,
     submit,
   };
 }

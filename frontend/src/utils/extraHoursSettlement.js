@@ -96,6 +96,8 @@ export function settlementMessage(settlement) {
 
 /** Result text after a payment attempt (R91, R93). */
 export function paymentOutcome(payment) {
+  const attemptStatus = payment?.recordStatus === 'succeeded' ? STATUS.PAID : payment?.recordStatus;
+  if (attemptStatus && attemptStatus !== payment.status) return null;
   if (payment?.status === STATUS.PAID) {
     return { tone: 'success', text: `Payment successful (${payment.reference}). Your approved courses are now active.` };
   }

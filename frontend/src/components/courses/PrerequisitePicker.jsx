@@ -4,7 +4,8 @@ import { useState } from 'react';
 import { Search, X } from 'lucide-react';
 import { TextField } from '../ui/FormFields';
 
-export default function PrerequisitePicker({ selected, options, error, onAdd, onRemove }) {
+export default function PrerequisitePicker({ selected, options, error, onAdd, onRemove, appearance }) {
+  const portal = appearance === 'portal';
   const [query, setQuery] = useState('');
   const q = query.trim().toLowerCase();
   const matches = !q || !options ? [] : options
@@ -19,11 +20,11 @@ export default function PrerequisitePicker({ selected, options, error, onAdd, on
 
   return (
     <fieldset className="space-y-3">
-      <legend className="text-sm font-semibold text-gray-700">Prerequisites</legend>
+      <legend className={portal ? 'sr-only' : 'text-sm font-semibold text-gray-700'}>Prerequisites</legend>
       {selected.length > 0 ? (
         <div className="flex flex-wrap gap-2">
           {selected.map((code) => (
-            <span key={code} title={nameOf(code)} className="inline-flex items-center gap-1 rounded-full bg-indigo-50 py-1 pl-3 pr-1 text-xs font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-200">
+            <span key={code} title={nameOf(code)} className={portal ? 'inline-flex items-center gap-1 rounded-sm border border-rule px-2 py-1 text-sm text-ink' : 'inline-flex items-center gap-1 rounded-full bg-indigo-50 py-1 pl-3 pr-1 text-xs font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-200'}>
               {code}
               <button type="button" onClick={() => onRemove(code)} aria-label={`Remove ${code}`} className="p-0.5 rounded-full hover:bg-indigo-100 transition-colors">
                 <X className="w-3.5 h-3.5" />
@@ -31,11 +32,10 @@ export default function PrerequisitePicker({ selected, options, error, onAdd, on
             </span>
           ))}
         </div>
-      ) : (
-        <p className="text-sm text-gray-500">No prerequisites.</p>
-      )}
+      ) : !portal && <p className="text-sm text-gray-500">No prerequisites.</p>}
 
       <TextField
+        appearance={appearance}
         label="Add a prerequisite"
         icon={Search}
         type="search"
@@ -52,16 +52,16 @@ export default function PrerequisitePicker({ selected, options, error, onAdd, on
       />
 
       {q && (
-        <ul className="max-h-64 overflow-y-auto rounded-xl border border-gray-200 bg-white divide-y divide-gray-100">
+        <ul className={portal ? 'max-h-64 overflow-y-auto divide-y divide-rule rounded-sm border border-rule bg-white' : 'max-h-64 overflow-y-auto rounded-xl border border-gray-200 bg-white divide-y divide-gray-100'}>
           {matches.length ? matches.map((o) => (
             <li key={o.code}>
               <button
                 type="button"
                 onClick={() => pick(o.code)}
-                className="w-full px-4 py-2.5 text-left text-sm hover:bg-indigo-50 focus:bg-indigo-50 focus:outline-none transition-colors"
+                className={portal ? 'min-h-11 w-full px-3 py-2 text-left text-sm hover:bg-indigo-50 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-600' : 'w-full px-4 py-2.5 text-left text-sm hover:bg-indigo-50 focus:bg-indigo-50 focus:outline-none transition-colors'}
               >
-                <span className="font-semibold text-gray-900">{o.code}</span>
-                <span className="ml-2 text-gray-500">{o.name}</span>
+                <span className={portal ? 'text-ink' : 'font-semibold text-gray-900'}>{o.code}</span>
+                <span className={portal ? 'ml-2 text-muted' : 'ml-2 text-gray-500'}>{o.name}</span>
               </button>
             </li>
           )) : <li className="px-4 py-2.5 text-sm text-gray-500">No matching courses</li>}

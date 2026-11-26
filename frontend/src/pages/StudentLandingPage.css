@@ -1,0 +1,128 @@
+.student-dashboard {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.student-dashboard > header {
+  padding-bottom: 1.25rem;
+  border-bottom: 1px solid var(--record-rule);
+}
+.student-day-stop-time, .student-day-advisor {
+  font-size: .875rem;
+  color: var(--record-muted);
+}
+.student-day-controls { display: flex; justify-content: flex-end; margin: .5rem 0 1.75rem; }
+.student-day-summary { min-height: 4.75rem; }
+.student-day-summary h2 {
+  font: 600 2rem/1.2 'Record Source Serif', Georgia, serif;
+  color: var(--record-navy);
+}
+.student-day-detail { margin-top: .5rem; font-size: 1.125rem; }
+.student-day-timeline {
+  position: relative;
+  container-type: inline-size;
+  margin: 2rem 1.25rem 0;
+  border-top: 1px solid var(--record-navy);
+}
+.student-day-track { display: flex; list-style: none; }
+.student-day-track::before { content: ''; flex: 0 0 var(--first-stop); }
+.student-day-track li { flex: 0 0 var(--span); min-width: 0; }
+.student-day-track.is-compact {
+  flex-wrap: wrap;
+  gap: .25rem 1rem;
+}
+.student-day-track.is-compact::before { display: none; }
+.student-day-track.is-compact li { flex: 1 1 8rem; }
+@container (max-width: 33rem) {
+  .student-day-track { flex-wrap: wrap; gap: .25rem 1rem; }
+  .student-day-track::before { display: none; }
+  .student-day-track li { flex: 1 1 8rem; }
+}
+.student-day-stop {
+  display: flex;
+  flex-direction: column;
+  gap: .25rem;
+  min-height: 2.75rem;
+  padding: .875rem .75rem .375rem 0;
+}
+.student-day-stop::before {
+  content: '';
+  position: absolute;
+  width: .625rem;
+  height: .625rem;
+  border: 1.5px solid var(--record-navy);
+  border-radius: 50%;
+  background: white;
+  left: var(--position);
+  top: 0;
+  transform: translate(-50%, -55%);
+}
+.student-day-stop.is-current::before { z-index: 1; background: var(--record-navy); }
+.student-day-stop-name { font-size: .9375rem; line-height: 1.4; }
+.student-day-plane {
+  position: absolute;
+  z-index: 2;
+  top: -1px;
+  left: var(--progress);
+  display: grid;
+  place-items: center;
+  width: 2.4rem;
+  height: 2.75rem;
+  transform: translate(calc(-50% + var(--flight-x, 0px)), calc(-62% + var(--flight-y, 0px)));
+  color: var(--record-navy);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.student-day-plane svg { width: 100%; transform: rotate(var(--heading, -10deg)); }
+.student-day-plane.is-dragging { cursor: grabbing; }
+.student-day-secondary {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 2.5rem;
+  margin-top: 2rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--record-rule);
+}
+.student-day-secondary h2 { margin-bottom: .75rem; }
+.student-day-secondary:empty { display: none; }
+.student-day-inbox {
+  display: flex;
+  align-items: center;
+  gap: .625rem;
+  margin-top: 1.5rem;
+  padding-top: .625rem;
+  border-top: 1px solid var(--record-rule);
+  font-size: .875rem;
+}
+.student-day-inbox svg { flex: none; color: var(--record-navy); }
+.student-day-inbox .record-action { margin-left: auto; }
+.student-day-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 2.75rem;
+  border-top: 1px solid var(--record-rule);
+  padding: .75rem 0;
+  color: var(--record-navy);
+}
+.student-day-row:hover { text-decoration: underline; text-underline-offset: .2em; }
+.student-day-row svg { flex-shrink: 0; }
+.student-day-advisor { margin-top: 2rem; padding-top: 1rem; border-top: 1px solid var(--record-rule); }
+.student-day-advisor-title { margin-bottom: .25rem; color: var(--record-navy); font-size: 1rem; font-weight: 600; }
+.student-day-advisor-name { color: var(--record-ink); font-weight: 600; }
+.student-day-advisor-email { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
+.student-day-advisor-email .record-action { min-height: 1.5rem; }
+.student-day-copy-email { display: grid; place-items: center; width: 1.5rem; height: 1.5rem; color: var(--record-navy); border-radius: .25rem; }
+.student-day-copy-email:hover { background: var(--record-tint); }
+.student-day-error { color: var(--record-error); }
+
+@media (max-width: 45rem) {
+  .record-view.student-dashboard { padding: 1.25rem 1rem; }
+  .student-day-controls { margin-bottom: 1.25rem; }
+  .student-day-summary { min-height: auto; }
+  .student-day-timeline { margin-inline: 1rem; }
+  .student-day-plane { width: 1.9rem; }
+  .student-day-secondary { grid-auto-flow: row; gap: 1.5rem; }
+}

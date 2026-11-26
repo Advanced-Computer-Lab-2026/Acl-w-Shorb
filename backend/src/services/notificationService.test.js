@@ -52,7 +52,16 @@ test('occurrence keys preserve read status on replay and allow subsequent transi
   await notify('schedule_reopened', { ...context, occurrence: 2 }, { session });
   await notify('schedule_reopened', { ...context, occurrence: 3 }, { session });
   assert.equal(rows.size, 2);
-  assert.ok([...rows.values()].every((row) => row.readAt));
+  assert.ok([...rows.values()].every((row) => row.readAt && row.link === null));
+});
+
+test('legacy reopen notices are text-only and reminders keep their destinations', async () => {
+  const notices = await resolveNotificationLinks([
+    { type: 'schedule_reopened', link: '/student/schedule' },
+    { type: 'advising_deadline_reminder', link: '/students?studentType=advising' },
+    { type: 'probation_warning', link: '/student/academic-history' },
+  ]);
+  assert.deepEqual(notices.map((notice) => notice.link), [null, '/students?studentType=advising', '/student/academic-history']);
 });
 
 test('notification write failures propagate to the transaction', async (t) => {

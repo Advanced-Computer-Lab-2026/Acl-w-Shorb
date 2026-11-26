@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { notify } from './notificationService.js';
+import { createNotification, notify } from './notificationService.js';
 import * as E from '../constants/index.js';
 import { AcademicTerm, Course, CourseAttempt, CourseOffering, ExtraHoursRequest, Schedule, Setting, DEFAULT_SETTINGS, Student } from '../models/index.js';
 import httpError from '../utils/httpError.js';
@@ -173,6 +173,17 @@ export async function decideRequest(user, requestId, body) {
       decision: body.status,
       message: `Your extra-hours request was ${body.status}. ${note}`,
     }, { session });
+    if (request.requestedBy?.user) {
+      await createNotification({
+        recipient: request.requestedBy.user,
+        type: E.NOTIFICATION_TYPES.EXTRA_HOURS_DECIDED,
+        title: `Extra-hours request ${body.status}`,
+        message: (`The extra-hours request for ${request.studentSnapshot?.fullName || 'the student'} was ${body.status}. ${note}`).slice(0, 2000),
+        entity: { kind: 'ExtraHoursRequest', id: request._id },
+        link: `/extra-hours/${request._id}`,
+        dedupeKey: `extra_hours_decided:ExtraHoursRequest:${request._id}:once:${request.requestedBy.user}`,
+      }, { session });
+    }
     result = request;
   });
   return result;

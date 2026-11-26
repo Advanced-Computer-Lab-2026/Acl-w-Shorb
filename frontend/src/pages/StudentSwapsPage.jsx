@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { ArrowLeftRight, CheckCircle2, Clock3, Loader2, RefreshCw, ShieldCheck, XCircle } from 'lucide-react';
 import PageShell from '../components/PageShell';
 import ConfirmDialog from '../components/ConfirmDialog';
@@ -30,7 +31,8 @@ function MySwapCard({ request, onWithdraw, busy }) {
 }
 
 export default function StudentSwapsPage() {
-  const [tab, setTab] = useState('eligible');
+  const [params] = useSearchParams();
+  const [tab, setTab] = useState(() => params.get('tab') === 'mine' ? 'mine' : 'eligible');
   const [eligible, setEligible] = useState([]);
   const [mine, setMine] = useState([]);
   const [loading, setLoading] = useState(true);

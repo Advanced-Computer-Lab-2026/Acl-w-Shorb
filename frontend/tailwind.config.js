@@ -42,8 +42,8 @@ export default {
       // Pop-up animations: animate-fade-in (backdrop), animate-pop-in (box), animate-step-in (content change)
       keyframes: {
         'auth-in': {
-          from: { opacity: '0', transform: 'translateX(-16px)' },
-          to: { opacity: '1', transform: 'translateX(0)' },
+          from: { transform: 'translateX(24px)' },
+          to: { transform: 'translateX(0)' },
         },
         'fade-in': { from: { opacity: '0' }, to: { opacity: '1' } },
         'pop-in': {

@@ -3,7 +3,9 @@
 //   horizontal  a row of steps above the form (wide screens): a bar on top of each, navy when current or done
 //   vertical    a list (narrow screens, inside the "Step 3 of 7" disclosure)
 import { ArrowLeft, ArrowRight, Check } from 'lucide-react';
-import { primaryButtonClass, secondaryButtonClass, textLinkClass } from '../../ui/oxford';
+import { primaryButtonClass, secondaryButtonClass, textLinkClass } from './oxford';
+import ButtonWithBlockers from './ButtonWithBlockers';
+import './StepRail.css';
 
 const statusOf = (step) => (step.attention ? 'Needs fixing' : step.done ? 'Done' : 'Not done yet');
 
@@ -17,6 +19,8 @@ function Marker({ step, index }) {
 }
 
 function Summary({ step }) {
+  if (!step.summary) return <span className="sr-only">{statusOf(step)}</span>;
+
   return (
     <span className={`mt-0.5 block truncate text-sm ${step.attention ? 'font-semibold text-maroon' : 'text-muted'}`} title={step.summary}>
       <span className="sr-only">{statusOf(step)}: </span>{step.summary}
@@ -24,8 +28,23 @@ function Summary({ step }) {
   );
 }
 
+function SlidingIndicator({ index, count, gap = 0 }) {
+  if (index < 0) return null;
+  return (
+    <span
+      aria-hidden="true"
+      data-step-indicator=""
+      className="step-rail-indicator bg-indigo-600"
+      style={{
+        width: `calc(${100 / count}% - ${gap * (count - 1) / count}rem)`,
+        transform: `translateX(calc(${index * 100}% + ${index * gap}rem))`,
+      }}
+    />
+  );
+}
+
 export default function StepRail({
-  steps, current, onSelect, disabled = false, orientation = 'horizontal',
+  steps, current, onSelect, disabled = false, orientation = 'horizontal', slidingIndicator = false,
 }) {
   if (orientation === 'vertical') {
     return (
@@ -33,7 +52,7 @@ export default function StepRail({
         <ol className="border-t-2 border-indigo-600">
           {steps.map((step, index) => {
             const active = step.key === current;
-            const locked = disabled && !active;
+            const locked = !active && (disabled || step.locked);
             return (
               <li key={step.key} className="border-b border-rule">
                 <button
@@ -59,13 +78,15 @@ export default function StepRail({
     );
   }
 
+  const index = steps.findIndex((step) => step.key === current);
+  const gap = 0.5; // The rail uses gap-x-2, or 0.5rem between equal-width tracks.
   return (
-    <nav aria-label="Setup steps">
+    <nav className="relative" aria-label="Setup steps">
       <ol className="grid auto-cols-fr grid-flow-col gap-x-2">
         {steps.map((step, index) => {
           const active = step.key === current;
-          const locked = disabled && !active;
-          const bar = step.attention ? 'border-maroon' : active ? 'border-indigo-600' : step.done ? 'border-indigo-600/60' : 'border-rule';
+          const locked = !active && (disabled || step.locked);
+          const bar = step.attention ? 'border-maroon' : active && !slidingIndicator ? 'border-indigo-600' : step.done && !slidingIndicator ? 'border-indigo-600/60' : 'border-rule';
           return (
             <li key={step.key} className="min-w-0">
               <button
@@ -74,7 +95,7 @@ export default function StepRail({
                 disabled={locked}
                 aria-current={active ? 'step' : undefined}
                 className={`flex w-full flex-col items-start pb-2 pt-3 text-left transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:cursor-not-allowed ${
-                  active ? 'border-t-4' : 'border-t-2 pt-[calc(0.75rem+2px)] hover:border-indigo-600/60 disabled:hover:border-rule'
+                  slidingIndicator ? 'h-full border-b-2' : active ? 'border-t-4' : 'border-t-2 pt-[calc(0.75rem+2px)] hover:border-indigo-600/60 disabled:hover:border-rule'
                 } ${bar}`}
               >
                 <span className="flex min-w-0 max-w-full items-start gap-2">
@@ -87,7 +108,27 @@ export default function StepRail({
           );
         })}
       </ol>
+      {slidingIndicator && <SlidingIndicator index={index} count={steps.length} gap={gap} />}
     </nav>
+  );
+}
+
+export function StepNavigation({ steps, current, onSelect, disabled, slidingIndicator }) {
+  const index = steps.findIndex((step) => step.key === current);
+  const rail = { steps, current, onSelect, disabled };
+
+  return (
+    <>
+      <details className="border-y border-rule lg:hidden">
+        <summary className="relative flex min-h-11 cursor-pointer items-center gap-3 text-sm font-semibold text-ink">
+          Step {index + 1} of {steps.length} · {steps[index]?.label}
+          <span className="ml-auto shrink-0 font-normal text-indigo-600 underline underline-offset-4">All steps</span>
+          {slidingIndicator && <SlidingIndicator index={index} count={steps.length} />}
+        </summary>
+        <div className="pb-4"><StepRail {...rail} orientation="vertical" /></div>
+      </details>
+      <div className="hidden lg:block"><StepRail {...rail} slidingIndicator={slidingIndicator} /></div>
+    </>
   );
 }
 
@@ -95,7 +136,7 @@ export default function StepRail({
 // on the right. The draft keeps whatever was saved.
 export function StepFooter({
   onBack, backLabel, onExit, exitLabel = 'Save and exit', onContinue, continueLabel = 'Save and continue',
-  continueDisabled = false, busy, busyLabel = 'Saving…', primary = true, arrow = true, note,
+  continueDisabled = false, continueBlockers, continueBlockedAction, busy, busyLabel = 'Saving…', primary = true, arrow = true, note,
 }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-t border-rule pt-6">
@@ -110,10 +151,10 @@ export function StepFooter({
         {note && <p className="text-sm text-muted">{note}</p>}
         {onExit && <button type="button" onClick={onExit} disabled={busy} className={textLinkClass}>{exitLabel}</button>}
         {onContinue && (
-          <button type="button" onClick={onContinue} disabled={busy || continueDisabled} className={primary ? primaryButtonClass : secondaryButtonClass}>
+          <ButtonWithBlockers blockers={continueBlockers} blockedAction={continueBlockedAction} onClick={onContinue} disabled={busy || continueDisabled} className={primary ? primaryButtonClass : secondaryButtonClass}>
             {busy ? busyLabel : continueLabel}
             {!busy && arrow && <ArrowRight aria-hidden="true" className="h-4 w-4" />}
-          </button>
+          </ButtonWithBlockers>
         )}
       </div>
     </div>
@@ -121,10 +162,10 @@ export function StepFooter({
 }
 
 // Heading and one line of guidance at the top of a step.
-export function StepHeading({ id = 'step-heading', title, children }) {
+export function StepHeading({ id = 'step-heading', title, children, ref }) {
   return (
     <div className="space-y-1">
-      <h2 id={id} tabIndex={-1} className="font-serif text-2xl font-semibold leading-tight text-ink focus:outline-none">{title}</h2>
+      <h2 id={id} ref={ref} tabIndex={-1} className="font-serif text-2xl font-semibold leading-tight text-ink focus:outline-none">{title}</h2>
       {children && <p className="max-w-prose text-muted">{children}</p>}
     </div>
   );

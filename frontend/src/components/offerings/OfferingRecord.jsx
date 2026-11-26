@@ -1,26 +1,24 @@
 // Req 23: everything an offering holds, read-only, in two parts:
 //   People   who takes it and who teaches it, as a labelled record (doctors and TAs on their own lines)
-//   Classes  a one-line summary, then one tab per class type (lectures / tutorials / labs) with its table
+//   Classes  one tab per class type (lectures / tutorials / labs) with its table
 // Shown on the offering page and as the full draft on the review step; each part links to its setup step.
 // The open tab is kept in the URL (?classes=tutorial) so it survives a reload and the back button.
-import { useId, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import ClassTable from './ClassTable';
 import { setupPath, slotTypesOf } from './offeringSteps';
 import {
-  SLOT_TYPE_LABELS, SLOT_TYPE_PLURALS, groupLabel, hoursText, requiredMeetings,
+  SLOT_TYPE_LABELS, SLOT_TYPE_PLURALS, groupLabel,
 } from '../../constants/courseOfferings';
 import { textLinkClass } from '../ui/oxford';
+import './OfferingRecord.css';
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-function SectionHeading({
-  as: Heading, id, title, children,
-}) {
+function SectionHeading({ as: Heading, id, title }) {
   return (
-    <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 border-b border-rule pb-3">
+    <div className="border-b border-rule pb-3">
       <Heading id={id} className={Heading === 'h2' ? 'font-serif text-2xl font-semibold leading-tight text-ink' : 'font-serif text-xl font-semibold leading-tight text-ink'}>{title}</Heading>
-      {children}
     </div>
   );
 }
@@ -99,18 +97,36 @@ function People({ offering, editTo, headingLevel }) {
 function Classes({ offering, editTo, headingLevel }) {
   const headingId = useId();
   const tabsId = useId();
+  const tabList = useRef(null);
+  const indicator = useRef(null);
   const [params, setParams] = useSearchParams();
   const types = slotTypesOf(offering);
   const asked = params.get('classes');
   const current = types.includes(asked) ? asked : types[0];
 
+  useLayoutEffect(() => {
+    const list = tabList.current;
+    const selected = list?.querySelector('[aria-selected="true"]');
+    const line = indicator.current;
+    if (!selected || !line) return undefined;
+
+    const positionLine = () => {
+      line.style.transform = `translateX(${selected.offsetLeft}px) scaleX(${selected.offsetWidth})`;
+    };
+
+    positionLine();
+    const start = selected.offsetLeft;
+    const end = start + selected.offsetWidth;
+    if (start < list.scrollLeft) list.scrollLeft = start;
+    else if (end > list.scrollLeft + list.clientWidth) list.scrollLeft = end - list.clientWidth;
+
+    const observer = new ResizeObserver(positionLine);
+    observer.observe(list);
+    list.querySelectorAll('[role="tab"]').forEach((tab) => observer.observe(tab));
+    return () => observer.disconnect();
+  }, [current]);
+
   const counts = Object.fromEntries(types.map((t) => [t, offering.sections.filter((s) => s.type === t).length]));
-  const seats = offering.sections.reduce((n, s) => n + s.capacity, 0);
-  const taken = offering.sections.reduce((n, s) => n + s.assignedCount, 0);
-  const summary = [
-    types.map((t) => plural(counts[t], SLOT_TYPE_LABELS[t].toLowerCase())).join(' · '),
-    offering.sections.length ? `${seats.toLocaleString()} seats, ${taken.toLocaleString()} taken` : null,
-  ].filter(Boolean).join(' · ');
 
   const select = (type) => setParams((prev) => {
     const next = new URLSearchParams(prev);
@@ -139,16 +155,13 @@ function Classes({ offering, editTo, headingLevel }) {
   }
 
   const slots = offering.sections.filter((s) => s.type === current);
-  const hours = offering.course.contactHours?.[current] || 0;
-  const meetings = requiredMeetings(offering.course, current);
+  const editLink = editTo(current);
 
   return (
     <section aria-labelledby={headingId} className="space-y-5">
-      <SectionHeading as={headingLevel} id={headingId} title="Classes">
-        <p className="text-sm text-muted">{summary}</p>
-      </SectionHeading>
+      <SectionHeading as={headingLevel} id={headingId} title="Classes" />
 
-      <div role="tablist" aria-label="Class types" onKeyDown={onKeyDown} className="flex gap-8 overflow-x-auto border-b border-rule">
+      <div ref={tabList} role="tablist" aria-label="Class types" onKeyDown={onKeyDown} className="offering-class-tabs relative flex gap-8 border-b border-rule">
         {types.map((type) => {
           const active = type === current;
           return (
@@ -162,8 +175,8 @@ function Classes({ offering, editTo, headingLevel }) {
               tabIndex={active ? 0 : -1}
               aria-label={`${SLOT_TYPE_PLURALS[type]}, ${plural(counts[type], 'group')}`}
               onClick={() => select(type)}
-              className={`-mb-px shrink-0 border-b-2 px-1 pb-3 pt-1 text-base font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 ${
-                active ? 'border-indigo-600 text-indigo-700' : 'border-transparent text-muted hover:border-muted hover:text-ink'
+              className={`shrink-0 whitespace-nowrap px-1 pb-3 pt-1 text-base font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-600 ${
+                active ? 'text-indigo-700' : 'text-muted hover:text-ink'
               }`}
             >
               {SLOT_TYPE_PLURALS[type]}
@@ -171,17 +184,15 @@ function Classes({ offering, editTo, headingLevel }) {
             </button>
           );
         })}
+        <span ref={indicator} aria-hidden="true" className="offering-class-indicator bg-indigo-600" />
       </div>
 
       <div id={`${tabsId}-panel`} role="tabpanel" aria-labelledby={`${tabsId}-${current}`} className="space-y-3">
-        <div className="flex flex-wrap items-baseline justify-between gap-x-6">
-          <p className="text-sm text-muted">
-            {hours ? `${hoursText(hours)} a week · ${meetings === 1 ? 'one meeting' : `${meetings} meetings`} per group` : `No ${SLOT_TYPE_LABELS[current].toLowerCase()} hours in the catalogue`}
-          </p>
-          {editTo(current) && (
-            <Link to={editTo(current)} className={`${textLinkClass} !min-h-0`}>Edit {SLOT_TYPE_PLURALS[current].toLowerCase()}</Link>
-          )}
-        </div>
+        {editLink && (
+          <div className="text-right">
+            <Link to={editLink} className={`${textLinkClass} !min-h-0`}>Edit {SLOT_TYPE_PLURALS[current].toLowerCase()}</Link>
+          </div>
+        )}
         {slots.length
           ? <ClassTable caption={`${SLOT_TYPE_PLURALS[current]} of ${offering.courseCode}`} slots={slots} offering={offering} />
           : (

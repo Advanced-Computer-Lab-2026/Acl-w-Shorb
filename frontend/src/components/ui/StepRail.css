@@ -1,0 +1,11 @@
+.step-rail-indicator {
+  position: absolute;
+  inset: auto auto 0 0;
+  height: 2px;
+  pointer-events: none;
+  transition: transform 180ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .step-rail-indicator { transition: none; }
+}

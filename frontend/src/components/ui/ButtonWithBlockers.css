@@ -1,0 +1,30 @@
+.button-with-blockers-destructive {
+  color: #865659;
+  text-decoration-color: #a4787d;
+}
+
+.button-with-blockers-tooltip {
+  --tooltip-fade: 260ms;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity var(--tooltip-fade) ease-out, visibility 0s linear var(--tooltip-fade);
+}
+
+.button-with-blockers-tooltip[data-pointer-position] {
+  position: fixed;
+  inset: var(--tooltip-top, 0px) auto auto var(--tooltip-left, 0px);
+  width: max-content;
+  max-width: min(14rem, calc(100vw - 24px));
+}
+
+.button-with-blockers:hover .button-with-blockers-tooltip,
+.button-with-blockers > button:focus-visible + .button-with-blockers-tooltip {
+  opacity: 1;
+  visibility: visible;
+  transition-delay: 0s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .button-with-blockers-tooltip { transition: none; }
+}

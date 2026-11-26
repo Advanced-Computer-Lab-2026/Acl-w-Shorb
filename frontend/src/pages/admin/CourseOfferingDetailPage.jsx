@@ -6,6 +6,8 @@ import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
+import ButtonWithBlockers from '../../components/ui/ButtonWithBlockers';
+import TransientStatus from '../../components/ui/TransientStatus';
 import { ProblemText } from '../../components/ui/ProblemAlert';
 import OfferingRecord from '../../components/offerings/OfferingRecord';
 import { nextOpenStep, publishBlockers, setupPath } from '../../components/offerings/offeringSteps';
@@ -66,9 +68,12 @@ export default function CourseOfferingDetailPage() {
   const readOnly = offering.termEnded;
   const published = offering.status === OFFERING_STATUS.PUBLISHED;
   const blockers = publishBlockers(offering);
+  const deleteBlockers = offering.deleteBlockers ?? (readOnly ? [`${offering.term.name} has ended`] : []);
+  const unpublishBlockers = offering.unpublishBlockers ?? (readOnly ? [`${offering.term.name} has ended`] : []);
   const totals = sections.reduce((t, s) => ({ capacity: t.capacity + s.capacity, assigned: t.assigned + s.assignedCount, left: t.left + s.remainingCapacity }), { capacity: 0, assigned: 0, left: 0 });
 
   const setPublished = async (publish) => {
+    if (publishing || readOnly || (!publish && unpublishBlockers.length)) return;
     setPublishing(true);
     setSuccess(null);
     setProblem(null);
@@ -78,26 +83,31 @@ export default function CourseOfferingDetailPage() {
       setSuccess(message);
     } catch (err) {
       setProblem(toProblem(err, `Could not ${publish ? 'publish' : 'unpublish'} the offering.`));
-      reload(); // another admin may have changed it
+      await reload(); // another admin may have changed it
     } finally {
       setPublishing(false);
     }
   };
 
   const remove = async () => {
+    if (deleting.loading || deleteBlockers.length) return;
     setDeleting((d) => ({ ...d, loading: true, problem: null }));
     try {
       const { message } = await courseOfferingApi.remove(id);
       navigate(backTo, { state: { flash: message } });
     } catch (err) {
+      await reload();
       setDeleting({ open: true, loading: false, problem: toProblem(err, 'Could not delete the offering.') });
-      reload();
     }
   };
 
   let mainAction = null;
-  if (!readOnly && published) {
-    mainAction = <button type="button" onClick={() => setPublished(false)} disabled={publishing} className={secondaryButtonClass}>{publishing ? 'Unpublishing…' : 'Unpublish'}</button>;
+  if (published) {
+    mainAction = (
+      <ButtonWithBlockers blockers={unpublishBlockers} blockedAction="unpublish" onClick={() => setPublished(false)} disabled={publishing} className={secondaryButtonClass} tooltipAbove>
+        {publishing ? 'Unpublishing…' : 'Unpublish'}
+      </ButtonWithBlockers>
+    );
   } else if (!readOnly && !blockers.length) {
     mainAction = <button type="button" onClick={() => setPublished(true)} disabled={publishing} className={primaryButtonClass}>{publishing ? 'Publishing…' : 'Publish'}</button>;
   } else if (!readOnly) {
@@ -114,7 +124,7 @@ export default function CourseOfferingDetailPage() {
     <div className="space-y-10">
       <header className="space-y-4">
         {back}
-        <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
             <h1 className="break-words font-serif text-4xl font-semibold leading-tight text-ink">{offering.courseCode} {course?.name}</h1>
             <p className="mt-2 flex flex-wrap items-center gap-x-3 text-muted">
@@ -125,13 +135,17 @@ export default function CourseOfferingDetailPage() {
               {loading && <><span aria-hidden="true">·</span><span role="status">Refreshing…</span></>}
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-            {!readOnly && (
-              <button type="button" onClick={() => { setSuccess(null); setDeleting({ open: true, loading: false, problem: null }); }} className={textLinkClass.replace('text-indigo-600', 'text-maroon')}>
-                Delete offering
-              </button>
-            )}
+          <div className="flex flex-col items-start gap-4 sm:items-end">
             {mainAction}
+            <ButtonWithBlockers
+              blockers={deleteBlockers}
+              blockedAction="delete"
+              destructiveLink
+              onClick={() => { setSuccess(null); setDeleting({ open: true, loading: false, problem: null }); }}
+              className={textLinkClass.replace('text-indigo-600', 'text-maroon')}
+            >
+              Delete offering
+            </ButtonWithBlockers>
           </div>
         </div>
       </header>
@@ -147,7 +161,7 @@ export default function CourseOfferingDetailPage() {
 
       {(success || problem || (!readOnly && blockers.length > 0) || offering.warnings.length > 0) && (
         <div className="-mt-4 space-y-2">
-          {success && <p role="status" className="font-semibold text-emerald-800">{success}</p>}
+          {success && <TransientStatus message={success} onDismiss={setSuccess} />}
           {problem && <div role="alert" className="max-w-prose text-maroon"><ProblemText problem={problem} /></div>}
           {!readOnly && blockers.length > 0 && (
             <p className={published ? 'font-semibold text-maroon' : 'text-ink'}>
@@ -162,15 +176,17 @@ export default function CourseOfferingDetailPage() {
       <OfferingRecord offering={offering} editable={!readOnly} />
 
       <ConfirmDialog
+        compact
         open={deleting.open}
         title={`Delete ${offering.courseCode} from ${offering.term.name}?`}
         confirmLabel="Delete offering"
         loading={deleting.loading}
+        confirmDisabled={deleteBlockers.length > 0}
         error={deleting.problem && <ProblemText problem={deleting.problem} />}
         onConfirm={remove}
         onCancel={() => setDeleting({ open: false, loading: false, problem: null })}
       >
-        {sections.length ? `Its ${sections.length} group${sections.length === 1 ? '' : 's'} go with it. ` : ''}This can&apos;t be undone, and isn&apos;t possible while students are assigned.
+        This action is irreversible.
       </ConfirmDialog>
     </div>
   );

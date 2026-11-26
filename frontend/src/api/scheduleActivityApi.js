@@ -1,13 +1,13 @@
 import api from './axios';
 
 export const scheduleActivityApi = {
-  async getAll(params = {}) {
-    const response = await api.get('/schedule-activity', { params });
+  async getAll(params = {}, signal) {
+    const response = await api.get('/schedule-activity', { params, signal });
     return response.data;
   },
 
-  async getForStudent(studentId, params = {}) {
-    const response = await api.get(`/schedule-activity/${studentId}`, { params });
+  async getForStudent(studentId, params = {}, signal) {
+    const response = await api.get(`/schedule-activity/${studentId}`, { params, signal });
     return response.data;
   },
 

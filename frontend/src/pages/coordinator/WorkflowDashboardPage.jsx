@@ -16,6 +16,13 @@ const GROUP_LABELS = {
 const TYPES = [{ value: 'all', label: 'All students' }, { value: 'advising', label: 'Advising students' }, { value: 'normal', label: 'Normal students' }];
 const REQUEST_OPTIONS = Object.entries(PENDING_REQUEST_LABELS).map(([value, label]) => ({ value, label }));
 
+const AWAITING_LABELS = {
+  student: 'Awaiting student',
+  coordinator: 'Awaiting Coordinator',
+  advisor_or_coordinator: 'Awaiting Advisor or Coordinator',
+  swap_partner: 'Awaiting swap partner',
+};
+
 const formatDate = (value) => value
   ? new Date(value).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
   : 'No activity recorded';
@@ -28,7 +35,7 @@ const GroupSummary = ({ title, groups, labels }) => (
   <section aria-labelledby={`${title}-heading`} className="min-w-0 p-5">
     <div className="flex items-baseline justify-between gap-3">
       <h2 id={`${title}-heading`} className="text-sm font-semibold text-ink">{title}</h2>
-      <span className="text-sm text-muted">{Object.values(groups).reduce((total, items) => total + items.length, 0)} students</span>
+      <span className="text-sm text-muted">{new Set(Object.values(groups).flat().map((student) => student.id)).size} students</span>
     </div>
     {Object.keys(groups).length === 0 ? (
       <p className="mt-3 text-sm text-muted">Nothing is waiting in this group.</p>
@@ -46,9 +53,7 @@ const GroupSummary = ({ title, groups, labels }) => (
 );
 
 function DashboardRow({ student }) {
-  const requests = student.requestsAwaitingAction || [];
-  const firstSlotChange = requests.findIndex((request) => request.type === 'slot_change');
-  const actionRows = requests.filter((request, index) => request.type !== 'slot_change' || index === firstSlotChange);
+  const requests = student.requests || [];
   const slotChangesUrl = `/slot-change-requests?${new URLSearchParams({ student: student.id, search: student.studentId, status: 'pending' })}`;
   return (
     <tr className="relative border-b border-rule transition-colors hover:bg-white focus-within:bg-white">
@@ -68,26 +73,40 @@ function DashboardRow({ student }) {
         {student.assignedAdvisor?.fullName || <span className="text-muted">Unassigned</span>}
         {student.assignedAdvisor?.email && <span className="block max-w-[14rem] truncate text-sm text-muted">{student.assignedAdvisor.email}</span>}
       </td>
-      <td className={`${td} min-w-[12rem]`}>
+      <td className={`${td} min-w-[13rem]`}>
         {student.workflowStatus
           ? <StatusText status={student.workflowStatus} label={labelFor(WORKFLOW_STATUS_LABELS, student.workflowStatus)} />
           : <span className="text-muted">No schedule yet</span>}
         <span className="mt-0.5 block text-sm text-muted">
           <span className="font-semibold text-ink">Blocking step:</span> {labelFor(BLOCKING_STEP_LABELS, student.blockingStep)}
         </span>
+        {/* Req 81: what still stops the advising schedule from being processed. */}
+        {student.processingReadiness && (student.processingReadiness.ready
+          ? <span className="mt-1 block text-sm font-semibold text-ink">Ready to process</span>
+          : (
+            <div className="mt-1 text-sm text-muted">
+              <p className="font-semibold text-ink">Processing blockers</p>
+              <ul className="mt-0.5 list-disc space-y-0.5 pl-4">
+                {student.processingReadiness.problems.map((problem) => <li key={problem}>{problem}</li>)}
+              </ul>
+            </div>
+          ))}
       </td>
-      <td className={`${td} min-w-[12rem]`}>
-        {requests.length ? (
-          <div className="space-y-1">
-            {actionRows.map((request) => (
-              request.type === 'slot_change'
-                ? <Link key={`${request.type}-${request.id}`} to={slotChangesUrl} className={`${textLinkClass} relative z-10 !min-h-0`}>View slot changes<span className="sr-only"> for {student.fullName}</span></Link>
-                : <p key={`${request.type}-${request.id}`} className="text-ink">
-                  Awaiting {request.awaitingRole === 'student' ? 'student' : request.awaitingRole === 'coordinator' ? 'Coordinator' : 'Advisor action'}
-                </p>
+      <td className={`${td} min-w-[14rem]`}>
+        {!student.requestsAwaitingAction?.length && <p className="text-muted">No request awaiting action</p>}
+        {requests.length > 0 && (
+          <ul className="space-y-1.5">
+            {requests.map((request) => (
+              <li key={`${request.type}-${request.id}`} className="text-sm">
+                {request.type === 'slot_change'
+                  ? <Link to={slotChangesUrl} className={`${textLinkClass} relative z-10 !min-h-0`}>Slot change<span className="sr-only"> for {student.fullName}</span></Link>
+                  : <span className="font-semibold text-ink">{labelFor(PENDING_REQUEST_LABELS, request.type)}</span>}
+                <span className="ml-2 text-muted">{labelFor({}, request.status)}</span>
+                {request.awaitingRole && <span className="block text-muted">{AWAITING_LABELS[request.awaitingRole]}</span>}
+              </li>
             ))}
-          </div>
-        ) : <span className="text-muted">No request awaiting action</span>}
+          </ul>
+        )}
       </td>
       <td className={`${td} whitespace-nowrap tabular-nums text-ink`}>{formatDate(student.lastUpdate)}</td>
     </tr>
@@ -132,7 +151,7 @@ export default function WorkflowDashboardPage() {
     return all.filter((student) => {
       const matchesSearch = !query || [student.fullName, student.studentId, student.email].some((value) => String(value || '').toLowerCase().includes(query));
       const matchesType = !studentType || student.studentType === studentType;
-      const matchesRequest = !requestType || (student.pendingRequestTypes || []).includes(requestType);
+      const matchesRequest = !requestType || (student.requestTypes || []).includes(requestType);
       const matchesAdvisor = !advisor || String(student.assignedAdvisor?._id || '') === advisor;
       return matchesSearch && matchesType && matchesRequest && matchesAdvisor;
     });
@@ -213,7 +232,7 @@ export default function WorkflowDashboardPage() {
                     <th scope="col" className={th}>Programme</th>
                     <th scope="col" className={th}>Advisor</th>
                     <th scope="col" className={th}>Workflow</th>
-                    <th scope="col" className={th}>Awaiting action</th>
+                    <th scope="col" className={th}>Requests</th>
                     <th scope="col" className={th}>Last update</th>
                   </tr>
                 </thead>

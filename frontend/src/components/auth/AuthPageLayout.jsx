@@ -1,45 +1,50 @@
-import { GraduationCap } from 'lucide-react';
+import { Suspense, useState } from 'react';
+import { Outlet, useLocation } from 'react-router-dom';
+import Slingshot from './Slingshot';
+import './AuthPageLayout.css';
 
-export default function AuthPageLayout({ children, contentClassName = '' }) {
+function Clouds() {
+  const [clouds] = useState(() => [6, 18, 30].map((top, index) => {
+    const duration = 90 + Math.random() * 70;
+    const phase = [0.22, 0.78, 0.46][index] + Math.random() * 0.08;
+    return {
+      top: `${top}%`,
+      '--cloud-width': `${9 + Math.random() * 11}%`,
+      animationDuration: `${duration}s`,
+      animationDelay: `-${duration * phase}s`,
+    };
+  }));
   return (
-    <div className="min-h-screen w-full flex bg-white">
-      {/* LEFT SIDE: Branding & Visuals */}
-      <div className="hidden lg:flex lg:w-1/2 bg-indigo-900 relative overflow-hidden items-center justify-center p-12">
-        {/* Decorative Background Elements */}
-        <div className="absolute top-0 left-0 w-full h-full opacity-20">
-          <div className="absolute -top-24 -left-24 w-96 h-96 bg-indigo-500 rounded-full blur-3xl"></div>
-          <div className="absolute bottom-0 right-0 w-64 h-64 bg-blue-400 rounded-full blur-3xl"></div>
+    <div className="auth-clouds" aria-hidden="true">
+      {clouds.map((style) => (
+        <div key={style.top} className="auth-cloud" style={style}>
+          <svg viewBox="0 0 120 48" focusable="false">
+            <path d="M19 40 C4 40 4 20 18 18 Q22 17 26 19 C28 1 52 -2 61 14 C72 5 88 11 91 23 C108 17 120 38 105 40 Q66 44 19 40 Z"
+              fill="white" stroke="#cbd7e4" strokeWidth="1.4" />
+          </svg>
         </div>
-
-        <div className="relative z-10 text-center max-w-lg">
-          <div className="flex justify-center mb-6">
-            <div className="bg-white/10 p-4 rounded-2xl backdrop-blur-sm">
-              <GraduationCap className="w-16 h-16 text-white" />
-            </div>
-          </div>
-          <h1 className="text-4xl md:text-5xl font-bold text-white mb-6 leading-tight">
-            Unlock Your Academic <br />
-            <span className="text-indigo-300">Potential</span>
-          </h1>
-          <p className="text-indigo-100 text-lg mb-8 leading-relaxed">
-            Access your courses, grades, and university resources in one unified portal.
-          </p>
-          <div className="flex gap-4 justify-center text-indigo-200 text-sm font-medium">
-            <span className="px-3 py-1 bg-indigo-800/50 rounded-full border border-indigo-700">Student Portal</span>
-            <span className="px-3 py-1 bg-indigo-800/50 rounded-full border border-indigo-700">Faculty Access</span>
-            <span className="px-3 py-1 bg-indigo-800/50 rounded-full border border-indigo-700">Staff Login</span>
-          </div>
-        </div>
-      </div>
-
-      {/* RIGHT SIDE: Login Form */}
-      <div className="w-full lg:w-1/2 flex items-center justify-center p-8 sm:p-12 lg:p-24 bg-gray-50">
-        <div
-          className={`w-full max-w-md space-y-8 ${contentClassName}`}
-        >
-          {children}
-        </div>
-      </div>
+      ))}
     </div>
+  );
+}
+
+export default function AuthPageLayout() {
+  const { state } = useLocation();
+  const animation = state?.animateEntry ? ' animate-auth-in motion-reduce:animate-none' : '';
+  return (
+    <main className="auth-shell">
+      <header className="auth-masthead">
+        <span className="auth-wordmark">GUC</span>
+        <span>German University in Cairo</span>
+      </header>
+      <div className="auth-layout">
+        <section className={`auth-form${animation}`}>
+          <Suspense fallback={<p className="auth-description" role="status">Loading…</p>}>
+            <Outlet />
+          </Suspense>
+        </section>
+        <div className="auth-scene"><Clouds /><Slingshot /></div>
+      </div>
+    </main>
   );
 }

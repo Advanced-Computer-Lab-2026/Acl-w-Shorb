@@ -22,6 +22,7 @@ const CHOICES = [
 
 export default function SettlementChoice({ request, isRetry, onSaved }) {
   const saved = request.settlement?.option || '';
+  const canDefer = Boolean(request.installment);
   const [option, setOption] = useState(saved);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -48,7 +49,9 @@ export default function SettlementChoice({ request, isRetry, onSaved }) {
           {saved ? 'How you will settle' : 'Choose how to settle'}
         </h2>
         <p className="mt-1 text-sm text-gray-500">
-          {isRetry
+          {!canDefer
+            ? 'No university installment is configured for this term. You can still pay now.'
+            : isRetry
             ? 'Your last payment did not go through. You can keep paying now, or switch to your next installment.'
             : 'You can change this choice until a payment succeeds or the installment is confirmed.'}
         </p>
@@ -69,6 +72,7 @@ export default function SettlementChoice({ request, isRetry, onSaved }) {
                     type="radio"
                     name="settlement-option"
                     value={choice.value}
+                    disabled={!canDefer && choice.value === EXTRA_HOURS_SETTLEMENT_OPTIONS.DEFER}
                     checked={option === choice.value}
                     onChange={(event) => setOption(event.target.value)}
                     className="mt-1 h-4 w-4 accent-indigo-600"
@@ -86,10 +90,10 @@ export default function SettlementChoice({ request, isRetry, onSaved }) {
         </fieldset>
         <Alert>{error}</Alert>
         <div className="flex flex-wrap items-center gap-4">
-          <Button type="submit" loading={saving} loadingText="Saving choice" disabled={!option || option === saved}>
+          <Button type="submit" loading={saving} loadingText="Saving choice" disabled={!option || option === saved || (!canDefer && option === EXTRA_HOURS_SETTLEMENT_OPTIONS.DEFER)}>
             {saved ? 'Change choice' : 'Save choice'}
           </Button>
-          {saved && option === saved && <p className="text-sm text-gray-500">Continue below to complete this option.</p>}
+          {saved && option === saved && (canDefer || saved === EXTRA_HOURS_SETTLEMENT_OPTIONS.PAY_NOW) && <p className="text-sm text-gray-500">Continue below to complete this option.</p>}
         </div>
       </form>
     </section>

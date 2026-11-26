@@ -1,6 +1,7 @@
 import * as scheduleService from '../services/scheduleService.js';
 import { createOrResumeAdvisingDraft } from '../services/advisingScheduleDraftService.js';
 import { getEligibleAdvisingCourses } from '../services/advisingCourseEligibilityService.js';
+import { assertCanBuildDrafts } from '../services/advisingDraftService.js';
 import httpError from '../utils/httpError.js';
 import * as E from '../constants/index.js';
 import { markReadyForStudentReview } from '../services/scheduleReadinessService.js';
@@ -21,6 +22,8 @@ export async function createAdvisingDraft(req, res) {
 }
 
 export async function getEligibleCoursesForAdvisingDraft(req, res) {
+  // Req 70: same access as building the draft, so an Advisor removed from the advising system gets 403.
+  assertCanBuildDrafts(req.user);
   res.json(await getEligibleAdvisingCourses(req.params.studentId, req.params.scheduleId));
 }
 

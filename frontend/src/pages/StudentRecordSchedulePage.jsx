@@ -4,6 +4,7 @@ import { CheckCircle2, Eye, Loader2, Plus, RotateCcw, RotateCw } from 'lucide-re
 import { scheduleApi } from '../api/scheduleApi';
 import ScheduleGrid from '../components/ScheduleGrid';
 import errorMessage, { errorDetails } from '../utils/errorMessage';
+import { canWorkInAdvising } from '../utils/advising';
 import StudentSchedulingPreferences from '../components/student/StudentSchedulingPreferences';
 import AdvisingDraftTools from '../components/advising/AdvisingDraftTools';
 import { StatusFilter } from '../components/requests/RequestList';
@@ -87,9 +88,12 @@ export default function StudentRecordSchedulePage() {
 
   const { loading, schedules, schedule, error } = result;
   const hasDraft = schedules.some((item) => item.state === 'draft');
+  // An Advisor removed from the advising system can still view the schedule, but every change is refused (403).
+  const canWork = canWorkInAdvising(user);
   const isAdvisingStaff = student.studentType === 'advising'
     && schedule?.kind === 'advising'
-    && [ROLES.ADVISOR, ROLES.COORDINATOR].includes(user?.role);
+    && [ROLES.ADVISOR, ROLES.COORDINATOR].includes(user?.role)
+    && canWork;
   const canMarkReady = isAdvisingStaff && schedule?.state === 'draft';
   const canProcess = isAdvisingStaff && schedule?.state === 'ready_for_review';
   const canReopen = isAdvisingStaff && schedule?.state === 'processed';
@@ -199,10 +203,10 @@ export default function StudentRecordSchedulePage() {
             </div>
           )}
           <div className="flex flex-wrap gap-3">
-            {canBuildAdvisingSchedule && !hasDraft && !schedule && (
+            {canBuildAdvisingSchedule && canWork && !hasDraft && !schedule && (
               <Button icon={Plus} disabled={loading || action.loading} onClick={openDraft}>{action.loading ? 'Creating…' : 'Create draft'}</Button>
             )}
-            {canBuildAdvisingSchedule && hasDraft && schedule?.state !== 'draft' && (
+            {canBuildAdvisingSchedule && canWork && hasDraft && schedule?.state !== 'draft' && (
               <Button variant="secondary" icon={RotateCw} disabled={loading || action.loading} onClick={openDraft}>{action.loading ? 'Opening…' : 'Open draft'}</Button>
             )}
             {canMarkReady && <Button icon={Eye} onClick={() => { setSuccess(''); setReadyDialog({ ...CLOSED_DIALOG, open: true }); }}>Mark ready for student review</Button>}
