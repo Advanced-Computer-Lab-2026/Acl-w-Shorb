@@ -211,7 +211,7 @@ function CourseTable({ tab, courses, semesterSummaries }) {
   );
 }
 
-export default function AcademicHistoryPage({ studentId, embedded = false }) {
+export default function AcademicHistoryPage({ studentId, embedded = false, registeredCoursesOnly = false }) {
   const { user } = useAuth();
   const titleRef = useRef(null);
   const tabListId = useId();
@@ -324,6 +324,8 @@ export default function AcademicHistoryPage({ studentId, embedded = false }) {
   };
 
   const Title = embedded ? 'h2' : 'h1';
+  const title = registeredCoursesOnly ? 'Registered Courses' : 'Academic history';
+  const registeredCourses = coursesByTab['in-progress'];
 
   return (
     <>
@@ -335,12 +337,14 @@ export default function AcademicHistoryPage({ studentId, embedded = false }) {
       <div className="record-view">
         <header className="record-header">
           <Title className={embedded ? 'record-heading' : 'record-title'} ref={titleRef} tabIndex={-1}>
-            {error ? 'Couldn’t load academic history' : 'Academic history'}
+            {error && !registeredCoursesOnly ? 'Couldn’t load academic history' : title}
           </Title>
         </header>
 
         {isPageLoading ? (
-          <p className="record-status record-muted" role="status">Loading academic history…</p>
+          <p className="record-status record-muted" role="status">
+            {registeredCoursesOnly ? 'Loading registered courses…' : 'Loading academic history…'}
+          </p>
         ) : error && canLoadHistory ? (
           <div className="record-status">
             <p className="record-error" role="alert">{error}</p>
@@ -348,6 +352,22 @@ export default function AcademicHistoryPage({ studentId, embedded = false }) {
           </div>
         ) : !canShowHistory ? (
           <p className="record-status record-muted" role="status">No academic history is available.</p>
+        ) : registeredCoursesOnly ? (
+          <>
+            <dl className="academic-facts">
+              <div>
+                <dt>Total credit hours</dt>
+                <dd>{registeredCourses.reduce((sum, course) => sum + (Number(course.creditHours) || 0), 0)}</dd>
+              </div>
+            </dl>
+            <section className="mt-4" aria-label="Registered courses">
+              {registeredCourses.length > 0 ? (
+                <CourseTable tab={{ id: 'in-progress', label: 'Registered' }} courses={registeredCourses} />
+              ) : (
+                <p className="record-muted border-t border-[var(--record-rule)] py-4" role="status">No registered courses.</p>
+              )}
+            </section>
+          </>
         ) : (
           <>
             <StudentSummary student={history.student} />

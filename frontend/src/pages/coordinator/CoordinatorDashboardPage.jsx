@@ -1,141 +1,182 @@
-// Coordinator home: what is waiting for a decision (the most important part), students who need attention,
-// and quick access to the coordinator's main pages. Sections sit on the page, separated by rules (no cards).
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, CheckCircle2, Hourglass, PlayCircle, RefreshCw, UserX } from 'lucide-react';
 import { workflowDashboardApi } from '../../api/workflowDashboardApi';
-import { termApi } from '../../api/termApi';
-import useCoordinatorRequestCounts from '../../hooks/useCoordinatorRequestCounts';
-import { COORDINATOR_REQUEST_TYPES, requestsPath } from '../../constants/coordinatorRequests';
-import { STUDENT_TYPES, WORKFLOW_STATUS_LABELS } from '../../constants/student';
-import { COORDINATOR_STEPS, WORKFLOW_STATUS } from '../../constants/workflow';
-import { textLinkClass } from '../../components/ui/oxford';
-import { AttentionRow, PendingGrid, QuickAccess, StageList, StudentsPanel, TermFacts } from '../../components/dashboard/DashboardParts';
+import CaseFiles from '../../components/dashboard/CaseFiles';
+import CurrentTermPanel from '../../components/dashboard/CurrentTermPanel';
+import StatusRing from '../../components/dashboard/StatusRing';
+import { COORDINATOR_REQUEST_TYPES } from '../../constants/coordinatorRequests';
+import { STUDENT_TYPES } from '../../constants/student';
+import { COORDINATOR_STEPS, PAYMENT_STEPS, WORKFLOW_STATUS } from '../../constants/workflow';
+import useAuth from '../../context/useAuth';
+import useAcademicTerms from '../../hooks/useAcademicTerms';
+import { formatCairoDateTime } from '../../utils/advising';
 import errorMessage from '../../utils/errorMessage';
+import AdminStamp from '../admin/AdminStamp';
+import '../RecordView.css';
+import '../admin/AdminDashboardPage.css';
+import './CoordinatorDashboardPage.css';
 
-// Normal students with no workflow yet have not been put in a study group (done from a schedule template, Req 30).
-const NO_GROUP = 'no_group';
-
-const QUICK_LINKS = [
-  { to: '/coordinator/requests', label: 'Requests', hint: 'Approve or reject' },
-  { to: '/students', label: 'Students', hint: 'Search and open records' },
-  { to: '/coordinator/advisors', label: 'Advisors', hint: 'Advising membership' },
-  { to: '/coordinator/templates', label: 'Schedule templates', hint: 'Study-group timetables' },
-  { to: '/coordinator/templates/new', label: 'New template', hint: 'Build a group schedule' },
-  { to: '/financial-records', label: 'Financial records', hint: 'Payments and charges' },
-  { to: '/schedule-activity', label: 'Schedule activity', hint: 'Processing history' },
+const STUDENT_GROUPS = [
+  { type: STUDENT_TYPES.ADVISING, label: 'Advising students' },
+  { type: STUDENT_TYPES.NORMAL, label: 'Normal students' },
 ];
+const REQUEST_TYPES = {
+  'slot-changes': 'slot_change',
+  'mandatory-removals': 'mandatory_removal',
+  'extra-hours': 'extra_hours',
+  'exit-exams': 'exit_exam',
+  'graduation-plans': 'graduation_plan',
+};
+const REQUEST_FILES = COORDINATOR_REQUEST_TYPES.map((category) => ({
+  ...category,
+  type: REQUEST_TYPES[category.key],
+}));
 
-function PendingWork({ counts, loading }) {
-  const known = COORDINATOR_REQUEST_TYPES.map((t) => counts[t.key]).filter((c) => typeof c === 'number');
-  const total = known.reduce((sum, c) => sum + c, 0);
-  const items = COORDINATOR_REQUEST_TYPES.map(({ key, label, icon }) => ({
-    key, label, icon, to: requestsPath(key), count: counts[key],
-    statusText: counts[key] > 0 ? 'Needs review' : 'Nothing waiting', highlight: counts[key] > 0,
-  }));
+function scheduleGroups(students, type) {
+  const cohort = students.filter((student) => student.studentType === type);
+  if (type === STUDENT_TYPES.NORMAL) {
+    const assigned = cohort.filter((student) => student.hasSchedule).length;
+    return [
+      { label: 'Assigned', color: 'var(--record-navy)', count: assigned },
+      { label: 'Not assigned', color: '#b9bfd5', count: cohort.length - assigned },
+    ];
+  }
+  const processed = cohort.filter((student) => student.workflowStatus === WORKFLOW_STATUS.PROCESSED).length;
+  const blocked = cohort.filter(({ workflowStatus, blockingStep, processingReadiness }) => workflowStatus !== WORKFLOW_STATUS.PROCESSED
+    && (COORDINATOR_STEPS.includes(blockingStep) || PAYMENT_STEPS.includes(blockingStep) || processingReadiness?.ready === false)).length;
+  return [
+    { label: 'Processed', color: 'var(--record-navy)', count: processed },
+    { label: 'In progress', color: '#b9bfd5', count: cohort.length - processed - blocked },
+    { label: 'Blocked', color: '#8f2732', count: blocked },
+  ];
+}
+
+function ScheduleStatus({ students }) {
+  const [type, setType] = useState(STUDENT_TYPES.ADVISING);
+
   return (
-    <PendingGrid
-      items={items}
-      loading={loading}
-      action={<Link to="/coordinator/requests" className={textLinkClass.replace('min-h-11 ', '')}>View all requests <ArrowRight className="h-4 w-4" aria-hidden="true" /></Link>}
-      summary={loading ? 'Counting requests…' : total > 0
-        ? `${total} request${total === 1 ? ' is' : 's are'} waiting for your decision.`
-        : 'Nothing is waiting for your decision.'}
-    />
+    <section className="offering-status" aria-labelledby="schedule-status-title">
+      <header className="offering-status-header">
+        <h2 className="record-heading" id="schedule-status-title">Schedule status</h2>
+        <Link className="record-action" to="/coordinator/pending-work">View schedule workflow</Link>
+      </header>
+      <div className="coordinator-schedule-toggle" role="group" aria-label="Student type">
+        {STUDENT_GROUPS.map((group) => (
+          <button key={group.type} type="button" aria-pressed={group.type === type} onClick={() => setType(group.type)}>
+            {group.label}
+          </button>
+        ))}
+      </div>
+      <StatusRing groups={scheduleGroups(students, type)} unit="students" />
+    </section>
   );
 }
 
-function StudentsSection({ students, loading, error, onRetry }) {
-  const summary = useMemo(() => {
-    const advising = students.filter((s) => s.studentType === STUDENT_TYPES.ADVISING);
-    const byStatus = {};
-    students.forEach((s) => {
-      const stage = s.workflowStatus || (s.studentType === STUDENT_TYPES.ADVISING ? WORKFLOW_STATUS.NOT_STARTED : NO_GROUP);
-      byStatus[stage] = (byStatus[stage] || 0) + 1;
-    });
-    return {
-      noAdvisor: advising.filter((s) => !s.assignedAdvisor).length,
-      readyToProcess: students.filter((s) => s.workflowStatus === WORKFLOW_STATUS.READY_TO_PROCESS).length,
-      waitingOnYou: students.filter((s) => COORDINATOR_STEPS.includes(s.blockingStep)).length,
-      byStatus: Object.entries(byStatus).sort((a, b) => b[1] - a[1]),
-    };
-  }, [students]);
+function pendingFiles(students) {
+  const files = new Map(REQUEST_FILES.map(({ type }) => [type, []]));
+  for (const student of students) {
+    for (const request of student.requestsAwaitingAction || []) {
+      if (['coordinator', 'advisor_or_coordinator'].includes(request.awaitingRole)) {
+        files.get(request.type)?.push({ request, student });
+      }
+    }
+  }
+  for (const records of files.values()) {
+    records.sort((a, b) => new Date(b.request.updatedAt || 0) - new Date(a.request.updatedAt || 0));
+  }
+  return files;
+}
 
-  const nothing = !summary.noAdvisor && !summary.readyToProcess && !summary.waitingOnYou;
+function studentCount(records) {
+  return new Set(records.map(({ student }) => student.id)).size;
+}
+
+function StudentsNeedingAttention({ students }) {
+  const files = pendingFiles(students);
+  const allRecords = [...files.values()].flat();
 
   return (
-    <StudentsPanel
-      link={<Link to="/coordinator/pending-work" className={textLinkClass}>Full pending-work queue</Link>}
-      loading={loading} error={error} onRetry={onRetry}
-    >
-      {nothing ? (
-        <p className="flex items-center gap-2 py-4 text-sm text-green-800">
-          <CheckCircle2 className="h-5 w-5" aria-hidden="true" /> No student is waiting on you right now.
-        </p>
-      ) : (
-        <ul className="divide-y divide-rule border-b border-rule">
-          <AttentionRow to="/coordinator/pending-work" icon={Hourglass} count={summary.waitingOnYou} tone="text-indigo-600"
-            text={`student${summary.waitingOnYou === 1 ? ' is' : 's are'} blocked until you decide on a request`} />
-          <AttentionRow to={`/students?status=${WORKFLOW_STATUS.READY_TO_PROCESS}`} icon={PlayCircle} count={summary.readyToProcess} tone="text-amber-700"
-            text={`schedule${summary.readyToProcess === 1 ? ' is' : 's are'} ready to process`} />
-          <AttentionRow to="/students?studentType=advising&advisor=unassigned" icon={UserX} count={summary.noAdvisor} tone="text-indigo-600"
-            text={`advising student${summary.noAdvisor === 1 ? ' has' : 's have'} no advisor`} />
-        </ul>
-      )}
+    <section className="case-attention" aria-labelledby="coordinator-attention-title">
+      <header className="offering-status-header">
+        <div>
+          <h2 className="record-heading" id="coordinator-attention-title">Students needing attention</h2>
+          <p className="record-muted">{allRecords.length} pending · {studentCount(allRecords)} students</p>
+        </div>
+        <Link className="record-action" to="/coordinator/requests">View all requests</Link>
+      </header>
+      <CaseFiles
+        files={REQUEST_FILES.map((file) => ({ ...file, records: files.get(file.type) }))}
+        label="Request files"
+        emptyMessage="No pending requests in this category."
+        describe={(records) => `${records.length} pending · ${studentCount(records)} students`}
+        renderRow={({ request, student }, selected) => (
+          <li className="case-row" key={request.id}>
+            <div>
+              <Link className="case-student" to={`/students/${student.id}`}>{student.fullName}</Link>
+              <span className="record-muted">{student.studentId}</span>
+            </div>
+            {request.updatedAt && (
+              <time className="record-muted" dateTime={request.updatedAt}>
+                Updated {formatCairoDateTime(request.updatedAt)}
+              </time>
+            )}
+            <Link className="record-action" to={`${selected.oldPath}/${request.id}`} aria-label={`Review request for ${student.fullName}`}>Review</Link>
+          </li>
+        )}
+      />
+    </section>
+  );
+}
 
-      <h3 className="mt-8 text-sm font-semibold text-ink">Students by workflow stage</h3>
-      <StageList items={summary.byStatus.map(([status, count]) => {
-        const noGroup = status === NO_GROUP;
-        return {
-          key: status, count,
-          to: noGroup ? '/coordinator/templates' : `/students?status=${encodeURIComponent(status)}`,
-          label: noGroup ? 'Not assigned to a group' : WORKFLOW_STATUS_LABELS[status] || status,
-          title: noGroup ? 'Assign them to a study group from a schedule template' : undefined,
-        };
-      })} />
-    </StudentsPanel>
+function CoordinatorWork({ termId }) {
+  const { user } = useAuth();
+  const [result, setResult] = useState(null);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    workflowDashboardApi.get(termId)
+      .then(({ data }) => { if (active) setResult({ students: data }); })
+      .catch((error) => {
+        if (active) setResult({ error: errorMessage(error, 'Could not load schedule status and pending requests.') });
+      });
+    return () => { active = false; };
+  }, [termId, attempt]);
+
+  return (
+    <>
+      <div className="admin-offerings-row">
+        {result?.students ? <ScheduleStatus students={result.students} /> : (
+          <div className="record-status">
+            {result?.error ? (
+              <>
+                <p className="record-error" role="alert">{result.error}</p>
+                <button className="record-action" type="button" onClick={() => { setResult(null); setAttempt((count) => count + 1); }}>Try again</button>
+              </>
+            ) : <p className="record-muted" role="status">Loading schedule status and pending requests…</p>}
+          </div>
+        )}
+        <section className="coordinator-identity" aria-labelledby="coordinator-identity-name">
+          <h2 className="record-heading" id="coordinator-identity-name">{user.fullName}</h2>
+          <p className="record-muted">Coordinator</p>
+          <a href={`mailto:${user.email}`}>{user.email}</a>
+          <AdminStamp title="Coordinator" />
+        </section>
+      </div>
+      {result?.students && <StudentsNeedingAttention students={result.students} />}
+    </>
   );
 }
 
 export default function CoordinatorDashboardPage() {
-  const [refresh, setRefresh] = useState(0);
-  const { counts, loading: countsLoading } = useCoordinatorRequestCounts(refresh);
-  const [students, setStudents] = useState([]);
-  const [studentsLoading, setStudentsLoading] = useState(true);
-  const [studentsError, setStudentsError] = useState(null);
-  const [term, setTerm] = useState(null);
-
-  useEffect(() => {
-    let active = true;
-    workflowDashboardApi.get()
-      .then((data) => { if (active) { setStudents(data?.data || []); setStudentsError(null); } })
-      .catch((err) => { if (active) setStudentsError(errorMessage(err, 'Could not load students.')); })
-      .finally(() => { if (active) setStudentsLoading(false); });
-    termApi.getCurrent().then((t) => { if (active) setTerm(t); }).catch(() => {}); // the term facts are a nice-to-have
-    return () => { active = false; };
-  }, [refresh]);
-
-  const reload = () => { setStudentsLoading(true); setRefresh((n) => n + 1); };
-  const busy = studentsLoading || countsLoading;
+  const { terms, loading, error, retry } = useAcademicTerms();
+  const current = terms.find(({ isCurrent }) => isCurrent);
 
   return (
-    <div className="space-y-8">
-      <header className="flex flex-wrap items-end justify-between gap-4 border-b border-rule pb-5">
-        <div>
-          <h1 className="font-serif text-4xl font-semibold text-ink">Dashboard</h1>
-          <TermFacts term={term} />
-        </div>
-        <button type="button" onClick={reload} disabled={busy} className={`${textLinkClass} disabled:opacity-50`}>
-          <RefreshCw className={`h-4 w-4 ${busy ? 'motion-safe:animate-spin' : ''}`} aria-hidden="true" />Refresh
-        </button>
-      </header>
-
-      <PendingWork counts={counts} loading={countsLoading} />
-
-      <div className="grid gap-x-12 gap-y-8 lg:grid-cols-3">
-        <StudentsSection students={students} loading={studentsLoading} error={studentsError} onRetry={reload} />
-        <QuickAccess links={QUICK_LINKS} />
-      </div>
+    <div className="record-view admin-dashboard coordinator-dashboard">
+      <h1 className="record-title">Dashboard</h1>
+      <CurrentTermPanel term={current} loading={loading} error={error} retry={retry} heading="h2" />
+      {current && !error && !loading && <CoordinatorWork key={current._id} termId={current._id} />}
     </div>
   );
 }
