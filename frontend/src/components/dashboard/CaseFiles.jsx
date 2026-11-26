@@ -1,10 +1,11 @@
 import { useId, useState } from 'react';
 import './CaseFiles.css';
 
-export default function CaseFiles({ files, label, emptyMessage, describe, renderRow }) {
+export default function CaseFiles({ files, label, emptyMessage, renderRow }) {
   const id = useId();
   const [selectedKey, setSelectedKey] = useState(() => (files.find(({ records }) => records.length) || files[0]).key);
   const selected = files.find(({ key }) => key === selectedKey);
+  const preview = (selected.previewRecords ?? selected.records).slice(0, 3);
 
   return (
     <div className="case-desk">
@@ -17,9 +18,8 @@ export default function CaseFiles({ files, label, emptyMessage, describe, render
       </div>
       <div className="case-file" id={id} role="region" aria-labelledby={`${id}-title`}>
         <h3 className="record-heading" id={`${id}-title`}>{selected.label}</h3>
-        <p className="record-muted">{describe(selected.records)}</p>
-        {selected.records.length ? (
-          <ul>{selected.records.map((record) => renderRow(record, selected))}</ul>
+        {preview.length ? (
+          <ul>{preview.map((record) => renderRow(record, selected))}</ul>
         ) : <p className="case-file-empty record-muted">{emptyMessage}</p>}
       </div>
     </div>

@@ -1,7 +1,7 @@
 // Req 122: pending-work dashboard (Coordinator). Every student's system-derived workflow status, blocking step and
 // requests awaiting action, grouped by student type, request type and Advisor. Same look as the student directory.
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, RefreshCw } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { workflowDashboardApi } from '../../api/workflowDashboardApi';
 import { FilterBar, FilterSelect, Pager, StatusFilter, StatusText } from '../../components/requests/RequestList';
@@ -178,7 +178,6 @@ export default function WorkflowDashboardPage() {
   return (
     <div className="space-y-6">
       <header className="space-y-4">
-        <Link to="/coordinator" className={textLinkClass}><ArrowLeft aria-hidden="true" className="h-4 w-4" />Back to dashboard</Link>
         <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
           <div className="min-w-0">
             <h1 className="font-serif text-4xl font-semibold text-ink">Pending work</h1>

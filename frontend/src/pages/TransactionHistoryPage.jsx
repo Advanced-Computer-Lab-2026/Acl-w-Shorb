@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import BackLink from '../components/ui/BackLink';
 import RecordPagination from '../components/ui/RecordPagination';
 import { getMyWallet } from '../api/walletApi';
 import errorMessage from '../utils/errorMessage';
@@ -74,9 +73,6 @@ export default function TransactionHistoryPage() {
 
   return (
     <>
-      <div className="mb-3 px-8">
-        <BackLink to="/student">Back to dashboard</BackLink>
-      </div>
       <div className="record-view border border-[var(--record-rule)]">
         <h1
           className={error ? 'record-title' : 'record-heading'}

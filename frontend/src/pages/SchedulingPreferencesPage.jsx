@@ -1,21 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Navigate } from 'react-router-dom';
-import { LockKeyhole } from 'lucide-react';
+import { CheckCircle2, LockKeyhole } from 'lucide-react';
 import useAuth from '../context/useAuth';
 import { ROLES } from '../constants/roles';
 import { STUDENT_TYPES } from '../constants/student';
 import { schedulingPreferenceApi } from '../api/schedulingPreferenceApi';
 import { termApi } from '../api/termApi';
 import useDeadlineStatus from '../hooks/useDeadlineStatus';
-import BackLink from '../components/ui/BackLink';
 import OxfordButton from '../components/ui/OxfordButton';
 import FullPageLoader from '../components/FullPageLoader';
 import SchedulingPreferenceRequest, {
-  PreferenceSummary,
+  PreferenceRegister,
 } from '../components/student/SchedulingPreferenceRequest';
 import errorMessage from '../utils/errorMessage';
 import { getDeadlineStatus } from '../utils/schedule';
 import { formatPreferenceDate, preferenceDateParts } from '../utils/schedulingPreferences';
+import './SchedulingPreferencesPage.css';
 
 function DeadlineBanner({ term, closed, headingRef }) {
   const deadline = term.advisingClosesAt;
@@ -29,7 +29,7 @@ function DeadlineBanner({ term, closed, headingRef }) {
       <div className="min-w-0 flex-1 basis-48">
         <h2 ref={headingRef} tabIndex={closed ? -1 : undefined} className="text-sm font-semibold text-ink">{closed ? 'The submission deadline has passed' : 'Scheduling preferences are open'}</h2>
         <p className="mt-1 text-sm text-muted">
-          {term.name} · {closed ? 'Closed on ' : 'Submit by '}
+          {closed ? 'Closed on ' : 'Submit by '}
           <time dateTime={deadline}>{formatPreferenceDate(deadline)}</time>
         </p>
       </div>
@@ -41,6 +41,7 @@ function DeadlineBanner({ term, closed, headingRef }) {
 function StudentPreferences() {
   const [data, setData] = useState(null);
   const [loadError, setLoadError] = useState(null);
+  const [editing, setEditing] = useState(false);
   const statusHeading = useRef(null);
   const { isPassed, refreshDeadline } = useDeadlineStatus(data?.term.advisingClosesAt);
 
@@ -87,13 +88,12 @@ function StudentPreferences() {
   return (
     <div className="mx-auto max-w-6xl space-y-6 pb-8">
       <header className="space-y-3">
-        <BackLink to="/student">Back to dashboard</BackLink>
         <h1 ref={loadError ? statusHeading : undefined} tabIndex={loadError ? -1 : undefined} className="font-serif text-[2rem] font-semibold leading-tight text-ink sm:text-[2.375rem]">
           {loadError?.noTerm ? 'No active academic term' : loadError ? 'Couldn’t load scheduling preferences' : 'Scheduling preferences'}
         </h1>
-        {!loadError && (
+        {!loadError && closed && (
           <p className="max-w-prose text-muted">
-            {closed ? 'Review the preferences recorded for this term.' : 'Tell your academic advisor what matters most when planning your timetable.'}
+            Review the preferences recorded for this term.
           </p>
         )}
       </header>
@@ -110,19 +110,28 @@ function StudentPreferences() {
       ) : (
         <>
           <DeadlineBanner term={data.term} closed={closed} headingRef={closed ? statusHeading : undefined} />
-          {closed ? (
-            <section aria-labelledby="submitted-preferences-title" className="space-y-4 rounded-sm border border-rule bg-white p-4 sm:p-6">
+          {closed || (data.updatedAt && !editing) ? (
+            <section aria-labelledby="submitted-preferences-title" className="preference-saved">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rule pb-4">
-                <h2 id="submitted-preferences-title" className="font-serif text-2xl font-semibold text-ink">Submitted preferences</h2>
-                <span className="inline-flex items-center gap-2 text-sm text-muted"><LockKeyhole aria-hidden="true" className="size-4" />Read-only</span>
+                <div>
+                  <h2 id="submitted-preferences-title" className="font-serif text-2xl font-semibold text-ink">Your scheduling preferences</h2>
+                  {closed && <p className="mt-2 text-sm text-muted">The submission window has ended. Your preferences can no longer be changed.</p>}
+                </div>
+                <span className="inline-flex items-center gap-2 text-sm text-muted">{closed ? <LockKeyhole aria-hidden="true" className="size-4" /> : <CheckCircle2 aria-hidden="true" className="size-4" />}{closed ? 'Read-only' : 'Submitted'}</span>
               </div>
-              <PreferenceSummary items={data.items} note={data.note} courseOptions={data.courseOptions} empty="No preferences were submitted for this term." />
-              {data.updatedAt && <p className="border-t border-rule pt-3 text-sm text-muted">Last submitted <time dateTime={data.updatedAt}>{formatPreferenceDate(data.updatedAt)}</time></p>}
+              <div className="preference-fields space-y-4" role="region" aria-label="Saved scheduling preferences" tabIndex={0}>
+              {data.updatedAt ? <PreferenceRegister items={data.items} note={data.note} courseOptions={data.courseOptions} /> : <div className="py-8 text-muted"><h3 className="mb-2 font-serif text-xl font-semibold text-ink">No preferences submitted</h3><p>No scheduling preferences were submitted for this term.</p></div>}
+              </div>
+              <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-rule pt-4">
+                <p className="text-sm text-muted">{data.updatedAt && <>Last submitted <time dateTime={data.updatedAt}>{formatPreferenceDate(data.updatedAt)}</time></>}</p>
+                {closed ? <span className="text-sm text-muted">Editing closed</span> : <OxfordButton onClick={() => setEditing(true)}>Edit preferences</OxfordButton>}
+              </footer>
             </section>
           ) : (
             <SchedulingPreferenceRequest
               key={data.term.id}
               data={data}
+              onCancel={data.updatedAt ? () => setEditing(false) : undefined}
               onSubmit={async (request) => {
                 if (getDeadlineStatus(data.term.advisingClosesAt, refreshDeadline()).isPassed) return null;
                 try {
@@ -138,6 +147,7 @@ function StudentPreferences() {
                     return null;
                   }
                   setData({ ...saved, term: data.term });
+                  setEditing(false);
                   refreshDeadline();
                   return saved;
                 } catch (error) {

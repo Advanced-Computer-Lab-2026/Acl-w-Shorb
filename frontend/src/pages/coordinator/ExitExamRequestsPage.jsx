@@ -66,8 +66,7 @@ export default function ExitExamRequestsPage() {
     <PageShell
       title="Exit-exam requests"
       description="Requests from advisors for students with one remaining failed course."
-      backTo="/coordinator"
-      backLabel="Back to dashboard"
+      backTo={null}
       actions={<button type="button" onClick={() => setReload((n) => n + 1)} disabled={loading} className={textLinkClass}>Refresh</button>}
     >
       <FilterBar

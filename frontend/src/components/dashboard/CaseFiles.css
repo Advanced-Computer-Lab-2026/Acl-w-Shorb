@@ -7,16 +7,19 @@
 .case-attention p,
 .case-row .record-muted { font-size: 0.8125rem; }
 
+.record-view .case-attention .record-heading { font-size: 1.625rem; }
+
 .case-desk {
   display: grid;
   grid-template-columns: minmax(9rem, 1fr) minmax(0, 3fr);
   align-items: start;
+  gap: 1rem 1.5rem;
 }
 
 .case-files {
   display: grid;
   gap: 0.25rem;
-  padding-block: 0.5rem;
+  min-width: 0;
 }
 
 .case-files button {
@@ -31,11 +34,10 @@
   font-size: 0.875rem;
 }
 
+.case-files button span { overflow-wrap: anywhere; }
+
 .case-files button[aria-pressed='true'] {
-  z-index: 1;
-  margin-right: -1px;
   border-color: #cdd4e2;
-  border-right-color: #f2f6fb;
   background: #f2f6fb;
   font-weight: 600;
 }
@@ -73,5 +75,4 @@
 @container admin-dashboard (max-width: 34rem) {
   .case-desk { grid-template-columns: minmax(0, 1fr); }
   .case-files { grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr)); }
-  .case-files button[aria-pressed='true'] { margin-right: 0; border-right-color: #cdd4e2; }
 }

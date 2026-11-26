@@ -1,9 +1,8 @@
 // Req 4: the signed-in user's own profile, as a ruled record sheet (same look as the review pages).
 import { useCallback, useEffect, useState } from 'react';
 import useAuth from '../context/useAuth';
-import { homeFor, ROLES } from '../constants/roles';
+import { ROLES } from '../constants/roles';
 import { userApi } from '../api/userApi';
-import BackLink from '../components/ui/BackLink';
 import { StatusText } from '../components/requests/RequestList';
 import { textLinkClass } from '../components/ui/oxford';
 import errorMessage from '../utils/errorMessage';
@@ -94,7 +93,6 @@ export default function ProfilePage() {
 
   return (
     <article className="record-view advisor-profile">
-      <BackLink to={homeFor(user)}>Back to dashboard</BackLink>
       <h1 className="record-heading">Profile</h1>
       {status || (profile && <StaffRegister profile={profile} />)}
     </article>

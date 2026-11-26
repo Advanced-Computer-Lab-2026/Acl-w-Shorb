@@ -55,8 +55,8 @@ export default function ExtraHoursListPage() {
   return (
     <PageShell
       title="Extra-hours requests"
-      backTo={advisor || coordinator ? '/students' : '/student'}
-      backLabel={advisor || coordinator ? 'Open student management' : 'Back to dashboard'}
+      backTo={advisor || coordinator ? '/students' : null}
+      backLabel="Open student management"
       description={coordinator ? 'Advisors asking for extra credit hours for a student, with eligibility and cost.' : advisor ? 'Requests you submitted. You can withdraw one until it is decided.' : 'Your requests. Open an approved request to pay or confirm an installment.'}
       actions={<>
         <button type="button" onClick={report.reload} disabled={report.loading} className={textLinkClass}>Refresh</button>

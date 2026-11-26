@@ -1,9 +1,9 @@
 // Fallback home with profile facts, unread messages (Req 5), and the upcoming slot.
 import { useEffect, useState } from 'react';
-import { ArrowLeft, ArrowRight, CheckCircle2, Clock3, MapPin, RefreshCw } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Clock3, MapPin, RefreshCw } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import useAuth from '../context/useAuth';
-import { ROLE_LABELS, ROLES, homeFor } from '../constants/roles';
+import { ROLE_LABELS, ROLES } from '../constants/roles';
 import { STUDENT_TYPES } from '../constants/student';
 import AdvisorCard from '../components/AdvisorCard';
 import Alert from '../components/ui/Alert';
@@ -213,13 +213,9 @@ export default function PlaceholderHome() {
   );
 
   // Any other role (e.g. a Coordinator on an unknown /coordinator/... path): profile, messages, next slot.
-  const home = homeFor(user);
   return (
     <div className="space-y-8">
       <header className="space-y-3 border-b border-rule pb-5">
-        {home !== '/login' && (
-          <Link to={home} className={inlineLink}><ArrowLeft className="h-4 w-4" aria-hidden="true" />Back to dashboard</Link>
-        )}
         <div>
           <h1 className="break-words font-serif text-4xl font-semibold text-ink">{name}</h1>
           <p className="mt-1 text-base text-muted">{role}</p>
