@@ -5,7 +5,6 @@ import { termApi } from '../api/termApi';
 import ScheduleGrid from '../components/ScheduleGrid';
 import PrintButton from '../components/PrintButton';
 import CalendarSync from '../components/student/CalendarSync';
-import BackLink from '../components/ui/BackLink';
 import { SCHEDULE_STATES, STUDENT_TYPES } from '../constants/student';
 import useAuth from '../context/useAuth';
 import useDeadlineStatus from '../hooks/useDeadlineStatus';
@@ -71,9 +70,6 @@ export default function StudentSchedulePage() {
 
   return (
     <div className="student-schedule-view">
-      <div className="mb-3 px-2">
-        <BackLink to="/student">Back to dashboard</BackLink>
-      </div>
       <div className="record-view">
         <h1 className={error ? 'record-title' : 'sr-only'} ref={title} tabIndex={-1}>
           {error ? 'Couldn’t load your schedule' : 'My schedule'}

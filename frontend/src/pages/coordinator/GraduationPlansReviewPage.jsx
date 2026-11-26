@@ -59,8 +59,7 @@ export default function GraduationPlansReviewPage() {
     <PageShell
       title="Graduation plans"
       description="Plans Advisors submitted for students who can graduate within a year."
-      backTo="/coordinator"
-      backLabel="Back to dashboard"
+      backTo={null}
       actions={<button type="button" onClick={list.refresh} disabled={list.loading} className={textLinkClass}>Refresh</button>}
     >
       {flash && <p role="status" className="font-semibold text-emerald-800">{flash}</p>}

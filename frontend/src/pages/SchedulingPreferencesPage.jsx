@@ -7,7 +7,6 @@ import { STUDENT_TYPES } from '../constants/student';
 import { schedulingPreferenceApi } from '../api/schedulingPreferenceApi';
 import { termApi } from '../api/termApi';
 import useDeadlineStatus from '../hooks/useDeadlineStatus';
-import BackLink from '../components/ui/BackLink';
 import OxfordButton from '../components/ui/OxfordButton';
 import FullPageLoader from '../components/FullPageLoader';
 import SchedulingPreferenceRequest, {
@@ -87,7 +86,6 @@ function StudentPreferences() {
   return (
     <div className="mx-auto max-w-6xl space-y-6 pb-8">
       <header className="space-y-3">
-        <BackLink to="/student">Back to dashboard</BackLink>
         <h1 ref={loadError ? statusHeading : undefined} tabIndex={loadError ? -1 : undefined} className="font-serif text-[2rem] font-semibold leading-tight text-ink sm:text-[2.375rem]">
           {loadError?.noTerm ? 'No active academic term' : loadError ? 'Couldn’t load scheduling preferences' : 'Scheduling preferences'}
         </h1>
