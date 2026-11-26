@@ -68,9 +68,7 @@ export default function StaffStep({
 
   return (
     <div className="space-y-8">
-      <StepHeading title="Teaching staff">
-        Doctors teach the lectures and TAs teach the tutorials and labs. Only the people added here can be given classes.
-      </StepHeading>
+      <StepHeading title="Teaching staff">Doctors teach lectures; TAs teach tutorials and labs.</StepHeading>
       {problem && <div role="alert" className="max-w-prose text-maroon"><ProblemText problem={problem} /></div>}
       <InstructorsEditor value={rows} onChange={(next) => { setRows(next); setErrors({}); setProblem(null); }} errors={errors} accounts={accounts} disabled={readOnly} />
       {needs.length > 0 && <p className="text-sm text-muted">Still needed: {needs.join(' and ')}.</p>}

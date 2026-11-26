@@ -124,7 +124,7 @@ export default function CourseOfferingsPage() {
   const [copying, setCopying] = useState(false);
   const [selection, setSelection] = useState({ termId: null, ids: new Set() });
 
-  // A message from the previous page (e.g. "CSEN 401 offering was deleted") is shown once.
+  // A message from the previous page (e.g. "CSEN 401 was deleted with its 6 classes") is shown once.
   useEffect(() => {
     if (location.state?.flash) navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
   }, [location, navigate]);

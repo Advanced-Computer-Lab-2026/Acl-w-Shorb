@@ -87,7 +87,7 @@ function NewOffering() {
     { key: 'groups', label: 'Who takes it', done: false },
     { key: 'staff', label: 'Teaching staff', done: false },
     { key: 'classes', label: 'Classes', done: false },
-    { key: 'review', label: 'Review and publish', done: false },
+    { key: 'review', label: 'Review', done: false },
   ];
   const backTo = listPath(initialTerm);
 
@@ -275,7 +275,7 @@ function ExistingSetup({ id, step }) {
       <SetupWizard
         backTo={backTo}
         title={`${published ? 'Edit' : 'Set up'} ${offering.courseCode} ${offering.course?.name || ''}`}
-        meta={`${offering.term.name} · ${published ? 'Published' : 'Draft, saved as you go'}`}
+        meta={`${offering.term.name} · ${published ? 'Published' : 'Draft'}`}
         aside={<Link to={`/admin/offerings/${id}`} className={textLinkClass}>View offering</Link>}
         steps={steps}
         current={current}

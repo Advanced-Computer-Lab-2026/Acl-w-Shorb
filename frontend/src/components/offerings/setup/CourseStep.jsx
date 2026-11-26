@@ -41,7 +41,7 @@ function CourseFacts({ offering }) {
 export function CourseSummaryStep({ offering, onDelete }) {
   return (
     <div className="space-y-8">
-      <StepHeading title="Course">The course and term can&apos;t change once the draft exists.</StepHeading>
+      <StepHeading title="Course">The course and term are fixed once the draft exists.</StepHeading>
       <CourseFacts offering={offering} />
       {onDelete && (
         <div className="flex flex-wrap items-center gap-2 text-muted">
@@ -129,9 +129,7 @@ export default function CourseStep({
 
   const content = (
     <div className="space-y-8">
-      <StepHeading title="Course">
-        Choose what to offer. The draft is saved as soon as you continue, so you can stop at any step and pick it up later.
-      </StepHeading>
+      <StepHeading title="Course">The draft is saved when you continue.</StepHeading>
 
       {problem && <div role="alert" className="max-w-prose text-maroon"><ProblemText problem={problem} /></div>}
 

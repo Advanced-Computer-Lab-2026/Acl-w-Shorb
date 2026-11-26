@@ -1,5 +1,6 @@
 // Req 22, 25: the major / semester groups an offering is for, e.g. "CS sem 5". ALL = every major.
-// Picking a group from the list adds it straight away (no separate Add button to forget).
+// Picking a group from the list adds it straight away (no separate Add button to forget). The picker sits above
+// the chosen groups, high on the page, so its list opens downwards.
 import { useId } from 'react';
 import { X } from 'lucide-react';
 import { ELIGIBLE_MAJORS, SEMESTERS, groupLabel } from '../../constants/courseOfferings';
@@ -21,6 +22,20 @@ export default function EligibleGroupsEditor({ value, onChange, disabled }) {
 
   return (
     <div className="space-y-4">
+      <div className="max-w-xs">
+        <label htmlFor={id} className={fieldLabelClass}>Add a group</label>
+        <select id={id} value="" disabled={disabled} onChange={(e) => add(e.target.value)} className={`${controlClass()} mt-1`}>
+          <option value="">Major and semester…</option>
+          {ELIGIBLE_MAJORS.map((m) => (
+            <optgroup key={m.value} label={m.label}>
+              {SEMESTERS.map((s) => {
+                const g = { major: m.value, semester: s };
+                return <option key={s} value={keyOf(g)} disabled={taken.has(keyOf(g))}>{groupLabel(g)}</option>;
+              })}
+            </optgroup>
+          ))}
+        </select>
+      </div>
       <ul aria-label="Chosen groups" className="flex min-h-11 flex-wrap items-center gap-2">
         {value.length === 0 && <li className="text-muted">No groups chosen.</li>}
         {value.map((g) => (
@@ -38,21 +53,6 @@ export default function EligibleGroupsEditor({ value, onChange, disabled }) {
           </li>
         ))}
       </ul>
-
-      <div className="max-w-xs">
-        <label htmlFor={id} className={fieldLabelClass}>Add a group</label>
-        <select id={id} value="" disabled={disabled} onChange={(e) => add(e.target.value)} className={`${controlClass()} mt-1`}>
-          <option value="">Major and semester…</option>
-          {ELIGIBLE_MAJORS.map((m) => (
-            <optgroup key={m.value} label={m.label}>
-              {SEMESTERS.map((s) => {
-                const g = { major: m.value, semester: s };
-                return <option key={s} value={keyOf(g)} disabled={taken.has(keyOf(g))}>{groupLabel(g)}</option>;
-              })}
-            </optgroup>
-          ))}
-        </select>
-      </div>
     </div>
   );
 }
