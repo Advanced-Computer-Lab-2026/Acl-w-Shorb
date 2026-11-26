@@ -64,12 +64,18 @@ export default function ExtraHoursListPage() {
       description={coordinator ? 'Advisors asking for extra credit hours for a student, with eligibility and cost.' : advisor ? 'Requests you submitted. You can withdraw one until it is decided.' : 'Your requests. Open an approved request to pay or confirm an installment.'}
       actions={<>
         <button type="button" onClick={report.reload} disabled={report.loading} className={textLinkClass}>Refresh</button>
-        {advisor && canWorkInAdvising(user) && <Link to="/extra-hours/new" className={primaryButtonClass}>Request extra hours</Link>}
+        {advisor && canWorkInAdvising(user) && <Link to="/students" className={primaryButtonClass}>Request extra hours</Link>}
       </>}
     >
       <FilterBar
         status={<StatusFilter label="Coordinator decision" options={DECISION_STATUS_OPTIONS} value={status} onChange={(value) => setFilter('decision', value)} />}
-        search={coordinator ? { label: 'Student ID', value: get('search'), onChange: (value) => setFilter('search', value), maxLength: 50, placeholder: 'Student ID, e.g. 64-12345' } : null}
+        search={(advisor || coordinator) ? {
+          label: advisor ? 'Search' : 'Student ID',
+          placeholder: advisor ? 'Student name or ID' : 'Student ID, e.g. 64-12345',
+          value: get('search'),
+          onChange: (value) => setFilter('search', value),
+          maxLength: 50,
+        } : null}
         advisor={coordinator ? {
           value: get('advisor'),
           onChange: (value) => setFilter('advisor', value),

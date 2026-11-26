@@ -1,0 +1,42 @@
+[     422ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=114e8dec:15805
+[     537ms] [ERROR] Failed to load resource: the server responded with a status of 401 (Unauthorized) @ http://localhost:5000/api/auth/me:1
+[     538ms] [ERROR] Failed to load resource: the server responded with a status of 401 (Unauthorized) @ http://localhost:5000/api/auth/me:1
+[  971492ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=114e8dec:15805
+[  972982ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=114e8dec:15805
+[  973746ms] TypeError: Cannot read properties of undefined (reading 'schedule')
+    at AdvisingProfilePanel (http://localhost:5173/src/components/advising/AdvisingProfilePanel.jsx:205:34)
+    at Object.react_stack_bottom_frame (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=114e8dec:14142:12)
+    at renderWithHooks (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=114e8dec:4400:19)
+    at updateFunctionComponent (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=114e8dec:5775:16)
+    at beginWork (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=114e8dec:6391:20)
+    at runWithFiberInDEV (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=114e8dec:944:66)
+    at performUnitOfWork (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=114e8dec:9148:92)
+    at workLoopSync (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=114e8dec:9044:37)
+    at renderRootSync (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=114e8dec:9028:6)
+    at performWorkOnRoot (http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=114e8dec:8715:27)
+[  973746ms] [WARNING] %s
+
+%s
+ An error occurred in the <AdvisingProfilePanel> component. Consider adding an error boundary to your tree to customize error handling behavior.
+Visit https://react.dev/link/error-boundaries to learn more about error boundaries. @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=114e8dec:5451
+[ 1025508ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=114e8dec:15805
+[ 1025909ms] [ERROR] Failed to load resource: the server responded with a status of 404 (Not Found) @ http://localhost:5000/api/notifications?unreadOnly=false&actionRequiredOnly=false&limit=100:1
+[ 1025910ms] [ERROR] Failed to load resource: the server responded with a status of 404 (Not Found) @ http://localhost:5000/api/notifications?unreadOnly=false&actionRequiredOnly=false&limit=100:1
+[ 1026241ms] [ERROR] Failed to load resource: the server responded with a status of 404 (Not Found) @ http://localhost:5000/api/students/2ab92b11a4230f57e001e5c4/advising-profile:1
+[ 1026242ms] [ERROR] Failed to load resource: the server responded with a status of 404 (Not Found) @ http://localhost:5000/api/notifications?unreadOnly=false&actionRequiredOnly=false&limit=100:1
+[ 1026684ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=114e8dec:15805
+[ 1027080ms] [ERROR] Failed to load resource: the server responded with a status of 404 (Not Found) @ http://localhost:5000/api/notifications?unreadOnly=false&actionRequiredOnly=false&limit=100:1
+[ 1027081ms] [ERROR] Failed to load resource: the server responded with a status of 404 (Not Found) @ http://localhost:5000/api/notifications?unreadOnly=false&actionRequiredOnly=false&limit=100:1
+[ 1027408ms] [ERROR] Failed to load resource: the server responded with a status of 404 (Not Found) @ http://localhost:5000/api/notifications?unreadOnly=false&actionRequiredOnly=false&limit=100:1
+[ 1027864ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=114e8dec:15805
+[ 1028252ms] [ERROR] Failed to load resource: the server responded with a status of 404 (Not Found) @ http://localhost:5000/api/notifications?unreadOnly=false&actionRequiredOnly=false&limit=100:1
+[ 1028253ms] [ERROR] Failed to load resource: the server responded with a status of 404 (Not Found) @ http://localhost:5000/api/notifications?unreadOnly=false&actionRequiredOnly=false&limit=100:1
+[ 1028579ms] [ERROR] Failed to load resource: the server responded with a status of 404 (Not Found) @ http://localhost:5000/api/notifications?unreadOnly=false&actionRequiredOnly=false&limit=100:1
+[ 1029002ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=114e8dec:15805
+[ 1029389ms] [ERROR] Failed to load resource: the server responded with a status of 404 (Not Found) @ http://localhost:5000/api/notifications?unreadOnly=false&actionRequiredOnly=false&limit=100:1
+[ 1029394ms] [ERROR] Failed to load resource: the server responded with a status of 404 (Not Found) @ http://localhost:5000/api/notifications?unreadOnly=false&actionRequiredOnly=false&limit=100:1
+[ 1029721ms] [ERROR] Failed to load resource: the server responded with a status of 404 (Not Found) @ http://localhost:5000/api/notifications?unreadOnly=false&actionRequiredOnly=false&limit=100:1
+[ 1044723ms] [ERROR] Failed to load resource: the server responded with a status of 401 (Unauthorized) @ http://localhost:5000/api/notifications?unreadOnly=false&actionRequiredOnly=false&limit=100:1
+[ 1059717ms] [ERROR] Failed to load resource: the server responded with a status of 401 (Unauthorized) @ http://localhost:5000/api/notifications?unreadOnly=false&actionRequiredOnly=false&limit=100:1
+[ 1074720ms] [ERROR] Failed to load resource: the server responded with a status of 401 (Unauthorized) @ http://localhost:5000/api/notifications?unreadOnly=false&actionRequiredOnly=false&limit=100:1
+[ 1089724ms] [ERROR] Failed to load resource: the server responded with a status of 401 (Unauthorized) @ http://localhost:5000/api/notifications?unreadOnly=false&actionRequiredOnly=false&limit=100:1

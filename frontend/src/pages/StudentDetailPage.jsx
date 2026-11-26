@@ -17,7 +17,7 @@ import AccountStatusToggle from '../components/AccountStatusToggle';
 import AssignAdvisorModal from '../components/AssignAdvisorModal';
 import AdvisingProfilePanel from '../components/advising/AdvisingProfilePanel';
 import { Fact, Facts, RecordRow, RecordSheet, ReviewHeader, ReviewLoading, ReviewUnavailable } from '../components/requests/RequestReview';
-import { textLinkClass } from '../components/ui/oxford';
+import { secondaryButtonClass } from '../components/ui/oxford';
 import ScheduleActivityHistoryPage from './ScheduleActivityHistoryPage';
 
 // A text link that sits inside a line of text (no 44px row height, so it stays on the text's baseline).
@@ -124,20 +124,34 @@ function StudentDetails({ studentId }) {
 // Req 53: what an Advisor opens a student for; Req 10 / 14: the account and advisor actions.
 export function StudentOverviewPage() {
   const { user } = useAuth();
-  const { student, basePath, canChangeAccount, canAssignAdvisor, canViewAcademicHistory, refreshStudent, setSuccess } = useOutletContext();
+  const { student, canChangeAccount, canAssignAdvisor, canViewAcademicHistory, refreshStudent, setSuccess } = useOutletContext();
   const [assigning, setAssigning] = useState(false);
   const advising = student.studentType === 'advising';
   const advisor = student.assignedAdvisor;
   const isMe = advisor && user?._id && String(advisor._id) === String(user._id);
   const pending = student.workflow?.pendingRequestTypes || [];
   const canViewSlotChanges = advising && (user.role === ROLES.COORDINATOR || (user.role === ROLES.ADVISOR && isMe));
-  // Req 103: the advisor's way into a graduation plan for this advising student.
-  // Advisors removed from the advising system cannot create plans (the server refuses with 403).
-  const canPlanGraduation = canViewAcademicHistory && user?.role === ROLES.ADVISOR && Boolean(user?.advising?.isMember);
+  const canUseAdvisingActions = canViewAcademicHistory && user?.role === ROLES.ADVISOR && Boolean(user?.advising?.isMember);
+  const studentId = encodeURIComponent(student._id);
 
   return (
     <>
       <RecordSheet>
+        {canUseAdvisingActions && (
+          <RecordRow label="Actions">
+            <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
+              <div className="space-y-1.5">
+                <Link to={`/advisor/graduation-plans/new/${studentId}`} className={secondaryButtonClass} aria-describedby="graduation-plan-hint">
+                  Open graduation plan
+                </Link>
+                <p id="graduation-plan-hint" className="text-sm text-muted">Start a plan or continue an existing one.</p>
+              </div>
+              <Link to={`/extra-hours/new?student=${studentId}`} className={secondaryButtonClass}>
+                Request extra credit hours
+              </Link>
+            </div>
+          </RecordRow>
+        )}
         {advising && (
           <RecordRow label="Advising">
             <Facts>
@@ -153,7 +167,6 @@ export function StudentOverviewPage() {
               </Fact>
               <Fact label="Reasons">{(student.advisingReasons || []).map((r) => labelFor(ADVISING_REASON_LABELS, r)).join(', ') || 'None recorded'}</Fact>
             </Facts>
-            {canPlanGraduation && <p><Link to={`/advisor/graduation-plans/new/${basePath.split('/').pop()}`} className={textLinkClass}>Graduation plan</Link></p>}
           </RecordRow>
         )}
         <RecordRow label="Workflow">
