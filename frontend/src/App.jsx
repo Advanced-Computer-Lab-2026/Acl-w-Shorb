@@ -4,6 +4,7 @@ const LoginPage = lazy(() => import('./pages/LoginPage'));
 const ForgotPasswordPage = lazy(() => import('./pages/ForgotPasswordPage'));
 const AuthPageLayout = lazy(() => import('./components/auth/AuthPageLayout'));
 const PlaceholderHome = lazy(() => import('./pages/PlaceholderHome'));
+const AdvisorDashboard = lazy(() => import('./components/advisor/AdvisorDashboard'));
 const StudentLandingPage = lazy(() => import('./pages/StudentLandingPage'));
 const ProfilePage = lazy(() => import('./pages/ProfilePage'));
 const NotificationsPage = lazy(() => import('./pages/NotificationsPage'));
@@ -67,7 +68,7 @@ const GraduationPlanReviewDetailPage = lazy(() => import('./pages/coordinator/Gr
 const ExitExamRequestDetailPage = lazy(() => import('./pages/coordinator/ExitExamRequestDetailPage'));
 const MyGraduationPlanPage = lazy(() => import('./pages/student/GraduationPlanPage'));
 
-import { ROLES } from './constants/roles';
+import { PROFILE_ROLES, ROLES } from './constants/roles';
 import { STUDENT_TYPES } from './constants/student';
 import { LOGIN_REQUIRED_MESSAGE } from './constants/messages';
 
@@ -97,7 +98,7 @@ function App() {
           </Route>
 
           <Route element={<ProtectedRoute><AppLayout /></ProtectedRoute>}>
-            <Route path="/profile" element={<ProfilePage />} />
+            <Route path="/profile" element={<ProtectedRoute roles={PROFILE_ROLES}><ProfilePage /></ProtectedRoute>} />
             <Route path="/financial-records" element={<ProtectedRoute roles={[ROLES.ADMINISTRATOR, ROLES.COORDINATOR]}><FinancialRecordsPage /></ProtectedRoute>} />
             <Route path="/financial-records/:id" element={<ProtectedRoute roles={[ROLES.ADMINISTRATOR, ROLES.COORDINATOR]}><FinancialRecordDetailPage /></ProtectedRoute>} />
             <Route path="/notifications" element={<NotificationsPage />} />
@@ -132,6 +133,7 @@ function App() {
             <Route path="/student/extra-hours" element={<ProtectedRoute roles={[ROLES.STUDENT]}><StudentTypeRoute type={STUDENT_TYPES.ADVISING}><LegacyExtraHoursRedirect /></StudentTypeRoute></ProtectedRoute>} />
             <Route path="/student/extra-hours/:requestId" element={<ProtectedRoute roles={[ROLES.STUDENT]}><StudentTypeRoute type={STUDENT_TYPES.ADVISING}><LegacyExtraHoursRedirect /></StudentTypeRoute></ProtectedRoute>} />
             <Route path="/student/academic-history" element={<ProtectedRoute roles={[ROLES.STUDENT]}><AcademicHistoryPage /></ProtectedRoute>} />
+            <Route path="/student/registered-courses" element={<ProtectedRoute roles={[ROLES.STUDENT]}><AcademicHistoryPage registeredCoursesOnly /></ProtectedRoute>} />
             <Route path="/advisor/academic-history" element={<ProtectedRoute roles={[ROLES.ADVISOR]}><Navigate to="/students" replace /></ProtectedRoute>} />
             <Route path="/coordinator/academic-history" element={<ProtectedRoute roles={[ROLES.COORDINATOR]}><Navigate to="/students?studentType=advising" replace /></ProtectedRoute>} />
             <Route path="/student" element={<ProtectedRoute roles={[ROLES.STUDENT]}><StudentLandingPage /></ProtectedRoute>} />
@@ -145,7 +147,8 @@ function App() {
             <Route path="/coordinator/exit-exams" element={<ProtectedRoute roles={[ROLES.COORDINATOR]}><CoordinatorRequestsRedirect type="exit-exams" /></ProtectedRoute>} />
             <Route path="/coordinator/exit-exams/:id" element={<ProtectedRoute roles={[ROLES.COORDINATOR]}><ExitExamRequestDetailPage /></ProtectedRoute>} />
             <Route path="/student/*" element={<ProtectedRoute roles={[ROLES.STUDENT]}><Navigate to="/student" replace /></ProtectedRoute>} />
-            <Route path="/advisor/*" element={<ProtectedRoute roles={[ROLES.ADVISOR]}><PlaceholderHome /></ProtectedRoute>} />
+            <Route path="/advisor" element={<ProtectedRoute roles={[ROLES.ADVISOR]}><AdvisorDashboard /></ProtectedRoute>} />
+            <Route path="/advisor/*" element={<ProtectedRoute roles={[ROLES.ADVISOR]}><Navigate to="/advisor" replace /></ProtectedRoute>} />
             <Route path="/coordinator/templates" element={<ProtectedRoute roles={[ROLES.COORDINATOR]}><Outlet /></ProtectedRoute>}>
               <Route index element={<ScheduleTemplatesPage />} />
               <Route path="new" element={<TemplateBuilderPage />} />
