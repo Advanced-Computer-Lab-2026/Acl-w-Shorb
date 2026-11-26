@@ -2,7 +2,6 @@
 // change an advising student's slot): the current slot first, then every alternative with its meetings,
 // remaining seats and the clashes it would cause. The first column is supplied by the caller (a radio
 // button, or Assign / Change / Remove buttons) through renderAction(slot, { current, reason }).
-import Badge from '../ui/Badge';
 import CapacityBar from '../offerings/CapacityBar';
 import { meetingLabel } from '../../utils/slotChanges';
 import { cohortLabel, slotTitle, unavailableReason } from '../../utils/slotOptions';
@@ -13,7 +12,7 @@ function SlotRow({ courseCode, slot, current, highlighted, renderAction }) {
     <tr className={current ? 'bg-indigo-50' : highlighted ? 'bg-white' : undefined}>
       <td className="px-4 py-3 align-top">
         <div className="flex flex-col items-start gap-2">
-          {current && <Badge color="indigo">Current</Badge>}
+          {current && <span className="text-xs font-semibold text-indigo-600">Current</span>}
           {renderAction(slot, { current, reason })}
         </div>
       </td>

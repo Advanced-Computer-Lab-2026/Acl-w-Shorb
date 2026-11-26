@@ -1,4 +1,6 @@
 // Pop-up for forms: title, scrollable body and a footer for the buttons. Same look as ConfirmDialog.
+// Oxford style (UI.md): white panel, 2px corners, thin rules between header/body/footer, serif title; the one
+// soft shadow is allowed because an overlay must read as a separate layer.
 // Esc and the backdrop close it unless `busy` (a save is running). Wrap body + footer in a <form> by
 // passing `onSubmit`, so Enter submits and the footer's submit button works.
 // Keyboard: focus moves to the first field on open, Tab stays inside, and focus returns on close.
@@ -54,33 +56,33 @@ export default function Dialog({
 
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-gray-900/50 animate-fade-in" onClick={close} />
+      <div className="absolute inset-0 bg-ink/50 animate-fade-in" onClick={close} />
       <div
         ref={panelRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className={`relative flex max-h-[90vh] w-full flex-col rounded-2xl bg-white shadow-xl animate-pop-in ${SIZES[size]}`}
+        className={`relative flex max-h-[90vh] w-full flex-col rounded-sm bg-white shadow-lg animate-pop-in ${SIZES[size] || SIZES.lg}`}
       >
-        <div className="flex items-start justify-between gap-4 border-b border-gray-100 px-6 py-5">
+        <div className="flex items-start justify-between gap-4 border-b border-rule px-4 py-4 sm:px-6 sm:py-5">
           <div className="min-w-0">
-            <h2 id={titleId} className="text-lg font-semibold text-gray-900">{title}</h2>
-            {description && <p className="mt-1 text-sm text-gray-500">{description}</p>}
+            <h2 id={titleId} className="font-serif text-2xl font-semibold leading-tight text-ink">{title}</h2>
+            {description && <p className="mt-1.5 text-sm text-muted">{description}</p>}
           </div>
           <button
             type="button"
             onClick={close}
             disabled={busy}
             aria-label="Close"
-            className="-mr-2 -mt-1 rounded-lg p-2 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600 disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            className="-mr-2 -mt-1 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-sm text-muted transition-colors hover:bg-canvas hover:text-ink disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-indigo-600"
           >
-            <X className="h-5 w-5" />
+            <X aria-hidden="true" className="h-5 w-5" />
           </button>
         </div>
         <Body {...bodyProps} className="flex min-h-0 flex-1 flex-col">
-          <div ref={bodyRef} className="flex-1 space-y-6 overflow-y-auto px-6 py-5">{children}</div>
+          <div ref={bodyRef} className="flex-1 space-y-6 overflow-y-auto px-4 py-5 text-ink sm:px-6">{children}</div>
           {footer && (
-            <div className="flex flex-col-reverse gap-3 border-t border-gray-100 px-6 py-4 sm:flex-row sm:justify-end">
+            <div className="flex flex-col-reverse gap-3 border-t border-rule px-4 py-4 sm:flex-row sm:justify-end sm:px-6">
               {footer}
             </div>
           )}

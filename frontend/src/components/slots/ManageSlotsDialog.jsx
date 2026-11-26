@@ -64,7 +64,7 @@ export default function ManageSlotsDialog({ scheduleId, item, onClose, onChanged
       footer={<Button variant="secondary" disabled={Boolean(busy)} onClick={onClose}>Done</Button>}
     >
       {state.loading && (
-        <p role="status" className="flex items-center gap-2 text-sm text-gray-600"><Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />Loading slots…</p>
+        <p role="status" className="flex items-center gap-2 text-sm text-muted"><Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />Loading slots…</p>
       )}
       {state.error && (
         <div className="space-y-3">
@@ -77,20 +77,20 @@ export default function ManageSlotsDialog({ scheduleId, item, onClose, onChanged
           {data.problem && <Alert variant="warning">{data.problem}</Alert>}
           <Alert>{feedback.error}</Alert>
           <Alert variant="success">{feedback.message}</Alert>
-          {!data.components.length && <p className="text-sm text-gray-600">This course has no lecture, tutorial or lab hours in the catalogue.</p>}
+          {!data.components.length && <p className="text-sm text-muted">This course has no lecture, tutorial or lab hours in the catalogue.</p>}
           {data.components.map((component) => {
             const name = labelFor(COMPONENT_LABELS, component.type);
             return (
               <section key={component.type} aria-labelledby={`slots-${component.type}`} className="space-y-3">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <h3 id={`slots-${component.type}`} className="font-semibold text-gray-900">{name}</h3>
-                  <p className={`text-sm ${component.assigned ? 'text-gray-500' : 'font-medium text-amber-700'}`}>
+                  <h3 id={`slots-${component.type}`} className="font-semibold text-ink">{name}</h3>
+                  <p className={`text-sm ${component.assigned ? 'text-muted' : 'font-semibold text-maroon'}`}>
                     {component.assigned ? 'Assigned' : 'Not assigned yet'}
                     {component.requiredMeetings ? ` · ${component.requiredMeetings} meeting${component.requiredMeetings === 1 ? '' : 's'} a week` : ''}
                   </p>
                 </div>
                 {!component.assigned && !component.alternatives.length ? (
-                  <p className="rounded-lg border border-dashed border-gray-300 px-4 py-6 text-center text-sm text-gray-500">
+                  <p className="border-y border-rule px-4 py-6 text-center text-sm text-muted">
                     This course&apos;s offering has no {name.toLowerCase()} slots.
                   </p>
                 ) : (

@@ -49,6 +49,7 @@ function ActivityTable({ activities, showStudent }) {
               <td className={`${td} whitespace-nowrap tabular-nums text-ink`}>v{activity.scheduleVersion}</td>
               <td className={`${td} min-w-[11rem]`}>
                 <span className="block text-ink">{activity.staff?.fullName || 'Staff member unavailable'}</span>
+                <span className="block break-all text-sm text-muted">{activity.staff?.email || 'Email unavailable'}</span>
                 <span className="block text-sm capitalize text-muted">{activity.staff?.role || 'Role unavailable'}</span>
               </td>
               <td className={`${td} whitespace-nowrap tabular-nums text-ink`}>{formatDate(activity.occurredAt)}</td>

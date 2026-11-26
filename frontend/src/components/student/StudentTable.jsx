@@ -4,7 +4,7 @@
 import { Link, useLocation } from 'react-router-dom';
 import { StatusText } from '../requests/RequestList';
 import { textLinkClass } from '../ui/oxford';
-import { BLOCKING_STEP_LABELS, WORKFLOW_STATUS_LABELS, labelFor } from '../../constants/student';
+import { ADVISING_REASON_LABELS, BLOCKING_STEP_LABELS, PENDING_REQUEST_LABELS, WORKFLOW_STATUS_LABELS, labelFor } from '../../constants/student';
 
 // "12 Oct 2026, 14:05": the last update needs its time, not just the day (Req 50).
 const formatUpdate = (iso) => new Date(iso).toLocaleString('en-GB', {
@@ -63,11 +63,17 @@ export default function StudentTable({
                 <Link to={`/students/${student.id}`} state={state} className="font-semibold text-ink after:absolute after:inset-0 after:content-[''] hover:underline hover:decoration-1 hover:underline-offset-4 focus-visible:outline-none focus-visible:after:outline focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-indigo-600">
                   {student.fullName}
                 </Link>
-                <span className="mt-0.5 block text-sm tabular-nums text-muted">{student.studentId}</span>
+                {/* relative z-10 lifts the ID and email above the row overlay so they can be selected and copied (Req 38). */}
+                <span className="relative z-10 mt-0.5 block w-fit select-text text-sm tabular-nums text-muted">{student.studentId}</span>
+                {student.email && <span className="relative z-10 block max-w-[14rem] select-text truncate text-sm text-muted" title={student.email}>{student.email}</span>}
               </td>
               <td className={`${td} whitespace-nowrap text-ink`}>
                 {labelFor({ UNDECLARED: 'Undeclared' }, student.major)} · Semester {student.currentSemester ?? '—'}
                 {showStudentType && <span className="mt-0.5 block text-sm capitalize text-muted">{student.studentType}</span>}
+                {/* Req 52: the advising reasons the "Advising reason" filter matches on, as plain text. */}
+                {student.advisingReasons?.length > 0 && (
+                  <span className="mt-0.5 block whitespace-normal text-sm text-muted">{student.advisingReasons.map((reason) => labelFor(ADVISING_REASON_LABELS, reason)).join(', ')}</span>
+                )}
               </td>
               <td className={`${td} min-w-[9rem] text-ink`}>{advisorText(student, currentUserId)}</td>
               <td className={`${td} min-w-[12rem]`}>
@@ -77,6 +83,10 @@ export default function StudentTable({
                 <span className="mt-0.5 block text-sm text-muted">
                   {student.blockingStep ? `Waiting on: ${labelFor(BLOCKING_STEP_LABELS, student.blockingStep).toLowerCase()}` : 'Nothing blocking'}
                 </span>
+                {/* Req 52: the open request types, so the "Pending request" filter's result is visible on the row. */}
+                {student.pendingRequestTypes?.length > 0 && (
+                  <span className="mt-0.5 block text-sm text-ink">Pending: {student.pendingRequestTypes.map((type) => labelFor(PENDING_REQUEST_LABELS, type).toLowerCase()).join(', ')}</span>
+                )}
               </td>
               <td className={`${td} whitespace-nowrap tabular-nums text-ink`}>
                 {student.lastUpdate ? <time dateTime={student.lastUpdate}>{formatUpdate(student.lastUpdate)}</time> : <span className="text-muted">No updates yet</span>}
