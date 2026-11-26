@@ -251,6 +251,23 @@ export const tas = [
   { fullName: 'Mr. Tamer Hosny', email: 'tamer.hosny@guc.edu.eg', department: 'English' },
 ];
 
+// Staff who taught in Winter 2025/2026 but have no classes in the current term (Req 24 test data):
+// the past term's semester 1 classes use them and their own rooms, so copying those offerings into
+// the current term raises no room or instructor clash. They are never picked for the current timetable.
+export const visitingStaff = {
+  doctors: [
+    { fullName: 'Dr. Omar Lashin', email: 'omar.lashin@guc.edu.eg', department: 'CSEN' },
+    { fullName: 'Dr. Heba Mounir', email: 'heba.mounir@guc.edu.eg', department: 'MATH' },
+    { fullName: 'Dr. Waleed Sabry', email: 'waleed.sabry@guc.edu.eg', department: 'PHYS' },
+  ],
+  tas: [
+    { fullName: 'Eng. Mai Hesham', email: 'mai.hesham@guc.edu.eg', department: 'CSEN' },
+    { fullName: 'Eng. Tarek Wahba', email: 'tarek.wahba@guc.edu.eg', department: 'MATH' },
+    { fullName: 'Eng. Nada Fouad', email: 'nada.fouad@guc.edu.eg', department: 'PHYS' },
+    { fullName: 'Eng. Hesham Ragab', email: 'hesham.ragab@guc.edu.eg', department: 'CSEN' },
+  ],
+};
+
 /* ------------------------------------------------------------------ */
 /* Advising students                                                   */
 /* targetGpa: grades are generated around it (GUC scale: 0.7 best,     */
@@ -800,6 +817,40 @@ export const PAST_TERM_PLAN = {
   electiveBlocks: [],
 };
 
+// Winter 2025/2026 (see testTerms): ended, read-only history, and the source the Administrator copies
+// from into Winter 2026/2027 (Req 24). Copying it gives all three preview outcomes:
+//   semester 1: visiting staff and building B rooms, free in the current term -> copied without clashes;
+//   semester 3: the usual staff and rooms, busy in the current term -> copied, with clashes to fix;
+//   CS 5: already offered in the current term -> skipped.
+export const PAST_WINTER_TERM_PLAN = {
+  academicYear: '2025/2026',
+  season: 'winter',
+  lectures: {
+    'CSEN 102': ['SAT1'],
+    'MATH 103': ['SAT2', 'SUN1'],
+    'PHYS 101': ['SUN2', 'MON1'],
+    'CHEMt 102': ['MON2'],
+    'MATH 301': ['SAT1', 'TUE2'],
+    'PHYSt 301': ['SAT2', 'TUE1'],
+    'CSEN 301': ['SUN2'],
+    'MATH 501': ['SAT1'],
+    'CSEN 501': ['SAT2'],
+    'CSEN 503': ['SUN1'],
+  },
+  cohorts: [
+    {
+      major: 'CS', semester: 1, courses: ['CSEN 102', 'MATH 103', 'PHYS 101', 'CHEMt 102', 'CHEMp 102'], groups: [2], templates: 0, staff: 'visiting', roomPrefix: 'B',
+    },
+    { major: 'CS', semester: 3, courses: ['MATH 301', 'PHYSt 301', 'CSEN 301'], groups: [2, 1], templates: 0 },
+    { major: 'DMET', semester: 3, courses: ['MATH 301', 'PHYSt 301', 'CSEN 301'], groups: [1], templates: 0 },
+    { major: 'CS', semester: 5, courses: ['MATH 501', 'CSEN 501', 'CSEN 503'], groups: [2], templates: 0 },
+  ],
+  electiveBlocks: [],
+};
+
+// Every ended term that keeps its offerings as history (Req 23).
+export const PAST_TERM_PLANS = [PAST_WINTER_TERM_PLAN, PAST_TERM_PLAN];
+
 // Who teaches (Req 22, 25): lectures go to the seeded doctors, tutorials and labs to the seeded TAs.
 // The German / English TAs are kept for language courses, which are not offered in these terms.
 const TEACHING_TAS = () => tas.filter((t) => !['German', 'English'].includes(t.department));
@@ -869,7 +920,7 @@ export function buildTestTimetable(plan = CURRENT_TERM_PLAN, courseList = course
   };
   // tag = { major, semester, studyGroup } and number = the slot's number in its cohort; untagged
   // slots (electives) are numbered per course.
-  const addSection = (code, type, slots, capacity, instructorEmail, { tag = null, number } = {}) => {
+  const addSection = (code, type, slots, capacity, instructorEmail, { tag = null, number, roomPrefix = '' } = {}) => {
     let groupNumber = number;
     if (groupNumber === undefined) {
       const key = `${code}|${type}`;
@@ -877,7 +928,10 @@ export function buildTestTimetable(plan = CURRENT_TERM_PLAN, courseList = course
       groupNumber = nextGroupNumber[key];
     }
     counters.room += 1;
-    const room = type === 'lecture' ? `H${counters.room}` : `${type === 'lab' ? 'C6' : 'C7'}.${100 + counters.room}`;
+    // roomPrefix 'B' = a building the current timetable doesn't use (B1, B7.101, B6.102).
+    const room = roomPrefix
+      ? (type === 'lecture' ? `${roomPrefix}${counters.room}` : `${roomPrefix}${type === 'lab' ? '6' : '7'}.${100 + counters.room}`)
+      : (type === 'lecture' ? `H${counters.room}` : `${type === 'lab' ? 'C6' : 'C7'}.${100 + counters.room}`);
     addInstructor(code, instructorEmail);
     sections.push({
       courseCode: code,
@@ -903,8 +957,11 @@ export function buildTestTimetable(plan = CURRENT_TERM_PLAN, courseList = course
   // Cohort by cohort, group by group: the group's lectures, then each of its tutorials' tutorials and
   // labs. Tutorials go on the group's lecture days first, so the other days stay free (days off, Req 31).
   plan.cohorts.forEach(({
-    major, semester, courses: codes, groups, templates,
+    major, semester, courses: codes, groups, templates, staff, roomPrefix,
   }) => {
+    // staff 'visiting': taught by visitingStaff only (see there); otherwise by the seeded doctors and TAs.
+    const lecturers = staff === 'visiting' ? visitingStaff.doctors : doctors;
+    const assistants = staff === 'visiting' ? visitingStaff.tas : TEACHING_TAS();
     let tutorialNumber = 0;
     groups.forEach((tutorialCount, g) => {
       const studyGroup = g + 1;
@@ -913,7 +970,7 @@ export function buildTestTimetable(plan = CURRENT_TERM_PLAN, courseList = course
       codes.forEach((code) => {
         if (!meetingsOf(code, 'lecture')) return;
         if (!plan.lectures[code]) throw new Error(`Seed: ${code} needs lecture times in the plan`);
-        addSection(code, 'lecture', lectureSlots(code), TEST_CAPACITY.lecture, pickFree(doctors, lectureSlots(code), code), { tag, number: studyGroup });
+        addSection(code, 'lecture', lectureSlots(code), TEST_CAPACITY.lecture, pickFree(lecturers, lectureSlots(code), code), { tag, number: studyGroup, roomPrefix });
       });
       const lectureDays = new Set(codes.flatMap((code) => lectureSlots(code).map((s) => s.slice(0, 3))));
       const tutorialNumbers = [];
@@ -930,7 +987,7 @@ export function buildTestTimetable(plan = CURRENT_TERM_PLAN, courseList = course
           const n = meetingsOf(code, type);
           if (!n) return;
           const slots = take(n);
-          addSection(code, type, slots, TEST_CAPACITY[type], pickFree(TEACHING_TAS(), slots, code), { tag, number: tutorialNumber });
+          addSection(code, type, slots, TEST_CAPACITY[type], pickFree(assistants, slots, code), { tag, number: tutorialNumber, roomPrefix });
         }));
       }
       studyGroups.push({

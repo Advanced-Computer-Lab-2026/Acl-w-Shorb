@@ -58,8 +58,9 @@ export default function SelectAllMenu({
   ];
 
   return (
-    <div className="inline-flex h-8 items-center rounded-md border border-[#c9cbd9] bg-white transition-colors hover:border-[#121752]">
-      <label className="grid h-full cursor-pointer place-items-center pl-2 pr-1.5">
+    // No box around it: the checkbox lines up with the row checkboxes below, the ▾ sits right next to it.
+    <div className="inline-flex h-8 items-center gap-0.5">
+      <label className="grid h-full cursor-pointer place-items-center">
         <input
           type="checkbox"
           checked={checked}
@@ -77,7 +78,7 @@ export default function SelectAllMenu({
         aria-label="Selection options"
         title="Selection options"
         onClick={() => (menu ? close(false) : open())}
-        className={`grid h-full place-items-center rounded-r-md border-l border-[#e3e4ec] px-1 text-[#121752] hover:bg-[#f3f4f9] ${focusRing}`}
+        className={`grid h-6 w-6 place-items-center rounded text-[#121752] transition-colors hover:bg-[#e3e4ec] ${menu ? 'bg-[#e3e4ec]' : ''} ${focusRing}`}
       >
         <ChevronDown aria-hidden="true" className={`h-3.5 w-3.5 transition-transform ${menu ? 'rotate-180' : ''}`} />
       </button>

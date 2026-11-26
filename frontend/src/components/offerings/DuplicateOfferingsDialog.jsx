@@ -1,11 +1,9 @@
-// Req 24: copy the offerings of a previous Winter / Spring / Summer term into this term. The Administrator picks
-// the source season and academic year (the season defaults to the target's, since the catalogue only lets a course
-// be published in the seasons it is taught in). Choosing them loads a preview straight away; copies are unpublished
-// drafts, offerings already in the target are skipped, and room / instructor clashes are flagged for review.
+// Req 24: copy the offerings of an earlier term into this term. The Administrator picks one earlier term
+// (the newest one of the same season by default, since the catalogue only lets a course be published in the
+// seasons it is taught in). Picking it loads a preview straight away; copies are unpublished drafts, offerings
+// already in the target are skipped, and room / instructor clashes are flagged so they can be fixed in the draft.
 import { useEffect, useMemo, useState } from 'react';
-import {
-  AlertTriangle, Check, ChevronDown, Copy, Minus,
-} from 'lucide-react';
+import { AlertTriangle, ChevronDown, Copy } from 'lucide-react';
 import Dialog from '../ui/Dialog';
 import { ProblemText } from '../ui/ProblemAlert';
 import { courseOfferingApi } from '../../api/courseOfferingApi';
@@ -15,72 +13,43 @@ import {
   controlClass, fieldLabelClass, primaryButtonClass, secondaryButtonClass, textLinkClass,
 } from '../ui/oxford';
 
-const SEASONS = Object.keys(SEASON_LABELS);
 const plural = (n, word, many = `${word}s`) => `${n} ${n === 1 ? word : many}`;
+// Clashes first (they need a look), then new copies, then the ones the copy skips.
+const ORDER = { conflict: 0, ready: 1, skipped: 2 };
 
-// Season as a segmented control: one choice, seasons with no earlier term are disabled.
-function SeasonPicker({ value, available, onChange }) {
-  return (
-    <fieldset>
-      <legend className={fieldLabelClass}>Season</legend>
-      <div className="mt-1 inline-flex rounded-sm border border-[#75818a]">
-        {SEASONS.map((s, i) => {
-          const on = s === value;
-          const enabled = available.has(s);
-          return (
-            <label
-              key={s}
-              className={`relative flex min-h-11 min-w-[5.5rem] items-center justify-center px-4 text-[15px] font-semibold transition-colors focus-within:z-10 focus-within:outline focus-within:outline-2 focus-within:outline-offset-1 focus-within:outline-indigo-600 ${
-                i > 0 ? 'border-l border-[#75818a]' : ''
-              } ${on ? 'bg-indigo-600 text-white' : enabled ? 'cursor-pointer bg-white text-ink hover:bg-indigo-50' : 'cursor-not-allowed bg-white text-muted/60'}`}
-            >
-              <input type="radio" name="copy-season" value={s} checked={on} disabled={!enabled} onChange={() => onChange(s)} className="sr-only" />
-              {SEASON_LABELS[s]}
-            </label>
-          );
-        })}
-      </div>
-    </fieldset>
-  );
-}
-
+// What the copy does with the offering, as plain text on the right of its row.
 function Outcome({ offering }) {
-  if (offering.outcome === 'skipped') {
-    return <span className="inline-flex items-center gap-1.5 text-sm text-muted"><Minus aria-hidden="true" className="h-4 w-4" />Already offered</span>;
-  }
+  if (offering.outcome === 'skipped') return <span className="shrink-0 text-sm text-muted">Already offered</span>;
   if (offering.outcome === 'conflict') {
-    return <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-maroon"><AlertTriangle aria-hidden="true" className="h-4 w-4" />{plural(offering.conflicts.length, 'clash', 'clashes')}</span>;
+    return <span className="shrink-0 text-sm font-semibold text-maroon">{plural(offering.conflicts.length, 'clash', 'clashes')}</span>;
   }
-  return <span className="inline-flex items-center gap-1.5 text-sm text-emerald-800"><Check aria-hidden="true" className="h-4 w-4" />Ready</span>;
+  return <span className="shrink-0 text-sm text-muted">Ready</span>;
 }
 
 function OfferingRow({ offering }) {
   const skipped = offering.outcome === 'skipped';
   const facts = [plural(offering.sectionCount, 'group'), offering.totalCapacity ? `${offering.totalCapacity} seats` : null].filter(Boolean).join(' · ');
   const head = (
-    <div className="flex items-start justify-between gap-4">
-      <div className="min-w-0">
-        <p className={`text-[15px] ${skipped ? 'text-muted' : 'text-ink'}`}>
-          <span className="font-semibold">{offering.courseCode}</span> {offering.courseName}
-        </p>
-        <p className="text-sm tabular-nums text-muted">{facts}</p>
-      </div>
-      <span className="flex shrink-0 items-center gap-2 pt-0.5">
-        <Outcome offering={offering} />
-        {offering.outcome === 'conflict' && <ChevronDown aria-hidden="true" className="h-4 w-4 text-muted transition-transform group-open:rotate-180" />}
+    <span className="flex items-center gap-3">
+      <span className={`min-w-0 flex-1 text-sm ${skipped ? 'text-muted' : 'text-ink'}`}>
+        <span className={`font-semibold ${skipped ? '' : 'text-indigo-600'}`}>{offering.courseCode}</span>
+        <span className="ml-2">{offering.courseName}</span>
+        <span className="block text-xs tabular-nums text-muted">{facts}</span>
       </span>
-    </div>
+      <Outcome offering={offering} />
+      {offering.outcome === 'conflict' && <ChevronDown aria-hidden="true" className="h-4 w-4 shrink-0 text-muted transition-transform group-open:rotate-180" />}
+    </span>
   );
 
-  if (offering.outcome !== 'conflict') return <li className="px-4 py-3">{head}</li>;
-  // Clashes are listed on demand so a long preview stays readable; they are fixed in the copied draft.
+  if (offering.outcome !== 'conflict') return <li className="px-4 py-2.5">{head}</li>;
+  // Clashes are listed on demand so a long preview stays short; they are fixed in the copied draft.
   return (
     <li>
       <details className="group">
-        <summary className="cursor-pointer list-none px-4 py-3 hover:bg-indigo-50 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-600 [&::-webkit-details-marker]:hidden">
+        <summary className="block cursor-pointer list-none px-4 py-2.5 hover:bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-600 [&::-webkit-details-marker]:hidden">
           {head}
         </summary>
-        <ul className="mx-4 mb-3 space-y-1.5 border-l-2 border-maroon/40 pl-3 text-sm text-ink">
+        <ul className="mx-4 mb-3 list-disc space-y-1 border-l-2 border-maroon/40 py-1 pl-7 pr-3 text-xs text-ink">
           {offering.conflicts.map((c, i) => <li key={`${c.type}-${c.section}-${i}`}>{c.message}</li>)}
         </ul>
       </details>
@@ -88,36 +57,19 @@ function OfferingRow({ offering }) {
   );
 }
 
-function Totals({ counts, targetName }) {
-  const toCopy = counts.ready + counts.conflicts;
-  const cells = [
-    { label: 'Will be copied', value: toCopy },
-    { label: 'Have a clash to fix', value: counts.conflicts, tone: counts.conflicts ? 'text-maroon' : '' },
-    { label: `Already in ${targetName}`, value: counts.skipped },
-  ];
-  return (
-    <dl role="status" className="grid grid-cols-3 divide-x divide-rule border border-rule">
-      {cells.map((c) => (
-        <div key={c.label} className="px-4 py-3">
-          <dt className="text-sm text-muted">{c.label}</dt>
-          <dd className={`mt-0.5 font-serif text-2xl font-semibold tabular-nums text-ink ${c.tone || ''}`}>{c.value}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
-
 export default function DuplicateOfferingsDialog({
   targetTerm, terms, onClose, onCompleted,
 }) {
-  // Earlier terms only, newest first.
+  // Earlier terms only, newest first; grouped by season with the target's season on top.
   const sources = useMemo(() => terms
     .filter((t) => t._id !== targetTerm._id && new Date(t.termStart) < new Date(targetTerm.termStart))
     .sort((a, b) => new Date(b.termStart) - new Date(a.termStart)), [targetTerm, terms]);
-  const seasonsWithTerms = useMemo(() => new Set(sources.map((t) => t.season)), [sources]);
-  const [season, setSeason] = useState(() => (seasonsWithTerms.has(targetTerm.season) ? targetTerm.season : sources[0]?.season || ''));
-  const years = sources.filter((t) => t.season === season);
-  const [sourceId, setSourceId] = useState(() => years[0]?._id || '');
+  const groups = useMemo(() => {
+    const seasons = [...new Set(sources.map((t) => t.season))]
+      .sort((a, b) => (b === targetTerm.season) - (a === targetTerm.season));
+    return seasons.map((s) => ({ season: s, terms: sources.filter((t) => t.season === s) }));
+  }, [sources, targetTerm.season]);
+  const [sourceId, setSourceId] = useState(() => groups[0]?.terms[0]?._id || '');
   const source = sources.find((t) => t._id === sourceId);
 
   const [preview, setPreview] = useState({ key: null, data: null, problem: null });
@@ -139,12 +91,7 @@ export default function DuplicateOfferingsDialog({
   const data = loading ? null : preview.data;
   const toCopy = data ? data.counts.ready + data.counts.conflicts : 0;
   const otherSeason = Boolean(source) && source.season !== targetTerm.season;
-
-  const pickSeason = (s) => {
-    setProblem(null);
-    setSeason(s);
-    setSourceId(sources.find((t) => t.season === s)?._id || '');
-  };
+  const rows = useMemo(() => [...(data?.offerings || [])].sort((a, b) => ORDER[a.outcome] - ORDER[b.outcome]), [data]);
 
   const copy = async () => {
     if (!toCopy || copying) return;
@@ -158,15 +105,27 @@ export default function DuplicateOfferingsDialog({
     }
   };
 
+  const summary = data && [
+    [toCopy, toCopy === 1 ? 'offering to copy' : 'offerings to copy'],
+    data.counts.conflicts ? [data.counts.conflicts, 'with clashes'] : null,
+    data.counts.skipped ? [data.counts.skipped, 'already offered'] : null,
+  ].filter(Boolean).map(([n, text], i) => (
+    <span key={text}>
+      {i > 0 && <span aria-hidden="true" className="mx-2 text-gray-300">·</span>}
+      <span className="font-semibold tabular-nums text-indigo-600">{n}</span> {text}
+    </span>
+  ));
+
   return (
     <Dialog
       open
-      size="xl"
+      size="lg"
+      appearance="record"
       busy={copying}
       onClose={onClose}
       onSubmit={copy}
       title={`Copy offerings into ${targetTerm.name}`}
-      description="Courses, staff, groups and classes are copied as drafts. Students, seats taken and requests stay behind."
+      description="Copies are saved as drafts with their staff and classes. Students and taken seats stay behind."
       footer={(
         <>
           <button type="button" onClick={onClose} disabled={copying} className={secondaryButtonClass}>Cancel</button>
@@ -177,50 +136,47 @@ export default function DuplicateOfferingsDialog({
         </>
       )}
     >
-      {problem && <div role="alert" className="text-maroon"><ProblemText problem={problem} /></div>}
+      {problem && <div role="alert" className="rounded-sm bg-red-50 px-3 py-2 text-sm text-maroon"><ProblemText problem={problem} /></div>}
 
       {!sources.length ? (
-        <p className="text-muted">There is no earlier term to copy from.</p>
+        <p className="text-sm text-muted">There is no earlier term to copy from.</p>
       ) : (
-        <div className="space-y-5">
-          <div className="flex flex-wrap items-end gap-x-6 gap-y-4">
-            <SeasonPicker value={season} available={seasonsWithTerms} onChange={pickSeason} />
-            <div className="w-56">
-              <label htmlFor="copy-year" className={fieldLabelClass}>Academic year</label>
-              <select id="copy-year" value={sourceId} onChange={(e) => { setProblem(null); setSourceId(e.target.value); }} className={`${controlClass()} mt-1`}>
-                {years.map((t) => <option key={t._id} value={t._id}>{t.academicYear}</option>)}
-              </select>
-            </div>
+        <div className="space-y-4">
+          <div>
+            <label htmlFor="copy-source" className={fieldLabelClass}>Copy from</label>
+            <select id="copy-source" value={sourceId} onChange={(e) => { setProblem(null); setSourceId(e.target.value); }} className={`${controlClass()} mt-1 sm:max-w-xs`}>
+              {groups.map((g) => (
+                <optgroup key={g.season} label={SEASON_LABELS[g.season]}>
+                  {g.terms.map((t) => <option key={t._id} value={t._id}>{t.name}</option>)}
+                </optgroup>
+              ))}
+            </select>
+            {otherSeason && (
+              <p className="mt-2 flex items-start gap-1.5 text-xs text-amber-800">
+                <AlertTriangle aria-hidden="true" className="mt-px h-3.5 w-3.5 shrink-0" />
+                {source.name} is a {SEASON_LABELS[source.season]} term: courses not taught in {SEASON_LABELS[targetTerm.season]} are copied but can&apos;t be published.
+              </p>
+            )}
           </div>
 
-          {otherSeason && (
-            <p className="flex gap-2 border-l-2 border-maroon bg-red-50 px-3 py-2.5 text-sm text-ink">
-              <AlertTriangle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-maroon" />
-              <span>
-                You are copying a {SEASON_LABELS[source.season]} term into a {SEASON_LABELS[targetTerm.season]} term.
-                Courses the catalogue doesn&apos;t teach in {SEASON_LABELS[targetTerm.season]} are copied but can&apos;t be published.
-              </span>
-            </p>
-          )}
-
-          {loading && <p role="status" className="py-6 text-center text-muted">Checking {source?.name}…</p>}
+          {loading && <p role="status" className="py-6 text-center text-sm text-muted">Checking {source?.name}…</p>}
           {!loading && preview.problem && (
-            <div role="alert" className="space-y-1 text-maroon">
+            <div role="alert" className="text-sm text-maroon">
               <ProblemText problem={preview.problem} />
               <button type="button" onClick={() => setAttempt((n) => n + 1)} className={textLinkClass}>Try again</button>
             </div>
           )}
           {data && (data.counts.total === 0 ? (
-            <p className="border border-dashed border-rule py-8 text-center text-muted">{data.sourceTerm.name} has no offerings to copy.</p>
+            <p className="rounded-sm border border-dashed border-gray-300 py-6 text-center text-sm text-muted">{data.sourceTerm.name} has no offerings to copy.</p>
           ) : (
-            <div className="space-y-3">
-              <Totals counts={data.counts} targetName={targetTerm.name} />
-              {data.counts.conflicts > 0 && (
-                <p className="text-sm text-muted">Clashes are copied as they are. Open a course to see them; fix them in the draft before publishing.</p>
-              )}
-              <ul className="max-h-80 divide-y divide-rule overflow-y-auto border border-rule" aria-label={`Offerings of ${data.sourceTerm.name}`}>
-                {data.offerings.map((o) => <OfferingRow key={o.sourceOfferingId} offering={o} />)}
+            <div className="space-y-2">
+              <p role="status" className="text-sm text-ink">{summary}</p>
+              <ul className="max-h-72 divide-y divide-gray-100 overflow-y-auto rounded-sm border border-gray-200 border-l-2 border-l-indigo-600" aria-label={`Offerings of ${data.sourceTerm.name}`}>
+                {rows.map((o) => <OfferingRow key={o.sourceOfferingId} offering={o} />)}
               </ul>
+              {data.counts.conflicts > 0 && (
+                <p className="text-xs text-muted">Offerings with clashes are still copied. Open one to see its clashes, and fix them in the draft before publishing.</p>
+              )}
             </div>
           ))}
         </div>
