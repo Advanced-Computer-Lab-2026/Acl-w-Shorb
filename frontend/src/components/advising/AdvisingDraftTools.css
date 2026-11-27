@@ -1,0 +1,17 @@
+.advising-slot-expansion {
+  display: grid;
+  grid-template-rows: 0fr;
+}
+
+.advising-slot-expansion[data-expanded='true'] {
+  grid-template-rows: 1fr;
+}
+
+.advising-slot-expansion-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .advising-slot-expansion { transition: grid-template-rows 220ms ease; }
+}

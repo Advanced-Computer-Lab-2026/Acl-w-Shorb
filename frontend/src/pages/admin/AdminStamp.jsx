@@ -106,8 +106,6 @@ export default function AdminStamp({ title = 'Administrator', inline = false }) 
   return (
     <section className={inline ? 'admin-stamp admin-stamp-inline' : 'admin-stamp'} aria-label="Staff identity">
       <div ref={paper} className="admin-stamp-paper" aria-live="polite">
-        {/* A quiet call to action on the blank paper until the stamp prints the name (dashboards only). */}
-        {!inline && impression === 0 && <p className="admin-stamp-hint">Press the stamp to sign</p>}
         <div key={impression} className="admin-stamp-ink" data-printed={impression > 0}>
           {inline ? <strong className="admin-stamp-role">{title}</strong> : <h2>{title}</h2>}
           <div className="admin-stamp-details">
@@ -118,6 +116,7 @@ export default function AdminStamp({ title = 'Administrator', inline = false }) 
       </div>
       <button type="button" className="admin-stamp-button" onClick={() => play.current?.()} aria-label="Stamp your name and email">
         <span className="admin-stamp-pivot" ref={pivot} aria-hidden="true" />
+        {!inline && <span className="admin-stamp-hint">Press the stamp to sign</span>}
       </button>
       <canvas className="admin-stamp-art" ref={canvas} aria-hidden="true" />
     </section>

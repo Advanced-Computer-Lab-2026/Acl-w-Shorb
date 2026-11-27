@@ -1,8 +1,8 @@
 // The schedule builder of a student's Schedule tab (editing mode), in four steps with a step bar (Back / Next, any
 // step can be opened; editing starts on Mandatory courses; the step is in the URL):
 //   1 Mandatory courses  failed and unattended courses, lowest semester first; ticked and added together (Req 61, 63),
-//                        Request removal for one (Req 64)
-//   2 Other courses      the courses already added (Remove, Req 72), then the other eligible courses (Add, Req 70-71)
+//                        Request removal after adding one (Req 64)
+//   2 Courses            the courses already added (Remove, Req 72), then eligible courses (Add, Req 70-71)
 //   3 Slots              every course with its slots; opening one shows its lecture / tutorial / lab slot tables inline
 //                        (components/slots/CourseSlots.jsx, Req 75-78), one course at a time
 //   4 Review             the draft's courses and slots, then the page's review part (validation, Mark ready; Req 79-80)
@@ -29,10 +29,11 @@ import { sectionLabel } from '../../utils/slotChanges';
 import errorMessage, { toProblem } from '../../utils/errorMessage';
 import '../ui/RecordTable.css';
 import '../ui/DataCard.css';
+import './AdvisingDraftTools.css';
 
 const COMPONENTS = [['lecture', 'Lecture'], ['tutorial', 'Tutorial'], ['lab', 'Lab']];
 const STEPS = [
-  { n: 1, label: 'Mandatory courses' }, { n: 2, label: 'Other courses' }, { n: 3, label: 'Slots' }, { n: 4, label: 'Review' },
+  { n: 1, label: 'Mandatory courses' }, { n: 2, label: 'Courses' }, { n: 3, label: 'Slots' }, { n: 4, label: 'Review' },
 ];
 
 // The four steps like the Coordinator's Requests tabs (pages/coordinator/CoordinatorRequestsPage.jsx): sharing the
@@ -100,6 +101,28 @@ function SlotSummary({ item }) {
 function TableCard({ label, children }) {
   return (
     <div className="data-card record-table-surface relative overflow-x-auto !p-0" role="region" aria-label={label} tabIndex={0}>{children}</div>
+  );
+}
+
+// Keep the closing content mounted until the shared 220ms slide finishes; unopened courses
+// still load their slot options only when expanded.
+function SlotDetails({ open, id, children }) {
+  const [retained, setRetained] = useState(open);
+  if (open && !retained) setRetained(true);
+
+  useEffect(() => {
+    if (open) return undefined;
+    const delay = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 220;
+    const timer = setTimeout(() => setRetained(false), delay);
+    return () => clearTimeout(timer);
+  }, [open]);
+
+  return (
+    <div id={id} className="advising-slot-expansion" data-expanded={open} inert={!open}>
+      <div className="advising-slot-expansion-inner">
+        {(open || retained) && <div className="px-2 pb-5 pt-1">{children}</div>}
+      </div>
+    </div>
   );
 }
 
@@ -216,11 +239,15 @@ export default function AdvisingDraftTools({
   const budget = creditBudget(mandatory.credit, chosenHours);
   const removalLink = (course) => (course.pendingRemoval
     ? <span className="text-sm text-muted">Removal pending</span>
-    : canRequestRemoval && <button type="button" className={rowLink} onClick={() => { setMessage({ success: '', error: '' }); setRemovalCourse(course); }}>Request removal<span className="sr-only"> of {course.code}</span></button>);
+    : canRequestRemoval && course.inDraft && <button type="button" className={rowLink} onClick={() => { setMessage({ success: '', error: '' }); setRemovalCourse(course); }}>Request removal<span className="sr-only"> of {course.code}</span></button>);
 
   const actionsGap = 'inline-flex flex-wrap justify-end gap-x-4';
   const slotsComplete = (item) => (item.requiredComponents || []).every((type) => item.sections?.[type]);
   const optionalItems = items.filter((item) => !item.isMandatory);
+  // The eligible list refreshes after the schedule. Hide saved courses immediately so their old
+  // catalogue labels cannot linger beside their new Regular rows while that request finishes.
+  const addedCodes = new Set(items.map((item) => item.courseCode));
+  const availableCourses = eligible.courses.filter((course) => !addedCodes.has(course.code));
   const withSlots = items.filter(slotsComplete).length;
   // A step is done when there is nothing left to do in it.
   const done = {
@@ -332,10 +359,10 @@ export default function AdvisingDraftTools({
         )}
 
         {current === 2 && (
-          <RecordWideRow label="Other courses">
+          <RecordWideRow label="Courses">
             {!done[1] && (
               <p className="text-ink">
-                Add the mandatory {mandatory.mustSelectBeforeOtherCourses.join(', ')} first, or request {mandatory.mustSelectBeforeOtherCourses.length === 1 ? 'its' : 'their'} removal.{' '}
+                Add the mandatory {mandatory.mustSelectBeforeOtherCourses.join(', ')} first.{' '}
                 <button type="button" className={rowLink} onClick={() => go(1)}>Mandatory courses</button>
               </p>
             )}
@@ -345,12 +372,12 @@ export default function AdvisingDraftTools({
                 {canEdit && onCreateDraft && <Button onClick={onCreateDraft}>Open the draft</Button>}
               </div>
             ) : (
-              <TableCard label="Other courses">
+              <TableCard label="Courses">
                 <table className="record-table min-w-[40rem]">
                   <caption className="sr-only">Courses added to the draft, then the other courses the student is eligible for</caption>
                   <thead>
                     <tr>
-                      <th scope="col">Other courses</th>
+                      <th scope="col">Courses</th>
                       <th scope="col" className="!text-center">Hours</th>
                       <th scope="col"><span className="sr-only">Actions</span></th>
                     </tr>
@@ -363,7 +390,7 @@ export default function AdvisingDraftTools({
                         <td className="data-end whitespace-nowrap !align-middle">{item.source === 'eligible' && canEdit && removeButton(item)}</td>
                       </tr>
                     ))}
-                    {member && eligible.courses.map((course) => (
+                    {member && availableCourses.map((course) => (
                       <tr key={`e-${course.id}`}>
                         {courseCell(course.code, course.name, [
                           <span key="t" className="capitalize">{course.courseType}</span>, ` · Semester ${course.recommendedSemester}`,
@@ -377,11 +404,11 @@ export default function AdvisingDraftTools({
                         </td>
                       </tr>
                     ))}
-                    {member && eligible.loading && <tr><td colSpan={3} className="text-muted">Checking which other courses are eligible…</td></tr>}
+                    {member && eligible.loading && <tr><td colSpan={3} className="text-muted">Checking eligible courses…</td></tr>}
                     {member && eligible.error && <tr><td colSpan={3} className="font-semibold text-maroon">{eligible.error}</td></tr>}
-                    {!member && <tr><td colSpan={3} className="text-muted">The other eligible courses are listed only for users in the advising system.</td></tr>}
-                    {member && !eligible.loading && !eligible.error && !eligible.courses.length && !optionalItems.length && (
-                      <tr><td colSpan={3} className="text-muted">No other course is eligible this term.</td></tr>
+                    {!member && <tr><td colSpan={3} className="text-muted">Eligible courses are listed only for users in the advising system.</td></tr>}
+                    {member && !eligible.loading && !eligible.error && !availableCourses.length && !optionalItems.length && (
+                      <tr><td colSpan={3} className="text-muted">No eligible courses this term.</td></tr>
                     )}
                   </tbody>
                 </table>
@@ -404,10 +431,11 @@ export default function AdvisingDraftTools({
                         <button
                           type="button"
                           aria-expanded={isOpen}
+                          aria-controls={`course-slots-${item.id}`}
                           onClick={() => setOpenItem(isOpen ? null : item.id)}
                           className="flex w-full items-center gap-3 px-2 py-3 text-left hover:bg-indigo-50 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-600"
                         >
-                          <ChevronRight aria-hidden="true" className={`h-4 w-4 shrink-0 text-muted transition-transform ${isOpen ? 'rotate-90' : ''}`} />
+                          <ChevronRight aria-hidden="true" className={`h-4 w-4 shrink-0 text-muted motion-safe:transition-transform motion-safe:duration-[220ms] ${isOpen ? 'rotate-90' : ''}`} />
                           <span className="min-w-0 flex-1">
                             <span className="font-semibold text-ink">{item.courseCode}</span> <span className="text-ink">{item.courseName}</span>
                           </span>
@@ -416,13 +444,11 @@ export default function AdvisingDraftTools({
                             ? <Check aria-label="All slots assigned" className="h-4 w-4 shrink-0 text-indigo-600" />
                             : <span className="w-4 shrink-0" aria-hidden="true" />}
                         </button>
-                        {isOpen && (
-                          <div className="px-2 pb-5 pt-1">
+                        <SlotDetails open={isOpen} id={`course-slots-${item.id}`}>
                             {isDraft && member
                               ? <CourseSlots key={item.id} scheduleId={scheduleId} item={item} onChanged={() => { setAdvanceFrom(item.id); changed(''); }} />
                               : <p className="text-muted">Slots can be chosen only in an open draft.</p>}
-                          </div>
-                        )}
+                        </SlotDetails>
                       </li>
                     );
                   })}

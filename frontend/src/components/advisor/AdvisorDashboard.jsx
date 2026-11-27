@@ -103,6 +103,7 @@ function AssignedStudents({ advisorId }) {
         <p className="record-muted">No advising students are assigned to you.</p>
       ) : (
         <CaseFiles
+          animated
           files={files}
           label="Student case files"
           emptyMessage="No students require this action."

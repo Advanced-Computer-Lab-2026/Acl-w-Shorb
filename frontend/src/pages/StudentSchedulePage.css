@@ -7,7 +7,6 @@ main:has(> .student-schedule-view) {
   padding-inline: 0.5rem;
 }
 
-.student-schedule-view .record-title,
 .student-schedule-view .record-toolbar {
   margin-inline-start: 1rem;
 }
