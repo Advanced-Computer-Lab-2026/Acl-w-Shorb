@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CalendarDays, ChevronRight, Send } from 'lucide-react';
 import { swapApi } from '../api/swapApi';
+import ScheduleComparisonModal from '../components/ScheduleComparisonModal';
 import ScheduleGrid from '../components/ScheduleGrid';
 import Alert from '../components/ui/Alert';
 import Button from '../components/ui/Button';
@@ -39,6 +40,7 @@ function ScheduleOption({ schedule, active, onPreview }) {
 export default function SwapDestinationsPage() {
   const [result, setResult] = useState({ data: null, loading: true, error: '' });
   const [previewKey, setPreviewKey] = useState(null);
+  const [comparisonOpen, setComparisonOpen] = useState(false);
   const [confirmation, setConfirmation] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
@@ -68,6 +70,12 @@ export default function SwapDestinationsPage() {
         })),
       },
     }));
+  }
+
+  function openConfirmation(group, requestId) {
+    setComparisonOpen(false);
+    setSubmitError('');
+    setConfirmation({ group, requestId });
   }
 
   async function confirmRequest() {
@@ -193,15 +201,15 @@ export default function SwapDestinationsPage() {
               {preview.events.length ? (
                 <ScheduleGrid key={destination ? placeKey(destination) : 'current'} events={preview.events} fitToWidth compact />
               ) : <p className="swap-preview-empty" role="status">No classes are scheduled.</p>}
-              {destination && (openRequestId || !deadlinePassed) && (
+              {destination && (
                 <div className="swap-request-action">
                   {openRequestId && <p className="mr-auto" role="status">Swap requested</p>}
-                  <Button variant={openRequestId ? 'secondary' : 'primary'} onClick={() => {
-                    setSubmitError('');
-                    setConfirmation({ group: destination, requestId: openRequestId });
-                  }}>
-                    {openRequestId ? 'Revoke request' : 'Request swap'}
-                  </Button>
+                  <Button variant="secondary" onClick={() => setComparisonOpen(true)}>Compare schedules</Button>
+                  {(openRequestId || !deadlinePassed) && (
+                    <Button variant={openRequestId ? 'secondary' : 'primary'} onClick={() => openConfirmation(destination, openRequestId)}>
+                      {openRequestId ? 'Revoke request' : 'Request swap'}
+                    </Button>
+                  )}
                 </div>
               )}
             </section>
@@ -210,6 +218,16 @@ export default function SwapDestinationsPage() {
         </>
       )}
       </div>
+
+      <ScheduleComparisonModal
+        isOpen={comparisonOpen}
+        onClose={() => setComparisonOpen(false)}
+        onCancel={() => setComparisonOpen(false)}
+        currentEvents={current?.events}
+        targetGroup={destination && { ...destination, label: placeName(destination) }}
+        onRequestSwap={() => openConfirmation(destination)}
+        requestDisabled={deadlinePassed || Boolean(openRequestId)}
+      />
 
       <Dialog
         open={Boolean(confirmation)}

@@ -3,6 +3,7 @@ import ExtraHoursRequest from '../models/ExtraHoursRequest.js';
 import FinancialRecord from '../models/FinancialRecord.js';
 import GraduationPlan from '../models/GraduationPlan.js';
 import Schedule from '../models/Schedule.js';
+import SwapRequest from '../models/SwapRequest.js';
 import { Student, Staff } from '../models/User.js';
 import * as E from '../constants/index.js';
 
@@ -40,7 +41,7 @@ export const notificationPolicies = Object.freeze({
 });
 
 // Resolve legacy destinations and omit links to drafts the recipient cannot open.
-export async function resolveNotificationLinks(notifications) {
+export async function resolveNotificationLinks(notifications, { user, activeTermId, accessibleSlotChangeIds } = {}) {
   const financialIds = notifications.filter((n) => financialRequestEvents.includes(n.type) && n.entity?.kind === 'FinancialRecord').map((n) => n.entity.id);
   const records = financialIds.length ? await FinancialRecord.find({ _id: { $in: financialIds } }).select('extraHoursRequest').lean() : [];
   const requestFor = new Map(records.map((record) => [String(record._id), record.extraHoursRequest]));
@@ -50,27 +51,45 @@ export async function resolveNotificationLinks(notifications) {
   const scheduleNotice = (n) => n.link && n.entity?.kind === 'Schedule'
     && ['schedule_ready_for_review', 'schedule_processed'].includes(n.type);
   const planSubmission = (n) => n.link && n.entity?.kind === 'GraduationPlan' && n.type === 'graduation_plan_submitted';
+  const swapOpened = (n) => n.type === E.NOTIFICATION_TYPES.SWAP_OPENED;
   const scheduleIds = notifications.filter(scheduleNotice).map((n) => n.entity.id);
   const planIds = notifications.filter(planSubmission).map((n) => n.entity.id);
-  const [schedules, plans] = await Promise.all([
-    scheduleIds.length ? Schedule.find({ _id: { $in: scheduleIds },
+  const swapIds = notifications.filter((n) => swapOpened(n) && n.link && n.entity?.kind === 'SwapRequest' && n.entity.id)
+    .map((n) => n.entity.id);
+  const [schedules, plans, openSwaps] = await Promise.all([
+    scheduleIds.length && activeTermId !== null ? Schedule.find({ _id: { $in: scheduleIds },
       state: { $in: [E.SCHEDULE_STATES.READY_FOR_REVIEW, E.SCHEDULE_STATES.PROCESSED] },
       'items.0': { $exists: true },
+      ...(activeTermId ? { term: activeTermId } : {}),
     }).select('_id').lean() : [],
     planIds.length ? GraduationPlan.find({ _id: { $in: planIds },
       status: { $in: [E.GRADUATION_PLAN_STATUS.SUBMITTED, E.GRADUATION_PLAN_STATUS.ACCEPTED] },
     }).select('_id').lean() : [],
+    swapIds.length && user?._id ? SwapRequest.find({
+      _id: { $in: swapIds },
+      requester: user._id,
+      status: E.SWAP_STATUS.OPEN,
+      expiresAt: { $gt: new Date() },
+    }).select('_id').lean() : [],
   ]);
   const visibleScheduleIds = new Set(schedules.map((schedule) => String(schedule._id)));
   const visiblePlanIds = new Set(plans.map((plan) => String(plan._id)));
+  const openSwapIds = new Set(openSwaps.map((request) => String(request._id)));
   return notifications.map((notification) => {
     const { type, entity, link } = notification;
     if (type === 'schedule_reopened'
+      || (accessibleSlotChangeIds && entity?.id && ['slot_change_submitted', 'slot_change_withdrawn'].includes(type)
+        && !accessibleSlotChangeIds.has(String(entity.id)))
+      || (type === 'extra_hours_decided' && user?.role === E.ROLES.ADVISOR && !user.advising?.isMember)
       || (scheduleNotice(notification) && !visibleScheduleIds.has(String(entity.id)))
       || (planSubmission(notification) && !visiblePlanIds.has(String(entity.id)))) {
       return { ...notification, link: null };
     }
-    if (link && (['swap_opened', 'slot_change_decided'].includes(type) || (type === 'exit_exam_requested' && entity?.kind === 'ExitExamRequest'))) {
+    if (swapOpened(notification)) {
+      const visible = link && entity?.kind === 'SwapRequest' && openSwapIds.has(String(entity.id));
+      return { ...notification, link: visible ? notificationPolicies[type].link(notification) : null };
+    }
+    if (link && (type === 'slot_change_decided' || (type === 'exit_exam_requested' && entity?.kind === 'ExitExamRequest'))) {
       return { ...notification, link: notificationPolicies[type].link(notification) };
     }
     if (notification.type === 'extra_hours_decided' && notification.entity?.kind === 'ExtraHoursRequest') {
