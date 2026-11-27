@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import mongoose from 'mongoose';
-import { Notification, SlotChangeRequest, FinancialRecord, ExtraHoursRequest, Schedule, GraduationPlan, ExitExamRequest, MandatoryCourseRemovalRequest } from '../models/index.js';
+import { AcademicTerm, Notification, SlotChangeRequest, FinancialRecord, ExtraHoursRequest, Schedule, GraduationPlan, ExitExamRequest, MandatoryCourseRemovalRequest } from '../models/index.js';
 import { listMyNotifications, getUnreadCount, markNotificationRead, markNotificationUnread, markAllNotificationsRead } from './notificationController.js';
 
 const id = () => new mongoose.Types.ObjectId();
@@ -133,6 +133,71 @@ test('after the advising deadline only the student review badge clears', async (
   assert.equal(res.body.notifications[0].link, review.link);
   await listMyNotifications({ ...req, query: { actionRequiredOnly: 'true' } }, res);
   assert.deepEqual(res.body.notifications.map((n) => n.id), [slotChange._id]);
+});
+
+test('historical notification links and badges reflect current recipient access', async (t) => {
+  const termId = id();
+  const cases = [
+    { type: 'slot_change_submitted', kind: 'SlotChangeRequest', path: '/slot-change-requests', role: 'advisor', action: true },
+    { type: 'slot_change_withdrawn', kind: 'SlotChangeRequest', path: '/slot-change-requests', role: 'advisor' },
+    { type: 'extra_hours_decided', kind: 'ExtraHoursRequest', path: '/extra-hours', role: 'advisor' },
+    { type: 'schedule_ready_for_review', kind: 'Schedule', path: '/student/schedule', role: 'student', action: true },
+    { type: 'schedule_processed', kind: 'Schedule', path: '/student/schedule', role: 'student' },
+  ];
+  for (const { type, kind, path, role, action = false } of cases) {
+    await t.test(type, async (sub) => {
+      const entity = { kind, id: id() };
+      const link = kind === 'Schedule' ? path : `${path}/${entity.id}`;
+      const notice = note({ type, entity, link });
+      const user = { _id: owner, role, advising: { isMember: true } };
+      let stale = false;
+      mockLatest(sub, [notice]);
+      sub.mock.method(Notification, 'find', () => query([notice]));
+      sub.mock.method(Notification, 'countDocuments', async () => Number(!notice.readAt));
+      sub.mock.method(Notification, 'findOneAndUpdate', (filter, update) => {
+        notice.readAt = update.$set.readAt;
+        return query(notice);
+      });
+      if (kind === 'SlotChangeRequest') {
+        sub.mock.method(SlotChangeRequest, 'find', (filter) => {
+          if (filter.status) return query([{ _id: entity.id }]);
+          return { ...query([{ _id: entity.id, student: stale ? null : { _id: id() } }]),
+            populate(options) {
+              assert.deepEqual(options.match, { studentType: 'advising', $and: [{ assignedAdvisor: owner }] });
+              return this;
+            },
+          };
+        });
+      } else if (kind === 'ExtraHoursRequest') {
+        sub.mock.method(ExtraHoursRequest, 'find', () => query([{ _id: entity.id }]));
+      } else {
+        sub.mock.method(AcademicTerm, 'findOne', () => Promise.resolve({ _id: termId }));
+        sub.mock.method(Schedule, 'find', (filter) => {
+          assert.equal(filter.term, user.workflow?.term ?? termId);
+          return query(filter.term === termId ? [{ _id: entity.id, term: openTerm }] : []);
+        });
+      }
+
+      const req = { user, query: {}, params: { id: String(notice._id) } };
+      const res = response();
+      for (stale of [false, true]) {
+        user.advising.isMember = !stale;
+        user.workflow = stale ? { term: id() } : undefined;
+        const expectedLink = stale ? null : link;
+        const expectedAction = !stale && action;
+        await listMyNotifications(req, res);
+        assert.equal(res.body.notifications[0].link, expectedLink);
+        assert.equal(res.body.notifications[0].actionRequired, expectedAction);
+        await listMyNotifications({ ...req, query: { actionRequiredOnly: 'true' } }, res);
+        assert.deepEqual(res.body.notifications.map((item) => item.id), expectedAction ? [notice._id] : []);
+        for (const update of [markNotificationRead, markNotificationUnread]) {
+          await update(req, res);
+          assert.equal(res.body.link, expectedLink);
+          assert.equal(res.body.actionRequired, expectedAction);
+        }
+      }
+    });
+  }
 });
 
 test('search is literal, case insensitive, recipient-scoped and combined with unread/cursor filters', async (t) => {

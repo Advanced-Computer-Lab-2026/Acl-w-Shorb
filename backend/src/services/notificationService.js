@@ -40,7 +40,7 @@ export const notificationPolicies = Object.freeze({
 });
 
 // Resolve legacy destinations and omit links to drafts the recipient cannot open.
-export async function resolveNotificationLinks(notifications) {
+export async function resolveNotificationLinks(notifications, { user, activeTermId, accessibleSlotChangeIds } = {}) {
   const financialIds = notifications.filter((n) => financialRequestEvents.includes(n.type) && n.entity?.kind === 'FinancialRecord').map((n) => n.entity.id);
   const records = financialIds.length ? await FinancialRecord.find({ _id: { $in: financialIds } }).select('extraHoursRequest').lean() : [];
   const requestFor = new Map(records.map((record) => [String(record._id), record.extraHoursRequest]));
@@ -53,9 +53,10 @@ export async function resolveNotificationLinks(notifications) {
   const scheduleIds = notifications.filter(scheduleNotice).map((n) => n.entity.id);
   const planIds = notifications.filter(planSubmission).map((n) => n.entity.id);
   const [schedules, plans] = await Promise.all([
-    scheduleIds.length ? Schedule.find({ _id: { $in: scheduleIds },
+    scheduleIds.length && activeTermId !== null ? Schedule.find({ _id: { $in: scheduleIds },
       state: { $in: [E.SCHEDULE_STATES.READY_FOR_REVIEW, E.SCHEDULE_STATES.PROCESSED] },
       'items.0': { $exists: true },
+      ...(activeTermId ? { term: activeTermId } : {}),
     }).select('_id').lean() : [],
     planIds.length ? GraduationPlan.find({ _id: { $in: planIds },
       status: { $in: [E.GRADUATION_PLAN_STATUS.SUBMITTED, E.GRADUATION_PLAN_STATUS.ACCEPTED] },
@@ -66,6 +67,9 @@ export async function resolveNotificationLinks(notifications) {
   return notifications.map((notification) => {
     const { type, entity, link } = notification;
     if (type === 'schedule_reopened'
+      || (accessibleSlotChangeIds && entity?.id && ['slot_change_submitted', 'slot_change_withdrawn'].includes(type)
+        && !accessibleSlotChangeIds.has(String(entity.id)))
+      || (type === 'extra_hours_decided' && user?.role === E.ROLES.ADVISOR && !user.advising?.isMember)
       || (scheduleNotice(notification) && !visibleScheduleIds.has(String(entity.id)))
       || (planSubmission(notification) && !visiblePlanIds.has(String(entity.id)))) {
       return { ...notification, link: null };
