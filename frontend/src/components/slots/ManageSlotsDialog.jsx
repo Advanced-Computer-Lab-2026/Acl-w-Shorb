@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import Alert from '../ui/Alert';
-import Button from '../ui/Button';
+import Button from '../ui/OxfordButton';
 import Dialog from '../ui/Dialog';
 import SlotOptionsTable from './SlotOptionsTable';
 import { scheduleApi } from '../../api/scheduleApi';
@@ -57,6 +57,7 @@ export default function ManageSlotsDialog({ scheduleId, item, onClose, onChanged
     <Dialog
       open
       size="2xl"
+      appearance="record"
       title={`Manage slots: ${item.courseCode}`}
       description={item.courseName || undefined}
       busy={Boolean(busy)}
@@ -83,15 +84,15 @@ export default function ManageSlotsDialog({ scheduleId, item, onClose, onChanged
             return (
               <section key={component.type} aria-labelledby={`slots-${component.type}`} className="space-y-3">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <h3 id={`slots-${component.type}`} className="font-semibold text-ink">{name}</h3>
+                  <h3 id={`slots-${component.type}`} className="font-serif text-xl font-semibold text-ink">{name}</h3>
                   <p className={`text-sm ${component.assigned ? 'text-muted' : 'font-semibold text-maroon'}`}>
                     {component.assigned ? 'Assigned' : 'Not assigned yet'}
                     {component.requiredMeetings ? ` · ${component.requiredMeetings} meeting${component.requiredMeetings === 1 ? '' : 's'} a week` : ''}
                   </p>
                 </div>
                 {!component.assigned && !component.alternatives.length ? (
-                  <p className="border-y border-rule px-4 py-6 text-center text-sm text-muted">
-                    This course&apos;s offering has no {name.toLowerCase()} slots.
+                  <p className="border-t-2 border-indigo-600 border-b border-b-rule py-4 text-sm text-muted">
+                    No {name.toLowerCase()} slots are offered.
                   </p>
                 ) : (
                   <SlotOptionsTable

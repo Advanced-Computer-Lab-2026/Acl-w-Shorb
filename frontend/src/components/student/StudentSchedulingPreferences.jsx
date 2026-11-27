@@ -66,7 +66,7 @@ export default function StudentSchedulingPreferences({ studentId }) {
                 </ol>
               ) : (
                 <p role="status" className="text-muted">{data?.term
-                  ? 'No preferences submitted for this term. The schedule can still be built from the academic and scheduling rules.'
+                  ? 'No preferences submitted for this term.'
                   : 'Preferences will appear here when a scheduling term is available.'}</p>
               )}
             </RecordRow>

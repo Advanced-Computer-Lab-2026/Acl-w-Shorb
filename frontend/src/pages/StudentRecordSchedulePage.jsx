@@ -1,6 +1,9 @@
+// A student's Schedule tab (Req 58-82), laid out like the admin record pages: one toolbar row on the canvas (view
+// switch on the left; group, version and the actions that move the schedule on, on the right), then each view on
+// white sheets. "Edit courses and slots" in the toolbar opens the Courses view while the draft can be edited.
 import { useEffect, useState } from 'react';
 import { useOutletContext, useSearchParams } from 'react-router-dom';
-import { CheckCircle2, Eye, Loader2, Plus, RotateCcw, RotateCw } from 'lucide-react';
+import { CheckCircle2, Eye, Loader2, Pencil, Plus, RotateCcw, RotateCw } from 'lucide-react';
 import { scheduleApi } from '../api/scheduleApi';
 import ScheduleGrid from '../components/ScheduleGrid';
 import errorMessage, { errorDetails } from '../utils/errorMessage';
@@ -18,10 +21,11 @@ import useAuth from '../context/useAuth';
 import { ROLES } from '../constants/roles';
 import { STUDENT_TYPES } from '../constants/student';
 import StudentPendingSlotChanges from '../components/student/StudentPendingSlotChanges';
+import '../components/ui/DataCard.css';
 
 const STATE_LABELS = {
   draft: 'Draft',
-  ready_for_review: 'Ready for Student Review',
+  ready_for_review: 'Ready for student review',
   processed: 'Processed',
 };
 
@@ -156,7 +160,7 @@ export default function StudentRecordSchedulePage() {
   const showCourses = canBuildAdvisingSchedule && !error && (schedule ? ['draft', 'ready_for_review'].includes(schedule.state) : !loading || attempt > 0);
   const views = [
     { value: 'timetable', label: 'Timetable' },
-    ...(showCourses ? [{ value: 'courses', label: 'Courses' }] : []),
+    ...(showCourses ? [{ value: 'courses', label: 'Courses and slots' }] : []),
     ...(canViewSchedulingPreferences ? [{ value: 'requests', label: 'Requests' }] : []),
   ];
   const view = views.some((option) => option.value === params.get('view')) ? params.get('view') : 'timetable';
@@ -165,6 +169,8 @@ export default function StudentRecordSchedulePage() {
     if (value === 'timetable') next.delete('view'); else next.set('view', value);
     return next;
   }, { replace: true });
+  // Users could not find where to edit: the toolbar offers it while the draft (new or reopened) can be changed.
+  const canEditCourses = showCourses && canBuildAdvisingSchedule && canWork && schedule?.state === 'draft' && view !== 'courses';
 
   return (
     <section aria-label={`${student.fullName}'s schedule`} className="min-w-0 space-y-6">
@@ -193,6 +199,9 @@ export default function StudentRecordSchedulePage() {
             </div>
           )}
           <div className="flex flex-wrap gap-3">
+            {canEditCourses && (
+              <Button variant="secondary" icon={Pencil} onClick={() => setView('courses')}>Edit courses and slots</Button>
+            )}
             {canBuildAdvisingSchedule && canWork && !hasDraft && !schedule && (
               <Button icon={Plus} disabled={loading || action.loading} onClick={openDraft}>{action.loading ? 'Creating…' : 'Create draft'}</Button>
             )}
@@ -211,16 +220,16 @@ export default function StudentRecordSchedulePage() {
 
 
       {view === 'timetable' && (loading ? (
-        <p role="status" className="flex items-center gap-2 py-10 text-muted"><Loader2 aria-hidden="true" className="h-5 w-5 animate-spin" />Loading schedule…</p>
+        <p role="status" className="data-card flex items-center gap-2 py-10 text-muted sm:px-6"><Loader2 aria-hidden="true" className="h-5 w-5 animate-spin" />Loading schedule…</p>
       ) : error ? (
-        <p role="alert" className="flex flex-wrap items-center gap-x-4 border-y border-rule py-4 font-semibold text-maroon">
+        <p role="alert" className="data-card flex flex-wrap items-center gap-x-4 font-semibold text-maroon sm:px-6">
           {error}
           <button type="button" onClick={() => { setResult((previous) => ({ ...previous, loading: true, error: '' })); setAttempt((value) => value + 1); }} className={textLinkClass}>Try again</button>
         </p>
       ) : !schedule ? (
-        <p role="status" className="border-y border-rule py-4 text-muted">No schedule recorded for the active term yet.{showCourses ? ' Add courses in the Courses view to start a draft.' : ''}</p>
+        <p role="status" className="data-card text-muted sm:p-6">No schedule for the active term yet.{showCourses ? ' Add courses in Courses and slots to start a draft.' : ''}</p>
       ) : (
-        <div className="overflow-x-auto border-x border-b border-rule bg-white"><ScheduleGrid events={schedule.events || []} /></div>
+        <div className="overflow-x-auto bg-white" role="region" aria-label={`${student.fullName}'s timetable`} tabIndex={0}><ScheduleGrid events={schedule.events || []} /></div>
       ))}
 
       {view === 'courses' && showCourses && (
@@ -237,6 +246,7 @@ export default function StudentRecordSchedulePage() {
 
       {view === 'requests' && canViewSchedulingPreferences && (
         <div className="space-y-10">
+          {/* Both bring their own heading and record sheets (not edited here). */}
           <StudentSchedulingPreferences key={student._id} studentId={student._id} />
           {canViewSlotChanges && <StudentPendingSlotChanges key={`slot-changes-${student._id}`} studentId={student._id} />}
         </div>
@@ -252,7 +262,7 @@ export default function StudentRecordSchedulePage() {
         onCancel={() => setReadyDialog(CLOSED_DIALOG)}
         onConfirm={markReady}
       >
-        {student.fullName} will get read-only access to this completed schedule and can submit pre-processing slot-change requests. The server re-validates the schedule before changing its status.
+        {student.fullName} will get read-only access to this completed schedule and can submit pre-processing slot-change requests.
       </ConfirmDialog>
       <ConfirmDialog
         open={processDialog.open}
@@ -269,6 +279,7 @@ export default function StudentRecordSchedulePage() {
       </ConfirmDialog>
       <Dialog
         open={reopen.open}
+        appearance="record"
         title="Reopen processed schedule"
         description={`Return ${student.fullName}'s schedule to Draft.`}
         size="md"
@@ -282,7 +293,7 @@ export default function StudentRecordSchedulePage() {
           </>
         )}
       >
-        <p className="text-ink">The student will no longer see this schedule until it is completed, validated, and marked Ready for Student Review again.</p>
+        <p className="text-ink">The student will no longer see this schedule until it is completed, validated, and marked ready for student review again.</p>
         {reopen.error && <p role="alert" className="font-semibold text-maroon">{reopen.error}</p>}
         <label htmlFor="reopen-reason" className="block">
           <span className="text-sm font-semibold text-ink">Reason</span>

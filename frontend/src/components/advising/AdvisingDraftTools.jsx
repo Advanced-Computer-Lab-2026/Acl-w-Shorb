@@ -4,6 +4,8 @@
 //                  Remove for a non-mandatory course (Req 71), Request removal for a mandatory one (Req 64)
 //   Add courses    mandatory courses not yet added, ticked and added together first (Req 63), then the other
 //                  eligible courses, one click each (Req 71); the bachelor project below them (Req 60)
+// Laid out like the admin record pages: each part is a white sheet with a serif heading and a count line, the credit
+// figures (Req 73) sit in a tinted summary panel with a navy top rule, and the tables use the shared record-table styles.
 // Shows why nothing can be changed (deadline passed, schedule not a draft, Advisor outside the advising system)
 // before the user tries, instead of only after the server refuses.
 import { useEffect, useState } from 'react';
@@ -23,13 +25,13 @@ import {
 } from '../../utils/advising';
 import { sectionLabel } from '../../utils/slotChanges';
 import errorMessage, { toProblem } from '../../utils/errorMessage';
+import '../ui/RecordTable.css';
+import '../ui/DataCard.css';
 
 const COMPONENTS = [['lecture', 'Lecture'], ['tutorial', 'Tutorial'], ['lab', 'Lab']];
 // Why a course is in the draft (not its catalogue type): an added course is a regular course the student is eligible for.
 const SOURCE_LABELS = { mandatory: 'Mandatory', eligible: 'Regular', extra_hours: 'Extra hours', bachelor_project: 'Bachelor project', template: 'Group plan' };
 
-const th = 'px-3 py-2.5 text-left text-sm font-semibold text-indigo-600 first:pl-1 last:pr-1';
-const td = 'px-3 py-3 align-top first:pl-1 last:pr-1';
 const rowLink = 'text-sm font-semibold text-indigo-600 underline decoration-1 underline-offset-4 hover:decoration-2 disabled:cursor-not-allowed disabled:opacity-50 disabled:no-underline';
 
 // "Lec 2 · Tut 4 · Lab —": the components the course needs, plus any that is assigned anyway.
@@ -48,6 +50,28 @@ function SlotSummary({ item }) {
         );
       })}
     </span>
+  );
+}
+
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+// One white sheet of the Courses view (like the admin list and record cards): serif heading, a count line, the content.
+function CourseSheet({ id, title, count, children }) {
+  return (
+    <section aria-labelledby={id} className="data-card record-table-surface space-y-4 sm:p-6">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+        <h3 id={id} className="font-serif text-2xl font-semibold leading-tight text-ink">{title}</h3>
+        {count && <p aria-live="polite" className="text-sm text-muted">{count}</p>}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+// A wide table in its own labelled, keyboard-scrollable region (UI.md).
+function TableRegion({ label, children }) {
+  return (
+    <div className="relative overflow-x-auto" role="region" aria-label={label} tabIndex={0}>{children}</div>
   );
 }
 
@@ -81,10 +105,10 @@ export default function AdvisingDraftTools({
   const [removalCourse, setRemovalCourse] = useState(null);
   const [slotsItem, setSlotsItem] = useState(null);
 
-  if (draft.loading && !draft.mandatory) return <p role="status" className="text-muted">Loading the student&apos;s courses…</p>;
+  if (draft.loading && !draft.mandatory) return <p role="status" className="data-card text-muted sm:p-6">Loading the student&apos;s courses…</p>;
   if (draft.error && !draft.mandatory) {
     return (
-      <p role="alert" className="flex flex-wrap items-center gap-x-4 font-semibold text-maroon">
+      <p role="alert" className="data-card flex flex-wrap items-center gap-x-4 font-semibold text-maroon sm:p-6">
         {draft.error}<button type="button" onClick={draft.retry} className={textLinkClass}>Try again</button>
       </p>
     );
@@ -136,8 +160,16 @@ export default function AdvisingDraftTools({
     ? <span className="text-sm text-muted">Removal pending</span>
     : canRequestRemoval && <button type="button" className={rowLink} onClick={() => { setMessage({ success: '', error: '' }); setRemovalCourse(course); }}>Request removal<span className="sr-only"> of {course.code}</span></button>);
 
+  const addCount = toAdd.length + (isDraft && member ? eligible.courses.length : 0);
+  const figures = budget && [
+    { label: 'Selected', value: `${budget.used} h`, note: budget.preview > 0 ? `Includes ${budget.preview} h ticked to add` : `${budget.mandatory} h mandatory` },
+    { label: 'Allowed', value: `${budget.allowed} h`, note: `${budget.baseAllowance} h base${budget.approvedExtra > 0 ? ` + ${budget.approvedExtra} h approved extra` : ''}` },
+    { label: 'Extra hours', value: `${budget.extraNeeded} h`, note: budget.uncovered > 0 ? `${budget.uncovered} h still need approval` : budget.extraNeeded > 0 ? 'Covered by approval' : 'None needed', alert: budget.uncovered > 0 },
+    { label: 'Remaining', value: budget.remaining < 0 ? `−${Math.abs(budget.remaining)} h` : `${budget.remaining} h`, note: budget.over ? `${hoursLabel(budget.over)} over the allowance` : 'Left to add', alert: budget.over > 0 },
+  ];
+
   return (
-    <div className="space-y-10">
+    <div className="space-y-6">
       {(notice || message.success || message.error) && (
         <div className="space-y-1">
           {notice && <p className="text-muted">{notice}</p>}
@@ -146,57 +178,51 @@ export default function AdvisingDraftTools({
         </div>
       )}
 
-      <section aria-labelledby="draft-courses-title" className="space-y-3">
-        <h3 id="draft-courses-title" className="font-serif text-2xl font-semibold text-ink">In the draft</h3>
+      <CourseSheet id="draft-courses-title" title="In the draft" count={plural(items.length, 'course')}>
         {/* Req 73: selected, allowed, extra and remaining credit hours, live while the draft is built
-            (ticked mandatory courses are counted before they are added). */}
-        {budget && (
-          <dl aria-live="polite" className="grid grid-cols-2 border-y border-rule sm:grid-cols-4 sm:divide-x sm:divide-rule">
-            {[
-              { label: 'Selected', value: `${budget.used} h`, note: budget.preview > 0 ? `Includes ${budget.preview} h ticked to add` : `${budget.mandatory} h mandatory` },
-              { label: 'Allowed', value: `${budget.allowed} h`, note: `${budget.baseAllowance} h base${budget.approvedExtra > 0 ? ` + ${budget.approvedExtra} h approved extra` : ''}` },
-              { label: 'Extra hours', value: `${budget.extraNeeded} h`, note: budget.uncovered > 0 ? `${budget.uncovered} h still need approval` : budget.extraNeeded > 0 ? 'Covered by approval' : 'None needed', alert: budget.uncovered > 0 },
-              { label: 'Remaining', value: budget.remaining < 0 ? `−${Math.abs(budget.remaining)} h` : `${budget.remaining} h`, note: budget.over ? `${hoursLabel(budget.over)} over the allowance` : 'Left to add', alert: budget.over > 0 },
-            ].map((figure) => (
-              <div key={figure.label} className="min-w-0 py-3 sm:px-4 sm:first:pl-0">
+            (ticked mandatory courses are counted before they are added). A tinted summary panel with a navy top rule. */}
+        {figures && (
+          <dl aria-label="Credit hours" aria-live="polite" className="grid grid-cols-2 border border-t-2 border-[#d6dde8] border-t-indigo-600 bg-[#f2f6fb] sm:grid-cols-4 sm:divide-x sm:divide-[#d6dde8]">
+            {figures.map((figure) => (
+              <div key={figure.label} className="min-w-0 px-4 py-3 sm:px-5 sm:py-4">
                 <dt className="text-sm text-muted">{figure.label}</dt>
-                <dd className={`font-serif text-2xl font-semibold tabular-nums ${figure.alert ? 'text-maroon' : 'text-ink'}`}>{figure.value}</dd>
+                <dd className={`font-serif text-2xl font-semibold tabular-nums ${figure.alert ? 'text-maroon' : 'text-indigo-600'}`}>{figure.value}</dd>
                 <dd className={`text-sm ${figure.alert ? 'font-semibold text-maroon' : 'text-muted'}`}>{figure.note}</dd>
               </div>
             ))}
           </dl>
         )}
-        <div className="relative overflow-x-auto">
-          <table className="w-full min-w-[44rem] border-t-2 border-indigo-600 text-[15px]">
+        <TableRegion label="Courses in the draft">
+          <table className="record-table min-w-[44rem]">
             <caption className="sr-only">Courses in the draft with their slots</caption>
             <thead>
-              <tr className="border-b border-[#75818a]">
-                <th scope="col" className={th}>Course</th>
-                <th scope="col" className={th}>Type</th>
-                <th scope="col" className={`${th} text-right`}>Hours</th>
-                <th scope="col" className={th}>Slots</th>
-                <th scope="col" className={th}><span className="sr-only">Actions</span></th>
+              <tr>
+                <th scope="col">Course</th>
+                <th scope="col">Type</th>
+                <th scope="col" className="data-end">Hours</th>
+                <th scope="col">Slots</th>
+                <th scope="col"><span className="sr-only">Actions</span></th>
               </tr>
             </thead>
             <tbody>
               {!items.length ? (
-                <tr className="border-b border-rule"><td colSpan={5} className={`${td} text-muted`}>No courses in the draft yet. Add them below.</td></tr>
+                <tr><td colSpan={5} className="text-muted">No courses in the draft yet.</td></tr>
               ) : items.map((item) => {
                 const mandatoryCourse = mandatoryByCode.get(item.courseCode);
                 const optional = item.source === 'eligible' && !item.isMandatory;
                 return (
-                  <tr key={item.id} className="border-b border-rule">
-                    <td className={`${td} min-w-[14rem]`}>
+                  <tr key={item.id}>
+                    <td className="min-w-[14rem]">
                       <span className="font-semibold text-ink">{item.courseCode}</span> <span className="text-ink">{item.courseName}</span>
                     </td>
-                    <td className={`${td} text-muted`}>
+                    <td className="text-muted">
                       <span className="block whitespace-nowrap">{item.isMandatory ? 'Mandatory' : SOURCE_LABELS[item.source] || 'Course'}</span>
                       {/* Req 61: why it is mandatory (failed or not attended), also once it is in the draft. */}
                       {item.isMandatory && mandatoryCourse && <span className="block text-sm">{mandatoryReason(mandatoryCourse)}</span>}
                     </td>
-                    <td className={`${td} text-right tabular-nums text-ink`}>{item.creditHours} h</td>
-                    <td className={td}><SlotSummary item={item} /></td>
-                    <td className={`${td} whitespace-nowrap text-right`}>
+                    <td className="data-end tabular-nums text-ink">{item.creditHours} h</td>
+                    <td><SlotSummary item={item} /></td>
+                    <td className="data-end whitespace-nowrap">
                       <span className="inline-flex flex-wrap justify-end gap-x-4">
                         {isDraft && member && <button type="button" className={rowLink} onClick={() => setSlotsItem(item)}>Manage slots<span className="sr-only"> for {item.courseCode}</span></button>}
                         {optional && canEdit && (
@@ -212,25 +238,24 @@ export default function AdvisingDraftTools({
               })}
             </tbody>
           </table>
-        </div>
-      </section>
+        </TableRegion>
+      </CourseSheet>
 
       {(toAdd.length > 0 || isDraft) && (
-        <section aria-labelledby="add-courses-title" className="space-y-3">
-          <h3 id="add-courses-title" className="font-serif text-2xl font-semibold text-ink">Add courses</h3>
+        <CourseSheet id="add-courses-title" title="Add courses" count={!(isDraft && member && eligible.loading) && plural(addCount, 'course')}>
           {mandatory.mustSelectBeforeOtherCourses.length > 0 && (
             <p className="text-ink">Add the mandatory {mandatory.mustSelectBeforeOtherCourses.join(', ')} before any other course, or request {mandatory.mustSelectBeforeOtherCourses.length === 1 ? 'its' : 'their'} removal.</p>
           )}
-          <div className="relative overflow-x-auto">
-            <table className="w-full min-w-[44rem] border-t-2 border-indigo-600 text-[15px]">
+          <TableRegion label="Courses that can be added">
+            <table className="record-table min-w-[44rem]">
               <caption className="sr-only">Courses that can be added: mandatory courses first, then the other eligible courses</caption>
               <thead>
-                <tr className="border-b border-[#75818a]">
-                  <th scope="col" className={th}>Course</th>
-                  <th scope="col" className={th}>Type</th>
-                  <th scope="col" className={`${th} text-right`}>Hours</th>
-                  <th scope="col" className={th}>Notes</th>
-                  <th scope="col" className={th}><span className="sr-only">Actions</span></th>
+                <tr>
+                  <th scope="col">Course</th>
+                  <th scope="col">Type</th>
+                  <th scope="col" className="data-end">Hours</th>
+                  <th scope="col">Notes</th>
+                  <th scope="col"><span className="sr-only">Actions</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -238,8 +263,8 @@ export default function AdvisingDraftTools({
                   const id = String(course.courseId);
                   const selectable = canEdit && course.selectable;
                   return (
-                    <tr key={`m-${id}`} className="border-b border-rule">
-                      <td className={`${td} min-w-[14rem]`}>
+                    <tr key={`m-${id}`}>
+                      <td className="min-w-[14rem]">
                         <label className={`flex items-start gap-3 ${selectable ? 'cursor-pointer' : ''}`}>
                           <input
                             type="checkbox"
@@ -251,36 +276,39 @@ export default function AdvisingDraftTools({
                           <span><span className="font-semibold text-ink">{course.code}</span> <span className="text-ink">{course.name}</span></span>
                         </label>
                       </td>
-                      <td className={`${td} whitespace-nowrap font-semibold text-ink`}>Mandatory</td>
-                      <td className={`${td} text-right tabular-nums text-ink`}>{course.creditHours} h</td>
-                      <td className={`${td} text-sm text-muted`}>{mandatoryReason(course)}{course.notSelectableReason ? ` · ${course.notSelectableReason}` : ''}</td>
-                      <td className={`${td} whitespace-nowrap text-right`}>{removalLink(course)}</td>
+                      <td className="whitespace-nowrap font-semibold text-ink">Mandatory</td>
+                      <td className="data-end tabular-nums text-ink">{course.creditHours} h</td>
+                      <td className="text-sm text-muted">{mandatoryReason(course)}{course.notSelectableReason ? ` · ${course.notSelectableReason}` : ''}</td>
+                      <td className="data-end whitespace-nowrap">{removalLink(course)}</td>
                     </tr>
                   );
                 })}
                 {isDraft && member && eligible.courses.map((course) => (
-                  <tr key={`e-${course.id}`} className="border-b border-rule">
-                    <td className={`${td} min-w-[14rem]`}><span className="font-semibold text-ink">{course.code}</span> <span className="text-ink">{course.name}</span></td>
-                    <td className={`${td} whitespace-nowrap capitalize text-muted`}>{course.courseType}</td>
-                    <td className={`${td} text-right tabular-nums text-ink`}>{course.creditHours} h</td>
-                    <td className={`${td} text-sm text-muted`}>
+                  <tr key={`e-${course.id}`}>
+                    <td className="min-w-[14rem]"><span className="font-semibold text-ink">{course.code}</span> <span className="text-ink">{course.name}</span></td>
+                    <td className="whitespace-nowrap capitalize text-muted">{course.courseType}</td>
+                    <td className="data-end tabular-nums text-ink">{course.creditHours} h</td>
+                    <td className="text-sm text-muted">
                       Semester {course.recommendedSemester}{course.prerequisites.length > 0 && ` · needs ${course.prerequisites.map((prerequisite) => prerequisite.code).join(', ')}`}
                     </td>
-                    <td className={`${td} whitespace-nowrap text-right`}>
+                    <td className="data-end whitespace-nowrap">
                       <button type="button" className={rowLink} disabled={!canEdit || Boolean(busy)} onClick={() => run(course.id, () => advisingApi.addEligibleCourse(student._id, scheduleId, course.id), 'The course could not be added to the draft.')}>
                         {busy === course.id ? 'Adding…' : 'Add'}<span className="sr-only"> {course.code}</span>
                       </button>
                     </td>
                   </tr>
                 ))}
-                {isDraft && member && eligible.loading && <tr className="border-b border-rule"><td colSpan={5} className={`${td} text-muted`}>Checking which other courses are eligible…</td></tr>}
-                {isDraft && member && eligible.error && <tr className="border-b border-rule"><td colSpan={5} className={`${td} font-semibold text-maroon`}>{eligible.error}</td></tr>}
+                {isDraft && member && eligible.loading && <tr><td colSpan={5} className="text-muted">Checking which other courses are eligible…</td></tr>}
+                {isDraft && member && eligible.error && <tr><td colSpan={5} className="font-semibold text-maroon">{eligible.error}</td></tr>}
+                {!toAdd.length && !member && (
+                  <tr><td colSpan={5} className="text-muted">The other eligible courses are listed only for users in the advising system.</td></tr>
+                )}
                 {!toAdd.length && isDraft && member && !eligible.loading && !eligible.error && !eligible.courses.length && (
-                  <tr className="border-b border-rule"><td colSpan={5} className={`${td} text-muted`}>No other course is eligible this term.</td></tr>
+                  <tr><td colSpan={5} className="text-muted">No other course is eligible this term.</td></tr>
                 )}
               </tbody>
             </table>
-          </div>
+          </TableRegion>
           {canEdit && toAdd.some((course) => course.selectable) && (
             <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
               <p className="text-sm text-muted" aria-live="polite">{chosen.length ? `${chosen.length} mandatory selected · ${hoursLabel(chosenHours)}` : 'Tick the mandatory courses to add.'}</p>
@@ -289,11 +317,10 @@ export default function AdvisingDraftTools({
               </Button>
             </div>
           )}
-        </section>
+        </CourseSheet>
       )}
 
       <BachelorProjectPanel studentId={student._id} termId={termId} profile={profile} mandatory={mandatory} canEdit={canEdit} onAdded={changed} />
-
       {removalCourse && (
         <RemovalRequestDialog
           course={removalCourse}

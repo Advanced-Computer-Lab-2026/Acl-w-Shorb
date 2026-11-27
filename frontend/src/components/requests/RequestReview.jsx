@@ -51,8 +51,8 @@ export function RecordSheet({ children }) {
 // One row of the sheet: the label column names the part, the content sits to its right (stacked on phones).
 export function RecordRow({ label, children }) {
   return (
-    <section aria-label={label} className="grid gap-x-8 gap-y-3 px-5 py-5 sm:px-6 md:grid-cols-[9rem_minmax(0,1fr)]">
-      <h2 className="pt-0.5 text-[13px] font-semibold uppercase tracking-[0.08em] text-muted">{label}</h2>
+    <section aria-label={label} className="grid gap-x-8 gap-y-3 px-5 py-5 sm:px-6 md:grid-cols-[9rem_minmax(0,1fr)] md:items-center">
+      <h2 className="text-[13px] font-semibold uppercase tracking-[0.08em] text-muted">{label}</h2>
       <div className="min-w-0 space-y-4">{children}</div>
     </section>
   );

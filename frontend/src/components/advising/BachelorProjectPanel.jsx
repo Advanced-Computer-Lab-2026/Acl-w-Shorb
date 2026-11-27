@@ -3,6 +3,7 @@
 // term is in the chosen season, so the other season explains where to add it instead. Probation students are not
 // eligible (Req 59), so the add form is never shown to them; the panel only reappears for one when the project was
 // added before they went on probation.
+// Shown as its own white sheet in the Courses view, like the draft's other sheets.
 import { useState } from 'react';
 import { GraduationCap } from 'lucide-react';
 import Button from '../ui/OxfordButton';
@@ -11,6 +12,7 @@ import { ProblemText } from '../ui/ProblemAlert';
 import { advisingApi } from '../../api/advisingApi';
 import { hoursLabel } from '../../utils/advising';
 import { toProblem } from '../../utils/errorMessage';
+import '../ui/DataCard.css';
 
 const SEASONS = [{ value: 'winter', label: 'Winter' }, { value: 'spring', label: 'Spring' }];
 const seasonName = (season) => SEASONS.find((s) => s.value === season)?.label || season;
@@ -44,9 +46,9 @@ export default function BachelorProjectPanel({ studentId, termId, profile, manda
   };
 
   return (
-    <section aria-labelledby="bachelor-project-title" className="space-y-4 border-t border-rule pt-8">
+    <section aria-labelledby="bachelor-project-title" className="data-card space-y-4 sm:p-6">
       <div>
-        <h3 id="bachelor-project-title" className="font-serif text-2xl font-semibold text-ink">Bachelor project</h3>
+        <h3 id="bachelor-project-title" className="font-serif text-2xl font-semibold leading-tight text-ink">Bachelor project</h3>
         <p className="mt-1 text-sm text-muted">
           The project uses the whole {allowance}-hour allowance. {creditAllowance.isProbation
             ? 'On probation, no other course can be taken with it.'
@@ -62,9 +64,9 @@ export default function BachelorProjectPanel({ studentId, termId, profile, manda
         <>
           <fieldset>
             <legend className="text-sm font-semibold text-ink">Take it in</legend>
-            <div className="mt-2 inline-flex border border-[#75818a]">
+            <div className="mt-2 inline-flex border border-[#75818a] bg-white">
               {SEASONS.map((option) => (
-                <label key={option.value} className={`cursor-pointer rounded-lg px-4 py-2 text-sm font-semibold transition-colors focus-within:ring-2 focus-within:ring-indigo-500 ${season === option.value ? 'bg-indigo-600 text-white' : 'text-ink hover:bg-gray-50'}`}>
+                <label key={option.value} className={`inline-flex min-h-10 cursor-pointer items-center border-r border-[#75818a] px-4 text-sm font-semibold transition-colors last:border-r-0 has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-indigo-600 ${season === option.value ? 'bg-indigo-600 text-white' : 'text-ink hover:bg-indigo-50'}`}>
                   <input type="radio" name="bachelor-season" value={option.value} checked={season === option.value} onChange={() => setSeason(option.value)} disabled={!canEdit} className="sr-only" />
                   {option.label}
                 </label>

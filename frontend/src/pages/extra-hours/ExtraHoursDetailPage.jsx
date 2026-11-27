@@ -101,7 +101,7 @@ function RequestDetail({ id }) {
       <ReviewHeader
         backTo={backTo}
         title={`${request.requestedHours} extra hours`}
-        meta={[student.fullName || 'Student', student.studentId || 'ID not recorded', money(request.totalCost, request.currency)]}
+        meta={[student.fullName || 'Student', student.studentId || 'ID not recorded']}
         status={{ value: decision.status, label: decisionText }}
         actions={canWithdraw && (
           <button ref={withdrawTrigger} type="button" className={secondaryButtonClass} aria-haspopup="dialog" onClick={() => setConfirmWithdraw(true)}>
