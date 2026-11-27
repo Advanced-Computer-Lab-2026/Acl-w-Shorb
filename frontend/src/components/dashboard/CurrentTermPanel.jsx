@@ -4,7 +4,7 @@ import { formatDay } from '../../constants/terms';
 import TermCalendar from '../../pages/admin/TermCalendar';
 import { shiftMonth, termDashboardDates } from '../../pages/admin/termDashboardDates';
 
-function CurrentTerm({ term, heading: Heading, advisingOnly }) {
+function CurrentTerm({ term, heading: Heading, advisingOnly, deadlineAside }) {
   const [now, setNow] = useState(() => new Date());
   const { today, start, end, byDay, nextDeadline, advisingDeadline } = termDashboardDates(term, now, { advisingOnly });
   const [calendar, setCalendar] = useState(() => ({ month: today.slice(0, 7), selectedDay: byDay.has(today) ? today : null }));
@@ -50,21 +50,24 @@ function CurrentTerm({ term, heading: Heading, advisingOnly }) {
             {' – '}
             <time dateTime={end}>{formatDay(end)}</time>
           </p>
-          <div className="current-term-deadline">
-            <h4>{advisingOnly ? 'Advising window' : 'Next deadline'}</h4>
-            {displayedDeadline ? (
-              <>
-                <button type="button" onClick={() => openDate(displayedDeadline.day, true)}>
-                  {advisingOnly ? (now > displayedDeadline.instant ? 'Closed' : 'Closes') : displayedDeadline.label}
-                  <ArrowUpRight size={16} aria-hidden="true" />
-                </button>
-                <p>
-                  <time dateTime={displayedDeadline.instant?.toISOString() ?? displayedDeadline.day}>
-                    {formatDay(displayedDeadline.day)}{displayedDeadline.time && ` · ${displayedDeadline.time}`}
-                  </time>
-                </p>
-              </>
-            ) : <p>{advisingOnly ? 'No advising deadline is available.' : 'No upcoming deadlines this term.'}</p>}
+          <div className="current-term-deadline" data-with-aside={deadlineAside ? '' : undefined}>
+            <div className="current-term-deadline-copy">
+              <h4>{advisingOnly ? 'Advising window' : 'Next deadline'}</h4>
+              {displayedDeadline ? (
+                <>
+                  <button type="button" onClick={() => openDate(displayedDeadline.day, true)}>
+                    {advisingOnly ? (now > displayedDeadline.instant ? 'Closed' : 'Closes') : displayedDeadline.label}
+                    <ArrowUpRight size={16} aria-hidden="true" />
+                  </button>
+                  <p>
+                    <time dateTime={displayedDeadline.instant?.toISOString() ?? displayedDeadline.day}>
+                      {formatDay(displayedDeadline.day)}{displayedDeadline.time && ` · ${displayedDeadline.time}`}
+                    </time>
+                  </p>
+                </>
+              ) : <p>{advisingOnly ? 'No advising deadline is available.' : 'No upcoming deadlines this term.'}</p>}
+            </div>
+            {deadlineAside}
           </div>
         </div>
         <TermCalendar
@@ -80,7 +83,7 @@ function CurrentTerm({ term, heading: Heading, advisingOnly }) {
   );
 }
 
-export default function CurrentTermPanel({ term, loading, error, retry, heading: Heading = 'h1', advisingOnly = false }) {
+export default function CurrentTermPanel({ term, loading, error, retry, heading: Heading = 'h1', advisingOnly = false, deadlineAside }) {
   if (loading) return <p className="record-status record-muted" role="status">Loading the current term…</p>;
   if (error) {
     return (
@@ -90,7 +93,7 @@ export default function CurrentTermPanel({ term, loading, error, retry, heading:
       </div>
     );
   }
-  if (term) return <CurrentTerm key={term._id} term={term} heading={Heading} advisingOnly={advisingOnly} />;
+  if (term) return <CurrentTerm key={term._id} term={term} heading={Heading} advisingOnly={advisingOnly} deadlineAside={deadlineAside} />;
   return (
     <section className="current-term" aria-labelledby="current-term-title">
       <div className="current-term-summary">

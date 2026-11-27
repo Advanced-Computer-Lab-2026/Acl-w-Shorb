@@ -6,6 +6,7 @@ import { BLOCKING_STEP_LABELS, WORKFLOW_STATUS_LABELS, labelFor } from '../../co
 import { BLOCKING_STEPS, COORDINATOR_STEPS, PAYMENT_STEPS, WORKFLOW_STATUS } from '../../constants/workflow';
 import useAuth from '../../context/useAuth';
 import useAcademicTerms from '../../hooks/useAcademicTerms';
+import AdminStamp from '../../pages/admin/AdminStamp';
 import errorMessage from '../../utils/errorMessage';
 import CaseFiles from '../dashboard/CaseFiles';
 import CurrentTermPanel from '../dashboard/CurrentTermPanel';
@@ -119,7 +120,15 @@ export default function AdvisorDashboard() {
   return (
     <div className="record-view admin-dashboard">
       <h1 className="record-title">Dashboard</h1>
-      <CurrentTermPanel term={current} loading={loading} error={error} retry={retry} heading="h2" advisingOnly />
+      <CurrentTermPanel
+        term={current}
+        loading={loading}
+        error={error}
+        retry={retry}
+        heading="h2"
+        advisingOnly
+        deadlineAside={<AdminStamp title="Advisor" inline />}
+      />
       {!loading && !error && current && (
         <AssignedStudents key={`${advisorId}-${current._id}`} advisorId={advisorId} />
       )}
