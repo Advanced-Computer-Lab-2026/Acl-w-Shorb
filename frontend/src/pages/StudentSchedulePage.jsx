@@ -124,12 +124,13 @@ export default function StudentSchedulePage() {
             )}
             <div ref={scheduleRef}>
               <h2 className="hidden print:mb-4 print:block print:text-2xl print:font-semibold">My weekly schedule</h2>
-              {filteredEvents.length > 0 ? (
-                <ScheduleGrid events={filteredEvents} scheduledEvents={events} />
-              ) : (
+              {filteredEvents.length === 0 && (
                 <p className="record-muted border-t border-[var(--record-rule)] py-4" role="status">
                   {query ? 'No courses match your filter.' : 'No classes are scheduled yet.'}
                 </p>
+              )}
+              {(events.length === 0 || filteredEvents.length > 0) && (
+                <ScheduleGrid events={filteredEvents} scheduledEvents={events} showEmptyPeriods={events.length === 0} />
               )}
             </div>
           </section>
