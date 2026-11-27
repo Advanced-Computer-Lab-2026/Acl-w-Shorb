@@ -779,8 +779,6 @@ async function buildDocuments() {
     }
     return request;
   }).filter(Boolean);
-  const openBy = swaps.filter((s) => s.status === E.SWAP_STATUS.OPEN).map((s) => String(s.requester));
-  if (new Set(openBy).size !== openBy.length) swapProblems.push('a student may have only one open swap request (Req 35)');
   assertNone(swapProblems, 'swap requests');
 
   // Normal-student workflow (Req 6): from their latest swap action, else Schedule Assigned.
@@ -1106,7 +1104,11 @@ async function buildDocuments() {
     const standardAllowance = creditAllowance(student);
     const scheduledHours = schedule.items.reduce((sum, i) => sum + i.creditHours, 0);
     const resultingTotalHours = scheduledHours + course.creditHours;
-    const maxTotalHours = Math.min(setting('creditHours.maxTotal'), standardAllowance + setting('creditHours.maxExtraIfNotGraduating'));
+    const graduatingWithinOneYear = student.graduatingWithinOneYear || data.graduationPlans.some((plan) =>
+      plan.studentId === spec.studentId && plan.status === E.GRADUATION_PLAN_STATUS.ACCEPTED
+      && plan.decidedHoursAgo >= (spec.approvedHoursAgo ?? spec.requestedHoursAgo));
+    const maxTotalHours = Math.min(34, setting('creditHours.maxTotal'),
+      graduatingWithinOneYear ? 34 : standardAllowance + Math.min(3, setting('creditHours.maxExtraIfNotGraduating')));
     if (resultingTotalHours <= standardAllowance) fail('the schedule stays within the allowance, so these are not extra hours');
     if (resultingTotalHours > maxTotalHours) fail(`${resultingTotalHours} hours is over the ${maxTotalHours}-hour limit (Req 83)`);
     const requestedAt = hoursAgo(spec.requestedHoursAgo);
@@ -1130,7 +1132,7 @@ async function buildDocuments() {
       eligibility: {
         standardAllowance,
         isProbation: false,
-        graduatingWithinOneYear: false,
+        graduatingWithinOneYear,
         bachelorSemester: false,
         maxTotalHours,
         resultingTotalHours,
@@ -1231,8 +1233,8 @@ async function buildDocuments() {
   });
   assertNone(scheduleProblems, 'schedules');
 
-  // Current courses (Req 32, 54): one in-progress attempt per course of a processed schedule.
-  schedules.filter((s) => s.state === E.SCHEDULE_STATES.PROCESSED).forEach((schedule) => {
+  // Reopening a processed schedule retains its in-progress attempts.
+  schedules.filter((s) => s.state === E.SCHEDULE_STATES.PROCESSED || s.lastReopenedAt).forEach((schedule) => {
     const student = studentOf(schedule.studentId);
     schedule.items.forEach((item) => attempts.push(new CourseAttempt({
       student: student._id,

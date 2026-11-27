@@ -1,4 +1,5 @@
-import { ArrowLeft, ArrowRight, Download, FileText } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { ArrowLeft, ArrowRight, Download, FileText, GripVertical } from 'lucide-react';
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import StudentSettlement from '../../components/extra-hours/StudentSettlement';
 import FinancialRecordsTable from '../../components/extra-hours/settlement/FinancialRecordsTable';
@@ -8,7 +9,7 @@ import { EXTRA_HOURS_PAYMENT_METHOD_LABELS, EXTRA_HOURS_SETTLEMENT_OPTION_LABELS
 import useAcademicTerms from '../../hooks/useAcademicTerms';
 import useExtraHours from '../../hooks/useExtraHours';
 import useSettlementDocument from '../../hooks/useSettlementDocument';
-import { formatDate, formatMoney, isUnsettled, settlementSteps } from '../../utils/extraHoursSettlement';
+import { formatDate, formatMoney, settlementSteps } from '../../utils/extraHoursSettlement';
 import { settlementDocumentContent } from '../../utils/settlementDocumentPdf';
 import ExtraHoursRequestDrawer from './ExtraHoursRequestDrawer';
 import { isExtraHoursSettlement } from './extraHoursView';
@@ -26,12 +27,6 @@ const statusCopy = {
   rejected: ['Rejected', 'The coordinator declined this request. No payment is due.', 'error'],
   withdrawn: ['Withdrawn', 'Your advisor withdrew this request before a decision was made.'],
   revoked: ['Request cancelled', 'The extra-hours request was cancelled.', 'warning'],
-};
-
-const statusColors = {
-  warning: 'border-[#a68143] text-[#805b22]',
-  error: 'border-[#a95b54] text-[#9a3933]',
-  success: 'border-[#498063] text-[#286344]',
 };
 
 function DetailFacts({ fields }) {
@@ -246,7 +241,7 @@ function SettlementDetails({ request, settlement, history, statusText, financial
 }
 
 function RequestDetails({ request, history, settleTo, listState, onClose, fromSettlement, approved, financial }) {
-  const { terms } = useAcademicTerms();
+  const { terms, loading: termsLoading } = useAcademicTerms();
   const { courses, decision, requestedBy } = request;
   const settlement = approved?.data?.settlement ?? request.settlement;
   const termName = approved?.data?.term?.name ?? terms.find((term) => term._id === request.term)?.name;
@@ -256,20 +251,13 @@ function RequestDetails({ request, history, settleTo, listState, onClose, fromSe
   const active = !revoked && ['paid', 'deferred_to_next_installment'].includes(settlement.status);
   const impact = revoked ? 'Extra hours revoked' : active ? 'Extra hours activated' : 'Extra hours not activated';
   const status = decision.status === 'approved' && settlement.status !== 'not_applicable' ? settlement.status : decision.status;
-  const [statusText, description, tone] = statusCopy[status === 'cancelled' && cancelled ? 'revoked' : status] ?? [statusLabel(status)];
+  const [statusText] = statusCopy[status === 'cancelled' && cancelled ? 'revoked' : status] ?? [statusLabel(status)];
   const canSettle = settleTo && settlementSteps(approved?.data?.settlement).canChoose;
-  const statusDescription = settlement.blockedReason ?? (isUnsettled(status) && !cancelled && settlement.actionable !== true ? null : description);
 
   return (
     <article className="extra-hours-request-drawer__article">
-      <header>
+      <header className="border-b border-rule pb-5">
         <h2 className="extra-hours-request-drawer__title font-serif font-semibold leading-tight text-indigo-600">{title || 'Extra-hours request'}</h2>
-        <div className="border-b border-rule pb-5 pt-[18px]">
-          <div className={'border-l-[3px] pl-3 ' + (statusColors[tone] ?? 'border-[#9ca8bd] text-indigo-600')}>
-            <p className="text-[15px] font-semibold">{statusText}</p>
-            {statusDescription && <p className="mt-0.5 text-[13px] text-muted">{statusDescription}</p>}
-          </div>
-        </div>
       </header>
       <div className="mt-[3px]">
         <div className="min-w-0">
@@ -278,7 +266,7 @@ function RequestDetails({ request, history, settleTo, listState, onClose, fromSe
             <DetailFacts fields={[
               ['Requesting advisor', requestedBy?.fullName || 'Not recorded'],
               ['Submitted on', formatDate(request.createdAt)],
-              ['Academic term', termName],
+              ['Academic term', termName || (termsLoading || approved?.loading ? 'Loading…' : 'Not recorded')],
               ['Coordinator decision', decision.status === 'pending' ? 'Pending' : statusLabel(decision.status)],
               ['Requested credit hours', String(request.requestedHours) + ' hours'],
               ['Academic impact', impact],
@@ -308,10 +296,72 @@ function ApprovedRequestDetails(props) {
   return <RequestDetails {...props} approved={approved} financial={financial} />;
 }
 
+function RequestDetailsTab({ onOpen, preview, onDrag, onCancelDrag }) {
+  const drag = useRef(null);
+  const suppressClick = useRef(false);
+  const offset = preview?.returning ? 0 : preview?.distance ?? 0;
+
+  function startDrag(event) {
+    if (!event.isPrimary || event.button !== 0) return;
+    suppressClick.current = false;
+    const root = document.documentElement;
+    const drawerWidth = Math.min(root.clientWidth, 50 * parseFloat(getComputedStyle(root).fontSize));
+    drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, drawerWidth };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+
+  function moveDrag(event) {
+    if (drag.current?.id !== event.pointerId) return;
+    const distance = drag.current.x - event.clientX;
+    const vertical = Math.abs(event.clientY - drag.current.y);
+    if (Math.max(Math.abs(distance), vertical) > 6) suppressClick.current = true;
+    onDrag(distance > vertical && distance > 6 ? Math.min(distance, drag.current.drawerWidth) : 0);
+  }
+
+  function endDrag(event) {
+    if (drag.current?.id !== event.pointerId) return;
+    const distance = drag.current.x - event.clientX;
+    const vertical = Math.abs(event.clientY - drag.current.y);
+    const { drawerWidth } = drag.current;
+    drag.current = null;
+    if (distance >= drawerWidth / 2 && distance > vertical) {
+      suppressClick.current = true;
+      onOpen(Math.min(distance, drawerWidth));
+    } else onCancelDrag();
+  }
+
+  function cancelDrag(event) {
+    if (drag.current?.id !== event.pointerId) return;
+    drag.current = null;
+    suppressClick.current = true;
+    onCancelDrag();
+  }
+
+  return (
+    <button
+      type="button"
+      className="extra-hours-drawer-handle fixed right-0 top-[4.5rem] z-10 inline-flex min-h-11 cursor-grab touch-pan-y select-none items-center gap-2 rounded-l-sm bg-indigo-600 px-4 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700 active:cursor-grabbing focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-white"
+      style={{ transform: offset ? `translateX(-${offset}px)` : undefined }}
+      data-returning={preview?.returning || undefined}
+      aria-haspopup="dialog"
+      onPointerDown={startDrag}
+      onPointerMove={moveDrag}
+      onPointerUp={endDrag}
+      onPointerCancel={cancelDrag}
+      onLostPointerCapture={cancelDrag}
+      onClick={(event) => { if (event.detail === 0 || !suppressClick.current) onOpen(0); }}
+    >
+      <GripVertical aria-hidden="true" className="size-4" />
+      View request details
+    </button>
+  );
+}
+
 export default function StudentExtraHoursRequest({ id, request, report, history, backTo, onSettlementChange }) {
   const [params] = useSearchParams();
   const { state } = useLocation();
   const navigate = useNavigate();
+  const [preview, setPreview] = useState(null);
   const detailPath = `/extra-hours/${id}`;
   const settlePath = `${detailPath}?settle=1`;
   const settling = isExtraHoursSettlement(params);
@@ -327,8 +377,14 @@ export default function StudentExtraHoursRequest({ id, request, report, history,
   };
 
   const Details = request?.decision.status === 'approved' ? ApprovedRequestDetails : RequestDetails;
-  const drawer = drawerOpen && (
-    <ExtraHoursRequestDrawer label="Extra-hours request details" onClose={closeDrawer}>
+  const drawer = (drawerOpen || preview) && (
+    <ExtraHoursRequestDrawer
+      label="Extra-hours request details"
+      onClose={closeDrawer}
+      preview={drawerOpen ? null : preview}
+      onPreviewClosed={() => setPreview(null)}
+      reveal={drawerOpen ? state?.drawerReveal : 0}
+    >
       {(close) => request ? (
         <Details request={request} history={history} settleTo={settling ? undefined : settlePath} listState={state} fromSettlement={settling} onClose={close} />
       ) : (
@@ -347,17 +403,23 @@ export default function StudentExtraHoursRequest({ id, request, report, history,
   if (!settling) return drawer;
 
   return (
-    <div className="mx-auto max-w-[1100px] space-y-6">
+    <div className="mx-auto max-w-[1100px] space-y-6 pt-9 sm:pt-0">
       <header>
-        <div className="mb-3 flex flex-wrap justify-between gap-x-5">
+        <div className="mb-3">
           <Link to={backTo} className={textLinkClass}><ArrowLeft aria-hidden="true" className="size-4" />Back to extra-hours requests</Link>
-          <Link to={`${settlePath}&details=1`} state={{ ...state, fromSettlement: true }} className={textLinkClass} aria-haspopup="dialog">View request details</Link>
         </div>
-        <p className="mb-2 text-xs text-muted">Advising student / Extra-hours requests / Settlement</p>
         <h1 className="font-serif text-[32px] font-semibold leading-tight tracking-tight text-indigo-600 sm:text-[40px]">Settle extra-hours payment</h1>
-        <p className="mt-2 text-sm text-muted">Review the charge for your approved extra credit hours.</p>
       </header>
       <StudentSettlement request={{ id }} onSettlementChange={onSettlementChange} />
+      <RequestDetailsTab
+        preview={preview}
+        onDrag={(distance) => setPreview(distance ? { distance } : null)}
+        onCancelDrag={() => setPreview((current) => current && { ...current, returning: true })}
+        onOpen={(distance) => {
+          setPreview(null);
+          navigate(`${settlePath}&details=1`, { state: { ...state, fromSettlement: true, drawerReveal: distance } });
+        }}
+      />
       {drawer}
     </div>
   );

@@ -28,7 +28,7 @@ export default function RecordsSection({
     <section aria-labelledby={id} className="space-y-4">
       <div>
         <h2 id={id} className="text-xl font-semibold text-gray-900">{title}</h2>
-        <p className="mt-1 text-sm text-gray-500">{description}</p>
+        {description && <p className="mt-1 text-sm text-gray-500">{description}</p>}
       </div>
       {state.loading && !state.records ? (
         <div role="status" className="space-y-3 rounded-2xl border border-gray-200 bg-white p-6">

@@ -61,6 +61,10 @@
   padding: 20px;
   box-shadow: 0 8px 24px #12175212;
 }
+.notification-arrival-popup[data-fading] { opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .notification-arrival-popup { transition: opacity 300ms ease-out; }
+}
 .notification-inbox-head {
   display: flex;
   flex: none;

@@ -19,6 +19,23 @@ body:has(.extra-hours-request-drawer:modal) {
   animation: extra-hours-drawer-in 250ms ease-out;
 }
 
+.extra-hours-request-drawer[data-preview] {
+  z-index: 9;
+  pointer-events: none;
+  animation: none;
+  transform: translateX(calc(100% - var(--drawer-reveal, 0px)));
+}
+
+.extra-hours-request-drawer[data-returning] {
+  animation: extra-hours-drawer-return 180ms ease-out forwards;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .extra-hours-drawer-handle[data-returning] {
+    transition: transform 180ms ease-out;
+  }
+}
+
 .extra-hours-request-drawer[data-closing] {
   pointer-events: none;
   animation: extra-hours-drawer-out 200ms ease-in forwards;
@@ -126,8 +143,13 @@ body:has(.extra-hours-request-drawer:modal) {
 }
 
 @keyframes extra-hours-drawer-in {
-  from { transform: translateX(100%); }
+  from { transform: translateX(max(0px, calc(100% - var(--drawer-reveal, 0px)))); }
   to { transform: translateX(0); }
+}
+
+@keyframes extra-hours-drawer-return {
+  from { transform: translateX(calc(100% - var(--drawer-reveal, 0px))); }
+  to { transform: translateX(100%); }
 }
 
 @keyframes extra-hours-drawer-out {

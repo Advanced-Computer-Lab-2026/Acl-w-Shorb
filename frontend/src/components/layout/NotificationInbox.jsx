@@ -1,31 +1,15 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronDown, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import NotificationBellIcon from '../NotificationBellIcon';
+import NotificationPopups from '../NotificationPopups';
+import NotificationNotice from './NotificationNotice';
 import { listMyNotifications } from '../../api/notificationApi';
 import './NotificationInbox.css';
 
 const previewLimit = 3;
-const dateFormat = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeZone: 'Africa/Cairo' });
 const unreadLabel = (count) => `${count} unread notification${count === 1 ? '' : 's'}`;
 
-function Notice({ item }) {
-  const date = Date.parse(item.createdAt);
-  return (
-    <li className="notification-inbox-notice">
-      <span className="notification-inbox-dot" aria-hidden="true" />
-      <div>
-        {Number.isFinite(date) && <time className="notification-inbox-date" dateTime={item.createdAt}>{dateFormat.format(date)}</time>}
-        <details className="notification-inbox-details">
-          <summary className="notification-inbox-title">
-            <span>{item.title}</span><ChevronDown size={16} aria-hidden="true" />
-          </summary>
-          {item.message && <p className="notification-inbox-message">{item.message}</p>}
-        </details>
-      </div>
-    </li>
-  );
-}
 export default function NotificationInbox({ unread, ringing, open, onOpen, onClose, historyPath }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
@@ -102,7 +86,7 @@ export default function NotificationInbox({ unread, ringing, open, onOpen, onClo
           </header>
           <div className="notification-inbox-scroll" tabIndex={preview.length ? 0 : undefined} role="region" aria-label="Recent unread notifications">
             {status}
-            {preview.length > 0 && <ul>{preview.map((item) => <Notice key={item.id} item={item} />)}</ul>}
+            {preview.length > 0 && <ul>{preview.map((item) => <NotificationNotice key={item.id} item={item} />)}</ul>}
           </div>
           <footer className="notification-inbox-footer">
             {data && count > preview.length && <span>+{count - preview.length} more unread</span>}
@@ -110,6 +94,7 @@ export default function NotificationInbox({ unread, ringing, open, onOpen, onClo
           </footer>
         </section>
       )}
+      <NotificationPopups inbox={historyPath} inboxOpen={open} />
     </div>
   );
 }
