@@ -74,7 +74,21 @@ function RequestForm({ studentId, onChangeStudent }) {
     );
   }
 
-  const { student, term, schedule, bachelorSemester } = report.data;
+  const { student, term, schedule, bachelorSemester, onProbation } = report.data;
+  // Req 59, 83: a probation student cannot receive extra hours, so there is nothing to choose or price.
+  if (onProbation) {
+    return (
+      <>
+        <ReviewHeader backTo={null} title={TITLE} meta={[student.fullName, student.studentId, term.name]} actions={change} />
+        <RecordSheet>
+          <RecordRow label="Eligibility">
+            <p className="font-semibold text-ink">Not eligible</p>
+            <p className="text-ink">{student.fullName} is on probation, and probation students cannot receive extra hours.</p>
+          </RecordRow>
+        </RecordSheet>
+      </>
+    );
+  }
   return (
     <form className="space-y-6" onSubmit={(event) => { event.preventDefault(); perform('submit'); }}>
       <ReviewHeader

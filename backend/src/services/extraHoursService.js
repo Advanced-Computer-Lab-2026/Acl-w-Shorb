@@ -106,6 +106,8 @@ export async function requestOptions(user, studentId) {
   return { student: personSnapshot(context.student), term: { id: context.term._id, name: context.term.name },
     schedule: { id: context.schedule._id, revision: context.schedule.revision, selectedHours: context.schedule.credit?.selectedHours },
     bachelorSemester,
+    // Req 59, 83: probation students cannot receive extra hours, so the page says so instead of offering a quote.
+    onProbation: context.student.academicStanding === E.ACADEMIC_STANDING.PROBATION,
     courses: [
       // Req 60: courses taken with the project that still need extra hours come first.
       ...inSchedule.map((course) => option(course, true)),
