@@ -27,6 +27,7 @@ function ScheduleOption({ schedule, active, onPreview }) {
     <div className="swap-option" data-active={active}>
       <button type="button" className="swap-option-preview" aria-pressed={active} aria-controls="swap-preview" onClick={onPreview}>
         <strong>{name}</strong>
+        {schedule.openRequestIds?.length > 0 && <span className="swap-request-label">Swap Requested</span>}
       </button>
     </div>
   );
@@ -54,22 +55,47 @@ export default function SwapDestinationsPage() {
     return () => controller.abort();
   }, []);
 
-  async function submitRequest() {
-    if (!isKnown || new Date(closesAt).getTime() <= refreshDeadline()) {
+  function updateOpenRequests(getIds) {
+    setResult((previous) => ({
+      ...previous,
+      data: {
+        ...previous.data,
+        destinations: previous.data.destinations.map((group) => ({
+          ...group, openRequestIds: getIds(group),
+        })),
+      },
+    }));
+  }
+
+  async function confirmRequest() {
+    const { group, requestId } = confirmation;
+    if (!requestId && (!isKnown || new Date(closesAt).getTime() <= refreshDeadline())) {
       setSubmitError(closedMessage);
       return;
     }
 
     setSubmitting(true);
     setSubmitError('');
+    setSubmitted(false);
     try {
-      await swapApi.submitRequest(confirmation.map((group) => ({
-        groupId: group._id,
-        tutorialNumber: group.tutorialNumber ?? null,
-      })));
-      setSubmitted(true);
+      if (requestId) {
+        await swapApi.withdrawRequest(requestId);
+        updateOpenRequests((destination) => destination.openRequestIds?.filter((id) => id !== requestId) ?? []);
+      } else {
+        const request = await swapApi.submitRequest([{
+          groupId: group._id,
+          tutorialNumber: group.tutorialNumber ?? null,
+        }]);
+        updateOpenRequests((destination) => placeKey(destination) === placeKey(group)
+          ? [request.requestId] : destination.openRequestIds);
+        setSubmitted(true);
+      }
       setConfirmation(null);
     } catch (error) {
+      const existingIds = error.response?.data?.details?.openRequestIds;
+      if (!requestId && existingIds?.length) {
+        updateOpenRequests((destination) => placeKey(destination) === placeKey(group) ? existingIds : destination.openRequestIds);
+      }
       setSubmitError(errorMessage(error));
     } finally {
       setSubmitting(false);
@@ -85,7 +111,11 @@ export default function SwapDestinationsPage() {
   const destination = previewKey === 'current' ? null
     : destinations.find((group) => placeKey(group) === previewKey) ?? destinations[0];
   const preview = destination ?? current;
-  const canChoose = !deadlinePassed && !submitted;
+  const openRequestId = destination?.openRequestIds?.[0];
+  const revoking = Boolean(confirmation?.requestId);
+  const confirmationKey = confirmation ? placeKey(confirmation.group) : null;
+  const confirmedDestination = destinations.find((group) => placeKey(group) === confirmationKey);
+  const cannotSubmit = !revoking && (deadlinePassed || confirmedDestination?.openRequestIds?.length > 0);
 
   return (
     <div className="swap-page">
@@ -159,9 +189,15 @@ export default function SwapDestinationsPage() {
               {preview.events.length ? (
                 <ScheduleGrid key={destination ? placeKey(destination) : 'current'} events={preview.events} fitToWidth compact />
               ) : <p className="swap-preview-empty" role="status">No classes are scheduled.</p>}
-              {canChoose && destination && (
+              {destination && (openRequestId || !deadlinePassed) && (
                 <div className="swap-request-action">
-                  <Button onClick={() => { setSubmitError(''); setConfirmation([destination]); }}>Request swap</Button>
+                  {openRequestId && <p className="mr-auto" role="status">Swap requested</p>}
+                  <Button variant={openRequestId ? 'secondary' : 'primary'} onClick={() => {
+                    setSubmitError('');
+                    setConfirmation({ group: destination, requestId: openRequestId });
+                  }}>
+                    {openRequestId ? 'Revoke request' : 'Request swap'}
+                  </Button>
                 </div>
               )}
             </section>
@@ -172,20 +208,25 @@ export default function SwapDestinationsPage() {
 
       <Dialog
         open={Boolean(confirmation)}
-        title="Confirm swap request"
+        title={revoking ? 'Revoke swap request' : 'Confirm swap request'}
         appearance="record"
         size="md"
         busy={submitting}
         onClose={() => setConfirmation(null)}
         footer={<>
           <Button variant="secondary" onClick={() => setConfirmation(null)} disabled={submitting}>Cancel</Button>
-          <Button loading={submitting} disabled={deadlinePassed} onClick={submitRequest}>Confirm request</Button>
+          <Button variant={revoking ? 'danger' : 'primary'} loading={submitting} disabled={cannotSubmit} onClick={confirmRequest}>
+            {revoking ? 'Revoke request' : 'Confirm request'}
+          </Button>
         </>}
       >
         <div className="space-y-3">
-          <p>Request a swap to {confirmation && <strong>{placeName(confirmation[0])}</strong>}?</p>
+          <p>{revoking ? 'Revoke your swap request for' : 'Request a swap to'} {confirmation && <strong>{placeName(confirmation.group)}</strong>}?</p>
+          {revoking && destinations.filter((group) => group.openRequestIds?.includes(confirmation.requestId)).length > 1 && (
+            <p className="text-sm text-muted">This also removes the other destinations included in this request.</p>
+          )}
           <p className="text-sm text-muted">Your assigned schedule stays in place until a swap is completed.</p>
-          <Alert>{submitError || (deadlinePassed ? closedMessage : '')}</Alert>
+          <Alert>{submitError || (!revoking && deadlinePassed ? closedMessage : '')}</Alert>
         </div>
       </Dialog>
     </div>
