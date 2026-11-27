@@ -373,3 +373,21 @@ test('R64 unknown reason is rejected; "other" is left to the Coordinator', () =>
   assert.equal(removalReasonProblems({ reason: 'because' }).length, 1);
   assert.deepEqual(removalReasonProblems({ reason: 'other' }), []);
 });
+
+test('R59/R60 bachelor: a student who already passed the bachelor project is not eligible again', () => {
+  const all = passAll(['c1', 'c2', 'c3', 'c4', 'e1', 'e2']);
+  const project = attempt('bp', 'passed', { code: 'CSEN 800' });
+  const r = bachelorEligibility({
+    student: { major: 'CS' }, attempts: [...all, project], curriculumCourses: curriculum, bachelorProjectCourseIds: ['bp'],
+  });
+  assert.equal(r.eligible, false);
+  assert.equal(r.alreadyPassed, true);
+  assert.equal(r.passedProjectCode, 'CSEN 800');
+  assert.match(r.reasons[0], /Already passed the bachelor project \(CSEN 800\)/);
+  // A failed project attempt does not count as passed.
+  const failed = bachelorEligibility({
+    student: { major: 'CS' }, attempts: [...all, attempt('bp', 'failed')], curriculumCourses: curriculum, bachelorProjectCourseIds: ['bp'],
+  });
+  assert.equal(failed.alreadyPassed, false);
+  assert.equal(failed.eligible, true);
+});

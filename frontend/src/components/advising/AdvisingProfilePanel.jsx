@@ -121,7 +121,11 @@ export default function AdvisingProfilePanel({ studentId, schedulePath, navigati
         <AllowanceLedger allowance={creditAllowance} mandatoryCourses={mandatoryCourses} />
       </RecordRow>
       <RecordRow label="Bachelor project">
-        <p className="font-semibold text-ink">{bachelorProject.eligible ? 'Eligible' : 'Not eligible'}</p>
+        <p className="font-semibold text-ink">
+          {bachelorProject.alreadyPassed
+            ? `Already passed (${bachelorProject.passedProjectCode})`
+            : bachelorProject.eligible ? 'Eligible' : 'Not eligible'}
+        </p>
         <ul className="space-y-1.5 text-ink" aria-label="Bachelor-project requirements">
           {/* Req 59, 60 (TA): probation students are not eligible for the project. */}
           <Requirement met={!bachelorProject.onProbation}>

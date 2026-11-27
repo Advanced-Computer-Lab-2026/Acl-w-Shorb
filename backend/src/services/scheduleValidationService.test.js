@@ -101,7 +101,7 @@ test('an approved removal suppresses only its missing mandatory-course issue', (
     attempts,
     publishedMandatoryCourseIds: ['mandatory-1'],
     approvedRemovalCourseIds: ['mandatory-1'],
-  }), []);
+  }).map((entry) => entry.code), [E.VALIDATION_ISSUE_CODES.EMPTY_SCHEDULE]); // only "no courses"; the removed course is not missing
 });
 
 
@@ -164,7 +164,7 @@ test('approved removals are loaded for the schedule term only, one query at a ti
   assert.equal(filters.removals.term, 'term-2');
   assert.equal(filters.removals['decision.status'], E.DECISION_STATUS.APPROVED);
   assert.equal(result.isComplete, false);
-  assert.deepEqual(result.issues.map((entry) => entry.code), [E.VALIDATION_ISSUE_CODES.MISSING_MANDATORY_COURSE]);
+  assert.deepEqual(result.issues.map((entry) => entry.code), [E.VALIDATION_ISSUE_CODES.EMPTY_SCHEDULE, E.VALIDATION_ISSUE_CODES.MISSING_MANDATORY_COURSE]);
 });
 
 test('Req 80/81 completeness gate lists blocking issues, skips advisory ones, and needs a live course', () => {
@@ -183,4 +183,11 @@ test('Req 80/81 completeness gate lists blocking issues, skips advisory ones, an
     completenessProblems({ items: [{ state: E.SCHEDULE_ITEM_STATES.REVOKED }] }, { issues: [] }, { emptyMessage: 'Empty.' }),
     ['Empty.'],
   );
+});
+
+test('Req 79: a draft with no courses fails validation; Req 80/81 keep their own empty-schedule wording', () => {
+  const schedule = { term: 'term-1', credit: { standardAllowance: 24, approvedExtraHours: 0 }, items: [] };
+  const issues = collectScheduleValidationIssues({ schedule, attempts: [] });
+  assert.deepEqual(issues.map((entry) => entry.code), [E.VALIDATION_ISSUE_CODES.EMPTY_SCHEDULE]);
+  assert.deepEqual(completenessProblems(schedule, { issues }, { emptyMessage: 'Add courses first.' }), ['Add courses first.']);
 });

@@ -4,6 +4,7 @@ import { AlertTriangle, CheckCircle2 } from 'lucide-react';
 import '../ui/DataCard.css';
 
 const ISSUE_LABELS = {
+  empty_schedule: 'No courses',
   missing_mandatory_course: 'Missing mandatory course',
   missing_required_slot: 'Missing required slot',
   prerequisite_not_met: 'Prerequisite not met',

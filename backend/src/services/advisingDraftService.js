@@ -16,7 +16,7 @@ import httpError from '../utils/httpError.js';
 import personSnapshot from '../utils/personSnapshot.js';
 import { assertBeforeDeadline, assertTermNotEnded } from './termService.js';
 import { WorkflowService } from './workflowService.js';
-import { curriculumFor, loadAdvisingContext } from './advisingProfileService.js';
+import { bachelorProjectCourseIds, curriculumFor, loadAdvisingContext } from './advisingProfileService.js';
 import { getEligibleAdvisingCourses } from './advisingCourseEligibilityService.js';
 import {
   DEFAULT_BACHELOR_RULES, bachelorCompanionProblems, bachelorEligibility, creditSummary, eligibleAdditionProblems,
@@ -421,7 +421,7 @@ export async function addBachelorProject(user, studentId, { termId, season } = {
   // Req 59, 60: probation students are not eligible (checked here, so the R60 refusal names it).
   const eligibility = bachelorEligibility({
     student: ctx.student, attempts: ctx.attempts, curriculumCourses: await curriculumFor(ctx.student.major), rules,
-    isProbation: ctx.isProbation,
+    isProbation: ctx.isProbation, bachelorProjectCourseIds: await bachelorProjectCourseIds(),
   });
   if (!eligibility.eligible) {
     throw httpError(409, `${ctx.student.fullName} is not eligible for the bachelor project. ${eligibility.reasons.join('. ')}.`, eligibility.reasons);

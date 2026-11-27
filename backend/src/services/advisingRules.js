@@ -311,7 +311,11 @@ const isEnglish = (course) => course.discipline === E.DISCIPLINES.ENGLISH;
  */
 export function bachelorEligibility({
   student, attempts = [], curriculumCourses = [], rules = DEFAULT_BACHELOR_RULES, isProbation = false,
+  bachelorProjectCourseIds = [],
 }) {
+  // A student who has already passed a bachelor project course cannot take it again (Req 59, 60).
+  const projectIds = new Set(bachelorProjectCourseIds.map(idOf));
+  const passedProject = attempts.find((a) => projectIds.has(idOf(a.course)) && a.result === E.ATTEMPT_RESULTS.PASSED);
   const byCourse = attemptsByCourse(attempts);
   const upTo = rules.requiredUpToSemester ?? 6;
   const maxFailed = rules.maxFailedCoursesAllowed ?? 2;
@@ -331,6 +335,7 @@ export function bachelorEligibility({
   });
 
   const reasons = [];
+  if (passedProject) reasons.push(`Already passed the bachelor project (${passedProject.courseCode})`);
   if (isProbation) reasons.push('Probation students are not eligible for the bachelor project');
   if (englishMissing.length) reasons.push(`English courses not completed: ${englishMissing.sort().join(', ')}`);
   if (incompleteCourses.length) reasons.push(`Semester 1-${upTo} courses not completed: ${incompleteCourses.sort().join(', ')}`);
@@ -339,6 +344,8 @@ export function bachelorEligibility({
   }
   return {
     eligible: reasons.length === 0,
+    alreadyPassed: Boolean(passedProject),
+    passedProjectCode: passedProject?.courseCode || null,
     onProbation: Boolean(isProbation),
     requiredUpToSemester: upTo,
     maxFailedCoursesAllowed: maxFailed,
