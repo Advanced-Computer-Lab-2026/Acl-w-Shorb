@@ -129,7 +129,7 @@ export default function AdvisorManagementPage() {
                 <th scope="col">Advisor</th>
                 <th scope="col">GUC email</th>
                 <th scope="col" className="data-center w-48">Assigned students</th>
-                <th scope="col" className="w-36">Account</th>
+                <th scope="col" className="w-48 !pl-8">Account</th>
                 <th scope="col" className="w-28"><span className="sr-only">Actions</span></th>
               </tr>
             </thead>
@@ -143,7 +143,7 @@ export default function AdvisorManagementPage() {
                       ? <Link to={`/students?advisor=${advisor.id}`} className="font-semibold text-indigo-600 underline decoration-1 underline-offset-4 hover:decoration-2">{advisor.assignedStudentCount}<span className="sr-only"> students: open them in Student Management</span></Link>
                       : <span className="text-muted">0</span>}
                   </td>
-                  <td className="whitespace-nowrap"><StatusText status={advisor.accountStatus === 'active' ? 'active' : 'inactive'} label={advisor.accountStatus === 'active' ? 'Active' : 'Deactivated'} /></td>
+                  <td className="whitespace-nowrap !pl-8"><StatusText status={advisor.accountStatus === 'active' ? 'active' : 'inactive'} label={advisor.accountStatus === 'active' ? 'Active' : 'Deactivated'} /></td>
                   <td className="whitespace-nowrap">
                     <button
                       type="button"

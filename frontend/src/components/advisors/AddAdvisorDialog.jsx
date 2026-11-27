@@ -97,7 +97,6 @@ export default function AddAdvisorDialog({ candidates, onAdd, onClose }) {
       onClose={onClose}
       onSubmit={add}
       title="Add an advisor"
-      description="Choose a staff member with an Advisor account. They can then be assigned advising students and are notified by email."
       footer={(
         <>
           <button type="button" onClick={onClose} disabled={state.saving} className={secondaryButtonClass}>Cancel</button>
