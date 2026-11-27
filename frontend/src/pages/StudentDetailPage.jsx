@@ -106,7 +106,7 @@ function StudentDetails({ studentId }) {
             to={tab.to}
             end={tab.end}
             state={navigationState}
-            className={({ isActive }) => `-mb-px shrink-0 border-b-2 px-1 pb-3 pt-1 text-base font-semibold transition-colors focus:outline-none focus-visible:text-indigo-700 ${
+            className={({ isActive }) => `-mb-px shrink-0 border-b-2 px-1 pb-3 pt-1 text-base font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-600 ${
               isActive ? 'border-indigo-600 text-indigo-700' : 'border-transparent text-muted hover:border-muted hover:text-ink'
             }`}
           >
@@ -139,13 +139,10 @@ export function StudentOverviewPage() {
       <RecordSheet>
         {canUseAdvisingActions && (
           <RecordRow label="Actions">
-            <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
-              <div className="space-y-1.5">
-                <Link to={`/advisor/graduation-plans/new/${studentId}`} className={secondaryButtonClass} aria-describedby="graduation-plan-hint">
-                  Open graduation plan
-                </Link>
-                <p id="graduation-plan-hint" className="text-sm text-muted">Start a plan or continue an existing one.</p>
-              </div>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+              <Link to={`/advisor/graduation-plans/new/${studentId}`} className={secondaryButtonClass}>
+                Open graduation plan
+              </Link>
               <Link to={`/extra-hours/new?student=${studentId}`} className={secondaryButtonClass}>
                 Request extra credit hours
               </Link>
@@ -157,7 +154,7 @@ export function StudentOverviewPage() {
             <Facts>
               <Fact label="Advisor">
                 <span className="flex flex-wrap items-center gap-x-4">
-                  <span>{advisor ? `${advisor.fullName}${isMe ? ' (you)' : ''}` : <span className="text-muted">Unassigned</span>}{advisor?.email && <span className="text-muted"> · {advisor.email}</span>}</span>
+                  <span className="min-w-0 [overflow-wrap:anywhere]">{advisor ? `${advisor.fullName}${isMe ? ' (you)' : ''}` : <span className="text-muted">Unassigned</span>}{advisor?.email && <span className="text-muted"> · {advisor.email}</span>}</span>
                   {canAssignAdvisor && (
                     <button type="button" onClick={() => { setSuccess(''); setAssigning(true); }} className={inlineLinkClass}>
                       {advisor ? 'Reassign' : 'Assign advisor'}

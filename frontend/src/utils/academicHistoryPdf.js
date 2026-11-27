@@ -34,6 +34,16 @@ const TAB_DETAILS = {
       { key: 'grade', label: 'GRADE', width: 75, align: 'center' },
     ],
   },
+  unattended: {
+    title: 'Unattended',
+    columns: [
+      { key: 'code', label: 'COURSE CODE', width: 84 },
+      { key: 'name', label: 'COURSE NAME', width: 170 },
+      { key: 'creditHours', label: 'CREDITS', width: 52, align: 'center' },
+      { key: 'term', label: 'TERM', width: 142 },
+      { key: 'grade', label: 'GRADE', width: 75, align: 'center' },
+    ],
+  },
   'not-taken': {
     title: 'Not yet taken',
     columns: [
@@ -184,6 +194,7 @@ export function downloadAcademicHistoryPdf({ history, tabId, scope }) {
     completed: history.completed || [],
     'in-progress': history.inProgress || [],
     failed: history.failed || [],
+    unattended: history.unattended || [],
     'not-taken': history.notTaken || [],
   }[tabId];
 

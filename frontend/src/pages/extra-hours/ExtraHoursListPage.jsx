@@ -6,7 +6,7 @@ import { canWorkInAdvising } from '../../utils/advising';
 import useExtraHours from '../../hooks/useExtraHours';
 import PageShell from '../../components/PageShell';
 import { primaryButtonClass, textLinkClass } from '../../components/ui/oxford';
-import { FilterBar, FilterSelect, Pager, RequestTable, ResultLine, StatusFilter } from '../../components/requests/RequestList';
+import { FilterBar, FilterSelect, Pager, RequestTable, StatusFilter } from '../../components/requests/RequestList';
 import { SETTLEMENT_OPTIONS, SETTLEMENT_STATUSES, optionsFor, statusLabel, money, dateTime } from '../../constants/extraHours';
 import { DECISION_STATUS_OPTIONS } from '../../constants/requestLists';
 import { ALL_STATUSES, listQuery, statusFromParams, emptyText } from '../../utils/requestStatus';
@@ -56,8 +56,8 @@ export default function ExtraHoursListPage() {
     <PageShell
       title="Extra-hours requests"
       backTo={advisor || coordinator ? '/students' : null}
-      backLabel="Open student management"
-      description={coordinator ? 'Advisors asking for extra credit hours for a student, with eligibility and cost.' : advisor ? 'Requests you submitted. You can withdraw one until it is decided.' : 'Your requests. Open an approved request to pay or confirm an installment.'}
+      backLabel="Back to students"
+      description={coordinator ? 'Advisors asking for extra credit hours for a student, with eligibility and cost.' : advisor ? undefined : 'Your requests. Open an approved request to pay or confirm an installment.'}
       actions={<>
         <button type="button" onClick={report.reload} disabled={report.loading} className={textLinkClass}>Refresh</button>
         {advisor && canWorkInAdvising(user) && <Link to="/students" className={primaryButtonClass}>Request extra hours</Link>}
@@ -85,7 +85,6 @@ export default function ExtraHoursListPage() {
         onClear={() => setParams(get('decision') ? { decision: get('decision') } : {}, { replace: true })}
       />
       <div className="space-y-3">
-        <ResultLine loading={report.loading} count={data?.total ?? 0} hidden={Boolean(report.error)} />
         <RequestTable
           caption="Extra-hours requests, newest first. Open a student's name to see the request."
           rows={rows}
@@ -94,6 +93,7 @@ export default function ExtraHoursListPage() {
           onRetry={report.reload}
           requestHeading="Hours and cost"
           showAdvisor={!advisor}
+          count={data?.total ?? 0}
           empty={emptyText(DECISION_STATUS_OPTIONS, status, filtered, 'extra-hours requests')}
         />
         <Pager page={data?.page || 1} totalPages={totalPages} disabled={report.loading} onPage={(page) => setFilter('page', String(page))} />

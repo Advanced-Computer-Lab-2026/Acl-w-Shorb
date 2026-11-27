@@ -7,6 +7,10 @@
  *
  * Failures follow the student's advising reason, so the mandatory-course list
  * (latest attempt failed / unattended) is never empty for those students.
+ *
+ * Unattended attempts (dropped, or not attended because the student was an advising student that term)
+ * have grade U with no numeric value and countsInGpa: false, so they never change the term or cumulative
+ * GPA. normaliseAttempt() enforces this for data.js historyCases too.
  */
 import * as E from '../constants/index.js';
 
@@ -16,7 +20,7 @@ const GRADE_SCALE = [
   [2.7, 'C+'], [3.0, 'C'], [3.3, 'C-'], [3.7, 'D+'], [4.0, 'D'],
 ];
 const FAIL = { numeric: 5.0, letter: 'F' };
-const UNATTENDED = { numeric: 5.0, letter: 'U' };
+const UNATTENDED = { letter: 'U' }; // no numeric grade: never part of the GPA
 
 // Deterministic spread around the target GPA so every seed run is identical.
 const JITTER = [0, 0.3, -0.3, 0.6, -0.6, 0.15, -0.15];
@@ -42,8 +46,13 @@ function pastTerm(current, k) {
 }
 
 const round2 = (n) => Math.round(n * 100) / 100;
+const isUnattended = (attempt) => attempt.result === E.ATTEMPT_RESULTS.UNATTENDED;
+/** Unattended attempts never count in the GPA and have no numeric grade (only the letter U). */
+const normaliseAttempt = (attempt) => (isUnattended(attempt)
+  ? { ...attempt, grade: UNATTENDED, countsInGpa: false }
+  : attempt);
 const weightedGpa = (attempts) => {
-  const counted = attempts.filter((a) => a.countsInGpa && a.grade.numeric != null);
+  const counted = attempts.filter((a) => a.countsInGpa && !isUnattended(a) && a.grade?.numeric != null);
   const hours = counted.reduce((s, a) => s + a.creditHours, 0);
   return hours ? round2(counted.reduce((s, a) => s + a.grade.numeric * a.creditHours, 0) / hours) : undefined;
 };
@@ -86,7 +95,7 @@ export function buildHistory({ spec, student, courses, current, probationThresho
         item.semester === semester && item.courseCode.toUpperCase() === course.code.toUpperCase()
       ));
       if (historyCase) {
-        return historyCase.attempts.map((attempt) => ({
+        return historyCase.attempts.map((attempt) => normaliseAttempt({
           student: student._id,
           course: course._id,
           courseCode: course.code,
@@ -104,7 +113,7 @@ export function buildHistory({ spec, student, courses, current, probationThresho
       if (i < failCount) { result = E.ATTEMPT_RESULTS.FAILED; grade = FAIL; }
       else if (i < failCount + unattendedCount) { result = E.ATTEMPT_RESULTS.UNATTENDED; grade = UNATTENDED; }
       else { grade = passingGrade(spec.targetGpa, spec.uniformGrades ? 0 : gradeIndex); gradeIndex += 1; }
-      return [{
+      return [normaliseAttempt({
         student: student._id,
         course: course._id,
         courseCode: course.code,
@@ -116,7 +125,7 @@ export function buildHistory({ spec, student, courses, current, probationThresho
         result,
         grade,
         countsInGpa: true,
-      }];
+      })];
     });
     // A past-semester case for a course outside that semester's catalogue (e.g. an elective taken as
     // extra hours, Req 83) is added to the semester instead of replacing a generated line.
@@ -125,7 +134,7 @@ export function buildHistory({ spec, student, courses, current, probationThresho
       .forEach((historyCase) => {
         const course = courses.find((item) => item.code.toUpperCase() === historyCase.courseCode.toUpperCase());
         if (!course) throw new Error(`Unknown history-case course "${historyCase.courseCode}"`);
-        termAttempts.push(...historyCase.attempts.map((attempt) => ({
+        termAttempts.push(...historyCase.attempts.map((attempt) => normaliseAttempt({
           student: student._id,
           course: course._id,
           courseCode: course.code,
@@ -162,7 +171,7 @@ export function buildHistory({ spec, student, courses, current, probationThresho
   (spec.historyCases || []).filter((item) => item.semester === spec.currentSemester).forEach((historyCase) => {
     const course = courses.find((item) => item.code.toUpperCase() === historyCase.courseCode.toUpperCase());
     if (!course) throw new Error(`Unknown history-case course "${historyCase.courseCode}"`);
-    historyCase.attempts.forEach((attempt) => attempts.push({
+    historyCase.attempts.forEach((attempt) => attempts.push(normaliseAttempt({
       student: student._id,
       course: course._id,
       courseCode: course.code,
@@ -173,7 +182,7 @@ export function buildHistory({ spec, student, courses, current, probationThresho
       semesterNumber: spec.currentSemester,
       countsInGpa: false,
       ...attempt,
-    }));
+    })));
   });
 
   const last = standings[standings.length - 1];

@@ -20,6 +20,15 @@
         ],
         "createdAt": "2026-11-26T09:33:27.964Z",
         "reason": "Claude triage: Tailwind indigo scale is remapped to the app's navy #121752 in tailwind.config.js (Oxford style used app-wide), no purple/violet is rendered"
+      },
+      {
+        "rule": "ai-color-palette",
+        "value": "*",
+        "files": [
+          "frontend/src/components/advising/AdvisingDraftTools.jsx"
+        ],
+        "createdAt": "2026-11-27T08:02:48.555Z",
+        "reason": "Claude triage: Tailwind indigo scale is remapped to the app's navy #121752 in tailwind.config.js; no purple/violet is rendered"
       }
     ]
   }

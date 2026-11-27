@@ -47,7 +47,7 @@ for (const result of ['passed', 'failed', 'unattended', 'in_progress']) {
     const after = classifyCourseHistory(input);
 
     assert.deepEqual(after, before);
-    const category = result === 'in_progress' ? 'inProgress' : 'completed';
+    const category = { in_progress: 'inProgress', unattended: 'unattended' }[result] || 'completed';
     assert.deepEqual(courseDetails(after.categories[category][0]), {
       code: 'CSEN 1', name: 'Course 1', creditHours: 4,
     });
@@ -70,8 +70,8 @@ test('repeats preserve each attempt snapshot even when the course was renamed be
     ],
   });
 
+  // The unattended 2022/2023 attempt is not a completed attempt, so only the failed one is listed.
   assert.deepEqual(categories.completed.map(courseDetails), [
-    { code: 'CSEN 1', name: 'Course 1', creditHours: 4 },
     { code: 'CSEN 101', name: 'Second name', creditHours: 5 },
   ]);
   assert.deepEqual(categories.inProgress.map(courseDetails), [
@@ -214,33 +214,61 @@ test('never-attempted curriculum courses are grouped by recommended semester', (
   ]);
 });
 
-test('unattended attempts use U in history and remain eligible to repeat', () => {
+test('unattended courses have their own category with grade U and are not in Completed or Failed', () => {
   const result = classifyCourseHistory({
     student,
     curriculumCourses: [course('9', 6)],
-    attempts: [attempt('9', 'unattended', '2024/2025')],
+    attempts: [attempt('9', 'unattended', '2024/2025', { season: 'spring' })],
   });
 
-  assert.deepEqual(result.categories.failed.map(({ code, grade }) => [code, grade]), [['CSEN 9', 'U']]);
-  assert.deepEqual(result.categories.completed.map(({ code, grade }) => [code, grade]), [['CSEN 9', 'U']]);
+  assert.deepEqual(result.categories.unattended.map(({ code, grade, term, creditHours }) => [code, grade, term, creditHours]), [
+    ['CSEN 9', 'U', 'Spring 2024/2025', 4],
+  ]);
+  assert.equal(result.categories.failed.length, 0);
+  assert.equal(result.categories.completed.length, 0);
   assert.equal(result.categories.notTaken.length, 0);
 });
 
-test('an unattended attempt followed by a pass stays in history as U but no longer needs a repeat', () => {
+test('failed and unattended courses are never grouped together; the latest concluded attempt decides', () => {
   const result = classifyCourseHistory({
     student,
     curriculumCourses: [],
     attempts: [
-      attempt('12', 'unattended', '2023/2024'),
-      attempt('12', 'passed', '2024/2025'),
+      attempt('40', 'failed', '2024/2025'),
+      attempt('41', 'unattended', '2024/2025'),
+      attempt('42', 'failed', '2022/2023'),
+      attempt('42', 'unattended', '2023/2024'), // failed once, then not attended: unattended now
+      attempt('43', 'unattended', '2022/2023'),
+      attempt('43', 'failed', '2023/2024'), // not attended once, then failed: failed now
     ],
   });
-
-  assert.deepEqual(result.categories.completed.map(({ grade, term }) => [grade, term]), [
-    ['U', 'Winter 2023/2024'],
-    ['B', 'Winter 2024/2025'],
+  assert.deepEqual(result.categories.failed.map((row) => row.code), ['CSEN 43', 'CSEN 40']);
+  assert.deepEqual(result.categories.unattended.map((row) => row.code), ['CSEN 42', 'CSEN 41']);
+  assert.ok(result.categories.failed.every((row) => row.result === 'failed'));
+  assert.ok(result.categories.unattended.every((row) => row.result === 'unattended'));
+  // Completed keeps the failed attempts only.
+  assert.deepEqual(result.categories.completed.map(({ code, grade }) => [code, grade]), [
+    ['CSEN 42', 'F'], ['CSEN 43', 'F'], ['CSEN 40', 'F'],
   ]);
-  assert.equal(result.categories.failed.length, 0);
+});
+
+test('an unattended course with an active repeat, a later pass or an approved removal is not listed as unattended', () => {
+  const result = classifyCourseHistory({
+    student,
+    curriculumCourses: [],
+    approvedRemovalCourseIds: ['52'],
+    attempts: [
+      attempt('50', 'unattended', '2023/2024'), attempt('50', 'in_progress', '2024/2025'),
+      attempt('51', 'unattended', '2023/2024'), attempt('51', 'passed', '2024/2025'),
+      attempt('52', 'unattended', '2023/2024'),
+    ],
+  });
+  assert.equal(result.categories.unattended.length, 0);
+  assert.deepEqual(result.categories.inProgress.map((row) => row.code), ['CSEN 50']);
+  // The later pass is the only Completed row: the unattended attempt was not completed.
+  assert.deepEqual(result.categories.completed.map(({ code, grade, term }) => [code, grade, term]), [
+    ['CSEN 51', 'B', 'Winter 2024/2025'],
+  ]);
 });
 
 test('completed attempts with missing or undetermined grades default to F', () => {

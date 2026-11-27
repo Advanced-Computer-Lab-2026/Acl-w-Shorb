@@ -63,6 +63,11 @@ export function collectScheduleValidationIssues({
     .filter((attempt) => attempt.result === E.ATTEMPT_RESULTS.PASSED)
     .map((attempt) => idOf(attempt.course)));
 
+  // Req 79: an empty draft is not a schedule (e.g. when none of the mandatory courses is offered this term).
+  if (!items.length) {
+    issues.push(issue(E.VALIDATION_ISSUE_CODES.EMPTY_SCHEDULE, 'The schedule has no courses. Add at least one course.'));
+  }
+
   mandatory.forEach(({ courseId, courseCode }) => {
     if (publishedMandatory.has(String(courseId)) && !scheduledCourseIds.has(String(courseId))) {
       issues.push(issue(
@@ -159,7 +164,7 @@ export function collectScheduleValidationIssues({
 export async function validateAdvisingSchedule(schedule, { session = null } = {}) {
   const student = studentIdOf(schedule);
   const attempts = await CourseAttempt.find({ student })
-    .select('course courseCode courseName creditHours academicYear season attemptType result createdAt')
+    .select('course courseCode courseName creditHours academicYear season semesterNumber attemptType result createdAt')
     .session(session)
     .lean();
   // Removal requests belong to one term (Req 64, 69): an approval from another term does not apply.
@@ -194,7 +199,8 @@ export async function validateAdvisingSchedule(schedule, { session = null } = {}
  */
 export function completenessProblems(schedule, validation, { emptyMessage }) {
   const problems = (validation?.issues || [])
-    .filter((entry) => entry.blocking !== false)
+    // The empty-schedule issue is replaced by the caller's own wording (emptyMessage) below.
+    .filter((entry) => entry.blocking !== false && entry.code !== E.VALIDATION_ISSUE_CODES.EMPTY_SCHEDULE)
     .map((entry) => entry.message || 'A blocking schedule validation issue remains.');
   if (!liveItems(schedule).length) problems.unshift(emptyMessage);
   return [...new Set(problems)];

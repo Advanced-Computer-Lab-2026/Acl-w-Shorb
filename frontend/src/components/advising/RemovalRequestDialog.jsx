@@ -2,7 +2,7 @@
 import { useId, useState } from 'react';
 import { Send } from 'lucide-react';
 import Dialog from '../ui/Dialog';
-import Button from '../ui/Button';
+import Button from '../ui/OxfordButton';
 import ProblemAlert from '../ui/ProblemAlert';
 import { controlClass, fieldLabelClass } from '../ui/oxford';
 import { mandatoryRemovalApi } from '../../api/mandatoryRemovalApi';
@@ -54,6 +54,7 @@ export default function RemovalRequestDialog({ course, student, termId, termName
       open
       title={`Request removal of ${course.code}`}
       description={`${student.fullName} · ${termName}`}
+      appearance="record"
       busy={saving}
       onClose={onClose}
       onSubmit={submit}

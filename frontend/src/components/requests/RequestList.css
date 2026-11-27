@@ -61,3 +61,26 @@
   content: '';
   flex-basis: 100%;
 }
+
+/* Request tables are white cards (DataCard.css). Pages that put <ResultLine> above the table and <Pager> under it get
+   the count as the card's top line and the pager as its bottom line, so the three read as one card. */
+.request-result-line:has(+ .request-card) {
+  margin-bottom: 0 !important;
+  padding: 1rem 1rem 0;
+  background: #fff;
+}
+
+.request-result-line + .request-card {
+  margin-top: 0 !important;
+  padding-top: 0.75rem;
+}
+
+.request-card:has(+ .request-pager) {
+  padding-bottom: 0;
+}
+
+.request-card + .request-pager {
+  margin-top: 0 !important;
+  padding: 0.75rem 1rem 1rem;
+  background: #fff;
+}

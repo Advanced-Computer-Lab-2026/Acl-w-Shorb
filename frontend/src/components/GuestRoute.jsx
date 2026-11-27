@@ -5,9 +5,11 @@ import { homeFor } from '../constants/roles';
 import FullPageLoader from './FullPageLoader';
 
 export default function GuestRoute({ children }) {
-  const { user, loading } = useAuth();
+  const { user, loading, returnTo } = useAuth();
 
   if (loading) return <FullPageLoader />;
-  if (user) return <Navigate to={homeFor(user)} replace />;
+  // After the session expired, logging in again returns to the page the user was on
+  // (ProtectedRoute sends them to their own home if that page is not for their role).
+  if (user) return <Navigate to={returnTo || homeFor(user)} replace />;
   return children;
 }

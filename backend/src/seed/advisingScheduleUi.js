@@ -265,6 +265,7 @@ export async function validateAdvisingScheduleUiFixtures(data) {
       'missing_required_slot', 'missing_required_slot', 'prerequisite_not_met', 'timetable_clash', 'unpublished_offering'],
     incomplete: ['missing_required_slot'],
     staleprocess: ['missing_required_slot'],
+    empty: ['empty_schedule'], // Req 79: a draft with no courses fails validation
   };
   for (const key of Object.keys(STUDENTS)) {
     const schedule = data.schedules.find((doc) => doc._id.equals(scheduleId(key)));

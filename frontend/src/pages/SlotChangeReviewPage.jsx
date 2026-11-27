@@ -1,11 +1,11 @@
 // Reqs 43-46: slot-change requests for Advisors (their own students) and the Coordinator (all students).
-// Same list layout as the other request types (components/requests/RequestList.jsx). The Coordinator's list opens on Pending.
+// Same list layout as the other request types (components/requests/RequestList.jsx): filters in one card, the table in a white card with its count line. The Coordinator's list opens on Pending.
 import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import PageShell from '../components/PageShell';
 import DateField from '../components/ui/DateField';
 import { textLinkClass } from '../components/ui/oxford';
-import { FilterBar, FilterSelect, Pager, RequestTable, ResultLine, StatusFilter } from '../components/requests/RequestList';
+import { FilterBar, FilterSelect, Pager, RequestTable, StatusFilter } from '../components/requests/RequestList';
 import useAuth from '../context/useAuth';
 import { ROLES, homeFor } from '../constants/roles';
 import { COMPONENT_LABELS, labelFor } from '../constants/student';
@@ -62,7 +62,7 @@ export default function SlotChangeReviewPage() {
   return (
     <PageShell
       title="Slot-change requests"
-      description={coordinator ? 'Advising students asking to move to another tutorial or lab.' : 'Requests from your advising students to move to another tutorial or lab.'}
+      description={coordinator ? 'Advising students asking to move to another tutorial or lab.' : undefined}
       backTo={homeFor(user)}
       backLabel="Back to home"
       actions={<button type="button" onClick={list.refresh} disabled={list.loading} className={textLinkClass}>Refresh</button>}
@@ -91,7 +91,6 @@ export default function SlotChangeReviewPage() {
         dateError={list.dateError}
       />
       <div className="space-y-3">
-        <ResultLine loading={list.loading} count={list.total} hidden={Boolean(list.error || list.dateError)} />
         {!list.dateError && (
           <RequestTable
             caption="Slot-change requests, newest first. Open a student's name to review the request."
@@ -100,6 +99,7 @@ export default function SlotChangeReviewPage() {
             error={list.error}
             onRetry={list.refresh}
             showAdvisor={coordinator}
+            count={list.total}
             empty={emptyText(DECISION_STATUS_OPTIONS, statusFromParams(list.params, 'status', defaultStatus), filtered, 'slot-change requests')}
           />
         )}
