@@ -5,10 +5,10 @@ import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import PageShell from '../../components/PageShell';
 import DateField from '../../components/ui/DateField';
-import { textLinkClass } from '../../components/ui/oxford';
 import { FilterBar, Pager, RequestTable, ResultLine, StatusFilter } from '../../components/requests/RequestList';
 import { mandatoryRemovalApi } from '../../api/mandatoryRemovalApi';
 import useRemovalRequests from '../../hooks/useRemovalRequests';
+import useAutoRefresh from '../../hooks/useAutoRefresh';
 import { REMOVAL_STATUS_LABELS } from '../../constants/mandatoryRemovals';
 import { DECISION_STATUS_OPTIONS } from '../../constants/requestLists';
 import { labelFor } from '../../constants/student';
@@ -21,6 +21,7 @@ const DEFAULT_STATUS = 'pending';
 export default function MandatoryRemovalRequestsPage() {
   const location = useLocation();
   const list = useRemovalRequests({ defaultStatus: DEFAULT_STATUS });
+  useAutoRefresh(list.refresh); // no Refresh button: new requests (R120 notification) show up on their own
   const [advisors, setAdvisors] = useState({ options: [], error: '' });
   const [advisorAttempt, setAdvisorAttempt] = useState(0);
 
@@ -57,9 +58,9 @@ export default function MandatoryRemovalRequestsPage() {
       title="Mandatory-course removal requests"
       description="Advisors ask to take a failed or unattended course off a student's mandatory list."
       backTo={null}
-      actions={<button type="button" onClick={list.refresh} disabled={list.loading} className={textLinkClass}>Refresh</button>}
     >
       <FilterBar
+        stretch
         status={<StatusFilter label="Request status" options={DECISION_STATUS_OPTIONS} value={status} onChange={(value) => list.update('status', value)} />}
         search={{ value: list.search, onChange: list.setSearch, placeholder: 'Student ID or email, course code, Advisor name or email' }}
         advisor={{

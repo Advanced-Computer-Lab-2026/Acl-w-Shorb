@@ -117,7 +117,7 @@ function RequestDetail({ id }) {
         </div>
       )}
 
-      <RecordSheet>
+      <RecordSheet alignTop>
         <RecordRow label="Request">
           <Facts>
             <Fact label={costStatus}><span className="font-semibold tabular-nums">{money(request.totalCost, request.currency)}</span></Fact>

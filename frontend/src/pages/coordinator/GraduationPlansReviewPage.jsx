@@ -5,10 +5,10 @@ import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import PageShell from '../../components/PageShell';
 import DateField from '../../components/ui/DateField';
-import { textLinkClass } from '../../components/ui/oxford';
 import { FilterBar, Pager, RequestTable, ResultLine, StatusFilter } from '../../components/requests/RequestList';
 import { graduationPlanApi } from '../../api/graduationPlanApi';
 import usePlanReviewList from '../../hooks/usePlanReviewList';
+import useAutoRefresh from '../../hooks/useAutoRefresh';
 import { PLAN_STATUS_LABELS, termLabel } from '../../constants/graduationPlans';
 import { PLAN_STATUS_OPTIONS } from '../../constants/requestLists';
 import { formatCairoDateTime, hoursLabel } from '../../utils/advising';
@@ -20,6 +20,7 @@ const DEFAULT_STATUS = 'submitted';
 export default function GraduationPlansReviewPage() {
   const location = useLocation();
   const list = usePlanReviewList({ defaultStatus: DEFAULT_STATUS });
+  useAutoRefresh(list.refresh); // no Refresh button: new submissions (R120 notification) show up on their own
   const [flash] = useState(() => location.state?.flash || '');
   const [advisors, setAdvisors] = useState({ options: [], error: '' });
   const [advisorAttempt, setAdvisorAttempt] = useState(0);
@@ -60,10 +61,10 @@ export default function GraduationPlansReviewPage() {
       title="Graduation plans"
       description="Plans Advisors submitted for students who can graduate within a year."
       backTo={null}
-      actions={<button type="button" onClick={list.refresh} disabled={list.loading} className={textLinkClass}>Refresh</button>}
     >
       {flash && <p role="status" className="font-semibold text-emerald-800">{flash}</p>}
       <FilterBar
+        stretch
         status={<StatusFilter label="Plan status" options={PLAN_STATUS_OPTIONS} value={status} onChange={(value) => list.update('status', value)} />}
         search={{ value: list.search, onChange: list.setSearch, placeholder: 'Student ID, Advisor name or email' }}
         advisor={{

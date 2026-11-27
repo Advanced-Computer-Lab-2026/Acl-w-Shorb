@@ -173,15 +173,16 @@ export function RequestTable({ caption, rows, loading, error, onRetry, empty, re
     <div className={`data-card record-table-surface request-card transition-opacity ${loading ? 'opacity-60' : ''}`}>
       {count != null && <p aria-live="polite" className="mb-3 text-sm text-muted">{count} {count === 1 ? noun : plural}</p>}
       <div className="relative overflow-x-auto" role="region" aria-label={caption} tabIndex={0}>
-        <table aria-busy={loading} className="record-table min-w-[44rem]">
+        {/* Fixed proportions, the same on every request type, so the columns don't move when switching tabs. */}
+        <table aria-busy={loading} className="record-table min-w-[50rem] table-fixed">
           <caption className="sr-only">{caption}</caption>
           <thead>
             <tr>
-              <th scope="col">Student</th>
-              <th scope="col">{requestHeading}</th>
-              {showAdvisor && <th scope="col">Advisor</th>}
-              <th scope="col">Submitted</th>
-              <th scope="col">Status</th>
+              <th scope="col" className={showAdvisor ? 'w-[22%]' : 'w-[26%]'}>Student</th>
+              <th scope="col" className={showAdvisor ? 'w-[33%]' : 'w-[42%]'}>{requestHeading}</th>
+              {showAdvisor && <th scope="col" className="w-[18%]">Advisor</th>}
+              <th scope="col" className={showAdvisor ? 'w-[15%]' : 'w-[18%]'}>Submitted</th>
+              <th scope="col" className={showAdvisor ? 'w-[12%]' : 'w-[14%]'}>Status</th>
             </tr>
           </thead>
           <tbody>
@@ -189,18 +190,18 @@ export function RequestTable({ caption, rows, loading, error, onRetry, empty, re
               <tr><td colSpan={showAdvisor ? 5 : 4} className="text-muted">{empty}</td></tr>
             ) : rows.map((row) => (
               <tr key={row.id} className="data-row-link relative">
-                <td className="min-w-[11rem]">
+                <td>
                   {/* The name link stretches over the whole row, so the row opens the request and keyboard users get one stop per row. */}
-                  <Link to={row.to} state={row.state} className="font-semibold text-indigo-600 after:absolute after:inset-0 after:content-[''] hover:underline hover:decoration-1 hover:underline-offset-4 focus-visible:outline-none focus-visible:after:outline focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-indigo-600">
+                  <Link to={row.to} state={row.state} className="block break-words font-semibold text-ink after:absolute after:inset-0 after:content-[''] hover:underline hover:decoration-1 hover:underline-offset-4 focus-visible:outline-none focus-visible:after:outline focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-indigo-600">
                     {row.student.name}<span className="sr-only">: {row.openLabel || 'open the request'}</span>
                   </Link>
                   <span className="mt-0.5 block text-sm tabular-nums text-muted">{row.student.studentId || 'ID not recorded'}</span>
                 </td>
-                <td className="min-w-[12rem]">
-                  <span className="block text-ink">{row.request.title}</span>
+                <td>
+                  <span className="block break-words text-ink">{row.request.title}</span>
                   {row.request.detail && <span className="mt-0.5 block text-sm text-muted">{row.request.detail}</span>}
                 </td>
-                {showAdvisor && <td className="min-w-[10rem] text-ink">{row.advisor || <span className="text-muted">Not recorded</span>}</td>}
+                {showAdvisor && <td className="break-words text-ink">{row.advisor || <span className="text-muted">Not recorded</span>}</td>}
                 <td className="whitespace-nowrap tabular-nums text-ink">{row.submitted}</td>
                 <td><StatusText status={row.status.value} label={row.status.label} /></td>
               </tr>

@@ -16,7 +16,7 @@ import { COMPONENT_LABELS, labelFor } from '../constants/student';
 import { SLOT_CHANGE_STATUS, SLOT_CHANGE_STATUS_LABELS } from '../constants/slotChanges';
 import { formatReviewDate, reviewBackLink } from '../utils/slotChangeReview';
 import errorMessage from '../utils/errorMessage';
-import { textLinkClass } from '../components/ui/oxford';
+import useAutoRefresh from '../hooks/useAutoRefresh';
 
 const emptyResult = (id = null) => ({ id, request: null, error: '', unavailable: false });
 
@@ -48,6 +48,9 @@ export default function SlotChangeReviewDetailsPage() {
   }, [id, revision]);
 
   const reload = () => setRevision((value) => value + 1);
+  // Seats and the request's status can change while the page is open (another reviewer, the student withdrawing),
+  // so it refreshes on its own instead of a Refresh button. The decision panel keeps the chosen slot and note.
+  useAutoRefresh(reload);
   const backTo = reviewBackLink(location.state?.listSearch);
   const request = result.id === id ? result.request : null;
   const error = result.id === id ? result.error : '';
@@ -92,8 +95,6 @@ export default function SlotChangeReviewDetailsPage() {
         title={`${request.course.code} ${component} change`}
         meta={[request.student.fullName, request.student.studentId, request.course.name]}
         status={{ value: request.status, label: labelFor(SLOT_CHANGE_STATUS_LABELS, request.status) }}
-        // Seats and the request's status can change while the page is open (another reviewer, the student withdrawing).
-        actions={user.role !== 'advisor' && <button type="button" onClick={reload} className={textLinkClass}>Refresh</button>}
       />
 
       {/* Approving and rejecting need the advising system; a removed Advisor only sees the request. */}
@@ -107,7 +108,7 @@ export default function SlotChangeReviewDetailsPage() {
         />
       ) : (
         <>
-          <RecordSheet>
+          <RecordSheet alignTop>
             {requestRows}
             <RecordRow label="Decision">
               {saved && <DecisionSaved message={saved} type="slot-changes" currentId={request.id} listPath={backTo} />}

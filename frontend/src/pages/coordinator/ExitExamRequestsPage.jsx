@@ -5,7 +5,6 @@
 import { useEffect, useState } from 'react';
 import { useLocation, useSearchParams } from 'react-router-dom';
 import PageShell from '../../components/PageShell';
-import { textLinkClass } from '../../components/ui/oxford';
 import { FilterBar, RequestTable, ResultLine, StatusFilter } from '../../components/requests/RequestList';
 import { exitExamApi } from '../../api/exitExamApi';
 import { JUSTIFICATION_LABELS } from '../../constants/graduationPlans';
@@ -13,6 +12,7 @@ import { DECISION_STATUS_OPTIONS, STATUS_TEXT } from '../../constants/requestLis
 import { formatCairoDateTime } from '../../utils/advising';
 import { listQuery, statusFromParams, emptyText } from '../../utils/requestStatus';
 import errorMessage from '../../utils/errorMessage';
+import useAutoRefresh from '../../hooks/useAutoRefresh';
 
 const DEFAULT_STATUS = 'pending';
 
@@ -20,6 +20,7 @@ export default function ExitExamRequestsPage() {
   const location = useLocation();
   const [params, setParams] = useSearchParams();
   const [reload, setReload] = useState(0);
+  useAutoRefresh(() => setReload((n) => n + 1)); // no Refresh button: new requests (R120 notification) show up on their own
   const [result, setResult] = useState({ key: null, requests: [], error: '' });
   const query = listQuery(params, 'status', DEFAULT_STATUS);
   const key = `${query.status || 'all'}:${reload}`;
@@ -67,9 +68,9 @@ export default function ExitExamRequestsPage() {
       title="Exit-exam requests"
       description="Requests from advisors for students with one remaining failed course."
       backTo={null}
-      actions={<button type="button" onClick={() => setReload((n) => n + 1)} disabled={loading} className={textLinkClass}>Refresh</button>}
     >
       <FilterBar
+        stretch
         status={<StatusFilter label="Request status" options={DECISION_STATUS_OPTIONS} value={status} onChange={(value) => setFilter('status', value)} />}
         search={{ value: get('search'), onChange: (value) => setFilter('search', value), placeholder: 'Student ID, name or course code' }}
         advisor={{ value: advisorFilter, onChange: (value) => setFilter('advisor', value), options: advisors.map((name) => ({ value: name, label: name })) }}

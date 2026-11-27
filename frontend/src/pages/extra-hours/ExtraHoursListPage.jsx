@@ -4,8 +4,9 @@ import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import useAuth from '../../context/useAuth';
 import { canWorkInAdvising } from '../../utils/advising';
 import useExtraHours from '../../hooks/useExtraHours';
+import useAutoRefresh from '../../hooks/useAutoRefresh';
 import PageShell from '../../components/PageShell';
-import { primaryButtonClass, textLinkClass } from '../../components/ui/oxford';
+import { primaryButtonClass } from '../../components/ui/oxford';
 import { FilterBar, FilterSelect, Pager, RequestTable, StatusFilter } from '../../components/requests/RequestList';
 import { SETTLEMENT_OPTIONS, SETTLEMENT_STATUSES, optionsFor, statusLabel, money, dateTime } from '../../constants/extraHours';
 import { DECISION_STATUS_OPTIONS } from '../../constants/requestLists';
@@ -21,6 +22,7 @@ export default function ExtraHoursListPage() {
   const defaultStatus = coordinator ? 'pending' : ALL_STATUSES;
   const [params, setParams] = useSearchParams();
   const report = useExtraHours('list', listQuery(params, 'decision', defaultStatus));
+  useAutoRefresh(report.reload); // no Refresh button: new requests and decisions show up on their own
   const get = (key) => params.get(key) || '';
   const setFilter = (key, value) => setParams((previous) => {
     const next = new URLSearchParams(previous);
@@ -59,14 +61,14 @@ export default function ExtraHoursListPage() {
       backLabel="Back to students"
       description={coordinator ? 'Advisors asking for extra credit hours for a student, with eligibility and cost.' : advisor ? undefined : 'Your requests. Open an approved request to pay or confirm an installment.'}
       actions={<>
-        {!advisor && <button type="button" onClick={report.reload} disabled={report.loading} className={textLinkClass}>Refresh</button>}
         {advisor && canWorkInAdvising(user) && <Link to="/students" className={primaryButtonClass}>Request extra hours</Link>}
       </>}
     >
       <FilterBar
+        stretch
         status={<StatusFilter label="Coordinator decision" options={DECISION_STATUS_OPTIONS} value={status} onChange={(value) => setFilter('decision', value)} />}
         search={(advisor || coordinator) ? {
-          label: advisor ? 'Search' : 'Student ID',
+          label: 'Search',
           placeholder: advisor ? 'Student name or ID' : 'Student ID, e.g. 64-12345',
           value: get('search'),
           onChange: (value) => setFilter('search', value),

@@ -109,7 +109,7 @@ export default function MandatoryRemovalRequestDetailPage() {
         status={{ value: request.status, label: labelFor(REMOVAL_STATUS_LABELS, request.status) }}
       />
 
-      <RecordSheet>
+      <RecordSheet alignTop>
         <RecordRow label="Request">
           <Facts>
             <Fact label="Reason">

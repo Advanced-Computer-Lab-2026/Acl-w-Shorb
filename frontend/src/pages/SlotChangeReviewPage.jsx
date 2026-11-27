@@ -4,7 +4,6 @@ import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import PageShell from '../components/PageShell';
 import DateField from '../components/ui/DateField';
-import { textLinkClass } from '../components/ui/oxford';
 import { FilterBar, FilterSelect, Pager, RequestTable, StatusFilter } from '../components/requests/RequestList';
 import useAuth from '../context/useAuth';
 import { ROLES, homeFor } from '../constants/roles';
@@ -14,6 +13,7 @@ import { DECISION_STATUS_OPTIONS } from '../constants/requestLists';
 import { getSlotChangeCourseOptions } from '../api/slotChangeApi';
 import { userApi } from '../api/userApi';
 import useSlotChangeReview from '../hooks/useSlotChangeReview';
+import useAutoRefresh from '../hooks/useAutoRefresh';
 import { formatReviewDate } from '../utils/slotChangeReview';
 import { ALL_STATUSES, statusFromParams, chipDate, emptyText } from '../utils/requestStatus';
 import errorMessage from '../utils/errorMessage';
@@ -24,6 +24,7 @@ export default function SlotChangeReviewPage() {
   const coordinator = user.role === ROLES.COORDINATOR;
   const defaultStatus = coordinator ? 'pending' : ALL_STATUSES;
   const list = useSlotChangeReview({ defaultStatus });
+  useAutoRefresh(list.refresh); // no Refresh button: new and withdrawn requests show up on their own
   const [options, setOptions] = useState({ courses: [], advisors: [], error: '' });
   const [revision, setRevision] = useState(0);
 
@@ -65,9 +66,9 @@ export default function SlotChangeReviewPage() {
       description={coordinator ? 'Advising students asking to move to another tutorial or lab.' : undefined}
       backTo={homeFor(user)}
       backLabel="Back to home"
-      actions={coordinator && <button type="button" onClick={list.refresh} disabled={list.loading} className={textLinkClass}>Refresh</button>}
     >
       <FilterBar
+        stretch
         status={<StatusFilter label="Request status" options={DECISION_STATUS_OPTIONS} value={statusFromParams(list.params, 'status', defaultStatus)} onChange={(value) => list.update('status', value)} />}
         search={{ label: 'Search', value: list.search, onChange: list.setSearch, maxLength: 200, placeholder: 'Student ID, name or course code' }}
         advisor={coordinator ? {
