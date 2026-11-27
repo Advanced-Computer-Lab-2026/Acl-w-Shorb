@@ -4,11 +4,10 @@ import Schedule from '../models/Schedule.js';
 import { Student } from '../models/User.js';
 import { activeTermFor } from '../services/scheduleService.js';
 import httpError from '../utils/httpError.js';
+import { studentScheduleVisibility } from '../services/studentScheduleVisibility.js';
 
 // Registered courses come from the schedule the student can see (Req 32), not the transcript,
 // so a student assigned to a template sees their courses straight away.
-const VISIBLE_STATES = [E.SCHEDULE_STATES.PROCESSED, E.SCHEDULE_STATES.READY_FOR_REVIEW];
-
 // GET /api/academicRecord/:studentId/courses/current
 export async function getCurrentCourses(req, res) {
   const { studentId } = req.params;
@@ -17,13 +16,13 @@ export async function getCurrentCourses(req, res) {
     throw httpError(403, 'You can only view your own registered courses');
   }
 
-  const student = await Student.findById(studentId).select('workflow.term').lean();
+  const student = await Student.findById(studentId).select('studentType workflow.term').lean();
   if (!student) throw httpError(404, 'Student not found');
 
   // Match My Schedule: an advising student may still be working in their workflow term
   // while the global current-term transition is being synchronized.
   const termId = await activeTermFor(student);
-  const schedule = await Schedule.findOne({ student: studentId, term: termId, state: { $in: VISIBLE_STATES } })
+  const schedule = await Schedule.findOne({ student: studentId, term: termId, ...studentScheduleVisibility(student) })
     .sort({ processedAt: -1, readyForReviewAt: -1 })
     .populate('items.course', 'name');
 

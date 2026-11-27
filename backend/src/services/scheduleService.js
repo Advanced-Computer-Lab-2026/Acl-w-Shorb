@@ -12,6 +12,7 @@ import { assertCanBuildDrafts } from './advisingDraftService.js';
 import { WorkflowService } from './workflowService.js';
 import { revokeReversedExtraHoursOnReopen } from './extraHoursRevocationService.js';
 import personSnapshot from '../utils/personSnapshot.js';
+import { studentScheduleVisibility } from './studentScheduleVisibility.js';
 
 // One assigned section with its meetings, so a page can name the exact slot (Req 40).
 const sectionView = (section) => (section ? {
@@ -138,15 +139,7 @@ export async function fetchAndFormatSchedule(studentId, userRole, scheduleId) {
   };
   if (scheduleId) query._id = scheduleId;
 
-  // if user is student, only fetch processed or ready for review schedules
-  if (userRole && userRole == E.ROLES.STUDENT) {
-    query.state = {
-      $in: [
-        E.SCHEDULE_STATES?.PROCESSED || 'processed',
-        E.SCHEDULE_STATES?.READY_FOR_REVIEW || 'ready_for_review'
-      ]
-    };
-  }
+  if (userRole === E.ROLES.STUDENT) Object.assign(query, studentScheduleVisibility(student));
 
   const schedule = await populateForValidation(Schedule.findOne(query)
     .sort({ processedAt: -1, readyForReviewAt: -1 }))
@@ -233,15 +226,7 @@ export async function fetchScheduleVersions(studentId, userRole) {
     term: activeTermId
   };
 
-  // if user is student, only fetch processed or ready for review schedules
-  if (userRole && userRole == E.ROLES.STUDENT) {
-    query.state = {
-      $in: [
-        E.SCHEDULE_STATES?.PROCESSED || 'processed',
-        E.SCHEDULE_STATES?.READY_FOR_REVIEW || 'ready_for_review'
-      ]
-    };
-  }
+  if (userRole === E.ROLES.STUDENT) Object.assign(query, studentScheduleVisibility(student));
   
   return Schedule.find(query)
     .select('_id state kind revision createdAt updatedAt processedAt readyForReviewAt lastReopenedAt')

@@ -23,6 +23,7 @@ import { reverseFinancialRecord } from '../services/financialReversalService.js'
 import { assignAdvisor } from '../controllers/studentController.js';
 import { listMyNotifications, markNotificationRead } from '../controllers/notificationController.js';
 import { generateDeadlineReminders, generateProbationWarnings, generateFinancialReversalNotifications } from '../services/notificationJobs.js';
+import { withMongoDatabase } from './mongoUri.js';
 
 const response = () => ({ locals: {}, status() { return this; }, set() { return this; }, json(body) { this.body = body; return this; } });
 test('notification UI fixtures support the documented business actions, reset and cleanup', {
@@ -31,8 +32,8 @@ test('notification UI fixtures support the documented business actions, reset an
   const dbName = `usms_notification_ui_seed${randomBytes(6).toString('hex')}`;
   const keys = ['MONGO_URI', 'NODE_ENV', 'NOTIFICATION_TEST_EMAIL', 'NOTIFICATION_EMAIL_MODE', 'NOTIFICATION_EMAIL_ALLOWLIST'];
   const previous = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
-  const uri = new URL(process.env.MONGO_URI); uri.pathname = `/${dbName}`;
-  Object.assign(process.env, { MONGO_URI: uri.toString(), NODE_ENV: 'test', NOTIFICATION_TEST_EMAIL: '', NOTIFICATION_EMAIL_MODE: 'allowlist', NOTIFICATION_EMAIL_ALLOWLIST: '' });
+  const isolatedUri = withMongoDatabase(process.env.MONGO_URI, dbName);
+  Object.assign(process.env, { MONGO_URI: isolatedUri, NODE_ENV: 'test', NOTIFICATION_TEST_EMAIL: '', NOTIFICATION_EMAIL_MODE: 'allowlist', NOTIFICATION_EMAIL_ALLOWLIST: '' });
   t.mock.method(console, 'log', () => {}); t.mock.method(console, 'table', () => {});
   t.after(async () => {
     try { if (mongoose.connection.readyState === 1) { assert.equal(mongoose.connection.name, dbName); await mongoose.connection.dropDatabase(); } }
@@ -148,7 +149,7 @@ test('notification UI fixtures support the documented business actions, reset an
     termId: String(term._id), reason: 'first_makeup_eligible', details: 'The student can sit a first makeup.' });
   await decideRemovalRequest(coordinator, String(removal.id), { decision: 'approved', note: 'Approved removal.' });
   assert.equal((await inbox(removalStudent, 'schedule_ready_for_review'))[0].link, null);
-  assert.match((await inbox(removalStudent, 'slot_change_decided'))[0].message, /course was removed/);
+  assert.match((await inbox(removalStudent, 'slot_change_decided'))[0].message, /NTF 905 was removed from your schedule/);
   await submitGraduationPlan(advisor, String(fixtureId('plan')));
   await decidePlan(coordinator, String(fixtureId('plan')), { decision: 'rejected', note: 'Please resubmit for the second decision test.' });
   const [returnedPlan] = await inbox(coordinator, 'graduation_plan_submitted');
@@ -161,7 +162,7 @@ test('notification UI fixtures support the documented business actions, reset an
   assert.equal(newPlan.link, `/coordinator/graduation-plans/${fixtureId('plan')}`);
   await decidePlan(coordinator, String(fixtureId('plan')), { decision: 'approved', note: 'Plan accepted.' });
   for (const [key, decision] of [['exit-approve', 'approved'], ['exit-reject', 'rejected']]) {
-    const request = await createExitExamRequest(advisor, { studentId: String(fixtureId(`student:${key}`)), justification: 'not_offered', explanation: 'No suitable offering before graduation in this notification fixture.' });
+    const request = await createExitExamRequest(advisor, { studentId: String(fixtureId(`student:${key}`)), justification: 'no_valid_placement', explanation: 'No valid placement remains before graduation in this notification fixture.' });
     assert.equal((await inbox(coordinator, 'exit_exam_requested'))[0].link, `/coordinator/exit-exams/${request._id}`);
     await decideExitExamRequest(coordinator, String(request._id), { decision, note: 'Notification exit-exam decision.' });
   }

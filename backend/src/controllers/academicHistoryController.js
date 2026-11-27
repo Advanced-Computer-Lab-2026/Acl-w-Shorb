@@ -1,5 +1,6 @@
 import { getStudentAcademicHistory } from '../services/courseHistoryService.js';
 import mongoose from 'mongoose';
+import * as E from '../constants/index.js';
 import { Student } from '../models/User.js';
 import httpError from '../utils/httpError.js';
 import * as E from '../constants/index.js';

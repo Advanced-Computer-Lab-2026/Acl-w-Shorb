@@ -1042,13 +1042,20 @@ test('TA: any Advisor in the advising system can request a removal, not only the
 
 test('TA: academic history and graduation plans do not treat an approval from another term as permanent', async () => {
   const s = await mandatoryStudent();
+  // Other integration fixtures share the developer database; keep this term explicitly non-current.
+  await AcademicTerm.updateOne({ _id: T._id }, { $set: { isCurrent: false } });
   await MandatoryCourseRemovalRequest.create({
     term: T._id, student: s._id, course: C.A._id, courseCode: C.A.code, reason: 'other', details: 'approved in test',
     decision: { status: E.DECISION_STATUS.APPROVED, decidedAt: new Date() },
   });
   // T is not the current term, so the student's history still lists A as failed (to repeat).
   const history = await getStudentAcademicHistory(s._id);
-  assert.ok(history.failed.some((c) => c.code === C.A.code), JSON.stringify(history.failed.map((c) => c.code)));
+  assert.ok(history.failed.some((c) => c.code === C.A.code), JSON.stringify({
+    expected: C.A.code,
+    actual: history.failed.map((c) => c.code),
+    testTerm: String(T._id),
+    currentTerm: String((await AcademicTerm.findOne({ isCurrent: true }).select('_id').lean())?._id || ''),
+  }));
 
   const current = await AcademicTerm.findOne({ isCurrent: true }).lean();
   if (current) {
