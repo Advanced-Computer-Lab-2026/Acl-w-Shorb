@@ -165,6 +165,12 @@ test('submission passes exact meeting identity through duplicate lookup, persist
     assert.deepEqual(filter.$or, [{ meetingId: meeting._id }, { meetingId: null }]);
     return query(null);
   });
+  mock.method(Schedule, 'updateOne', (filter, update, options) => {
+    assert.deepEqual(filter, { _id: schedule._id, state: E.SCHEDULE_STATES.READY_FOR_REVIEW });
+    assert.deepEqual(update, { $inc: { slotChangeRequestVersion: 1 } });
+    assert.ok(options.session);
+    return Promise.resolve({ modifiedCount: 1 });
+  });
   mock.method(SlotChangeRequest, 'create', async ([data]) => {
     assert.equal(String(data.meetingId), String(meeting._id));
     assert.equal(data.currentMeeting.day, 'TUE');
@@ -176,5 +182,30 @@ test('submission passes exact meeting identity through duplicate lookup, persist
   });
   assert.equal(String(result.meetingId), String(meeting._id));
   assert.equal(result.currentSlot.meetings.length, 1);
+});
+
+test('submission loses cleanly when processing wins the schedule-state race', async (t) => {
+  t.after(() => mock.restoreAll());
+  mock.method(mongoose.connection, 'transaction', async (fn) => fn({}));
+  const term = { _id: id(), isBeforeAdvisingDeadline: () => true };
+  mock.method(Student, 'findById', () => query({ ...student, workflow: { term: term._id } }));
+  mock.method(Staff, 'find', () => query([{ _id: id() }]));
+  const item = { _id: id(), course: { _id: id(), name: 'Course' }, courseCode: 'CSEN 1', state: 'active', sections: { lecture: { _id: id(), type: 'lecture', meetings: [{ _id: id() }] } } };
+  const schedule = { _id: id(), term, state: E.SCHEDULE_STATES.READY_FOR_REVIEW, items: { id: () => item } };
+  mock.method(Schedule, 'find', () => query([schedule]));
+  mock.method(AcademicTerm, 'findById', async () => term);
+  mock.method(SlotChangeRequest, 'findOne', () => query(null));
+  mock.method(Schedule, 'updateOne', (filter, update, options) => {
+    assert.equal(filter.state, E.SCHEDULE_STATES.READY_FOR_REVIEW);
+    assert.ok(options.session);
+    return Promise.resolve({ modifiedCount: 0 });
+  });
+  const create = mock.method(SlotChangeRequest, 'create', async () => { throw new Error('must not create a request'); });
+
+  await assert.rejects(
+    createSlotChangeRequest(student._id, { scheduleItemId: item._id, componentType: 'lecture' }),
+    { status: 409 },
+  );
+  assert.equal(create.mock.callCount(), 0);
 });
 

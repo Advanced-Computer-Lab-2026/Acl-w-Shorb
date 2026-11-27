@@ -15,8 +15,8 @@ export const courseApi = {
    * Fetch current courses for a student.
    * @param {string} studentId - The student's MongoDB ObjectId.
    */
-  async getCurrentCourses(studentId) {
-    const response = await api.get(`/academicRecord/${studentId}/courses/current`);
+  async getCurrentCourses(studentId, config) {
+    const response = await api.get(`/academicRecord/${studentId}/courses/current`, config);
     return response.data;
   }
 };
