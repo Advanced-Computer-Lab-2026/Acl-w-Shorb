@@ -306,6 +306,13 @@ export const lecturePicksOf = (group, parts) => Object.fromEntries(group.entries
   .map((e) => [String(e.course?._id || e.course), String(e.sections.lecture?._id || e.sections.lecture)])
   .filter(([courseId, id]) => (parts.lectures.get(courseId) || []).some((s) => String(s._id) === id)));
 
+/**
+ * Req 29: the lectures an edit of a template works with: the template's own picks (lecturePicksOf), with the
+ * Coordinator's new choices on top. The preview and the update both use it, so the editor shows the lecture
+ * the template already has instead of asking for it again when a group has several lectures.
+ */
+export const editLecturePicks = (group, parts, picks = {}) => ({ ...lecturePicksOf(group, parts), ...picks });
+
 /* ------------------------------------------------------------------ */
 /* Validation                                                          */
 /* ------------------------------------------------------------------ */
