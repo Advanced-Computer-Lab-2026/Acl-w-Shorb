@@ -2,7 +2,8 @@
 // advising draft, in two tables instead of separate panels.
 //   In the draft   every course in the draft: why it is there, hours, its assigned slots; Manage slots (Req 75-78),
 //                  Remove for a non-mandatory course (Req 71), Request removal for a mandatory one (Req 64)
-//   Add courses    mandatory courses not yet added, ticked and added together first (Req 63), then the other
+//   Add courses    mandatory courses not yet added, ticked and added together first (Req 63), in the server's
+//                  priority order (lowest semester first, failed and unattended mixed); then the other
 //                  eligible courses, one click each (Req 71); the bachelor project below them (Req 60)
 // Laid out like the admin record pages: each part is a white sheet with a serif heading and a count line, the credit
 // figures (Req 73) sit in a tinted summary panel with a navy top rule, and the tables use the shared record-table styles.
@@ -21,7 +22,8 @@ import BachelorProjectPanel from './BachelorProjectPanel';
 import RemovalRequestDialog from './RemovalRequestDialog';
 import ManageSlotsDialog from '../slots/ManageSlotsDialog';
 import {
-  canWorkInAdvising, creditBudget, formatCairoDate, hoursLabel, mandatoryReason, pairCandidates,
+  canWorkInAdvising, creditBudget, formatCairoDate, hoursLabel, mandatoryKindLabel, mandatoryPriorityDetail,
+  pairCandidates,
 } from '../../utils/advising';
 import { sectionLabel } from '../../utils/slotChanges';
 import errorMessage, { toProblem } from '../../utils/errorMessage';
@@ -217,8 +219,8 @@ export default function AdvisingDraftTools({
                     </td>
                     <td className="text-muted">
                       <span className="block whitespace-nowrap">{item.isMandatory ? 'Mandatory' : SOURCE_LABELS[item.source] || 'Course'}</span>
-                      {/* Req 61: why it is mandatory (failed or not attended), also once it is in the draft. */}
-                      {item.isMandatory && mandatoryCourse && <span className="block text-sm">{mandatoryReason(mandatoryCourse)}</span>}
+                      {/* Req 61: why it is mandatory (Failed or Unattended, its semester and term), also once it is in the draft. */}
+                      {item.isMandatory && mandatoryCourse && <span className="block text-sm">{[mandatoryKindLabel(mandatoryCourse), mandatoryPriorityDetail(mandatoryCourse)].filter(Boolean).join(' · ')}</span>}
                     </td>
                     <td className="data-end tabular-nums text-ink">{item.creditHours} h</td>
                     <td><SlotSummary item={item} /></td>
@@ -244,11 +246,11 @@ export default function AdvisingDraftTools({
       {(toAdd.length > 0 || isDraft) && (
         <CourseSheet id="add-courses-title" title="Add courses" count={!(isDraft && member && eligible.loading) && plural(addCount, 'course')}>
           {mandatory.mustSelectBeforeOtherCourses.length > 0 && (
-            <p className="text-ink">Add the mandatory {mandatory.mustSelectBeforeOtherCourses.join(', ')} before any other course, or request {mandatory.mustSelectBeforeOtherCourses.length === 1 ? 'its' : 'their'} removal.</p>
+            <p className="text-ink">Add the mandatory {mandatory.mustSelectBeforeOtherCourses.join(', ')} before any other course, or request {mandatory.mustSelectBeforeOtherCourses.length === 1 ? 'its' : 'their'} removal. They are listed by priority: the lowest semester first.</p>
           )}
           <TableRegion label="Courses that can be added">
             <table className="record-table min-w-[44rem]">
-              <caption className="sr-only">Courses that can be added: mandatory courses first, then the other eligible courses</caption>
+              <caption className="sr-only">Courses that can be added: mandatory courses first (lowest semester first), then the other eligible courses</caption>
               <thead>
                 <tr>
                   <th scope="col">Course</th>
@@ -276,9 +278,12 @@ export default function AdvisingDraftTools({
                           <span><span className="font-semibold text-ink">{course.code}</span> <span className="text-ink">{course.name}</span></span>
                         </label>
                       </td>
-                      <td className="whitespace-nowrap font-semibold text-ink">Mandatory</td>
+                      <td className="whitespace-nowrap">
+                        <span className="block font-semibold text-ink">Mandatory</span>
+                        <span className="block text-sm text-muted">{mandatoryKindLabel(course)}</span>
+                      </td>
                       <td className="data-end tabular-nums text-ink">{course.creditHours} h</td>
-                      <td className="text-sm text-muted">{mandatoryReason(course)}{course.notSelectableReason ? ` · ${course.notSelectableReason}` : ''}</td>
+                      <td className="text-sm text-muted">{[mandatoryPriorityDetail(course), course.notSelectableReason].filter(Boolean).join(' · ')}</td>
                       <td className="data-end whitespace-nowrap">{removalLink(course)}</td>
                     </tr>
                   );

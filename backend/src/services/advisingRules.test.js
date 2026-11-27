@@ -22,6 +22,7 @@ const attempt = (course, result, over = {}) => ({
   academicYear: over.academicYear || '2025/2026',
   season: over.season || 'winter',
   attemptType: over.attemptType || E.ATTEMPT_TYPES.REGULAR,
+  semesterNumber: over.semester,
   result,
   createdAt: new Date(2026, 0, 1, 0, 0, (seq += 1)),
 });
@@ -101,9 +102,36 @@ test('R61/R63 mandatory = latest concluded attempt failed/unattended, no later p
     attempt('v', 'passed', { academicYear: '2025/2026', season: 'summer' }), // passed later in summer
   ];
   const list = mandatoryCandidates(attempts);
-  assert.deepEqual(list.map((c) => c.courseCode), ['Y', 'Z']);
-  assert.equal(list[0].latestAttempt.attemptType, E.ATTEMPT_TYPES.FIRST_MAKEUP);
-  assert.equal(list[1].result, 'unattended');
+  // No semester recorded and the same term: Z's regular-exam attempt is older than Y's first makeup.
+  assert.deepEqual(list.map((c) => c.courseCode), ['Z', 'Y']);
+  assert.equal(list[0].result, 'unattended');
+  assert.equal(list[0].kind, E.ATTEMPT_RESULTS.UNATTENDED);
+  assert.equal(list[1].kind, E.ATTEMPT_RESULTS.FAILED);
+  assert.equal(list[1].latestAttempt.attemptType, E.ATTEMPT_TYPES.FIRST_MAKEUP);
+  assert.deepEqual(list.map((c) => c.priority), [1, 2]);
+});
+
+test('R61/R63 mandatory order: by the semester of the first attempt (lowest first), failed and unattended mixed', () => {
+  const attempts = [
+    attempt('f6', 'failed', { semester: 6, academicYear: '2024/2025', season: 'spring' }),
+    attempt('u4', 'unattended', { semester: 4, academicYear: '2025/2026', season: 'spring' }),
+    attempt('f4', 'failed', { semester: 4, academicYear: '2023/2024', season: 'spring' }),
+    // Retaken in a later semester: still a semester-2 course (the FIRST attempt decides).
+    attempt('r2', 'failed', { semester: 2, academicYear: '2022/2023', season: 'spring' }),
+    attempt('r2', 'unattended', { semester: 5, academicYear: '2024/2025', season: 'winter' }),
+    attempt('u5', 'unattended', { semester: 5, academicYear: '2024/2025', season: 'winter' }),
+    attempt('none', 'failed', { academicYear: '2020/2021' }), // no recorded semester: last
+  ];
+  const list = mandatoryCandidates(attempts);
+  // Same semester 4: the older latest attempt (f4, 2023/2024) comes before u4 (2025/2026).
+  assert.deepEqual(list.map((c) => c.courseId), ['r2', 'f4', 'u4', 'u5', 'f6', 'none']);
+  assert.deepEqual(list.map((c) => c.semester), [2, 4, 4, 5, 6, null]);
+  assert.deepEqual(list.map((c) => c.kind), ['unattended', 'failed', 'unattended', 'unattended', 'failed', 'failed']);
+  assert.deepEqual(list.map((c) => c.priority), [1, 2, 3, 4, 5, 6]);
+  // Req 63: the "add these first" list keeps the same order.
+  const offered = new Set(list.map((c) => c.courseId));
+  assert.deepEqual(unselectedMandatory(list, { items: [{ course: 'f4' }] }, offered).map((c) => c.courseId),
+    ['r2', 'u4', 'u5', 'f6', 'none']);
 });
 
 test('R63 an in-progress repeat does not hide the mandatory course; an approved removal does', () => {
@@ -192,6 +220,19 @@ test('R59 bachelor: missing RPW blocks eligibility even with no failures; never-
   assert.equal(neverTaken.eligible, false);
   assert.deepEqual(neverTaken.incompleteCourses, ['CSEN 602']);
   assert.deepEqual(neverTaken.failedCourses, []);
+});
+
+test('R59 bachelor: an unattended course counts as a failed course, like a failed one', () => {
+  const base = passAll(['c1', 'e1', 'e2']);
+  const two = [...base, attempt('c2', 'failed'), attempt('c3', 'unattended'), attempt('c4', 'passed')];
+  const ok = bachelorEligibility({ student: { major: 'CS' }, attempts: two, curriculumCourses: curriculum });
+  assert.equal(ok.eligible, true);
+  assert.deepEqual(ok.failedCourses, ['CSEN 601', 'MATH 103']);
+  const three = [...base, attempt('c2', 'unattended'), attempt('c3', 'unattended'), attempt('c4', 'failed')];
+  const r = bachelorEligibility({ student: { major: 'CS' }, attempts: three, curriculumCourses: curriculum });
+  assert.equal(r.eligible, false);
+  assert.deepEqual(r.incompleteCourses, []);
+  assert.match(r.reasons[0], /3 failed/);
 });
 
 test('R59/R60 bachelor (TA): a probation student is not eligible, even with a complete record', () => {
@@ -294,6 +335,15 @@ test('R64 second makeup: after a failed first makeup, only with 1-2 failed cours
   assert.match(removalReasonProblems({ reason: 'second_makeup_eligible', candidate: candidateFrom(three, 'a'), attempts: three })[0], /failed 3/);
   const noFirst = [attempt('a', 'failed')];
   assert.match(removalReasonProblems({ reason: 'second_makeup_eligible', candidate: candidateFrom(noFirst, 'a'), attempts: noFirst })[0], /first makeup/);
+});
+
+test('R64 second makeup: unattended courses that season count like failed ones', () => {
+  const fm = { attemptType: E.ATTEMPT_TYPES.FIRST_MAKEUP };
+  const one = [attempt('a', 'failed'), attempt('a', 'failed', fm), attempt('b', 'unattended')];
+  // 1 failed + 1 unattended = 2 courses: still within the 1-2 limit.
+  assert.deepEqual(removalReasonProblems({ reason: 'second_makeup_eligible', candidate: candidateFrom(one, 'a'), attempts: one }), []);
+  const three = [...one, attempt('c', 'unattended')];
+  assert.match(removalReasonProblems({ reason: 'second_makeup_eligible', candidate: candidateFrom(three, 'a'), attempts: three })[0], /failed 3/);
 });
 
 test('R64 deferral over 157 hours: strictly more than the threshold', () => {

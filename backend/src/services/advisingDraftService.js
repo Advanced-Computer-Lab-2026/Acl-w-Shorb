@@ -285,7 +285,11 @@ export async function removeEligibleCourse(user, studentId, scheduleId, itemId) 
 /* Req 63: mandatory courses                                           */
 /* ------------------------------------------------------------------ */
 
-/** GET mandatory courses for the draft term, with what can be selected and why not. */
+/**
+ * GET mandatory courses for the draft term, with what can be selected and why not. The order is the
+ * priority from mandatoryCandidates(): by the course's semester, lowest first, failed and unattended mixed;
+ * `kind` (failed / unattended) and `semester` are for the row label.
+ */
 export async function listMandatoryCourses(user, studentId, termId) {
   const ctx = await loadAdvisingContext(studentId, termId, { user });
   const inDraft = new Set(liveItems(ctx.schedule).map((i) => String(i.course)));
@@ -305,6 +309,9 @@ export async function listMandatoryCourses(user, studentId, termId) {
       name: c.courseName,
       creditHours: c.creditHours,
       result: c.result,
+      kind: c.kind,
+      semester: c.semester,
+      priority: c.priority,
       latestAttempt: c.latestAttempt,
       offeredThisTerm: offered,
       inDraft: selected,
@@ -320,7 +327,7 @@ export async function listMandatoryCourses(user, studentId, termId) {
     schedule: ctx.schedule ? draftView(ctx.schedule, allowance).schedule : null,
     credit: creditSummary(ctx.schedule, allowance),
     courses,
-    // Req 63: other courses stay blocked until these are in the draft.
+    // Req 63: other courses stay blocked until these are in the draft (same priority order as `courses`).
     mustSelectBeforeOtherCourses: toSelect.map((c) => c.courseCode),
   };
 }

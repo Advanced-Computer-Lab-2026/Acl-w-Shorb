@@ -159,7 +159,7 @@ export function collectScheduleValidationIssues({
 export async function validateAdvisingSchedule(schedule, { session = null } = {}) {
   const student = studentIdOf(schedule);
   const attempts = await CourseAttempt.find({ student })
-    .select('course courseCode courseName creditHours academicYear season attemptType result createdAt')
+    .select('course courseCode courseName creditHours academicYear season semesterNumber attemptType result createdAt')
     .session(session)
     .lean();
   // Removal requests belong to one term (Req 64, 69): an approval from another term does not apply.

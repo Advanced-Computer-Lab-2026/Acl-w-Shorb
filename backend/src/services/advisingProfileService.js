@@ -208,7 +208,9 @@ export async function getAdvisingProfile(user, studentId, termId) {
       count: ctx.mandatory.length,
       totalHours: mandatoryHours,
       courses: ctx.mandatory.map((c) => ({
+        // Priority order (Req 61, 63): by the course's semester, lowest first, failed and unattended mixed.
         courseId: c.courseId, code: c.courseCode, name: c.courseName, creditHours: c.creditHours, result: c.result,
+        kind: c.kind, semester: c.semester, priority: c.priority, latestAttempt: c.latestAttempt,
         offeredThisTerm: ctx.offeredCourseIds.has(c.courseId),
       })),
     },

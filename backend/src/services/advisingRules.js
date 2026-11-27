@@ -33,6 +33,8 @@ export function compareAttempts(a, b) {
   return 0;
 }
 
+// Failed and unattended (dropped / not attended) courses are handled the same way in every rule (Req 61, 64,
+// bachelor project, exit exam). Unattended only differs in the GPA (never counted) and how it is displayed.
 const NOT_PASSED = [E.ATTEMPT_RESULTS.FAILED, E.ATTEMPT_RESULTS.UNATTENDED];
 const isConcluded = (a) => a.result !== E.ATTEMPT_RESULTS.IN_PROGRESS;
 
@@ -90,6 +92,12 @@ export function creditAllowance({ currentSemester, isProbation }, { bands = [], 
  * failed / unattended and no pass came after it. In-progress attempts are ignored, so a course that is
  * already being repeated in the draft's term stays mandatory for that term's schedule.
  * `approvedRemovalCourseIds` are courses with an approved removal for the term (Req 64, 69).
+ *
+ * Order (the priority in which they go into the schedule): by the course's SEMESTER, lowest first, failed and
+ * unattended mixed. The semester is the student's semester at the course's FIRST recorded attempt
+ * (semesterNumber), i.e. its study-plan semester, which stays the same after retakes. Courses without a
+ * recorded semester go last. Ties: older latest attempt first, then course code.
+ * `kind` (E.ATTEMPT_RESULTS.FAILED / .UNATTENDED) is for the label, `priority` the 1-based position.
  */
 export function mandatoryCandidates(attempts = [], approvedRemovalCourseIds = []) {
   const removed = new Set(approvedRemovalCourseIds.map(idOf));
@@ -98,12 +106,16 @@ export function mandatoryCandidates(attempts = [], approvedRemovalCourseIds = []
     const concluded = list.filter(isConcluded);
     const latest = concluded[concluded.length - 1];
     if (!latest || !NOT_PASSED.includes(latest.result) || removed.has(courseId)) return;
+    // `list` is oldest first, so this is the semester of the first recorded attempt.
+    const semester = list.find((a) => a.semesterNumber != null)?.semesterNumber ?? null;
     result.push({
       courseId,
       courseCode: latest.courseCode,
       courseName: latest.courseName,
       creditHours: latest.creditHours,
       result: latest.result,
+      kind: latest.result,
+      semester,
       latestAttempt: {
         attemptType: latest.attemptType || E.ATTEMPT_TYPES.REGULAR,
         academicYear: latest.academicYear,
@@ -111,7 +123,11 @@ export function mandatoryCandidates(attempts = [], approvedRemovalCourseIds = []
       },
     });
   });
-  return result.sort((a, b) => upper(a.courseCode).localeCompare(upper(b.courseCode)));
+  return result
+    .sort((a, b) => (a.semester ?? Infinity) - (b.semester ?? Infinity)
+      || compareAttempts(a.latestAttempt, b.latestAttempt)
+      || upper(a.courseCode).localeCompare(upper(b.courseCode)))
+    .map((candidate, index) => ({ ...candidate, priority: index + 1 }));
 }
 
 /** Schedule items that still count (revoked extra-hours items do not). */
@@ -286,7 +302,8 @@ const isEnglish = (course) => course.discipline === E.DISCIPLINES.ENGLISH;
 /**
  * Req 59: eligible when every semester 1-6 course and every English course (incl. RPW) is passed.
  * Still eligible with one or two FAILED semester 1-6 courses when all English courses are passed.
- * A course never taken (or only in progress for the first time) is incomplete, not failed.
+ * A course never taken (or only in progress for the first time) is incomplete, not failed; an unattended
+ * course counts as failed, like everywhere outside the GPA.
  * Req 59, 60 (TA answer): a probation student is not eligible for the bachelor project at all. The project
  * takes the whole allowance and probation students cannot receive extra hours.
  *   curriculumCourses: the student's major + common courses (no electives, no bachelor project).

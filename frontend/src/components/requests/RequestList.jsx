@@ -72,23 +72,21 @@ export function FilterBar({ status, statusBelow = true, search, advisor, fields,
             placeholder={search.placeholder}
           />
         )}
-        // Clear filters is our own button, always laid out and only shown when something is set, so the box keeps
-        // one height. With "More filters" it shares that toggle's line; without it, it ends the filter row itself,
-        // so a box with only a few filters stays one row tall.
-        // stretch: Clear filters goes on that line too (always laid out), so the fields reach the box's right edge.
+        // Like the admin filter bars: "Clear filters" shows on its own line under the fields only when a filter is set,
+        // so an unfiltered box is just its fields. With "More filters" it shares that toggle's line.
         secondaryControls={more && !onlyMore ? <>
           <button type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)} className={textLinkClass}>
             {open ? 'Fewer filters' : `More filters${moreCount > 0 ? ` (${moreCount})` : ''}`}
             <ChevronDown aria-hidden="true" className={`h-4 w-4 transition-transform ${open ? 'rotate-180' : ''}`} />
           </button>
           {clearButton}
-        </> : stretch && clearButton}
+        </> : null}
+        onClear={(!more || onlyMore) && canClear ? onClear : undefined}
       >
         {advisor && <SelectField appearance="filter" label="Advisor" value={advisor.value} onChange={advisor.onChange} options={advisor.options} placeholder="All advisors" />}
         {fields}
         {/* The extra filters start their own row (see RequestList.css). */}
         {open && <div className="list-filters__more">{more}</div>}
-        {(!more || onlyMore) && !stretch && <div className="flex items-end justify-end self-end">{clearButton}</div>}
       </SharedFilterBar>
       {statusBelow && status}
       {dateError && <p role="alert" className="text-sm font-semibold text-maroon">{dateError}</p>}

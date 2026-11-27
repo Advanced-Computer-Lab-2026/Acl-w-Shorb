@@ -30,18 +30,35 @@ export function formatCairoDate(value) {
 
 const capitalize = (text) => (text ? text[0].toUpperCase() + text.slice(1) : text);
 
+/** "first makeup, Spring 2025/2026": the latest attempt behind a mandatory course ('' when not recorded). */
+export function mandatoryAttemptDetail(source) {
+  const attempt = source?.latestAttempt || source || {};
+  const type = ATTEMPT_TYPE_LABELS[attempt.attemptType];
+  const when = [capitalize(attempt.season), attempt.academicYear].filter(Boolean).join(' ');
+  return [type, when].filter(Boolean).join(', ');
+}
+
+/** "Failed" / "Unattended": why a course is mandatory (Req 61). Both are handled the same way. */
+export function mandatoryKindLabel(source) {
+  const kind = source?.kind || source?.result;
+  return ATTEMPT_RESULT_LABELS[kind] || (kind ? capitalize(String(kind).replace(/_/g, ' ')) : 'Not recorded');
+}
+
 /**
  * Why a course is mandatory, from its latest attempt: "Failed · first makeup, Spring 2025/2026".
  * Accepts the mandatory-list shape ({ result, latestAttempt }) and the request snapshot ({ result, attemptType, ... }).
  */
 export function mandatoryReason(source) {
   if (!source?.result) return 'Not recorded';
-  const attempt = source.latestAttempt || source;
   const result = ATTEMPT_RESULT_LABELS[source.result] || capitalize(String(source.result).replace(/_/g, ' '));
-  const type = ATTEMPT_TYPE_LABELS[attempt.attemptType];
-  const when = [capitalize(attempt.season), attempt.academicYear].filter(Boolean).join(' ');
-  const detail = [type, when].filter(Boolean).join(', ');
+  const detail = mandatoryAttemptDetail(source);
   return detail ? `${result} · ${detail}` : result;
+}
+
+/** "Semester 4 · regular exam, Spring 2025/2026": where a mandatory course sits in the priority order (Req 61, 63). */
+export function mandatoryPriorityDetail(course) {
+  return [course?.semester != null ? `Semester ${course.semester}` : null, mandatoryAttemptDetail(course)]
+    .filter(Boolean).join(' · ');
 }
 
 /**

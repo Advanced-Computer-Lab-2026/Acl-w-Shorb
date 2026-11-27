@@ -61,6 +61,24 @@ test('103: a separately approved request supports planning before payment withou
   assert.equal(result.terms[0].creditHourLimit, 33);
 });
 
+test('108: unattended courses count as remaining failed courses, like failed ones (exit exam)', async (t) => {
+  const query = (value) => ({ select() { return this; }, populate() { return this; }, lean: async () => value });
+  const a = (course, result) => ({ course, result });
+  t.mock.method(CourseAttempt, 'find', () => query([
+    a('f1', 'failed'), a('u1', 'unattended'), a('ok', 'unattended'), a('ok', 'passed'),
+  ]));
+  t.mock.method(Course, 'find', (filter) => query(filter?._id
+    ? filter._id.$in.map((id) => ({ _id: id, code: id.toUpperCase(), name: id, creditHours: 4 }))
+    : []));
+  t.mock.method(AcademicTerm, 'findOne', () => query({ academicYear: '2026/2027', season: W }));
+  t.mock.method(Setting, 'findOne', () => query(null));
+  t.mock.method(ExtraHoursRequest, 'find', () => query([]));
+  const ctx = await loadContext({ ...student, _id: 'student', major: 'CS' });
+  // Two remaining failed courses (one failed, one unattended): an exit exam needs exactly one.
+  assert.deepEqual([...ctx.failedIds].sort(), ['f1', 'u1']);
+  assert.equal(ctx.remaining.get('u1').isFailed, true);
+});
+
 test('103: terms follow winter -> spring -> summer -> next winter', () => {
   assert.equal(nextTerms({ academicYear: '2026/2027', season: W }).length, 3);
   assert.deepEqual(allowedTerms.slice(0, 4).map((t) => `${t.academicYear} ${t.season}`),
