@@ -6,7 +6,7 @@
 //                  it, and it goes into that term's draft first when the draft is created (so other courses
 //                  there are extra hours).
 import { useEffect, useState } from 'react';
-import { useOutletContext } from 'react-router-dom';
+import { Navigate, useOutletContext } from 'react-router-dom';
 import { Check, GraduationCap, X } from 'lucide-react';
 import { advisingApi } from '../api/advisingApi';
 import useAuth from '../context/useAuth';
@@ -44,7 +44,6 @@ function CompanionCheck({ profile }) {
       <ul className="space-y-1">
         <Limit label="Core" courses={companions.core} max={limits.maxCore} />
         <Limit label="Humanities" courses={companions.humanities} max={limits.maxHumanities} />
-        <li className="flex gap-x-2 text-ink"><span className="w-28 shrink-0 text-muted">Total</span><span className="tabular-nums">{total} of {limits.maxTotal}</span></li>
       </ul>
       {companions.problems.length ? (
         <ul className="space-y-1">
@@ -63,7 +62,7 @@ function CompanionCheck({ profile }) {
 }
 
 export default function StudentBachelorProjectPage() {
-  const { student } = useOutletContext();
+  const { student, basePath } = useOutletContext();
   const { user } = useAuth();
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState({ loading: true, profile: null, error: '' });
@@ -99,6 +98,8 @@ export default function StudentBachelorProjectPage() {
   const { profile } = state;
   const { bachelorProject: project, term, creditAllowance } = profile;
   const { registration, inSchedule } = project;
+  // Not eligible and nothing to show (the tab is hidden too): back to the record's Overview.
+  if (!project.eligible && !inSchedule && !registration) return <Navigate to={basePath} replace />;
   const canWork = canWorkInAdvising(user);
   const choice = project.seasons.find((option) => option.season === season);
   const isCurrent = Boolean(choice?.isCurrent);
@@ -149,7 +150,7 @@ export default function StudentBachelorProjectPage() {
         {(inSchedule || registration) && (
           <RecordRow label="Status">
             {inSchedule ? (
-              <p className="text-ink">{inSchedule.courseCode} is in the {term.name} draft for {seasonName(inSchedule.season)}.</p>
+              <p className="text-ink">{inSchedule.courseCode} is in the {term.name} draft.</p>
             ) : (
               <div className="space-y-1">
                 <p className="text-ink">

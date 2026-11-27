@@ -11,6 +11,7 @@ const termId = '000000000000000000000002';
 function query(value) {
   return {
     select() { return this; }, populate() { return this; }, session() { return this; }, sort() { return this; },
+    distinct() { return this; }, // Course.find(...).distinct(...) (bachelor project ids)
     lean: async () => value, then(resolve, reject) { return Promise.resolve(value).then(resolve, reject); },
   };
 }
