@@ -1314,6 +1314,12 @@ async function buildDocuments() {
     if (explanation.length < 10 || explanation.length > 2000) fail('the explanation must be 10 to 2000 characters');
     const by = personSnapshot(advisor);
     const at = hoursAgo(spec.hoursAgo);
+    const exitStatus = spec.status || E.DECISION_STATUS.PENDING;
+    const approved = exitStatus === E.DECISION_STATUS.APPROVED;
+    if (![E.DECISION_STATUS.PENDING, E.DECISION_STATUS.APPROVED].includes(exitStatus)) fail('unsupported exit-exam status');
+    const decidedAt = approved ? hoursAgo(spec.decidedHoursAgo) : null;
+    if (approved && decidedAt <= at) fail('approval must follow the request');
+    const decidedBy = personSnapshot(coordinator);
     exitExamRequests.push(new ExitExamRequest({
       student: student._id,
       studentSnapshot: studentSnap(student),
@@ -1322,8 +1328,11 @@ async function buildDocuments() {
       justification: spec.justification,
       explanation,
       requestedBy: by,
-      decision: { status: E.DECISION_STATUS.PENDING },
-      history: [{ to: E.DECISION_STATUS.PENDING, by, at, note: 'Exit exam requested' }],
+      decision: { status: exitStatus, ...(approved ? { decidedAt, decidedBy, note: 'Exit exam approved for the graduation plan.' } : {}) },
+      history: [
+        { to: E.DECISION_STATUS.PENDING, by, at, note: 'Exit exam requested' },
+        ...(approved ? [{ from: E.DECISION_STATUS.PENDING, to: exitStatus, by: decidedBy, at: decidedAt, note: 'Exit exam approved for the graduation plan.' }] : []),
+      ],
       createdAt: at,
     }));
   });
@@ -1344,13 +1353,18 @@ async function buildDocuments() {
     const advisor = advisorOf(student);
     const fail = (message) => planProblems.push(`${spec.studentId}: ${message}`);
     if (student.studentType !== E.STUDENT_TYPES.ADVISING || !advisor) { fail('needs an advising student with an assigned Advisor (Req 103)'); return; }
-    if (spec.status !== E.GRADUATION_PLAN_STATUS.SUBMITTED) fail('only submitted plans are seeded');
+    if (![E.GRADUATION_PLAN_STATUS.SUBMITTED, E.GRADUATION_PLAN_STATUS.ACCEPTED].includes(spec.status)) fail('unknown plan status');
     const ctx = planContext(student);
+    const exitRequest = spec.exitExamCourse ? exitExamRequests.find((request) =>
+      String(request.student) === String(student._id) && request.courseCode === spec.exitExamCourse
+      && request.decision.status === E.DECISION_STATUS.APPROVED) : null;
+    if (spec.exitExamCourse && !exitRequest) fail('the plan requires an approved exit-exam request');
     const { issues, terms } = validatePlan({
       student,
       terms: spec.terms.map((t) => ({ ...planTerms[t.term], courseIds: t.courses.map((code) => String(courseOf(code)._id)) })),
       remaining: ctx.remaining,
       doneIds: ctx.doneIds,
+      exitCourseId: exitRequest ? String(exitRequest.course) : null,
       allowedTerms: planTerms,
       policy: planPolicy,
     });
@@ -1359,11 +1373,18 @@ async function buildDocuments() {
     const createdAt = hoursAgo(spec.createdHoursAgo);
     const submittedAt = hoursAgo(spec.submittedHoursAgo);
     if (submittedAt <= createdAt) fail('the plan must be submitted after it was created');
+    const accepted = spec.status === E.GRADUATION_PLAN_STATUS.ACCEPTED;
+    const decidedAt = accepted ? hoursAgo(spec.decidedHoursAgo) : null;
+    if (accepted && decidedAt <= submittedAt) fail('the plan must be accepted after it was submitted');
+    const coordinatorSnapshot = personSnapshot(coordinator);
+    if (accepted) student.graduatingWithinOneYear = true;
     graduationPlans.push(new GraduationPlan({
       student: student._id,
       studentSnapshot: studentSnap(student),
       createdBy: by,
-      status: E.GRADUATION_PLAN_STATUS.SUBMITTED,
+      status: spec.status,
+      exitExamRequest: exitRequest?._id ?? null,
+      exitExamCourse: exitRequest?.course ?? null,
       terms: terms.map((t) => ({
         academicYear: t.academicYear,
         season: t.season,
@@ -1371,12 +1392,15 @@ async function buildDocuments() {
         courses: t.courses.map((c) => ({ course: c.id, courseCode: c.code, creditHours: c.creditHours })),
       })),
       submittedAt,
+      ...(accepted ? { decision: { status: E.DECISION_STATUS.APPROVED, decidedBy: coordinatorSnapshot, decidedAt, note: 'Plan accepted' } } : {}),
       history: [
         { to: E.GRADUATION_PLAN_STATUS.DRAFT, by, at: createdAt },
         { from: E.GRADUATION_PLAN_STATUS.DRAFT, to: E.GRADUATION_PLAN_STATUS.SUBMITTED, by, at: submittedAt, note: 'Plan submitted' },
+        ...(accepted ? [{ from: E.GRADUATION_PLAN_STATUS.SUBMITTED, to: E.GRADUATION_PLAN_STATUS.ACCEPTED, by: coordinatorSnapshot, at: decidedAt, note: 'Plan accepted' }] : []),
       ],
       createdAt,
     }));
+    if (exitRequest) exitRequest.graduationPlan = graduationPlans.at(-1)._id;
   });
   assertNone(planProblems, 'graduation plans');
 
