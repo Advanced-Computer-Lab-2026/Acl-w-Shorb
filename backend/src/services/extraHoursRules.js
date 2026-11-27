@@ -29,6 +29,32 @@ export function uncoveredCompanionCourseIds(schedule, reservations = []) {
 }
 
 /**
+ * Req 83, before any course is chosen: the student's room for extra hours. `committedHours` counts the schedule's live
+ * items plus the courses of other active requests once each; `hoursLeft` is what the +3 / 34-hour rules still allow
+ * (null in a bachelor semester, where those limits do not apply and the companion limits do).
+ */
+export function extraHoursAllowance({ student, schedule, reservations = [], policy }) {
+  const band = policy['creditHours.standardAllowance'].find((b) => student.currentSemester >= b.fromSemester && student.currentSemester <= b.toSemester);
+  if (!band || !Number.isFinite(band.hours)) throw httpError(409, 'No standard allowance is configured for this semester');
+  const standardAllowance = band.hours;
+  const active = (schedule.items || []).filter((item) => item.state !== E.SCHEDULE_ITEM_STATES.REVOKED);
+  const bachelorSemester = active.some(isProjectItem);
+  const committed = new Map(active.map((item) => [id(item.course), item.creditHours]));
+  for (const request of reservations) for (const course of request.courses) {
+    if (!committed.has(id(course.course))) committed.set(id(course.course), course.creditHours);
+  }
+  const committedHours = [...committed.values()].reduce((sum, hours) => sum + hours, 0);
+  const isProbation = student.academicStanding === E.ACADEMIC_STANDING.PROBATION;
+  const graduatingWithinOneYear = student.graduatingWithinOneYear === true;
+  const maxTotalHours = bachelorSemester ? null : Math.min(34, policy['creditHours.maxTotal'],
+    graduatingWithinOneYear ? 34 : standardAllowance + Math.min(3, policy['creditHours.maxExtraIfNotGraduating']));
+  return {
+    standardAllowance, bachelorSemester, isProbation, graduatingWithinOneYear, committed, committedHours, maxTotalHours,
+    hoursLeft: maxTotalHours == null ? null : Math.max(0, maxTotalHours - committedHours),
+  };
+}
+
+/**
  * Pure Req 83 calculation. Clients never supply prices, repeat flags or eligibility.
  * Bachelor semester (Req 60, TA 2026-11-20): when the schedule holds the bachelor project, the 34-hour cap and the
  * +3 rule do not apply. The project takes the normal hours; every course taken with it is extra hours (paid,
@@ -40,16 +66,10 @@ export function quoteExtraHours({ student, schedule, courses, attempts = [], res
   if (!courses.length || courses.length > 30 || new Set(courses.map(id)).size !== courses.length) {
     throw httpError(400, 'Select between 1 and 30 distinct courses');
   }
-  const band = policy['creditHours.standardAllowance'].find((b) => student.currentSemester >= b.fromSemester && student.currentSemester <= b.toSemester);
-  if (!band || !Number.isFinite(band.hours)) throw httpError(409, 'No standard allowance is configured for this semester');
-  const standardAllowance = band.hours;
-  const active = (schedule.items || []).filter((item) => item.state !== E.SCHEDULE_ITEM_STATES.REVOKED);
-  const bachelorSemester = active.some(isProjectItem);
+  const {
+    standardAllowance, bachelorSemester, committed, isProbation, graduatingWithinOneYear, maxTotalHours: maxAllowed,
+  } = extraHoursAllowance({ student, schedule, reservations, policy });
   const requestableInSchedule = uncoveredCompanionCourseIds(schedule, reservations);
-  const committed = new Map(active.map((item) => [id(item.course), item.creditHours]));
-  for (const request of reservations) for (const course of request.courses) {
-    if (!committed.has(id(course.course))) committed.set(id(course.course), course.creditHours);
-  }
   const lines = courses.map((course) => {
     const inSchedule = requestableInSchedule.has(id(course));
     if (!Number.isFinite(course.creditHours) || course.creditHours <= 0) throw httpError(400, `${course.code} has no requestable credit hours`);
@@ -70,8 +90,6 @@ export function quoteExtraHours({ student, schedule, courses, attempts = [], res
   // Hours already in the schedule are counted once (through `committed`).
   const newHours = lines.filter((line) => !line.inSchedule).reduce((sum, line) => sum + line.creditHours, 0);
   const resultingTotalHours = [...committed.values()].reduce((sum, hours) => sum + hours, 0) + newHours;
-  const isProbation = student.academicStanding === E.ACADEMIC_STANDING.PROBATION;
-  const graduatingWithinOneYear = student.graduatingWithinOneYear === true;
   const checks = [
     { rule: 'probation_blocked', passed: !isProbation, message: 'Probation students cannot receive extra hours.' },
     { rule: 'extra_hours_required', passed: resultingTotalHours > standardAllowance, message: `The resulting total must exceed the ${standardAllowance}-hour standard allowance.` },
@@ -88,7 +106,7 @@ export function quoteExtraHours({ student, schedule, courses, attempts = [], res
         : `Bachelor semester: at most ${limits.maxCore} core and ${limits.maxHumanities} humanities courses with the project; the 34-hour and +3 limits do not apply (Req 60).`,
     });
   } else {
-    maxTotalHours = Math.min(34, policy['creditHours.maxTotal'], graduatingWithinOneYear ? 34 : standardAllowance + Math.min(3, policy['creditHours.maxExtraIfNotGraduating']));
+    maxTotalHours = maxAllowed;
     checks.push(
       { rule: 'max_34_hours', passed: resultingTotalHours <= 34, message: 'The total cannot exceed 34 hours.' },
       { rule: 'plus_3_rule', passed: resultingTotalHours <= maxTotalHours, message: graduatingWithinOneYear ? 'Graduating within one year: up to 34 total hours.' : `At most three hours above the standard allowance (${maxTotalHours} total).` },

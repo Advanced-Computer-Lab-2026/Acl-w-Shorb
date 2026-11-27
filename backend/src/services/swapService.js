@@ -4,6 +4,7 @@ import * as scheduleService from './scheduleService.js';
 import * as E from '../constants/index.js';
 import httpError from '../utils/httpError.js';
 import { effectiveDeadline } from '../utils/devDeadlines.js';
+import { findOpenRequestsForTerm, wantsPlace } from './swapRequestService.js';
 
 export async function getSwapScheduleData(studentId) {
   
@@ -44,6 +45,7 @@ export async function getSwapScheduleData(studentId) {
 
   const myGroup = String(currentScheduleData.groupId);
   const myTutorial = currentScheduleData.tutorialNumber ?? null;
+  const openRequests = await findOpenRequestsForTerm(studentId, currentScheduleData.term);
   const destinations = eligibleGroups.flatMap((group) => {
     // Templates made before tutorials existed have one timetable (tutorial null).
     const tutorials = group.tutorialNumbers?.length ? group.tutorialNumbers : [null];
@@ -53,6 +55,7 @@ export async function getSwapScheduleData(studentId) {
         _id: group._id,
         groupNumber: group.groupNumber,
         tutorialNumber: n,
+        openRequestIds: openRequests.filter((request) => wantsPlace(request, group._id, n)).map((request) => request._id),
         label: n ? `Group ${group.groupNumber} · Tutorial ${n}` : group.label,
         // Re-use the mapper from the schedule service!
         events: scheduleService.mapToGridEvents(group.entries.filter((e) => (e.tutorialNumber ?? null) === n)),

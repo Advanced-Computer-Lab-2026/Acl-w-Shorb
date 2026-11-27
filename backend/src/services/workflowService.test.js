@@ -21,6 +21,9 @@ test('normal students: schedule, swaps, or nothing yet', () => {
   assert.equal(statusOf(normal, { schedule: schedule('processed'), swaps: [open] }), 'swap_request_open|swap_partner|swap');
   const withdrawn = { requester: 'n1', status: E.SWAP_STATUS.WITHDRAWN, withdrawnAt: '2026-10-02' };
   const completed = { requester: 'x', completedBy: 'n1', status: E.SWAP_STATUS.COMPLETED, completedAt: '2026-10-03' };
+  const revoked = { ...open, status: E.SWAP_STATUS.REVOKED, revokedAt: completed.completedAt };
+  assert.equal(statusOf(normal, { schedule: schedule('processed'), swaps: [open, withdrawn] }), 'swap_request_open|swap_partner|swap');
+  assert.equal(statusOf(normal, { schedule: schedule('processed'), swaps: [revoked, completed] }), 'swap_completed||');
   assert.equal(statusOf(normal, { schedule: schedule('processed'), swaps: [withdrawn, completed] }), 'swap_completed||');
   assert.equal(statusOf(normal, { schedule: schedule('processed'), swaps: [withdrawn] }), 'swap_withdrawn||');
 });

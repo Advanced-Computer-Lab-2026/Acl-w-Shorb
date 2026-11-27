@@ -4,7 +4,7 @@ import * as E from '../constants/index.js';
 import { AcademicTerm, Course, CourseAttempt, CourseOffering, ExtraHoursRequest, Schedule, Setting, DEFAULT_SETTINGS, Student } from '../models/index.js';
 import httpError from '../utils/httpError.js';
 import personSnapshot from '../utils/personSnapshot.js';
-import { quoteExtraHours, assertEligible, uncoveredCompanionCourseIds } from './extraHoursRules.js';
+import { quoteExtraHours, assertEligible, extraHoursAllowance, uncoveredCompanionCourseIds } from './extraHoursRules.js';
 
 export const validId = (value, label = 'id') => {
   if (typeof value !== 'string' || !/^[a-f\d]{24}$/i.test(value)) throw httpError(400, `Invalid ${label}`);
@@ -36,7 +36,11 @@ async function eligibleCourses(context, session) {
     status: E.PUBLICATION_STATUS.PUBLISHED,
     eligibleGroups: { $elemMatch: { major: { $in: [context.student.major, 'ALL'] }, semester: context.student.currentSemester } },
   }).select('course').session(session).lean();
-  return Course.find({ _id: { $in: offerings.map((o) => o.course) }, isArchived: { $ne: true }, 'placements.major': { $in: [context.student.major, 'ALL'] } })
+  // Req 60: the bachelor project is never requested as extra hours (it is added on the student's Bachelor project tab).
+  return Course.find({
+    _id: { $in: offerings.map((o) => o.course) }, isArchived: { $ne: true }, isBachelorProject: { $ne: true },
+    'placements.major': { $in: [context.student.major, 'ALL'] },
+  })
     .sort({ code: 1 }).session(session).lean();
 }
 /**
@@ -100,12 +104,38 @@ export async function requestOptions(user, studentId) {
     ...reservations.flatMap((r) => r.courses.map((c) => String(c.course))),
     ...context.attempts.filter((a) => a.result === E.ATTEMPT_RESULTS.PASSED).map((a) => String(a.course)),
   ]);
+  // Req 83: the room left before anything is chosen, so the page can say up front when nothing can be requested.
+  const room = extraHoursAllowance({ ...context, reservations });
+  // What uses those hours (shown when they cap out): the draft's courses, then the other active requests' courses.
+  const liveItems = context.schedule.items.filter((item) => item.state !== E.SCHEDULE_ITEM_STATES.REVOKED);
+  const names = new Map((await Course.find({ _id: { $in: liveItems.map((item) => item.course) } }).select('name').lean())
+    .map((course) => [String(course._id), course.name]));
+  const inDraft = new Set(liveItems.map((item) => String(item.course)));
+  const usedBy = [
+    ...liveItems.map((item) => ({
+      code: item.courseCode, name: names.get(String(item.course)) || '', creditHours: item.creditHours, where: 'draft',
+    })),
+    ...reservations.flatMap((request) => request.courses
+      .filter((course) => !inDraft.has(String(course.course)))
+      .map((course) => ({
+        code: course.courseCode, name: course.courseName || '', creditHours: course.creditHours, where: 'request',
+        status: request.decision?.status === E.DECISION_STATUS.APPROVED ? 'approved' : 'pending',
+      }))),
+  ];
+  const fits = (course, alreadyInSchedule) => room.hoursLeft == null || alreadyInSchedule || course.creditHours <= room.hoursLeft;
   const option = (course, alreadyInSchedule) => ({
     id: course._id, code: course.code, name: course.name, creditHours: course.creditHours, inSchedule: alreadyInSchedule,
+    fits: fits(course, alreadyInSchedule),
   });
   return { student: personSnapshot(context.student), term: { id: context.term._id, name: context.term.name },
     schedule: { id: context.schedule._id, revision: context.schedule.revision, selectedHours: context.schedule.credit?.selectedHours },
     bachelorSemester,
+    // Req 59, 83: probation students cannot receive extra hours, so the page says so instead of offering a quote.
+    onProbation: room.isProbation,
+    allowance: {
+      standardAllowance: room.standardAllowance, committedHours: room.committedHours, maxTotalHours: room.maxTotalHours,
+      hoursLeft: room.hoursLeft, graduatingWithinOneYear: room.graduatingWithinOneYear, usedBy,
+    },
     courses: [
       // Req 60: courses taken with the project that still need extra hours come first.
       ...inSchedule.map((course) => option(course, true)),

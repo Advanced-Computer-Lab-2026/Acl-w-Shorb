@@ -904,8 +904,8 @@ const TEST_CAPACITY = { lecture: 200, tutorial: 25, lab: 25, elective: 30 };
 //     groups become published schedule templates (Req 28); the rest are tagged but have no template,
 //     so a Coordinator can create one (Req 28). status 'draft' = offerings not published yet (Req 27).
 //   electiveBlocks: electives are not part of a cohort (students pick them separately), so they
-//     never appear in a schedule template. Every elective meets in one of two fixed blocks that
-//     CS 9 keeps free, so any Elective I + Elective II pair fits around a CS 9 week.
+//     never appear in a schedule template. Each elective has its own lecture + tutorial times in the
+//     periods CS 9 keeps free (see the plan below), so a student can take several of them.
 const CURRENT_TERM_PLAN = {
   lectures: {
     'MATH 501': ['SAT1'],
@@ -925,6 +925,12 @@ const CURRENT_TERM_PLAN = {
     'DMET 703': ['MON1'],
     'DMET 704': ['SAT2'],
   },
+  // Req 29: these study groups get a second lecture for one course, so their template's Edit page offers
+  // a lecture choice (the template keeps its own lecture until the Coordinator picks the other one).
+  alternativeLectures: [
+    { major: 'CS', semester: 5, group: 1, code: 'CSEN 501' },
+    { major: 'CS', semester: 7, group: 1, code: 'CSEN 702' },
+  ],
   cohorts: [
     // CS 5 Group 3 (Tut 7-8) has slots but no template: "create template" (Req 28) can use it.
     { major: 'CS', semester: 5, courses: ['MATH 501', 'DMET 501', 'CSEN 501', 'CSEN 503', 'CSEN 605', 'CSEN 502'], groups: [3, 3, 2], templates: 2 },
@@ -939,9 +945,20 @@ const CURRENT_TERM_PLAN = {
   slotlessOfferings: [
     { code: 'CSEN 800', eligibleGroups: [{ major: 'CS', semester: 8 }, { major: 'DMET', semester: 8 }] },
   ],
+  // One block per elective, in the periods the semester 9 core leaves free (SAT2-TUE2, all of WED and THU). The CS
+  // electives never clash with each other, so any set of them fits a CS 9 week; the DMET electives never clash
+  // with each other either, but share some times with CS ones (14 free periods, 20 classes).
   electiveBlocks: [
-    { lecture: 'WED1', tutorial: 'WED2', courses: ['CSEN 905', 'CSEN 909', 'CSEN 913', 'DMET 905', 'DMET 909'] },
-    { lecture: 'THU1', tutorial: 'THU2', courses: ['CSEN 907', 'CSEN 911', 'CSEN 915', 'DMET 907', 'DMET 911'] },
+    { lecture: 'SAT2', tutorial: 'WED2', courses: ['CSEN 905'] },
+    { lecture: 'SUN2', tutorial: 'WED3', courses: ['CSEN 907'] },
+    { lecture: 'MON2', tutorial: 'WED4', courses: ['CSEN 909'] },
+    { lecture: 'TUE2', tutorial: 'THU2', courses: ['CSEN 911'] },
+    { lecture: 'WED1', tutorial: 'THU3', courses: ['CSEN 913'] },
+    { lecture: 'THU1', tutorial: 'THU4', courses: ['CSEN 915'] },
+    { lecture: 'SAT2', tutorial: 'WED5', courses: ['DMET 905'] },
+    { lecture: 'SUN2', tutorial: 'THU5', courses: ['DMET 907'] },
+    { lecture: 'MON2', tutorial: 'WED3', courses: ['DMET 909'] },
+    { lecture: 'TUE2', tutorial: 'THU3', courses: ['DMET 911'] },
   ],
   additionalElectiveGroups: { 'CSEN 909': [{ major: 'CS', semester: 7 }] },
 };
@@ -1121,6 +1138,23 @@ export function buildTestTimetable(plan = CURRENT_TERM_PLAN, courseList = course
         addSection(code, 'lecture', lectureSlots(code), TEST_CAPACITY.lecture, pickFree(lecturers, lectureSlots(code), code), { tag, number: studyGroup, roomPrefix });
       });
       const lectureDays = new Set(codes.flatMap((code) => lectureSlots(code).map((s) => s.slice(0, 3))));
+      // A second lecture the group may attend instead (plan.alternativeLectures), so editing its template has a
+      // real lecture choice (Req 29). Same number of meetings, in morning periods (1-2) the group leaves free,
+      // on its lecture days first so its days off stay free. Numbered after the cohort's group lectures, so the
+      // template keeps its own Lec N (seed.js picks the lecture numbered like the group).
+      const usedMornings = new Set(codes.flatMap((code) => lectureSlots(code)));
+      (plan.alternativeLectures || [])
+        .filter((alt) => alt.major === major && alt.semester === semester && alt.group === studyGroup)
+        .forEach(({ code }) => {
+          if (!codes.includes(code) || !plan.lectures[code]) throw new Error(`Seed: alternative lecture ${code} is not a ${major} ${semester} lecture course`);
+          const candidates = [...TEST_DAYS.filter((d) => lectureDays.has(d)), ...TEST_DAYS.filter((d) => !lectureDays.has(d))]
+            .flatMap((day) => [1, 2].map((period) => `${day}${period}`))
+            .filter((slot) => !usedMornings.has(slot));
+          const slots = candidates.slice(0, lectureSlots(code).length);
+          if (slots.length < lectureSlots(code).length) throw new Error(`Seed: no free morning for the alternative ${code} lecture of ${major} ${semester} group ${studyGroup}`);
+          slots.forEach((slot) => usedMornings.add(slot));
+          addSection(code, 'lecture', slots, TEST_CAPACITY.lecture, pickFree(lecturers, slots, code), { tag, number: groups.length + studyGroup, roomPrefix });
+        });
       const tutorialNumbers = [];
       for (let t = 0; t < tutorialCount; t += 1) {
         tutorialNumber += 1;

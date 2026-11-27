@@ -1,11 +1,15 @@
-import { X, ArrowUpDown } from 'lucide-react';
+import { X, ArrowUpDown, ArrowLeftRight } from 'lucide-react';
 import ScheduleGrid from './ScheduleGrid'; 
+import Button from './ui/Button';
 
 export default function ScheduleComparisonModal({ 
   isOpen, 
   onClose, 
   currentEvents, // We now pass the pre-mapped events array directly!
-  targetGroup 
+  targetGroup,
+  onCancel,
+  onRequestSwap,
+  requestDisabled,
 }) {
   if (!isOpen || !targetGroup) return null;
 
@@ -64,18 +68,12 @@ export default function ScheduleComparisonModal({
 
         {/* Footer Actions */}
         <div className="p-6 border-t border-gray-100 flex justify-end gap-3 bg-white rounded-b-xl">
-          <button 
-            onClick={onClose}
-            className="px-5 py-2.5 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
-          >
+          <Button variant="secondary" onClick={() => onCancel(targetGroup)}>
             Cancel
-          </button>
-          <button 
-            onClick={() => {/* Trigger Swap API */}}
-            className="px-5 py-2.5 text-sm font-medium text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 transition-colors shadow-sm"
-          >
+          </Button>
+          <Button icon={ArrowLeftRight} onClick={() => onRequestSwap(targetGroup)} disabled={requestDisabled}>
             Request Swap to {targetGroup.label || `Group ${targetGroup.groupNumber}`}
-          </button>
+          </Button>
         </div>
 
       </div>

@@ -10,7 +10,7 @@ import httpError from '../utils/httpError.js';
 import { assertTermNotEnded, resolveTerm } from '../services/termService.js';
 import {
   readCohort, readGroupNumber, readLabel, readLecturePicks, readTutorialNumber, cohortName, templateLabel,
-  assertSameCohort, assertGroupNumberFree, assertGroupHasSlots, loadGroupParts, lecturePicksOf,
+  assertSameCohort, assertGroupNumberFree, assertGroupHasSlots, loadGroupParts, editLecturePicks,
   buildEntries, validateEntries, assertNoBlockingIssues, assertPublishable,
   loadTemplate, checkStoredTemplate, templateView, getBuilderData, previewTemplate,
 } from '../services/scheduleGroupService.js';
@@ -34,9 +34,11 @@ export async function previewGroup(req, res) {
   const body = req.body ?? {};
   let term;
   let excludeGroupId = null;
+  let editing = null; // the template being edited, whose own lecture picks the preview starts from (Req 29)
   let { major, semester, groupNumber } = body;
   if (body.templateId) {
     const group = await loadTemplate(body.templateId);
+    editing = group;
     ({ term } = group);
     ({ major, semester, groupNumber } = group);
     excludeGroupId = group._id;
@@ -47,7 +49,8 @@ export async function previewGroup(req, res) {
   }
   const parts = await loadGroupParts(term._id, major, semester, groupNumber);
   assertGroupHasSlots(parts);
-  res.json(await previewTemplate(parts, readLecturePicks(body.lectures), { excludeGroupId }));
+  const picks = readLecturePicks(body.lectures);
+  res.json(await previewTemplate(parts, editing ? editLecturePicks(editing, parts, picks) : picks, { excludeGroupId }));
 }
 
 // GET /api/schedule-groups?term=&major=&semester=&status=
@@ -119,7 +122,7 @@ export async function updateGroup(req, res) {
   if (body.lectures !== undefined) {
     const parts = await loadGroupParts(group.term._id, major, semester, groupNumber);
     assertGroupHasSlots(parts);
-    const entries = buildEntries(parts, { ...lecturePicksOf(group, parts), ...readLecturePicks(body.lectures) });
+    const entries = buildEntries(parts, editLecturePicks(group, parts, readLecturePicks(body.lectures)));
     validation = await validateEntries({ parts, entries, excludeGroupId: group._id });
     if (group.status === E.PUBLICATION_STATUS.PUBLISHED) assertPublishable(validation);
     else assertNoBlockingIssues(validation);

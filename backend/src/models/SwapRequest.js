@@ -44,21 +44,29 @@ const swapRequestSchema = new Schema(
     completedAt: Date,
     withdrawnAt: Date,
     expiredAt: Date,
+    revokedAt: Date,
 
     history: { type: [statusHistorySchema], default: [] },
   },
   baseOptions,
 );
 
-// Req 35: only one open swap request per student per term.
-swapRequestSchema.index(
-  { requester: 1, term: 1 },
-  { unique: true, partialFilterExpression: { status: E.SWAP_STATUS.OPEN }, name: 'one_open_swap_per_student' },
-);
+swapRequestSchema.index({ requester: 1, term: 1, status: 1 });
 swapRequestSchema.index({ term: 1, status: 1, courseSignature: 1, desiredGroups: 1 }); // Req 36
 swapRequestSchema.index({ term: 1, status: 1, courseSignature: 1, desiredTutorials: 1 }); // Req 36 (tutorials)
 swapRequestSchema.index({ requester: 1, createdAt: -1 });
 swapRequestSchema.index({ completedBy: 1, createdAt: -1 });
 swapRequestSchema.index({ status: 1, expiresAt: 1 }); // expiry job
 
-export default mongoose.model('SwapRequest', swapRequestSchema);
+const SwapRequest = mongoose.model('SwapRequest', swapRequestSchema);
+
+export async function removeLegacySwapRequestIndex() {
+  try {
+    await SwapRequest.collection.dropIndex('one_open_swap_per_student');
+  } catch (error) {
+    // A fresh database or a server that already ran this migration has nothing to drop.
+    if (error?.code !== 26 && error?.code !== 27) throw error;
+  }
+}
+
+export default SwapRequest;

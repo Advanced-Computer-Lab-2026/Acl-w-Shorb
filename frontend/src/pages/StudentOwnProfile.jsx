@@ -116,9 +116,12 @@ export default function StudentOwnProfile({ profile, status }) {
           <ProfileFact label="Current semester">{profile.currentSemester ? `Semester ${profile.currentSemester}` : NOT_AVAILABLE}</ProfileFact>
           <ProfileFact label="Academic standing">{profileLabel(STANDING_LABELS, profile.academicStanding)}</ProfileFact>
         </dl>
-        <div className="student-profile-history">
-          <Link className="record-action" to="/student/academic-history">View academic history <ArrowRight size={16} aria-hidden="true" /></Link>
-        </div>
+        {/* Req 54, 55: academic history is for advising students. */}
+        {profile.studentType === STUDENT_TYPES.ADVISING && (
+          <div className="student-profile-history">
+            <Link className="record-action" to="/student/academic-history">View academic history <ArrowRight size={16} aria-hidden="true" /></Link>
+          </div>
+        )}
       </section>
       </div>
     </>}

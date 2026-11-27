@@ -115,14 +115,25 @@ test('35: submit with several desired tutorials -> 201, current group comes from
   assert.equal(persisted.history.at(-1).to, E.SWAP_STATUS.OPEN);
 });
 
-test('35: a second request while one is open -> 409 and only one open request exists', async () => {
-  const { status, body } = await submit(fx.s1, [place(fx.gB, 1)]);
-  assert.equal(status, 409);
-  assert.match(body.message, /already have an open/i);
+test('35: a second request can be submitted while the first is open', async () => {
+  const { status, body } = await submit(fx.s1, [place(fx.gA, 3)]);
+  assert.equal(status, 201);
+  assert.equal(body.status, E.SWAP_STATUS.OPEN);
   const open = await SwapRequest.countDocuments({
     requester: fx.s1._id, term: fx.T1._id, status: E.SWAP_STATUS.OPEN,
   });
-  assert.equal(open, 1);
+  assert.equal(open, 2);
+});
+
+test('35: an open request blocks a duplicate destination, including requests with multiple tutorials', async () => {
+  const duplicate = await submit(fx.s1, [place(fx.gB, 2)]);
+  assert.equal(duplicate.status, 409);
+  assert.equal(duplicate.body.details.openRequestIds.length, 1);
+
+  const { status, body } = await api('/swaps/swap-destinations', { token: tokenFor(fx.s1) });
+  assert.equal(status, 200);
+  const destination = body.destinations.find((group) => group._id === String(fx.gB._id) && group.tutorialNumber === 2);
+  assert.deepEqual(destination.openRequestIds, duplicate.body.details.openRequestIds);
 });
 
 test('35: after withdrawing, the student can submit a new request', async () => {
@@ -132,9 +143,11 @@ test('35: after withdrawing, the student can submit a new request', async () => 
     token: tokenFor(fx.s6), method: 'PATCH',
   });
   assert.equal(withdrawn.status, 200);
-  const again = await submit(fx.s6, [place(fx.gB, 2)]);
+  const again = await submit(fx.s6, [place(fx.gB, 1)]);
   assert.equal(again.status, 201);
   assert.notEqual(String(again.body.requestId), String(first.body.requestId));
+  const otherTutorial = await submit(fx.s6, [place(fx.gB, 2)]);
+  assert.equal(otherTutorial.status, 201);
 });
 
 test('35: duplicate selections are stored once', async () => {
