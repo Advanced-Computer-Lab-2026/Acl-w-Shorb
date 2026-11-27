@@ -381,12 +381,14 @@ export const advisingStudents = [
         { attemptType: 'first_makeup', result: 'failed', grade: { numeric: 5, letter: 'F' } },
         { attemptType: 'second_makeup', result: 'passed', grade: { numeric: 3.7, letter: 'D+' } },
       ] },
-      // Left untaken so it can be included in the draft for the payment fixture.
-      { courseCode: 'CSEN 501', semester: 5, attempts: [] },
       // Failed course recovered in the first makeup.
-      { courseCode: 'MATH 501', semester: 5, attempts: [
+      { courseCode: 'CSEN 501', semester: 5, attempts: [
         { attemptType: 'regular', result: 'failed', grade: { numeric: 5, letter: 'F' } },
         { attemptType: 'first_makeup', result: 'passed', grade: { numeric: 3.3, letter: 'C-' } },
+      ] },
+      // Latest outcome remains failed, so it should stay in the repeat list (he repeats it this term).
+      { courseCode: 'MATH 501', semester: 5, attempts: [
+        { attemptType: 'regular', result: 'failed', grade: { numeric: 5, letter: 'F' } },
       ] },
       // Unattended has its own result and U grade (no numeric grade, never counts in the GPA).
       { courseCode: 'CSEN 602', semester: 6, attempts: [
@@ -513,7 +515,9 @@ export const advisingStudents = [
   // Every one is good standing ('transfer' adds no generated failures), so the historyCases below are the
   // whole story of their transcript.
   // Extra hours (Req 85-87): same case as Salma Nabil (CSEN 501 mandatory, 26 of 28 hours + CSEN 704 = 30).
+  // Omar Ragab's request is already approved and awaits his payment choice; the other two wait for the Coordinator.
   ...[
+    ['58-6617', 'Omar Ragab', 0, 'Mechatronics'],
     ['58-6615', 'Hana Mostafa', 1, 'Electrical Engineering'],
     ['58-6616', 'Karim Fawzy', 4, 'Mechatronics'],
   ].map(([studentId, fullName, advisor, fromMajor]) => ({
@@ -706,7 +710,7 @@ export const extraHoursHistory = [
 // cancelled sandbox payment already made (Req 93). hoursAgo values count back from now.
 export const currentExtraHoursRequests = [
   {
-    studentId: '62-41925', course: 'CSEN 704', requestedHoursAgo: 30, approvedHoursAgo: 20,
+    studentId: '58-6617', course: 'CSEN 704', requestedHoursAgo: 30, approvedHoursAgo: 20,
     note: 'Approved for payment testing.',
   },
   {
@@ -803,7 +807,7 @@ export const notifications = [
   { to: 'mariam.youssef@student.guc.edu.eg', type: 'system', title: 'Submit your scheduling preferences', message: `Tell your advisor which days and times you prefer before the advising deadline (${dayMonthYear(currentTerm.advisingDeadline)}). Preferences are not guaranteed.`, link: '/student/scheduling-preferences', hoursAgo: 30 },
   { to: 'youssef.tamer@student.guc.edu.eg', type: 'schedule_ready_for_review', title: 'Your schedule is ready for review', message: 'Dr. Karim Adel finished your schedule for the current term. Review it before the advising deadline.', link: '/student/schedule', hoursAgo: 12, read: true },
   { to: 'farida.ashraf@student.guc.edu.eg', type: 'schedule_processed', title: 'Your schedule was processed', message: 'Your schedule for the current term is final. You can download or print it from the schedule page.', link: '/student/schedule', hoursAgo: 10 },
-  { to: 'mohamed.baron@student.guc.edu.eg', type: 'extra_hours_decided', title: 'Extra-hours request approved', message: 'Your request for CSEN 704 was approved. Choose how to settle the extra hours.', link: '/extra-hours', hoursAgo: 20, read: true },
+  { to: 'omar.ragab@student.guc.edu.eg', type: 'extra_hours_decided', title: 'Extra-hours request approved', message: 'Your request for CSEN 704 was approved. Choose how to settle the extra hours.', link: '/extra-hours', hoursAgo: 20, read: true },
   { to: 'seif.amr@student.guc.edu.eg', type: 'schedule_reopened', title: 'Your schedule was reopened', message: 'The coordinator reopened your schedule so your advisor can review your tutorial times. It is hidden until it is ready again.', hoursAgo: 20 },
 
   // Normal students: a completed whole-schedule swap (both sides)
@@ -1231,9 +1235,22 @@ export const advisingSchedules = [
     studyGroup: { major: 'DMET', semester: 5, group: 2, tutorial: 4 },
     courses: ['CSEN 501', 'CSEN 503', 'CSEN 605', 'DMET 501', 'DMET 502', 'MATH 501'],
   },
-  // Mohamed Baron has an unprocessed draft and an approved CSEN 704 request awaiting payment.
+  // Mohamed Baron, CS 7, good standing: 28 of 28 hours, with his failed MATH 501 as a mandatory
+  // repeat (Req 61, 63). His unattended CSEN 602 is Spring-only, so it cannot be scheduled now.
+  // Processed, so these courses are in progress: his accepted graduation plan (Req 103-113) only has to
+  // place the courses after this term. It cannot also hold an unsettled extra-hours approval (that blocks
+  // processing, Req 81), so the "awaiting payment" student case is Omar Ragab's below.
   {
     studentId: '62-41925',
+    state: 'processed',
+    studyGroup: { major: 'CS', semester: 7, group: 2, tutorial: 4 },
+    sectionsFrom: { 'MATH 501': { major: 'CS', semester: 5, group: 3, tutorial: 7 } },
+    courses: ['MATH 501', 'CSEN 701', 'CSEN 702', 'CSEN 703', 'CSEN 704', 'DMET 502'],
+  },
+  // Omar Ragab: an unprocessed draft and an approved CSEN 704 request awaiting payment, so his
+  // extra-hours page has an "Action needed" request (Req 88-93).
+  {
+    studentId: '58-6617',
     state: 'draft',
     studyGroup: { major: 'CS', semester: 7, group: 2, tutorial: 4 },
     sectionsFrom: { 'CSEN 501': { major: 'CS', semester: 5, group: 2, tutorial: 1 } },
