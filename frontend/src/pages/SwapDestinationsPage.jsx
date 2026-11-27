@@ -30,11 +30,11 @@ export default function SwapDestinationsPage() {
     return () => window.clearInterval(timer);
   }, []);
 
-  const toggleChosen = (group) => {
+  const setGroupChosen = (group, checked) => {
     setChosen((prev) => {
       const next = new Set(prev);
       const key = placeKey(group);
-      if (next.has(key)) next.delete(key); else next.add(key);
+      if (checked) next.add(key); else next.delete(key);
       return next;
     });
   };
@@ -196,7 +196,7 @@ export default function SwapDestinationsPage() {
                 type="checkbox"
                 className="h-4 w-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-600"
                 checked={chosen.has(placeKey(group))}
-                onChange={() => toggleChosen(group)}
+                onChange={(event) => setGroupChosen(group, event.target.checked)}
                 disabled={submitted || deadlinePassed}
               />
               Request {placeName(group)}
@@ -241,7 +241,16 @@ export default function SwapDestinationsPage() {
         isOpen={!!selectedGroup}
         onClose={() => setSelectedGroup(null)}
         currentEvents={data.currentScheduleEvents} // Formatted in backend
-        targetGroup={selectedGroup} 
+        targetGroup={selectedGroup}
+        onCancel={(group) => {
+          setGroupChosen(group, false);
+          setSelectedGroup(null);
+        }}
+        onRequestSwap={(group) => {
+          setGroupChosen(group, true);
+          setSelectedGroup(null);
+        }}
+        requestDisabled={submitted || deadlinePassed}
       />
     </div>
   );
