@@ -43,6 +43,11 @@ export const scheduleApi = {
     return response.data;
   },
 
+  async returnScheduleToDraft(scheduleId) {
+    const response = await api.patch(`/schedule/${scheduleId}/return-to-draft`);
+    return response.data;
+  },
+
   async processSchedule(scheduleId) {
     const response = await api.patch(`/schedule/${scheduleId}/process`);
     return response.data;

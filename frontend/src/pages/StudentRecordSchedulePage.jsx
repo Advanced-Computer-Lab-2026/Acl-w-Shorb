@@ -50,6 +50,7 @@ export default function StudentRecordSchedulePage() {
   const [result, setResult] = useState({ loading: true, schedules: [], schedule: null, error: '' });
   const [action, setAction] = useState({ loading: false, error: '', message: '' });
   const [readyDialog, setReadyDialog] = useState(CLOSED_DIALOG);
+  const [editDialog, setEditDialog] = useState(CLOSED_DIALOG);
   const [processDialog, setProcessDialog] = useState(CLOSED_DIALOG);
   const [reopen, setReopen] = useState(EMPTY_REOPEN);
   const [success, setSuccess] = useState('');
@@ -139,6 +140,19 @@ export default function StudentRecordSchedulePage() {
     }
   };
 
+  const returnToDraft = async () => {
+    setEditDialog({ ...CLOSED_DIALOG, open: true, loading: true });
+    try {
+      const response = await scheduleApi.returnScheduleToDraft(schedule.scheduleId);
+      setScheduleId(schedule.scheduleId);
+      setView('courses');
+      setEditDialog(CLOSED_DIALOG);
+      await reloadAfterAction(response.message);
+    } catch (requestError) {
+      setEditDialog({ open: true, loading: false, error: describeFailure(requestError, 'The schedule could not be returned to draft.') });
+    }
+  };
+
   const submitReopen = async () => {
     const reason = reopen.reason.trim();
     if (!reason) {
@@ -209,6 +223,7 @@ export default function StudentRecordSchedulePage() {
               <Button variant="secondary" icon={RotateCw} disabled={loading || action.loading} onClick={openDraft}>{action.loading ? 'Opening…' : 'Open draft'}</Button>
             )}
             {canMarkReady && <Button icon={Eye} onClick={() => { setSuccess(''); setReadyDialog({ ...CLOSED_DIALOG, open: true }); }}>Mark ready for student review</Button>}
+            {canProcess && <Button variant="secondary" icon={Pencil} disabled={loading} onClick={() => { setSuccess(''); setEditDialog({ ...CLOSED_DIALOG, open: true }); }}>Edit courses and slots</Button>}
             {canProcess && <Button icon={CheckCircle2} onClick={() => { setSuccess(''); setProcessDialog({ ...CLOSED_DIALOG, open: true }); }}>Process schedule</Button>}
             {canReopen && <Button variant="secondary" icon={RotateCcw} onClick={() => { setSuccess(''); setReopen({ ...EMPTY_REOPEN, open: true }); }}>Reopen schedule</Button>}
           </div>
@@ -263,6 +278,19 @@ export default function StudentRecordSchedulePage() {
         onConfirm={markReady}
       >
         {student.fullName} will get read-only access to this completed schedule and can submit pre-processing slot-change requests.
+      </ConfirmDialog>
+      <ConfirmDialog
+        open={editDialog.open}
+        title="Return this schedule to draft?"
+        confirmLabel="Return to draft"
+        confirmVariant="primary"
+        icon={Pencil}
+        loading={editDialog.loading}
+        error={editDialog.error}
+        onCancel={() => setEditDialog(CLOSED_DIALOG)}
+        onConfirm={returnToDraft}
+      >
+        {student.fullName} will lose access to this schedule until you mark it ready for review again. You can edit its courses and slots in the draft.
       </ConfirmDialog>
       <ConfirmDialog
         open={processDialog.open}

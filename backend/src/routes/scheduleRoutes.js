@@ -2,7 +2,7 @@ import express from 'express';
 import {
   createAdvisingDraft, getEligibleCoursesForAdvisingDraft,
   getStudentSchedule, getStudentScheduleVersions, getCourseScheduleForStudent, getUpcomingSlots,
-  markScheduleReadyForReview, processSchedule, reopenAdvisingSchedule,
+  markScheduleReadyForReview, returnAdvisingScheduleToDraft, processSchedule, reopenAdvisingSchedule,
 } from '../controllers/scheduleController.js';
 import { deleteItemSlot, getItemSlots, putItemSlot } from '../controllers/advisingSlotController.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
@@ -41,6 +41,8 @@ router.patch(
   requireRole(ROLES.ADVISOR, ROLES.COORDINATOR),
   markScheduleReadyForReview,
 );
+
+router.patch('/:scheduleId/return-to-draft', requireAuth, requireRole(ROLES.ADVISOR, ROLES.COORDINATOR), returnAdvisingScheduleToDraft);
 
 // Req 81: processing finalizes a valid advising schedule.
 router.patch(

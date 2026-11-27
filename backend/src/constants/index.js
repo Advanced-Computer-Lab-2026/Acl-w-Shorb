@@ -323,6 +323,7 @@ const NOTIFICATION_TYPES = Object.freeze({
 const SCHEDULE_ACTIVITY_ACTIONS = Object.freeze({
   CREATED: 'created',
   READY_FOR_REVIEW: 'ready_for_review',
+  RETURNED_TO_DRAFT: 'returned_to_draft',
   PROCESSED: 'processed',
   REOPENED: 'reopened',
   SWAP_COMPLETED: 'swap_completed',
