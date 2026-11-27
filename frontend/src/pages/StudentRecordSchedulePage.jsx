@@ -194,7 +194,7 @@ export default function StudentRecordSchedulePage() {
           )}
           <div className="flex flex-wrap gap-3">
             {canBuildAdvisingSchedule && canWork && !hasDraft && !schedule && (
-              <Button icon={Plus} disabled={loading || action.loading} onClick={openDraft}>{action.loading ? 'Creating…' : 'Create draft'}</Button>
+              <Button icon={Plus} disabled={loading || action.loading || student.enrollmentStatus === 'inactive'} onClick={openDraft}>{action.loading ? 'Creating…' : 'Create draft'}</Button>
             )}
             {canBuildAdvisingSchedule && canWork && hasDraft && schedule?.state !== 'draft' && (
               <Button variant="secondary" icon={RotateCw} disabled={loading || action.loading} onClick={openDraft}>{action.loading ? 'Opening…' : 'Open draft'}</Button>
