@@ -67,18 +67,18 @@ export default function PaymentPanel({ request, isRetry, onResult }) {
   }
 
   return (
-    <section aria-labelledby="payment-title" className="space-y-5 rounded-2xl border border-gray-200 bg-white p-6">
+    <section aria-labelledby="payment-title" className="space-y-5">
       <div>
-        <h2 id="payment-title" className="text-xl font-semibold text-gray-900">{isRetry ? 'Retry the payment' : 'Pay now'}</h2>
+        <h2 id="payment-title" className="font-serif text-[28px] font-semibold leading-tight text-indigo-600">{isRetry ? 'Retry the payment' : 'Choose a payment method'}</h2>
         <p className="mt-1 text-sm text-gray-500">
           Pay the full {amount} with one method. The approved hours and courses activate only after the payment succeeds.
         </p>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div className="flex flex-col justify-between gap-4 rounded-xl border border-gray-200 p-4">
+      <div className="grid gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-sm border border-[#c9d3e2] p-4">
           <div>
-            <p className="flex items-center gap-2 font-semibold text-gray-900"><Wallet aria-hidden="true" className="h-5 w-5 text-indigo-600" />Wallet</p>
+            <p className="flex items-center gap-2 font-semibold text-indigo-600"><Wallet aria-hidden="true" className="h-5 w-5" />University wallet</p>
             <p className="mt-1 text-sm text-gray-600" aria-live="polite">
               {wallet.loading ? 'Loading your balance…' : wallet.error ? wallet.error : `Balance: ${formatMoney(wallet.balance, request.currency)}`}
             </p>
@@ -91,9 +91,9 @@ export default function PaymentPanel({ request, isRetry, onResult }) {
           </Button>
         </div>
 
-        <div className="flex flex-col justify-between gap-4 rounded-xl border border-gray-200 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-sm border border-[#c9d3e2] p-4">
           <div>
-            <p className="flex items-center gap-2 font-semibold text-gray-900"><CreditCard aria-hidden="true" className="h-5 w-5 text-indigo-600" />Card (Stripe)</p>
+            <p className="flex items-center gap-2 font-semibold text-indigo-600"><CreditCard aria-hidden="true" className="h-5 w-5" />Credit or debit card</p>
             <p className="mt-1 text-sm text-gray-600">
               You will pay on Stripe&apos;s secure payment page and come back here when you finish.
             </p>
