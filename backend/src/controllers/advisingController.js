@@ -1,7 +1,7 @@
 // Advising profile and draft building: Reqs 59, 60, 63. Rules live in services/advising*.js.
 import { getAdvisingProfile } from '../services/advisingProfileService.js';
 import {
-  addBachelorProject, addEligibleCourse, addMandatoryCourses, listMandatoryCourses, removeEligibleCourse,
+  addBachelorProject, addEligibleCourse, cancelBachelorRegistration, addMandatoryCourses, listMandatoryCourses, removeEligibleCourse,
 } from '../services/advisingDraftService.js';
 
 // GET /api/students/:id/advising-profile?termId=  (Req 59)
@@ -53,6 +53,14 @@ export async function postBachelorProject(req, res) {
   const result = await addBachelorProject(req.user, req.params.id, {
     termId: req.body?.termId, season: req.body?.season,
   });
+  // Req 60: the other season registers the project for that term; it is added when that term's draft opens.
+  if (result.registered) {
+    res.status(201).json({
+      message: `Registered the bachelor project for ${result.registered.termName}. It will be added when that term's draft is created.`,
+      ...result,
+    });
+    return;
+  }
   const { extraHoursNeeded, uncoveredHours } = result.schedule.credit;
   // Req 60: the project takes every normal hour, so the other courses must come from approved extra hours.
   const extraNote = uncoveredHours > 0
@@ -62,4 +70,10 @@ export async function postBachelorProject(req, res) {
     message: `Added ${result.added[0]} for ${result.season[0].toUpperCase()}${result.season.slice(1)}.${extraNote}`,
     ...result,
   });
+}
+
+// DELETE /api/students/:id/advising-schedule/bachelor-project/registration  (Req 60)
+export async function deleteBachelorRegistration(req, res) {
+  const result = await cancelBachelorRegistration(req.user, req.params.id);
+  res.json({ message: `Cancelled the bachelor project registration for ${result.cancelled.termName}.`, ...result });
 }

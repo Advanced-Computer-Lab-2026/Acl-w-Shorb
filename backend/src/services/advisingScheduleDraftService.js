@@ -7,7 +7,7 @@ import httpError from '../utils/httpError.js';
 import personSnapshot from '../utils/personSnapshot.js';
 import { assertBeforeDeadline, assertTermNotEnded } from './termService.js';
 import { WorkflowService } from './workflowService.js';
-import { assertCanBuildDrafts } from './advisingDraftService.js';
+import { applyBachelorRegistration, assertCanBuildDrafts } from './advisingDraftService.js';
 import { loadPolicy } from './advisingProfileService.js';
 import { creditAllowance, isOnProbation } from './advisingRules.js';
 
@@ -133,5 +133,14 @@ export async function createOrResumeAdvisingDraft(studentId, staff) {
     await session.endSession();
   }
 
+  // Req 60: a bachelor project registered for this term goes into the new draft straight away. The draft is
+  // already created, so a problem here leaves the registration in place (shown on the Bachelor project tab).
+  if (result.created) {
+    try {
+      await applyBachelorRegistration(staff, studentId, result.schedule.term);
+    } catch {
+      // keep the created draft; the registration stays for the staff to act on
+    }
+  }
   return result;
 }

@@ -2,9 +2,10 @@
 // the record's parts. Each tab is its own route, so links and the browser keep the tab:
 //   Overview          record sheet: advising (advisor, reasons), workflow, account
 //   Profile           record sheet: academic facts + the advising profile (Req 59)
-//   Schedule · Academic history · Schedule history (what the user's role may see)
+//   Schedule · Bachelor project (Req 60) · Academic history · Schedule history (what the user's role may see)
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useOutletContext, useParams } from 'react-router-dom';
+import { advisingApi } from '../api/advisingApi';
 import { userApi } from '../api/userApi';
 import useAuth from '../context/useAuth';
 import { ROLES } from '../constants/roles';
@@ -52,6 +53,22 @@ function StudentDetails({ studentId }) {
     return () => controller.abort();
   }, [studentId, attempt]);
 
+  // Req 60: the Bachelor project tab only for an eligible advising student, or one whose project is already in the
+  // draft or registered for a later term (so it can still be seen and cancelled).
+  const studentType = result.student?.studentType;
+  const advisesStudents = [ROLES.ADVISOR, ROLES.COORDINATOR].includes(user?.role);
+  const [bachelorTab, setBachelorTab] = useState(false);
+  useEffect(() => {
+    if (studentType !== 'advising' || !advisesStudents) return undefined;
+    const controller = new AbortController();
+    advisingApi.getProfile(studentId, undefined, { signal: controller.signal })
+      .then(({ bachelorProject: project }) => {
+        if (!controller.signal.aborted) setBachelorTab(Boolean(project.eligible || project.inSchedule || project.registration));
+      })
+      .catch(() => { if (!controller.signal.aborted) setBachelorTab(false); });
+    return () => controller.abort();
+  }, [studentId, studentType, advisesStudents]);
+
   // Re-reads the student after an action without swapping the page for the loading state.
   const refresh = async (message) => {
     try {
@@ -65,7 +82,7 @@ function StudentDetails({ studentId }) {
 
   const backTo = `/students${directorySearch}`;
   const { student, loading, error } = result;
-  if (loading) return <><ReviewHeader backTo={backTo} backLabel="Back to students" /><ReviewLoading label="Loading the student…" /></>;
+  if (loading) return <ReviewLoading label="Loading the student…" />;
   if (error || !student) {
     return <ReviewUnavailable backTo={backTo} title="Student unavailable" message={error || 'Student not found.'} onRetry={() => { setResult({ loading: true, student: null, error: '' }); setAttempt((value) => value + 1); }} />;
   }
@@ -84,6 +101,7 @@ function StudentDetails({ studentId }) {
     { to: basePath, label: 'Overview', end: true },
     { to: `${basePath}/profile`, label: 'Profile' },
     { to: `${basePath}/schedule`, label: 'Schedule' },
+    ...(access.canBuildAdvisingSchedule && bachelorTab ? [{ to: `${basePath}/bachelor-project`, label: 'Bachelor project' }] : []),
     ...(access.canViewAcademicHistory ? [{ to: `${basePath}/academic-history`, label: 'Academic history' }] : []),
     ...(access.canViewScheduleHistory ? [{ to: `${basePath}/schedule-history`, label: 'Schedule history' }] : []),
   ];
@@ -91,9 +109,9 @@ function StudentDetails({ studentId }) {
 
   return (
     <div className="min-w-0 space-y-6">
+      {/* No back link: the sidebar is the way back to the list. */}
       <ReviewHeader
-        backTo={backTo}
-        backLabel="Back to students"
+        backTo={null}
         title={student.fullName}
         meta={[student.studentId, `${labelFor({ UNDECLARED: 'Undeclared' }, student.major)} · Semester ${student.currentSemester ?? '—'}`, advising ? 'Advising student' : 'Normal student']}
         status={status ? { value: status, label: labelFor(WORKFLOW_STATUS_LABELS, status) } : null}

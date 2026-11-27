@@ -15,7 +15,7 @@ import errorMessage from '../../utils/errorMessage';
 
 const NOTE_LIMIT = 2000; // E.SLOT_CHANGE_LIMITS.RESPONSE_NOTE on the backend
 
-// leadingRows: the page's own sheet rows (Request, Student's note); history: the page's history, shown beside the buttons.
+// leadingRows: the page's own sheet rows (Student's note); history: the page's history, shown beside the buttons.
 export default function SlotChangeDecisionPanel({ request, onDecided, leadingRows, history }) {
   const [state, setState] = useState({ loading: true, error: '', data: null });
   const [selectedId, setSelectedId] = useState('');
@@ -74,7 +74,10 @@ export default function SlotChangeDecisionPanel({ request, onDecided, leadingRow
               courseCode={data.courseCode}
               current={data.current}
               alternatives={data.alternatives}
-              caption="Current slot and alternatives"
+              caption={`Current ${component} and replacement options by study group`}
+              compact
+              nameHeader={labelFor(COMPONENT_LABELS, request.componentType)}
+              onSelect={data.problem ? undefined : (slot) => setSelectedId(slot.id)}
               isHighlighted={(slot) => String(slot.id) === String(selectedId)}
               renderAction={(slot, { current, reason }) => (current ? null : (
                 <input
@@ -83,8 +86,9 @@ export default function SlotChangeDecisionPanel({ request, onDecided, leadingRow
                   className="h-4 w-4 accent-indigo-600 disabled:cursor-not-allowed"
                   aria-label={`Select ${fullSlotTitle(data.courseCode, slot)}`}
                   checked={String(slot.id) === String(selectedId)}
-                  disabled={Boolean(reason)}
+                  disabled={Boolean(reason) || Boolean(data.problem)}
                   onChange={() => setSelectedId(slot.id)}
+                  onClick={(event) => event.stopPropagation()}
                 />
               ))}
             />
@@ -92,12 +96,12 @@ export default function SlotChangeDecisionPanel({ request, onDecided, leadingRow
           </>}
         </RecordRow>
   
-        <RecordRow label="Decision">
+        <RecordRow label="Response note">
           <DecisionForm
             note={note}
             onNote={setNote}
             noteMax={NOTE_LIMIT}
-            hint={data && !selected && data.alternatives.length > 0 ? 'Select a replacement above to approve.' : ''}
+            inNoteRow
           />
           <DecisionProblem>{!confirming && actionError}</DecisionProblem>
         </RecordRow>
