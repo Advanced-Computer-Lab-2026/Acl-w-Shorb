@@ -710,6 +710,10 @@ export const extraHoursHistory = [
 // cancelled sandbox payment already made (Req 93). hoursAgo values count back from now.
 export const currentExtraHoursRequests = [
   {
+    studentId: '62-41925', course: 'CSEN 909', requestedHoursAgo: 16, approvedHoursAgo: 12,
+    note: 'Approved within the 34-credit-hour limit for students graduating within one year.',
+  },
+  {
     studentId: '58-6617', course: 'CSEN 704', requestedHoursAgo: 30, approvedHoursAgo: 20,
     note: 'Approved for payment testing.',
   },
@@ -759,7 +763,7 @@ export const exitExamRequests = [
 // (graduationPlanService.validatePlan): every remaining course placed once, offered that season, prerequisites
 // earlier, within each term's credit-hour limit.
 export const graduationPlans = [
-  { studentId: '62-41925', status: 'accepted', exitExamCourse: 'CSEN 602', createdHoursAgo: 30, submittedHoursAgo: 20, decidedHoursAgo: 10, terms: [
+  { studentId: '62-41925', status: 'accepted', exitExamCourse: 'CSEN 602', createdHoursAgo: 32, submittedHoursAgo: 28, decidedHoursAgo: 25, terms: [
     { term: 0, courses: ['CSEN 1001', 'CSEN 1002', 'CSEN 1003', 'HUMA 1001'] },
     { term: 2, courses: ['DMET 901', 'CSEN 901', 'CSEN 903'] },
   ] },
@@ -939,6 +943,7 @@ const CURRENT_TERM_PLAN = {
     { lecture: 'WED1', tutorial: 'WED2', courses: ['CSEN 905', 'CSEN 909', 'CSEN 913', 'DMET 905', 'DMET 909'] },
     { lecture: 'THU1', tutorial: 'THU2', courses: ['CSEN 907', 'CSEN 911', 'CSEN 915', 'DMET 907', 'DMET 911'] },
   ],
+  additionalElectiveGroups: { 'CSEN 909': [{ major: 'CS', semester: 7 }] },
 };
 
 // The previous term (Spring 2025/2026, see testTerms): its offerings stay as history, so the
@@ -1143,7 +1148,10 @@ export function buildTestTimetable(plan = CURRENT_TERM_PLAN, courseList = course
   plan.electiveBlocks.forEach(({ lecture, tutorial, courses: codes }) => codes.forEach((code) => {
     offerings.set(code, {
       courseCode: code,
-      eligibleGroups: courseByCode.get(code).placements.map(({ major, semester }) => ({ major, semester })),
+      eligibleGroups: [
+        ...courseByCode.get(code).placements.map(({ major, semester }) => ({ major, semester })),
+        ...(plan.additionalElectiveGroups?.[code] || []),
+      ],
       instructors: [],
       status: 'published',
     });
@@ -1237,12 +1245,11 @@ export const advisingSchedules = [
   },
   // Mohamed Baron, CS 7, good standing: 28 of 28 hours, with his failed MATH 501 as a mandatory
   // repeat (Req 61, 63). His unattended CSEN 602 is Spring-only, so it cannot be scheduled now.
-  // Processed, so these courses are in progress: his accepted graduation plan (Req 103-113) only has to
-  // place the courses after this term. It cannot also hold an unsettled extra-hours approval (that blocks
-  // processing, Req 81), so the "awaiting payment" student case is Omar Ragab's below.
+  // Reopened after processing. His accepted plan and in-progress attempts still exist while CSEN 909 awaits payment.
   {
     studentId: '62-41925',
-    state: 'processed',
+    state: 'reopened',
+    reopenReason: 'Add an elective to the advising schedule.',
     studyGroup: { major: 'CS', semester: 7, group: 2, tutorial: 4 },
     sectionsFrom: { 'MATH 501': { major: 'CS', semester: 5, group: 3, tutorial: 7 } },
     courses: ['MATH 501', 'CSEN 701', 'CSEN 702', 'CSEN 703', 'CSEN 704', 'DMET 502'],
