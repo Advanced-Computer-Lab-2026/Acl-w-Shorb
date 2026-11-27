@@ -2,6 +2,20 @@
   container: admin-dashboard / inline-size;
 }
 
+.advisor-warning-wrap {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows 300ms ease;
+}
+
+.advisor-warning-wrap[data-dismissed='true'] { grid-template-rows: 0fr; }
+.advisor-warning-content { min-height: 0; overflow: hidden; }
+.advisor-warning-card { margin-bottom: 0.75rem; }
+
+@media (prefers-reduced-motion: reduce) {
+  .advisor-warning-wrap { transition: none; }
+}
+
 .current-term {
   margin-top: 1.5rem;
   border: 1px solid #d6dde8;

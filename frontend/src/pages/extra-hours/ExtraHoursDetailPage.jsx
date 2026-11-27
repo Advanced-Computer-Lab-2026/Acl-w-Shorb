@@ -113,7 +113,7 @@ function RequestDetail({ id }) {
       {error && !confirmWithdraw && (
         <div role="alert" className="space-y-1">
           <p className="font-semibold text-maroon">{error}</p>
-          <button type="button" onClick={() => { setError(''); report.reload(); }} className={textLinkClass}>Refresh request</button>
+          {user.role !== 'advisor' && <button type="button" onClick={() => { setError(''); report.reload(); }} className={textLinkClass}>Refresh request</button>}
         </div>
       )}
 
