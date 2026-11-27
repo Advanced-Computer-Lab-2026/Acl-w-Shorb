@@ -4,14 +4,37 @@ import httpError from '../utils/httpError.js';
 import { notificationPresentation, resolveNotificationLinks } from '../services/notificationService.js';
 import { ExtraHoursRequest, ExitExamRequest, FinancialRecord, GraduationPlan, MandatoryCourseRemovalRequest, SlotChangeRequest, Schedule } from '../models/index.js';
 import { financialReversalNeedsAction } from '../services/financialReversalService.js';
-import { TERM_DEADLINES } from '../constants/index.js';
+import { NOTIFICATION_TYPES, ROLES, TERM_DEADLINES } from '../constants/index.js';
 import { isBeforeDeadline } from '../services/termService.js';
+import { activeTermFor } from '../services/scheduleService.js';
+import { slotChangeStudentScope } from '../services/slotChangeRequestReviewService.js';
 
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 100;
 
+async function notificationAccess(notifications, user) {
+  const access = { user };
+  if (user.role === ROLES.ADVISOR) {
+    const ids = notifications.filter((notice) => notice.type === NOTIFICATION_TYPES.SLOT_CHANGE_SUBMITTED
+      || notice.type === NOTIFICATION_TYPES.SLOT_CHANGE_WITHDRAWN).map((notice) => notice.entity?.id).filter(Boolean);
+    if (ids.length) {
+      const requests = await SlotChangeRequest.find({ _id: { $in: ids } }).select('_id student')
+        .populate({ path: 'student', select: '_id', match: slotChangeStudentScope(user) }).lean();
+      access.accessibleSlotChangeIds = new Set(requests.filter((request) => request.student).map((request) => String(request._id)));
+    }
+  }
+  if (user.role === ROLES.STUDENT && notifications.some((notice) => notice.entity?.id
+    && (notice.type === NOTIFICATION_TYPES.SCHEDULE_READY_FOR_REVIEW || notice.type === NOTIFICATION_TYPES.SCHEDULE_PROCESSED))) {
+    access.activeTermId = await activeTermFor(user).catch((error) => {
+      if (error.status !== 404) throw error;
+      return null;
+    });
+  }
+  return access;
+}
+
 // Resolve pending work from its source, so read receipts cannot approve or dismiss a task.
-async function pendingNotificationIds(notifications) {
+async function pendingNotificationIds(notifications, { accessibleSlotChangeIds, activeTermId }) {
   const sources = [
     [ExtraHoursRequest, 'extra_hours_requested', { 'decision.status': 'pending' }],
     [ExitExamRequest, 'exit_exam_requested', { 'decision.status': 'pending' }],
@@ -23,10 +46,11 @@ async function pendingNotificationIds(notifications) {
   const pending = new Set();
   const now = new Date();
   await Promise.all(sources.map(async ([Model, type, filter]) => {
-    const ids = notifications.filter((n) => n.type === type).map((n) => n.entity?.id).filter(Boolean);
-    if (!ids.length) return;
-    const query = Model.find({ _id: { $in: ids }, ...filter });
+    const ids = notifications.filter((n) => n.type === type).map((n) => n.entity?.id)
+      .filter((id) => id && (Model !== SlotChangeRequest || !accessibleSlotChangeIds || accessibleSlotChangeIds.has(String(id))));
     const isScheduleReview = type === 'schedule_ready_for_review';
+    if (!ids.length || (isScheduleReview && activeTermId === null)) return;
+    const query = Model.find({ _id: { $in: ids }, ...filter, ...(isScheduleReview && activeTermId ? { term: activeTermId } : {}) });
     if (isScheduleReview) query.select('_id term').populate('term', 'advisingDeadline termEnd');
     else query.select('_id');
     for (const entity of await query.lean()) {
@@ -115,7 +139,7 @@ export async function listMyNotifications(req, res) {
     const scan = { ...filter };
     while (notifications.length <= limit) {
       const batch = await Notification.find(scan).sort({ createdAt: -1, _id: -1 }).limit(MAX_LIMIT).lean();
-      const batchPending = await pendingNotificationIds(batch);
+      const batchPending = await pendingNotificationIds(batch, await notificationAccess(batch, req.user));
       batchPending.forEach((key) => pending.add(key));
       notifications.push(...batch.filter((n) => batchPending.has(String(n._id))));
       if (batch.length < MAX_LIMIT) break;
@@ -129,10 +153,11 @@ export async function listMyNotifications(req, res) {
   const hasMore = notifications.length > limit;
   const page = notifications.slice(0, limit);
   const last = page.at(-1);
-  pending ??= await pendingNotificationIds(page);
+  const access = await notificationAccess(page, req.user);
+  pending ??= await pendingNotificationIds(page, access);
   res.set('Cache-Control', 'private, no-store');
   res.json({
-    notifications: (await resolveNotificationLinks(page)).map((notification) => ({ ...notificationView(notification),
+    notifications: (await resolveNotificationLinks(page, access)).map((notification) => ({ ...notificationView(notification),
       actionRequired: pending.has(String(notification._id)) })),
     unreadCount: await Notification.countDocuments({ recipient: req.user._id, readAt: null }),
     nextCursor: hasMore ? Buffer.from(JSON.stringify({ id: last._id, createdAt: last.createdAt })).toString('base64url') : null,
@@ -170,8 +195,9 @@ async function setNotificationReadState(req, res, read) {
 
   const existing = notification || await Notification.findOne({ _id: req.params.id, recipient: req.user._id }).lean();
   if (!existing) throw httpError(404, 'Notification not found');
-  const pending = await pendingNotificationIds([existing]);
-  const [linked] = await resolveNotificationLinks([existing]);
+  const access = await notificationAccess([existing], req.user);
+  const pending = await pendingNotificationIds([existing], access);
+  const [linked] = await resolveNotificationLinks([existing], access);
   res.json({ ...notificationView(linked), actionRequired: pending.has(String(existing._id)) });
 }
 

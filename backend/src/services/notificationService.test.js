@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Student, Staff, Notification, FinancialRecord, ExtraHoursRequest } from '../models/index.js';
+import { Student, Staff, Notification, FinancialRecord, ExtraHoursRequest, SwapRequest } from '../models/index.js';
 import { notify, createNotification, resolveNotificationLinks } from './notificationService.js';
 
 const query = (value) => ({ session() { return this; }, select() { return this; }, lean: async () => value });
@@ -62,6 +62,33 @@ test('legacy reopen notices are text-only and reminders keep their destinations'
     { type: 'probation_warning', link: '/student/academic-history' },
   ]);
   assert.deepEqual(notices.map((notice) => notice.link), [null, '/students?studentType=advising', '/student/academic-history']);
+});
+
+test('swap notifications link only to the recipient’s still-open request', async (t) => {
+  const ids = ['open', 'completed', 'withdrawn', 'revoked', 'expired', 'pastDue', 'otherOwner', 'missing'];
+  const notices = ids.map((id) => ({
+    type: 'swap_opened',
+    entity: { kind: 'SwapRequest', id },
+    link: '/student/swaps',
+  }));
+  const requests = ids.slice(0, -1).map((_id) => ({
+    _id,
+    requester: _id === 'otherOwner' ? 'another student' : owner._id,
+    status: ['pastDue', 'otherOwner'].includes(_id) ? 'open' : _id,
+    expiresAt: _id === 'pastDue' ? new Date(0) : new Date(Date.now() + 60_000),
+  }));
+  const find = t.mock.method(SwapRequest, 'find', (filter) => {
+    assert.deepEqual(filter._id.$in, ids);
+    return query(requests.filter((request) => request.requester === filter.requester
+      && request.status === filter.status && request.expiresAt > filter.expiresAt.$gt));
+  });
+
+  const linked = await resolveNotificationLinks(notices, { user: owner });
+
+  assert.deepEqual(linked, notices.map((notice, index) => ({
+    ...notice, link: index === 0 ? '/student/swaps?tab=mine' : null,
+  })));
+  assert.equal(find.mock.callCount(), 1);
 });
 
 test('notification write failures propagate to the transaction', async (t) => {
