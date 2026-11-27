@@ -19,8 +19,8 @@ export const swapApi = {
   },
 
   // Req 38: my own requests and the ones I completed.
-  async listMyRequests() {
-    const response = await api.get('/swap-requests/mine');
+  async listMyRequests(status) {
+    const response = await api.get('/swap-requests/mine', { params: { status } });
     return response.data;
   },
 

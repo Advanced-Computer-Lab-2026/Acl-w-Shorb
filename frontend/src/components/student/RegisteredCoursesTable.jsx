@@ -36,7 +36,11 @@ export default function RegisteredCoursesTable() {
               <tbody>
                 {result.courses.map((course) => (
                   <tr key={course._id || course.course}>
-                    <td><Link className="record-action" to={`/courses/${course.term}/${course.course}`}>{course.courseCode}</Link></td>
+                    <td>
+                      <Link className="font-semibold text-indigo-600 underline decoration-1 underline-offset-4 hover:decoration-2" to={`/courses/${course.term}/${course.course}`}>
+                        {course.courseCode}
+                      </Link>
+                    </td>
                     <td>{course.courseName || '—'}</td>
                     <td className="academic-table-metric">{course.creditHours}</td>
                   </tr>

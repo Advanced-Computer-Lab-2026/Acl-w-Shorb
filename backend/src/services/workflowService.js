@@ -22,7 +22,8 @@ export function deriveWorkflow(student, termId, {
 
   if (student.studentType === E.STUDENT_TYPES.NORMAL) {
     const mine = String(student._id);
-    if (swaps.some((s) => s.status === E.SWAP_STATUS.OPEN && String(s.requester) === mine)) {
+    if (swaps.some((s) => s.status === E.SWAP_STATUS.OPEN && String(s.requester) === mine
+      && (!s.expiresAt || new Date(s.expiresAt) > now))) {
       return workflow(E.WORKFLOW_STATUS.SWAP_REQUEST_OPEN, E.BLOCKING_STEPS.SWAP_PARTNER, [E.PENDING_REQUEST_TYPES.SWAP]);
     }
     const actionAt = (s) => new Date(s.completedAt || s.withdrawnAt || s.expiredAt || s.createdAt || 0);
@@ -169,7 +170,7 @@ export const WorkflowService = {
       Schedule.find({ term: termId, student: { $in: ids } }).select('student state lastReopenedAt updatedAt')
         .sort({ updatedAt: -1 }).session(session).lean(),
       SwapRequest.find({ term: termId, $or: [{ requester: { $in: ids } }, { completedBy: { $in: ids } }] })
-        .select('requester completedBy status createdAt completedAt withdrawnAt expiredAt').session(session).lean(),
+        .select('requester completedBy status createdAt completedAt withdrawnAt expiredAt expiresAt').session(session).lean(),
       SlotChangeRequest.find({ term: termId, student: { $in: ids }, status: E.SLOT_CHANGE_STATUS.PENDING })
         .select('student').session(session).lean(),
       MandatoryCourseRemovalRequest.find({ term: termId, student: { $in: ids }, 'decision.status': E.DECISION_STATUS.PENDING })

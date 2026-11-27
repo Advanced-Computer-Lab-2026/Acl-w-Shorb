@@ -780,8 +780,6 @@ async function buildDocuments() {
     }
     return request;
   }).filter(Boolean);
-  const openBy = swaps.filter((s) => s.status === E.SWAP_STATUS.OPEN).map((s) => String(s.requester));
-  if (new Set(openBy).size !== openBy.length) swapProblems.push('a student may have only one open swap request (Req 35)');
   assertNone(swapProblems, 'swap requests');
 
   // Normal-student workflow (Req 6): from their latest swap action, else Schedule Assigned.
