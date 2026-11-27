@@ -20,5 +20,6 @@ export const termLabel = (t) => `${SEASON_LABELS[t.season] ?? t.season} ${t.acad
 export function formatDate(value) {
   if (!value) return 'Not available';
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? 'Not available' : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(date);
+  // en-GB like the rest of the app ("27 Nov 2026"), not the browser's locale ("Nov 27, 2026").
+  return Number.isNaN(date.getTime()) ? 'Not available' : new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium' }).format(date);
 }

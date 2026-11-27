@@ -263,12 +263,9 @@ export default function ExtraHoursListPage({ backgroundSearch }) {
   return (
     <PageShell
       title="Extra-hours requests"
-      backTo={advisor || coordinator ? '/students' : null}
-      backLabel="Back to students"
+      backTo={null}
       description={coordinator ? 'Advisors asking for extra credit hours for a student, with eligibility and cost.' : advisor ? undefined : 'Your requests. Open an approved request to pay or confirm an installment.'}
-      actions={<>
-        {advisor && canWorkInAdvising(user) && <Link to="/students" className={primaryButtonClass}>Request extra hours</Link>}
-      </>}
+      actions={advisor && canWorkInAdvising(user) && <Link to="/extra-hours/new" className={primaryButtonClass}>Request extra hours</Link>}
     >
       {filters}
       <div className="space-y-3">

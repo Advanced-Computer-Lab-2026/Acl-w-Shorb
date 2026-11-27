@@ -51,10 +51,10 @@ export const NAV_LINKS = Object.freeze({
   ],
   [ROLES.ADVISOR]: [
     { to: '/advisor', label: 'Dashboard', icon: LayoutDashboard, group: 'Overview', end: true },
-    { to: '/slot-change-requests', label: 'Slot-change Requests', icon: ArrowLeftRight, group: 'Requests', end: false },
-    { to: '/extra-hours', label: 'Extra-hours Requests', icon: ReceiptText, group: 'Requests', end: false },
     { to: '/students', label: 'Advising Students', icon: UsersRound, group: 'Advising', end: false },
-    { to: '/advisor/graduation-plans', label: 'Graduation Plans', icon: GraduationCap, group: 'Advising', end: false },
+    { to: '/slot-change-requests', label: 'Slot-change Requests', icon: ArrowLeftRight, group: 'Requests and plans', end: false },
+    { to: '/extra-hours', label: 'Extra-hours Requests', icon: ReceiptText, group: 'Requests and plans', end: false },
+    { to: '/advisor/graduation-plans', label: 'Graduation Plans', icon: GraduationCap, group: 'Requests and plans', end: false },
   ],
   [ROLES.COORDINATOR]: [
     { to: '/coordinator', label: 'Dashboard', icon: LayoutDashboard, group: 'Overview', end: true },

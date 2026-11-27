@@ -17,7 +17,7 @@ export function reviewDateError(from, to) {
 export function formatReviewDate(value) {
   const date = value ? new Date(value) : null;
   return date && Number.isFinite(date.getTime()) ? new Intl.DateTimeFormat('en-GB', {
-    dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC',
+    dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Cairo', // GUC time, like the financial records
   }).format(date) : 'Not recorded';
 }
 

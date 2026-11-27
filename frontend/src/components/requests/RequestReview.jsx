@@ -22,7 +22,8 @@ export function ReviewBody({ children }) {
 export function ReviewHeader({ backTo, backLabel = 'Back to requests', backState, title, meta = [], status, actions }) {
   return (
     <header className="space-y-4">
-      <Link to={backTo} state={backState} className={textLinkClass}><ArrowLeft aria-hidden="true" className="h-4 w-4" />{backLabel}</Link>
+      {/* backTo={null}: no back link (the sidebar link to the list is the way back). */}
+      {backTo !== null && <Link to={backTo} state={backState} className={textLinkClass}><ArrowLeft aria-hidden="true" className="h-4 w-4" />{backLabel}</Link>}
       {title && (
         <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
           <div className="min-w-0">
@@ -70,6 +71,16 @@ export function RecordRow({ label, alignTop, children }) {
   );
 }
 
+// A row of the sheet without the label column, for content that names itself (a table with its own headings):
+// it takes the sheet's full width. label is kept for screen readers.
+export function RecordWideRow({ label, children }) {
+  return (
+    <section aria-label={label} className="space-y-4 px-5 py-5 sm:px-6">
+      {children}
+    </section>
+  );
+}
+
 // Label-value pairs, aligned in two columns.
 export function Facts({ children }) {
   // One fixed label width, so the values line up from row to row of the sheet.
@@ -101,28 +112,31 @@ export function StudentLinks({ studentId, links = ['profile', 'schedule', 'acade
 }
 
 // The note for a decision, inside the sheet's Decision row. Whether it is required comes from each type's requirement.
-export function DecisionForm({ note, onNote, noteError, noteRequired, noteMax = 2000, busy, hint }) {
+// The label says it up front ("Response note (optional)"); under the box only an error or, near the limit, the count.
+// inNoteRow: the sheet row itself is labelled "Response note", so the visible label is just "Optional" / "Required".
+export function DecisionForm({ note, onNote, noteError, noteRequired, noteMax = 2000, busy, inNoteRow = false }) {
   const nearLimit = note.length > noteMax - 200;
-  const message = noteError || [noteRequired ? 'Required' : 'Optional', nearLimit && `${note.length}/${noteMax}`].filter(Boolean).join(' · ');
+  const message = noteError || (nearLimit ? `${note.length}/${noteMax}` : '');
+  const need = noteRequired ? 'required' : 'optional';
   return (
-    <div className="max-w-3xl space-y-3">
-      {hint && <p className="text-muted">{hint}</p>}
-      <div>
-        <label htmlFor="decision-note" className="sr-only">Response note</label>
-        <textarea
-          id="decision-note"
-          rows={3}
-          maxLength={noteMax}
-          value={note}
-          disabled={busy}
-          placeholder="Response note"
-          onChange={(event) => onNote(event.target.value)}
-          aria-invalid={Boolean(noteError)}
-          aria-describedby="decision-note-hint"
-          className={`${controlClass(Boolean(noteError))} resize-y py-2.5 leading-6`}
-        />
-        <p id="decision-note-hint" className={`mt-1 text-sm ${noteError ? 'font-semibold text-maroon' : 'text-muted'}`}>{message}</p>
-      </div>
+    <div className="max-w-3xl">
+      <label htmlFor="decision-note" className="mb-1.5 block text-sm font-semibold text-ink">
+        {inNoteRow
+          ? <><span className="sr-only">Response note, </span><span className="font-normal text-muted">{need[0].toUpperCase() + need.slice(1)}</span></>
+          : <>Response note <span className="font-normal text-muted">({need})</span></>}
+      </label>
+      <textarea
+        id="decision-note"
+        rows={3}
+        maxLength={noteMax}
+        value={note}
+        disabled={busy}
+        onChange={(event) => onNote(event.target.value)}
+        aria-invalid={Boolean(noteError)}
+        aria-describedby={message ? 'decision-note-hint' : undefined}
+        className={`${controlClass(Boolean(noteError))} resize-y py-2.5 leading-6`}
+      />
+      {message && <p id="decision-note-hint" className={`mt-1 text-sm ${noteError ? 'font-semibold text-maroon' : 'text-muted'}`}>{message}</p>}
     </div>
   );
 }

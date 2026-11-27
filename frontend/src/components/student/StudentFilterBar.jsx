@@ -46,12 +46,14 @@ export default function StudentFilterBar({
 
   // The filters behind "More filters", in the order they appear (Req 8 and 52 name all of them).
   // Always visible next to the search and Advisor (the filters used most).
+  // Advisors get Schedule status in the first row (it fills the row beside Major); the Coordinator keeps it under More.
+  const statusFilter = { id: 'status', label: 'Schedule status', options: optionsFrom(WORKFLOW_STATUS_LABELS, statusKeys) };
   const visible = [
     { id: 'major', label: 'Major', options: MAJORS },
-    ...(!advisingOnly ? [{ id: 'semester', label: 'Semester', options: SEMESTERS }] : []),
+    ...(!advisingOnly ? [{ id: 'semester', label: 'Semester', options: SEMESTERS }] : [statusFilter]),
   ];
   const more = [
-    { id: 'status', label: 'Schedule status', options: optionsFrom(WORKFLOW_STATUS_LABELS, statusKeys) },
+    ...(!advisingOnly ? [statusFilter] : []),
     { id: 'blockingStep', label: 'Blocking step', options: optionsFrom(BLOCKING_STEP_LABELS) },
     { id: 'pendingRequestType', label: 'Pending request', options: optionsFrom(PENDING_REQUEST_LABELS) },
     { id: 'advisingReason', label: 'Advising reason', options: optionsFrom(ADVISING_REASON_LABELS) },
@@ -78,7 +80,7 @@ export default function StudentFilterBar({
         <FilterSelect
           key={filter.id}
           label={filter.label}
-          placeholder={filter.id === 'major' ? 'All majors' : 'All semesters'}
+          placeholder={{ major: 'All majors', semester: 'All semesters' }[filter.id] || 'All'}
           value={filters[filter.id]}
           options={filter.options}
           onChange={(value) => updateFilter(filter.id, value)}

@@ -3,9 +3,14 @@
 import { COMPONENT_LABELS, labelFor } from '../constants/student';
 import { meetingLabel } from './slotChanges';
 
+/** "Tutorial 3", or the slot's own label, e.g. "Tut 3" (for tables where the course is already known). */
+export function slotName(slot) {
+  return slot.label || `${labelFor(COMPONENT_LABELS, slot.type)} ${slot.groupNumber}`;
+}
+
 /** "CSEN 501 Tutorial 3", or the slot's own label, e.g. "CSEN 501 T03". */
 export function slotTitle(courseCode, slot) {
-  return `${courseCode} ${slot.label || `${labelFor(COMPONENT_LABELS, slot.type)} ${slot.groupNumber}`}`;
+  return `${courseCode} ${slotName(slot)}`;
 }
 
 /** "CS 5 · Group 1" for a slot tagged with a study group, otherwise null. */

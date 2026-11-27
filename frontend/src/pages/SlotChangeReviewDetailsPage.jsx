@@ -1,7 +1,7 @@
 // Reqs 47-48: one slot-change request for its Advisor or the Coordinator, in three steps like every request page
-// (components/requests/RequestReview.jsx): the request, compare the slots, decide.
+// (components/requests/RequestReview.jsx): who and when in the header, the student's note, compare the slots, decide.
 import { useEffect, useState } from 'react';
-import { useLocation, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 import AssignedSlot from '../components/student/AssignedSlot';
 import SlotChangeDecisionPanel from '../components/student/SlotChangeDecisionPanel';
@@ -9,13 +9,15 @@ import useAuth from '../context/useAuth';
 import { canWorkInAdvising } from '../utils/advising';
 import {
   DecisionRecord, DecisionSaved, Fact, Facts, HistoryDetails, Quote, RecordRow, RecordSheet, ReviewBody, ReviewHeader,
-  ReviewFooter, ReviewLoading, ReviewUnavailable, StudentLinks,
+  ReviewFooter, ReviewLoading, ReviewUnavailable,
 } from '../components/requests/RequestReview';
 import { getStaffSlotChangeRequest } from '../api/slotChangeApi';
 import { COMPONENT_LABELS, labelFor } from '../constants/student';
 import { SLOT_CHANGE_STATUS, SLOT_CHANGE_STATUS_LABELS } from '../constants/slotChanges';
 import { formatReviewDate, reviewBackLink } from '../utils/slotChangeReview';
 import errorMessage from '../utils/errorMessage';
+import { secondaryButtonClass } from '../components/ui/oxford';
+import { ROLES } from '../constants/roles';
 import useAutoRefresh from '../hooks/useAutoRefresh';
 
 const emptyResult = (id = null) => ({ id, request: null, error: '', unavailable: false });
@@ -58,7 +60,7 @@ export default function SlotChangeReviewDetailsPage() {
   if (error) {
     return <ReviewUnavailable backTo={backTo} title={result.unavailable ? 'Request unavailable' : "Couldn't load the request"} message={result.unavailable ? 'This request was removed or is outside your current access.' : error} onRetry={result.unavailable ? null : reload} />;
   }
-  if (!request) return <><ReviewHeader backTo={backTo} /><ReviewLoading /></>;
+  if (!request) return <ReviewLoading />;
 
   const response = request.response;
   const component = labelFor(COMPONENT_LABELS, request.componentType).toLowerCase();
@@ -68,33 +70,30 @@ export default function SlotChangeReviewDetailsPage() {
     key: index,
     title: `${event.from ? `${labelFor(SLOT_CHANGE_STATUS_LABELS, event.from)} to ` : ''}${labelFor(SLOT_CHANGE_STATUS_LABELS, event.to)}`,
     by: `${event.by?.fullName || 'System'}${event.by?.role ? ` (${event.by.role})` : ''}`,
-    at: `${formatReviewDate(event.at)} UTC`,
+    at: formatReviewDate(event.at),
     note: event.note && event.note.trim() !== response?.note?.trim() ? event.note : '',
   }));
 
-  // The Request and note rows start the sheet; the panel adds the comparison and the decision while it is pending.
-  const requestRows = (
-    <>
-      <RecordRow label="Request">
-        <Facts>
-          <Fact label={`Current ${component}`}><AssignedSlot slot={request.currentSlot} /></Fact>
-          <Fact label="Advisor">{request.advisor?.fullName || 'No advisor'}</Fact>
-          <Fact label="Submitted"><span className="tabular-nums">{formatReviewDate(request.createdAt)} UTC</span></Fact>
-        </Facts>
-        <StudentLinks studentId={request.student.id} links={['', 'schedule']} />
-      </RecordRow>
-      {request.preferenceNote && <RecordRow label="Student's note"><Quote>{request.preferenceNote}</Quote></RecordRow>}
-    </>
-  );
-  const historyLink = <HistoryDetails events={history} />;
+  // The student's note starts the sheet; the panel adds the comparison and the decision while it is pending.
+  // Who, when and (for the Coordinator) which Advisor sit in the line under the title. An Advisor only sees
+  // their own students' requests, so the Advisor part is for the Coordinator.
+  const requestRows = request.preferenceNote ? <RecordRow label="Student's note"><Quote>{request.preferenceNote}</Quote></RecordRow> : null;
+  const historyLink = history.length ? <HistoryDetails events={history} /> : null;
 
   return (
     <ReviewBody>
       <ReviewHeader
-        backTo={backTo}
+        backTo={null}
         title={`${request.course.code} ${component} change`}
-        meta={[request.student.fullName, request.student.studentId, request.course.name]}
+        meta={[
+          request.student.fullName,
+          request.student.studentId,
+          request.course.name,
+          `Submitted ${formatReviewDate(request.createdAt)}`,
+          user.role === ROLES.COORDINATOR && `Advisor ${request.advisor?.fullName || 'not assigned'}`,
+        ]}
         status={{ value: request.status, label: labelFor(SLOT_CHANGE_STATUS_LABELS, request.status) }}
+        actions={<Link to={`/students/${request.student.id}/schedule`} className={secondaryButtonClass}>Student&apos;s schedule</Link>}
       />
 
       {/* Approving and rejecting need the advising system; a removed Advisor only sees the request. */}
@@ -119,10 +118,16 @@ export default function SlotChangeReviewDetailsPage() {
                   <AssignedSlot slot={response?.approvedSlot} />
                 </div>
               )}
+              {/* Not approved: the slot the student keeps (or, while pending, still has). */}
+              {!approved && (
+                <Facts>
+                  <Fact label={`Current ${component}`}><AssignedSlot slot={request.currentSlot} /></Fact>
+                </Facts>
+              )}
               <DecisionRecord
                 outcome={OUTCOMES[request.status] || labelFor(SLOT_CHANGE_STATUS_LABELS, request.status)}
                 by={request.status === SLOT_CHANGE_STATUS.WITHDRAWN ? undefined : response?.reviewedBy?.fullName}
-                at={response?.reviewedAt ? `${formatReviewDate(response.reviewedAt)} UTC` : request.withdrawnAt ? `${formatReviewDate(request.withdrawnAt)} UTC` : ''}
+                at={response?.reviewedAt ? formatReviewDate(response.reviewedAt) : request.withdrawnAt ? formatReviewDate(request.withdrawnAt) : ''}
                 note={response?.note}
               />
             </RecordRow>

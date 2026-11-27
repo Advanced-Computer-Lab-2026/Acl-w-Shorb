@@ -22,6 +22,7 @@ const StudentProfilePage = lazy(() => import('./pages/StudentDetailPage').then((
 const StudentAcademicHistoryPage = lazy(() => import('./pages/StudentDetailPage').then((module) => ({ default: module.StudentAcademicHistoryPage })));
 const ScheduleActivityHistoryPageForStudent = lazy(() => import('./pages/StudentDetailPage').then((module) => ({ default: module.ScheduleActivityHistoryPageForStudent })));
 const StudentRecordSchedulePage = lazy(() => import('./pages/StudentRecordSchedulePage'));
+const StudentBachelorProjectPage = lazy(() => import('./pages/StudentBachelorProjectPage'));
 const TransactionHistoryPage = lazy(() => import('./pages/TransactionHistoryPage'));
 const FinancialRecordsPage = lazy(() => import('./pages/FinancialRecordsPage'));
 const FinancialRecordDetailPage = lazy(() => import('./pages/FinancialRecordDetailPage'));
@@ -121,6 +122,7 @@ function App() {
                 <Route index element={<StudentOverviewPage />} />
                 <Route path="profile" element={<StudentProfilePage />} />
                 <Route path="schedule" element={<StudentRecordSchedulePage />} />
+                <Route path="bachelor-project" element={<StudentBachelorProjectPage />} />
                 <Route path="academic-history" element={<StudentAcademicHistoryPage />} />
                 <Route path="schedule-history" element={<ScheduleActivityHistoryPageForStudent />} />
                 {/* Preferences now live in the Schedule tab's Requests view; old links land there. */}
@@ -143,6 +145,7 @@ function App() {
             <Route path="/student/graduation-plan" element={<ProtectedRoute roles={[ROLES.STUDENT]}><StudentTypeRoute type={STUDENT_TYPES.ADVISING}><MyGraduationPlanPage /></StudentTypeRoute></ProtectedRoute>} />{/* Req 114 */}
             <Route path="/advisor/graduation-plans" element={<ProtectedRoute roles={[ROLES.ADVISOR]}><Outlet /></ProtectedRoute>}>
               <Route index element={<GraduationPlansPage />} />
+              <Route path="new" element={<GraduationPlanEditorPage />} />{/* choose the student first */}
               <Route path="new/:studentId" element={<GraduationPlanEditorPage />} />
               <Route path=":planId" element={<GraduationPlanEditorPage />} />
             </Route>

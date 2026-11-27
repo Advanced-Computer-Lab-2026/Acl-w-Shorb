@@ -1,4 +1,5 @@
 import { SLOT_CHANGE_STATUS, DAY_LABELS } from '../constants/slotChanges.js';
+import { DAY_SHORT } from '../constants/courseOfferings.js';
 import { entityId } from './schedule.js';
 
 export function hasPendingSlotRequest(requests, scheduleId, itemId, componentType, meetingId) {
@@ -23,6 +24,13 @@ export function meetingLabel(meeting) {
   const start = clockTime(meeting.startTime, meeting.startMinute);
   const end = clockTime(meeting.endTime, meeting.endMinute);
   return [DAY_LABELS[meeting.day] || meeting.day, start && end ? `${start}–${end}` : 'Time unavailable', meeting.room].filter(Boolean).join(' · ');
+}
+
+// "Wed 11:45–13:15" without the room, for tables with a separate Location column (like the admin offering page).
+export function meetingTime(meeting) {
+  const start = clockTime(meeting.startTime, meeting.startMinute);
+  const end = clockTime(meeting.endTime, meeting.endMinute);
+  return `${DAY_SHORT[meeting.day] || meeting.day} ${start && end ? `${start}–${end}` : 'time unavailable'}`;
 }
 
 export function formatRequestDate(value) {
