@@ -106,7 +106,7 @@ export default function GraduationPlanReviewDetailPage() {
         status={{ value: plan.status, label: PLAN_STATUS_LABELS[plan.status] || plan.status }}
       />
 
-      <RecordSheet>
+      <RecordSheet alignTop>
         <RecordRow label="Plan">
           <Facts>
             <Fact label="Student">{plan.student.fullName}{plan.student.email && <span className="block break-all text-sm text-muted">{plan.student.email}</span>}</Fact>

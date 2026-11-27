@@ -4,7 +4,6 @@ import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import PageShell from '../components/PageShell';
 import DateField from '../components/ui/DateField';
-import { textLinkClass } from '../components/ui/oxford';
 import { FilterBar, FilterSelect, Pager, RequestTable, StatusFilter } from '../components/requests/RequestList';
 import useAuth from '../context/useAuth';
 import { ROLES, homeFor } from '../constants/roles';
@@ -14,16 +13,18 @@ import { DECISION_STATUS_OPTIONS } from '../constants/requestLists';
 import { getSlotChangeCourseOptions } from '../api/slotChangeApi';
 import { userApi } from '../api/userApi';
 import useSlotChangeReview from '../hooks/useSlotChangeReview';
+import useAutoRefresh from '../hooks/useAutoRefresh';
 import { formatReviewDate } from '../utils/slotChangeReview';
-import { statusFromParams, chipDate, emptyText } from '../utils/requestStatus';
+import { ALL_STATUSES, statusFromParams, chipDate, emptyText } from '../utils/requestStatus';
 import errorMessage from '../utils/errorMessage';
 
 export default function SlotChangeReviewPage() {
   const { user } = useAuth();
   const location = useLocation();
   const coordinator = user.role === ROLES.COORDINATOR;
-  const defaultStatus = 'pending';
+  const defaultStatus = ALL_STATUSES; // every list opens on All: a decided request stays in view with its new status
   const list = useSlotChangeReview({ defaultStatus });
+  useAutoRefresh(list.refresh); // no Refresh button: new and withdrawn requests show up on their own
   const [options, setOptions] = useState({ courses: [], advisors: [], error: '' });
   const [revision, setRevision] = useState(0);
 
@@ -62,12 +63,12 @@ export default function SlotChangeReviewPage() {
   return (
     <PageShell
       title="Slot-change requests"
-      description="Pending slot changes requested by advising students. Advisors see their assigned students; Coordinators see all advising students."
+      description="Slot changes requested by advising students. Advisors see their assigned students; Coordinators see all advising students."
       backTo={homeFor(user)}
       backLabel="Back to home"
-      actions={<button type="button" onClick={list.refresh} disabled={list.loading} className={textLinkClass}>Refresh</button>}
     >
       <FilterBar
+        stretch
         status={<StatusFilter label="Request status" options={DECISION_STATUS_OPTIONS} value={statusFromParams(list.params, 'status', defaultStatus)} onChange={(value) => list.update('status', value)} />}
         search={{ label: 'Search', value: list.search, onChange: list.setSearch, maxLength: 200, placeholder: 'Student ID, name or course code' }}
         advisor={coordinator ? {
@@ -103,7 +104,7 @@ export default function SlotChangeReviewPage() {
             empty={emptyText(DECISION_STATUS_OPTIONS, statusFromParams(list.params, 'status', defaultStatus), filtered, 'slot-change requests')}
           />
         )}
-        <Pager page={list.page} totalPages={list.totalPages} disabled={list.loading} onPage={(page) => list.update('page', String(page))} pageSize={get('pageSize') || '25'} onPageSize={(value) => list.update('pageSize', value)} />
+        <Pager page={list.page} totalPages={list.totalPages} disabled={list.loading} onPage={(page) => list.update('page', String(page))} />
       </div>
     </PageShell>
   );

@@ -1,11 +1,12 @@
 // Reqs 84-87, 97: extra-hours requests for the Coordinator (all), Advisors (their own) and advising students (their own).
-// The Coordinator's list opens on Pending. Students see a status-first list of their own requests.
+// Every list opens on All. Students see a status-first list of their own requests.
 import { ArrowRight } from 'lucide-react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import useAuth from '../../context/useAuth';
 import { canWorkInAdvising } from '../../utils/advising';
 import useAcademicTerms from '../../hooks/useAcademicTerms';
 import useExtraHours from '../../hooks/useExtraHours';
+import useAutoRefresh from '../../hooks/useAutoRefresh';
 import PageShell from '../../components/PageShell';
 import { primaryButtonClass, textLinkClass } from '../../components/ui/oxford';
 import { FilterBar, FilterSelect, Pager, RequestTable, StatusFilter } from '../../components/requests/RequestList';
@@ -180,11 +181,12 @@ export default function ExtraHoursListPage({ backgroundSearch }) {
   const advisor = user.role === 'advisor';
   const student = user.role === 'student';
   const advisingStudent = student && user.studentType === STUDENT_TYPES.ADVISING;
-  const defaultStatus = coordinator ? 'pending' : ALL_STATUSES;
+  const defaultStatus = ALL_STATUSES; // every list opens on All: a decided request stays in view with its new status
   const [liveParams, setParams] = useSearchParams();
   const params = backgroundSearch === undefined ? liveParams : new URLSearchParams(backgroundSearch);
   const query = advisingStudent ? (params.get('page') ? { page: params.get('page') } : {}) : listQuery(params, 'decision', defaultStatus);
   const report = useExtraHours('list', query);
+  useAutoRefresh(report.reload); // no Refresh button: new requests and decisions show up on their own
   const get = (key) => params.get(key) || '';
   const setFilter = (key, value) => setParams((previous) => {
     const next = new URLSearchParams(previous);
@@ -200,9 +202,10 @@ export default function ExtraHoursListPage({ backgroundSearch }) {
 
   const filters = (
     <FilterBar
+      stretch
       status={<StatusFilter label="Coordinator decision" options={DECISION_STATUS_OPTIONS} value={status} onChange={(value) => setFilter('decision', value)} />}
       search={(advisor || coordinator) ? {
-        label: advisor ? 'Search' : 'Student ID',
+        label: 'Search',
         placeholder: advisor ? 'Student name or ID' : 'Student ID, e.g. 64-12345',
         value: get('search'),
         onChange: (value) => setFilter('search', value),
@@ -243,10 +246,13 @@ export default function ExtraHoursListPage({ backgroundSearch }) {
       to: `/extra-hours/${request._id}`,
       state: { listSearch: location.search },
       student: { name: request.studentSnapshot?.fullName || 'Student', studentId: request.studentSnapshot?.studentId },
-      request: {
-        title: <span className="tabular-nums">{request.requestedHours} hours · {money(request.totalCost)}</span>,
+      request: [{
+        // Hours and Cost are separate columns; the settlement state sits under the cost it is about.
+        title: <span className="tabular-nums">{request.requestedHours} hours</span>,
+      }, {
+        title: <span className="tabular-nums">{money(request.totalCost)}</span>,
         detail: request.settlement.status !== 'not_applicable' ? `Settlement: ${statusLabel(request.settlement.status)}` : '',
-      },
+      }],
       advisor: request.requestedBy?.fullName,
       submitted: dateTime(request.createdAt),
       status: { value: request.decision.status, label: statusLabel(request.decision.status) === 'Pending review' ? 'Pending' : statusLabel(request.decision.status) },
@@ -261,7 +267,6 @@ export default function ExtraHoursListPage({ backgroundSearch }) {
       backLabel="Back to students"
       description={coordinator ? 'Advisors asking for extra credit hours for a student, with eligibility and cost.' : advisor ? undefined : 'Your requests. Open an approved request to pay or confirm an installment.'}
       actions={<>
-        {!advisor && <button type="button" onClick={report.reload} disabled={report.loading} className={textLinkClass}>Refresh</button>}
         {advisor && canWorkInAdvising(user) && <Link to="/students" className={primaryButtonClass}>Request extra hours</Link>}
       </>}
     >
@@ -273,7 +278,10 @@ export default function ExtraHoursListPage({ backgroundSearch }) {
           loading={report.loading}
           error={report.error}
           onRetry={report.reload}
-          requestHeading="Hours and cost"
+          requestHeading={['Hours', 'Cost']}
+          widths={advisor
+            ? ['w-[26%]', 'w-[14%]', 'w-[22%]', 'w-[22%]', 'w-[16%]']
+            : ['w-[22%]', 'w-[11%]', 'w-[17%]', 'w-[19%]', 'w-[18%]', 'w-[13%]']}
           showAdvisor={!advisor}
           count={data?.total ?? 0}
           empty={empty}

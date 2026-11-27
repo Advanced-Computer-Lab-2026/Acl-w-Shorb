@@ -52,7 +52,6 @@ const LoginPage = () => {
   return (
     <>
       <h1>Sign in</h1>
-      {error && <p role="alert" className="auth-error">{error}</p>}
       <form onSubmit={handleSubmit} className="space-y-6">
         <div className="space-y-2">
           <label htmlFor="login-email">University email</label>
@@ -61,7 +60,11 @@ const LoginPage = () => {
         </div>
         <PasswordInput label="Password" id="login-password" name="password" placeholder="Password*" required autoComplete="current-password"
           value={formData.password} onChange={(password) => setFormData((current) => ({ ...current, password }))} />
-        <Link className="auth-link ml-auto block w-fit" to="/forgot-password" state={{ email: formData.email }}>Forgot password?</Link>
+        {/* The error sits on the same line as "Forgot password?", under the fields it is about. */}
+        <div className="flex items-start justify-between gap-4">
+          {error ? <p role="alert" className="auth-error min-w-0 flex-1">{error}</p> : <span aria-hidden="true" />}
+          <Link className="auth-link block w-fit shrink-0" to="/forgot-password" state={{ email: formData.email }}>Forgot password?</Link>
+        </div>
         <button type="submit" className="auth-primary" disabled={loading}>
           {loading && <Loader2 size={16} className="motion-safe:animate-spin" />}
           {loading ? 'Signing in…' : 'Sign in'}

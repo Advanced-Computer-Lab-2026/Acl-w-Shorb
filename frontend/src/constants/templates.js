@@ -8,7 +8,18 @@ export const TEMPLATE_MAJORS = Object.freeze([
 
 export const TEMPLATE_SEMESTERS = Object.freeze(Array.from({ length: 10 }, (_, i) => i + 1));
 
-export const TEMPLATE_STATUS = Object.freeze({ DRAFT: 'draft', PUBLISHED: 'published' });
+/**
+ * The semesters a term teaches: odd ones (1, 3, ... 9) in Winter, even ones (2, 4, ... 10) in Spring, any in
+ * Summer or an unknown season. A team decision for the template pages' pickers (2026-11-27), not a rule in
+ * the requirements, so the backend does not enforce it.
+ */
+export const semestersForSeason = (season) => {
+  if (season === 'winter') return TEMPLATE_SEMESTERS.filter((s) => s % 2 === 1);
+  if (season === 'spring') return TEMPLATE_SEMESTERS.filter((s) => s % 2 === 0);
+  return TEMPLATE_SEMESTERS;
+};
+
+export const TEMPLATE_STATUS =Object.freeze({ DRAFT: 'draft', PUBLISHED: 'published' });
 
 /** "CS 5". */
 export const cohortLabel = ({ major, semester }) => `${major} ${semester}`;

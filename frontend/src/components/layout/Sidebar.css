@@ -134,9 +134,10 @@
   content: '';
   position: absolute;
   left: 0;
-  top: 7px;
-  bottom: 7px;
+  top: 0;
+  bottom: 0;
   width: 2px;
+  border-radius: 3px 0 0 3px; /* follows the highlighted box's rounded left corners */
   background: var(--sidebar-navy);
 }
 
@@ -190,6 +191,20 @@
   margin-top: 0.125rem;
   color: var(--sidebar-muted);
   font-size: 0.6875rem;
+}
+
+/* Divider between the profile and Log out, the size of the Log out button: a vertical line in the open
+   sidebar (profile and Log out side by side), a horizontal one when collapsed (stacked). */
+.sidebar-footer-divider {
+  flex: none;
+  width: 1px;
+  height: 2.375rem;
+  background: var(--sidebar-border);
+}
+
+.is-collapsed .sidebar-footer-divider {
+  width: 2.375rem;
+  height: 1px;
 }
 
 .sidebar-logout {

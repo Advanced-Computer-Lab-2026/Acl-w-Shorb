@@ -10,7 +10,7 @@ const studentId = '000000000000000000000001';
 const termId = '000000000000000000000002';
 function query(value) {
   return {
-    select() { return this; }, populate() { return this; }, session() { return this; }, sort() { return this; },
+    select() { return this; }, distinct() { return this; }, populate() { return this; }, session() { return this; }, sort() { return this; },
     lean: async () => value, then(resolve, reject) { return Promise.resolve(value).then(resolve, reject); },
   };
 }

@@ -5,21 +5,22 @@
 import { useEffect, useState } from 'react';
 import { useLocation, useSearchParams } from 'react-router-dom';
 import PageShell from '../../components/PageShell';
-import { textLinkClass } from '../../components/ui/oxford';
-import { FilterBar, RequestTable, ResultLine, StatusFilter } from '../../components/requests/RequestList';
+import { FilterBar, Pager, REQUEST_PAGE_SIZE, RequestTable, ResultLine, StatusFilter } from '../../components/requests/RequestList';
 import { exitExamApi } from '../../api/exitExamApi';
 import { JUSTIFICATION_LABELS } from '../../constants/graduationPlans';
 import { DECISION_STATUS_OPTIONS, STATUS_TEXT } from '../../constants/requestLists';
 import { formatCairoDateTime } from '../../utils/advising';
 import { listQuery, statusFromParams, emptyText } from '../../utils/requestStatus';
 import errorMessage from '../../utils/errorMessage';
+import useAutoRefresh from '../../hooks/useAutoRefresh';
 
-const DEFAULT_STATUS = 'pending';
+const DEFAULT_STATUS = 'all'; // opens on All: a decided request stays in the list with its new status
 
 export default function ExitExamRequestsPage() {
   const location = useLocation();
   const [params, setParams] = useSearchParams();
   const [reload, setReload] = useState(0);
+  useAutoRefresh(() => setReload((n) => n + 1)); // no Refresh button: new requests (R120 notification) show up on their own
   const [result, setResult] = useState({ key: null, requests: [], error: '' });
   const query = listQuery(params, 'status', DEFAULT_STATUS);
   const key = `${query.status || 'all'}:${reload}`;
@@ -37,6 +38,7 @@ export default function ExitExamRequestsPage() {
   const setFilter = (name, value) => setParams((previous) => {
     const next = new URLSearchParams(previous);
     if (value) next.set(name, value); else next.delete(name);
+    if (name !== 'page') next.delete('page'); // a new filter starts at page 1
     return next;
   }, { replace: true });
 
@@ -50,7 +52,10 @@ export default function ExitExamRequestsPage() {
   ));
   const filtered = Boolean(search || advisorFilter);
 
-  const rows = visible.map((request) => ({
+  // All requests load at once; they are shown REQUEST_PAGE_SIZE a page, like the other request lists.
+  const totalPages = Math.max(1, Math.ceil(visible.length / REQUEST_PAGE_SIZE));
+  const page = Math.min(Math.max(1, Number(get('page')) || 1), totalPages);
+  const rows = visible.slice((page - 1) * REQUEST_PAGE_SIZE, page * REQUEST_PAGE_SIZE).map((request) => ({
     id: request._id,
     to: `/coordinator/exit-exams/${request._id}`,
     state: { listSearch: location.search },
@@ -67,9 +72,9 @@ export default function ExitExamRequestsPage() {
       title="Exit-exam requests"
       description="Requests from advisors for students with one remaining failed course."
       backTo={null}
-      actions={<button type="button" onClick={() => setReload((n) => n + 1)} disabled={loading} className={textLinkClass}>Refresh</button>}
     >
       <FilterBar
+        stretch
         status={<StatusFilter label="Request status" options={DECISION_STATUS_OPTIONS} value={status} onChange={(value) => setFilter('status', value)} />}
         search={{ value: get('search'), onChange: (value) => setFilter('search', value), placeholder: 'Student ID, name or course code' }}
         advisor={{ value: advisorFilter, onChange: (value) => setFilter('advisor', value), options: advisors.map((name) => ({ value: name, label: name })) }}
@@ -84,8 +89,10 @@ export default function ExitExamRequestsPage() {
           loading={loading}
           error={result.error}
           onRetry={() => setReload((n) => n + 1)}
+          widths={['w-[22%]', 'w-[30%]', 'w-[18%]', 'w-[17%]', 'w-[13%]']}
           empty={emptyText(DECISION_STATUS_OPTIONS, status, filtered, 'exit-exam requests')}
         />
+        {!loading && <Pager page={page} totalPages={totalPages} onPage={(n) => setFilter('page', String(n))} />}
       </div>
     </PageShell>
   );

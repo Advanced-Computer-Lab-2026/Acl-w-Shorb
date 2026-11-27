@@ -5,10 +5,14 @@ export const ALL_STATUSES = 'all';
 export const statusFromParams = (params, key = 'status', fallback = ALL_STATUSES) => params.get(key) || fallback;
 
 // The URL's filters as the API expects them: the default status filled in, "all" removed.
+// Every request list shows this many requests a page (the extra-hours API's fixed page size), with numbered pages.
+export const REQUEST_PAGE_SIZE = 20;
+
 export function listQuery(params, key = 'status', fallback) {
   const query = Object.fromEntries(params);
   if (!query[key] && fallback) query[key] = fallback;
   if (query[key] === ALL_STATUSES) delete query[key];
+  query.pageSize = String(REQUEST_PAGE_SIZE); // fixed: no "Rows per page" choice
   return query;
 }
 
