@@ -233,15 +233,18 @@ export default function StudentRecordSchedulePage() {
       ))}
 
       {view === 'courses' && showCourses && (
-        <AdvisingDraftTools
-          key={student._id}
-          student={student}
-          termId={schedule?.term}
-          scheduleId={schedule?.scheduleId}
-          scheduleItems={schedule?.items || []}
-          scheduleState={schedule?.state}
-          onScheduleChanged={reloadAfterDraftChange}
-        />
+        <div className="space-y-10">
+          <AdvisingDraftTools
+            key={student._id}
+            student={student}
+            termId={schedule?.term}
+            scheduleId={schedule?.scheduleId}
+            scheduleItems={schedule?.items || []}
+            scheduleState={schedule?.state}
+            onScheduleChanged={reloadAfterDraftChange}
+          />
+          {canViewSchedulingPreferences && <StudentSchedulingPreferences key={`preferences-${student._id}`} studentId={student._id} />}
+        </div>
       )}
 
       {view === 'requests' && canViewSchedulingPreferences && (
