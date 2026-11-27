@@ -8,7 +8,7 @@ import errorMessage from '../utils/errorMessage';
 import PasswordInput from '../components/auth/PasswordInput';
 
 const LoginPage = () => {
-  const { login } = useAuth();
+  const { login, returnTo } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [formData, setFormData] = useState({
@@ -41,7 +41,8 @@ const LoginPage = () => {
     setLoading(true);
     try {
       const user = await login(formData.email.trim(), formData.password);
-      navigate(homeFor(user), { replace: true });
+      // After an expired session, go back to the page the user was on (ProtectedRoute redirects if it is not for their role).
+      navigate(returnTo || homeFor(user), { replace: true }); // GuestRoute clears returnTo once it has been used
     } catch (err) {
       setError(errorMessage(err, 'Invalid email or password. Please try again.'));
       setLoading(false);
