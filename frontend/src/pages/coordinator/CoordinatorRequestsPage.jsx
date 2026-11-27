@@ -1,11 +1,14 @@
 // One place for every request the Coordinator decides on. Each tab shows the existing list page for that request
 // type (with its own search, filters and detail pages); the tab bar shows how many of each are waiting.
+// No Refresh button: the counts and the open list update on their own (useAutoRefresh) when a request comes in.
 import { lazy, Suspense, useState } from 'react';
 import { Navigate, NavLink, useParams } from 'react-router-dom';
-import { Loader2, RefreshCw } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { EmbeddedPageContext } from '../../components/PageShell';
 import { COORDINATOR_REQUEST_TYPES, requestsPath } from '../../constants/coordinatorRequests';
 import useCoordinatorRequestCounts from '../../hooks/useCoordinatorRequestCounts';
+import useAutoRefresh from '../../hooks/useAutoRefresh';
+import PageHeader from '../../components/ui/PageHeader';
 
 const LISTS = {
   'slot-changes': lazy(() => import('../SlotChangeReviewPage')),
@@ -17,49 +20,50 @@ const LISTS = {
 
 export default function CoordinatorRequestsPage() {
   const { type } = useParams();
-  const [reloads, setReloads] = useState(0); // Refresh: reload the open list and the counts
-  const { counts, loading } = useCoordinatorRequestCounts(`${type}-${reloads}`); // also re-counts when switching tabs
+  const [ticks, setTicks] = useState(0);
+  useAutoRefresh(() => setTicks((n) => n + 1));
+  const { counts } = useCoordinatorRequestCounts(`${type}-${ticks}`); // also re-counts when switching tabs
 
   if (!LISTS[type]) return <Navigate to={requestsPath(COORDINATOR_REQUEST_TYPES[0].key)} replace />;
   const List = LISTS[type];
+  const activeIndex = COORDINATOR_REQUEST_TYPES.findIndex((t) => t.key === type);
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <h1 className="font-serif text-4xl font-semibold text-ink">Requests</h1>
-        <button
-          type="button"
-          onClick={() => setReloads((n) => n + 1)}
-          disabled={loading}
-          className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-indigo-600 underline decoration-1 underline-offset-4 hover:decoration-2 disabled:opacity-50"
-        >
-          <RefreshCw className={`h-4 w-4 ${loading ? 'motion-safe:animate-spin' : ''}`} aria-hidden="true" />Refresh
-        </button>
-      </div>
+      <PageHeader title="Requests" />
 
-      <nav aria-label="Request types" className="-mb-2 flex gap-8 overflow-x-auto overflow-y-hidden border-b border-rule">
-        {COORDINATOR_REQUEST_TYPES.map(({ key, label }) => {
-          const count = counts[key];
-          return (
-            <NavLink
-              key={key}
-              to={requestsPath(key)}
-              className={({ isActive }) => `-mb-px flex shrink-0 items-center gap-2 border-b-2 px-1 pb-4 pt-2 text-base font-semibold transition-colors focus:outline-none focus-visible:text-indigo-700 ${
-                isActive ? 'border-indigo-600 text-indigo-700' : 'border-transparent text-muted hover:border-muted hover:text-ink'
-              }`}
-            >
-              {label}
-              {count > 0 && (
-                <span className="rounded-full bg-indigo-600 px-2 text-xs font-bold leading-5 text-white" aria-label={`${count} waiting`}>{count}</span>
-              )}
-            </NavLink>
-          );
-        })}
-      </nav>
+      {/* Like the Academic history tabs (navy, 15px, a sliding underline), but the five types share the full width
+          equally. Scrolls sideways on narrow screens instead of squeezing the labels. */}
+      <div className="overflow-x-auto">
+        <nav aria-label="Request types" className="relative grid min-w-[44rem] auto-cols-fr grid-flow-col border-b border-rule">
+          {COORDINATOR_REQUEST_TYPES.map(({ key, label }) => {
+            const count = counts[key];
+            return (
+              <NavLink
+                key={key}
+                to={requestsPath(key)}
+                className={({ isActive }) => `flex items-center justify-center gap-2 px-2 pb-3 pt-2 text-[15px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-600 ${
+                  isActive ? 'text-indigo-700' : 'text-muted hover:text-ink'
+                }`}
+              >
+                {label}
+                {count > 0 && (
+                  <span className="rounded-full bg-indigo-600 px-2 text-xs font-bold leading-5 text-white" aria-label={`${count} waiting`}>{count}</span>
+                )}
+              </NavLink>
+            );
+          })}
+          <span
+            aria-hidden="true"
+            className="absolute bottom-0 left-0 h-0.5 bg-indigo-600 motion-safe:transition-transform motion-safe:duration-300"
+            style={{ width: `${100 / COORDINATOR_REQUEST_TYPES.length}%`, transform: `translateX(${activeIndex * 100}%)` }}
+          />
+        </nav>
+      </div>
 
       <EmbeddedPageContext.Provider value>
         <Suspense fallback={<div role="status" className="flex justify-center py-16 text-indigo-600"><Loader2 className="h-6 w-6 animate-spin" /></div>}>
-          <List key={`${type}-${reloads}`} />
+          <List key={type} />
         </Suspense>
       </EmbeddedPageContext.Provider>
     </div>

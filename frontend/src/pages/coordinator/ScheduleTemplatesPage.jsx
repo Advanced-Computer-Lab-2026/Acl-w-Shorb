@@ -1,21 +1,20 @@
 // Req 28: Coordinator creates standard schedule templates for normal students (major, semester, study group).
 // Req 29: opens one to update it. Req 30: opens one to assign students to it.
-// Same list layout as the other lists: status row, the shared filter bar (term, major, semester), one table.
+// Laid out like the admin lists (Course offerings): serif title with the action, the filter bar, the status
+// filter, then the table card.
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Plus } from 'lucide-react';
-import Button from '../../components/ui/OxfordButton';
-import { textLinkClass } from '../../components/ui/oxford';
-import { FilterBar, FilterSelect, ResultLine, StatusFilter } from '../../components/requests/RequestList';
+import FilterBar from '../../components/ui/FilterBar';
+import PageHeader from '../../components/ui/PageHeader';
+import TransientStatus from '../../components/ui/TransientStatus';
+import { SelectField } from '../../components/ui/FormFields';
+import { StatusFilter } from '../../components/requests/RequestList';
+import { primaryButtonClass, textLinkClass } from '../../components/ui/oxford';
 import TemplatesTable from '../../components/templates/TemplatesTable';
 import useScheduleTemplates from '../../hooks/useScheduleTemplates';
-import { TEMPLATE_MAJORS, TEMPLATE_SEMESTERS } from '../../constants/templates';
-
-const STATUS_OPTIONS = [
-  { value: 'all', label: 'All' },
-  { value: 'draft', label: 'Drafts' },
-  { value: 'published', label: 'Published' },
-];
+import { TEMPLATE_MAJORS, semestersForSeason } from '../../constants/templates';
+import '../../components/ui/DataCard.css';
 
 const termOptionLabel = (t) => `${t.name}${t.isCurrent ? ' (current)' : ''}${new Date(t.termEnd) < new Date() ? ' (ended)' : ''}`;
 
@@ -24,7 +23,7 @@ export default function ScheduleTemplatesPage() {
   const location = useLocation();
   const list = useScheduleTemplates();
   const {
-    terms, termId, selectedTerm, termEnded, filters, templates, loading, hasResult,
+    terms, termId, selectedTerm, termEnded, filters, templates, counts, loading, hasResult,
   } = list;
 
   const [flash, setFlash] = useState(() => location.state?.flash || null);
@@ -43,10 +42,12 @@ export default function ScheduleTemplatesPage() {
   };
 
   const header = (
-    <div className="flex flex-wrap items-end justify-between gap-4">
-      <h1 className="font-serif text-4xl font-semibold text-ink">Schedule Templates</h1>
-      {terms.length > 0 && !termEnded && <Button icon={Plus} onClick={newTemplate}>New template</Button>}
-    </div>
+    <PageHeader
+      title="Schedule templates"
+      actions={terms.length > 0 && !termEnded && (
+        <button type="button" onClick={newTemplate} className={primaryButtonClass}><Plus aria-hidden="true" className="h-4 w-4" />New template</button>
+      )}
+    />
   );
 
   if (list.termsLoading) return <div className="space-y-6">{header}<p role="status" className="text-muted">Loading academic terms…</p></div>;
@@ -54,54 +55,80 @@ export default function ScheduleTemplatesPage() {
     return (
       <div className="space-y-6">
         {header}
-        <p role="alert" className="flex flex-wrap items-center gap-x-4 font-semibold text-maroon">{list.termsError}<button type="button" onClick={list.retryTerms} className={textLinkClass}>Try again</button></p>
+        <p role="alert" className="flex flex-wrap items-center gap-x-3 text-maroon">
+          {list.termsError}
+          <button type="button" onClick={list.retryTerms} className={textLinkClass}>Try again</button>
+        </p>
       </div>
     );
   }
   if (!terms.length) {
-    return <div className="space-y-6">{header}<p className="border-y border-rule py-4 text-muted">No academic terms yet. The Administrator has to create one before templates can be built for it.</p></div>;
+    return <div className="space-y-6">{header}<p className="text-muted">No academic terms yet. The Administrator has to create one before templates can be built for it.</p></div>;
   }
 
-  const emptyText = list.hasFilters && list.allCount
-    ? 'No templates match these filters.'
-    : `No schedule templates in ${selectedTerm?.name} yet.${termEnded ? ' This term has ended.' : ' Create one per study group; its tutorials come from the slots tagged with that group on the Course Offerings page.'}`;
+  let body;
+  if (list.error) {
+    body = (
+      <p role="alert" className="flex flex-wrap items-center gap-x-3 text-maroon">
+        {list.error}
+        <button type="button" onClick={list.reload} className={textLinkClass}>Try again</button>
+      </p>
+    );
+  } else if (!hasResult) {
+    body = <p role="status" className="text-muted">Loading schedule templates…</p>;
+  } else if (!templates.length) {
+    body = list.hasFilters && list.allCount ? (
+      <p className="flex flex-wrap items-center gap-x-3 text-muted">
+        No templates match these filters.
+        <button type="button" onClick={list.clearFilters} className={textLinkClass}>Clear filters</button>
+      </p>
+    ) : (
+      <div className="data-card space-y-1">
+        <p className="font-semibold text-ink">No schedule templates in {selectedTerm?.name} yet.</p>
+        <p className="text-muted">
+          {termEnded
+            ? 'This term has ended.'
+            : 'Create one per study group; its tutorials come from the slots tagged with that group on the Course Offerings page.'}
+        </p>
+      </div>
+    );
+  } else {
+    body = <TemplatesTable templates={templates} loading={loading} linkTo={(t) => `/coordinator/templates/${t.id}`} state={{ from: location.search }} />;
+  }
 
   return (
     <div className="space-y-6">
       {header}
+
+      <FilterBar label="Template filters" onClear={list.hasFilters ? list.clearFilters : undefined}>
+        <SelectField
+          appearance="filter"
+          label="Term"
+          value={termId}
+          onChange={(value) => { setFlash(null); if (value) list.setTerm(value); }}
+          options={terms.map((t) => ({ value: t._id, label: termOptionLabel(t) }))}
+        />
+        <SelectField appearance="filter" label="Major" value={filters.major} onChange={(v) => list.setFilter('major', v)} options={TEMPLATE_MAJORS} placeholder="Any major" />
+        <SelectField appearance="filter" label="Semester" value={filters.semester} onChange={(v) => list.setFilter('semester', v)} options={semestersForSeason(selectedTerm?.season).map((s) => ({ value: String(s), label: `Semester ${s}` }))} placeholder="Any semester" />
+      </FilterBar>
+
       {termEnded && <p className="text-muted">{selectedTerm.name} has ended, so its templates are read-only.</p>}
-      {flash && <p role="status" className="font-semibold text-emerald-800">{flash}</p>}
+      {flash && <TransientStatus message={flash} onDismiss={setFlash} />}
 
-      <FilterBar
-        label="Template filters"
-        status={<StatusFilter label="Publication status" options={STATUS_OPTIONS} value={filters.status || 'all'} onChange={(value) => list.setFilter('status', value === 'all' ? '' : value)} />}
-        fields={<>
-          <FilterSelect
-            label="Academic term"
-            placeholder="Choose a term"
-            value={termId}
-            onChange={(value) => { setFlash(null); if (value) list.setTerm(value); }}
-            options={terms.map((t) => ({ value: t._id, label: termOptionLabel(t) }))}
-          />
-          <FilterSelect label="Major" placeholder="All majors" value={filters.major} onChange={(value) => list.setFilter('major', value)} options={TEMPLATE_MAJORS} />
-          <FilterSelect label="Semester" placeholder="All semesters" value={filters.semester} onChange={(value) => list.setFilter('semester', value)} options={TEMPLATE_SEMESTERS.map((s) => ({ value: String(s), label: `Semester ${s}` }))} />
-        </>}
-        canClear={list.hasFilters}
-        onClear={list.clearFilters}
-      />
-
-      <div className="space-y-3">
-        <ResultLine loading={!hasResult || loading} count={templates.length} noun="template" hidden={Boolean(list.error)} />
-        {list.error ? (
-          <p role="alert" className="flex flex-wrap items-center gap-x-4 border-y border-rule py-4 font-semibold text-maroon">{list.error}<button type="button" onClick={list.reload} className={textLinkClass}>Try again</button></p>
-        ) : !hasResult ? null : !templates.length ? (
-          <p className="border-y border-rule py-4 text-muted">{emptyText}</p>
-        ) : (
-          <div className={loading ? 'opacity-60' : ''} aria-busy={loading}>
-            <TemplatesTable templates={templates} linkTo={(t) => `/coordinator/templates/${t.id}`} state={{ from: location.search }} />
-          </div>
-        )}
+      <div className="flex min-h-11 flex-wrap items-center gap-x-6 gap-y-3">
+        <StatusFilter
+          label="Publication status"
+          value={filters.status}
+          onChange={(v) => list.setFilter('status', v)}
+          options={[
+            { value: '', label: hasResult ? `All (${counts.all})` : 'All' },
+            { value: 'draft', label: hasResult ? `Drafts (${counts.draft})` : 'Drafts' },
+            { value: 'published', label: hasResult ? `Published (${counts.published})` : 'Published' },
+          ]}
+        />
       </div>
+
+      {body}
     </div>
   );
 }

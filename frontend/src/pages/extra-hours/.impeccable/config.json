@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "ai-color-palette",
+        "value": "*",
+        "files": [
+          "frontend/src/pages/extra-hours/ExtraHoursListPage.jsx"
+        ],
+        "createdAt": "2026-11-27T17:22:58.572Z",
+        "reason": "Project design system: Tailwind indigo is remapped to navy #121752, so text-indigo-600 headings are navy, not a purple AI palette (main's list redesign, merged as is)"
+      }
+    ]
+  }
+}

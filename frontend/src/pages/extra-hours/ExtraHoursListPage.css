@@ -1,0 +1,68 @@
+.extra-hours-docket__sheet {
+  container-type: inline-size;
+}
+
+.extra-hours-docket__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "course amount" "status link";
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  padding-block: 0.875rem;
+  font-size: 0.9375rem;
+}
+
+.extra-hours-docket__status {
+  grid-area: status;
+  border-inline-start: 3px solid #dddcd7;
+  padding-inline-start: 0.625rem;
+  font-size: 0.8125rem;
+  color: #53606a;
+}
+
+.extra-hours-docket__row[data-group="action"] .extra-hours-docket__status {
+  border-color: #a68143;
+  color: #805b22;
+}
+
+.extra-hours-docket__row[data-group="pending"] .extra-hours-docket__status {
+  border-color: #9ca8bd;
+}
+
+.extra-hours-docket__course { grid-area: course; }
+.extra-hours-docket__amount { grid-area: amount; align-self: start; text-align: end; }
+
+.extra-hours-docket__link {
+  grid-area: link;
+  justify-self: end;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 2.25rem;
+  padding-block: 0.375rem;
+  color: #121752;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.extra-hours-docket__link--primary {
+  border-radius: 2px;
+  padding-inline: 0.625rem;
+  background: #121752;
+  color: white;
+  text-decoration: none;
+}
+
+.extra-hours-docket__link--primary:hover { background: #0d1140; }
+
+@container (min-width: 40rem) {
+  .extra-hours-docket__row {
+    grid-template-columns: 10.25rem minmax(0, 1fr) 7rem 8rem;
+    grid-template-areas: "status course amount link";
+    gap: 1.125rem;
+  }
+
+  .extra-hours-docket__amount { align-self: center; text-align: start; }
+}

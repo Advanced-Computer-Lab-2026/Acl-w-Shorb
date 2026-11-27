@@ -358,7 +358,7 @@ export const advisingStudents = [
     ],
   },
   // Transcript edge cases (Req 54, 55, 61) and wallet history (Req 89). Advising, not normal: his latest
-  // MATH 501 attempt is failed and CSEN 602 is unattended, so he has mandatory courses (Req 59, 61),
+  // CSEN 602 is unattended, so he has a mandatory course (Req 59, 61),
   // and only advising students have an advisor and a wallet.
   {
     studentId: '62-41925',
@@ -386,7 +386,7 @@ export const advisingStudents = [
         { attemptType: 'regular', result: 'failed', grade: { numeric: 5, letter: 'F' } },
         { attemptType: 'first_makeup', result: 'passed', grade: { numeric: 3.3, letter: 'C-' } },
       ] },
-      // Latest outcome remains failed, so it should stay in the repeat list.
+      // Latest outcome remains failed, so it should stay in the repeat list (he repeats it this term).
       { courseCode: 'MATH 501', semester: 5, attempts: [
         { attemptType: 'regular', result: 'failed', grade: { numeric: 5, letter: 'F' } },
       ] },
@@ -510,6 +510,82 @@ export const advisingStudents = [
       { courseCode: 'CSEN 800', semester: 8, attempts: [{ attemptType: 'regular', result: 'passed', grade: { numeric: 1.7, letter: 'B+' } }] },
     ],
   },
+
+  // ---- More requests for the Coordinator's Requests page (one student per request) ----------------------
+  // Every one is good standing ('transfer' adds no generated failures), so the historyCases below are the
+  // whole story of their transcript.
+  // Extra hours (Req 85-87): same case as Salma Nabil (CSEN 501 mandatory, 26 of 28 hours + CSEN 704 = 30).
+  // Omar Ragab's request is already approved and awaits his payment choice; the other two wait for the Coordinator.
+  ...[
+    ['58-6617', 'Omar Ragab', 0, 'Mechatronics'],
+    ['58-6615', 'Hana Mostafa', 1, 'Electrical Engineering'],
+    ['58-6616', 'Karim Fawzy', 4, 'Mechatronics'],
+  ].map(([studentId, fullName, advisor, fromMajor]) => ({
+    studentId, fullName, major: 'CS', currentSemester: 7, targetGpa: 2.4, advisingReasons: ['transfer'],
+    transfer: { fromMajor, fromUniversity: 'GUC' }, advisor,
+    historyCases: [{ courseCode: 'CSEN 501', semester: 5, attempts: [
+      { attemptType: 'regular', result: 'failed', grade: { numeric: 5, letter: 'F' } },
+      { attemptType: 'first_makeup', result: 'failed', grade: { numeric: 5, letter: 'F' } },
+    ] }],
+  })),
+  // Slot changes (Req 40-48): CS 7 with nothing failed; their schedules are Ready for Student Review.
+  { studentId: '59-6301', fullName: 'Rawan Tarek', major: 'CS', currentSemester: 7, targetGpa: 2.3, advisingReasons: ['transfer'], transfer: { fromMajor: 'Pharmacy', fromUniversity: 'GUC' }, advisor: 0 },
+  { studentId: '59-6302', fullName: 'Adham Nasser', major: 'CS', currentSemester: 7, targetGpa: 2.5, advisingReasons: ['transfer'], transfer: { fromMajor: 'Architecture', fromUniversity: 'Cairo University' }, advisor: 2 },
+  // Mandatory-course removals (Req 64-69): each has one failed course that fits the request's reason.
+  {
+    studentId: '59-6201', fullName: 'Yara Adel', major: 'CS', currentSemester: 7, targetGpa: 2.3, advisingReasons: ['transfer'],
+    transfer: { fromMajor: 'Mechatronics', fromUniversity: 'GUC' }, advisor: 4,
+    historyCases: [{ courseCode: 'CSEN 605', semester: 5, attempts: [{ attemptType: 'regular', result: 'failed', grade: { numeric: 5, letter: 'F' } }] }],
+  },
+  {
+    studentId: '59-6202', fullName: 'Ali Hamdy', major: 'DMET', currentSemester: 7, targetGpa: 2.6, advisingReasons: ['transfer'],
+    transfer: { fromMajor: 'Applied Arts', fromUniversity: 'Helwan University' }, advisor: 2,
+    historyCases: [{ courseCode: 'DMET 501', semester: 5, attempts: [
+      { attemptType: 'regular', result: 'failed', grade: { numeric: 5, letter: 'F' } },
+      { attemptType: 'first_makeup', result: 'failed', grade: { numeric: 5, letter: 'F' } },
+    ] }],
+  },
+  {
+    studentId: '59-6203', fullName: 'Nadine Kamal', major: 'CS', currentSemester: 7, targetGpa: 2.4, advisingReasons: ['transfer'],
+    transfer: { fromMajor: 'Computer Engineering', fromUniversity: 'GUC' }, advisor: 0,
+    historyCases: [{ courseCode: 'MATH 501', semester: 5, attempts: [{ attemptType: 'regular', result: 'failed', grade: { numeric: 5, letter: 'F' } }] }],
+  },
+  {
+    studentId: '59-6204', fullName: 'Sherif Magdy', major: 'CS', currentSemester: 7, targetGpa: 2.5, advisingReasons: ['transfer'],
+    transfer: { fromMajor: 'Mechatronics', fromUniversity: 'GUC' }, advisor: 1,
+    historyCases: [{ courseCode: 'CSEN 503', semester: 5, attempts: [
+      { attemptType: 'regular', result: 'failed', grade: { numeric: 5, letter: 'F' } },
+      { attemptType: 'first_makeup', result: 'failed', grade: { numeric: 5, letter: 'F' } },
+    ] }],
+  },
+  // Exit exams (Req 108-109): exactly one remaining failed course each.
+  {
+    studentId: '57-4101', fullName: 'Mostafa Gamal', major: 'CS', currentSemester: 9, targetGpa: 2.4, advisingReasons: ['transfer'],
+    transfer: { fromMajor: 'DMET', fromUniversity: 'GUC' }, advisor: 1,
+    historyCases: [{ courseCode: 'CSEN 703', semester: 7, attempts: [
+      { attemptType: 'regular', result: 'failed', grade: { numeric: 5, letter: 'F' } },
+      { attemptType: 'first_makeup', result: 'failed', grade: { numeric: 5, letter: 'F' } },
+    ] }],
+  },
+  {
+    studentId: '57-4102', fullName: 'Dalia Hesham', major: 'DMET', currentSemester: 9, targetGpa: 2.6, advisingReasons: ['transfer'],
+    transfer: { fromMajor: 'CS', fromUniversity: 'GUC' }, advisor: 3,
+    historyCases: [{ courseCode: 'DMET 704', semester: 7, attempts: [{ attemptType: 'regular', result: 'failed', grade: { numeric: 5, letter: 'F' } }] }],
+  },
+  {
+    studentId: '57-4103', fullName: 'Amr Lotfy', major: 'CS', currentSemester: 9, targetGpa: 2.3, advisingReasons: ['transfer'],
+    transfer: { fromMajor: 'Mechatronics', fromUniversity: 'GUC' }, advisor: 0,
+    historyCases: [{ courseCode: 'CSEN 602', semester: 6, attempts: [{ attemptType: 'regular', result: 'failed', grade: { numeric: 5, letter: 'F' } }] }],
+  },
+  // Graduation plans (Req 107, 110-113): same position as Omar Zaki (CS 9, CSEN 800 passed, 28 hours left).
+  ...[
+    ['57-4201', 'Mai Ashraf', 0],
+    ['57-4202', 'Khaled Samy', 4],
+  ].map(([studentId, fullName, advisor]) => ({
+    studentId, fullName, major: 'CS', currentSemester: 9, targetGpa: 2.2, advisingReasons: ['transfer'],
+    transfer: { fromMajor: 'DMET', fromUniversity: 'GUC' }, advisor,
+    historyCases: [{ courseCode: 'CSEN 800', semester: 8, attempts: [{ attemptType: 'regular', result: 'passed', grade: { numeric: 2.0, letter: 'B' } }] }],
+  })),
 ];
 
 /* ------------------------------------------------------------------ */
@@ -634,6 +710,10 @@ export const extraHoursHistory = [
 // cancelled sandbox payment already made (Req 93). hoursAgo values count back from now.
 export const currentExtraHoursRequests = [
   {
+    studentId: '58-6617', course: 'CSEN 704', requestedHoursAgo: 30, approvedHoursAgo: 20,
+    note: 'Approved for payment testing.',
+  },
+  {
     studentId: '58-6612', course: 'CSEN 704', requestedHoursAgo: 30, approvedHoursAgo: 20,
     note: 'Approved: 30 of at most 31 hours, not on probation. EGP 800 per hour for a new course.',
   },
@@ -646,6 +726,8 @@ export const currentExtraHoursRequests = [
     },
   },  // Pending: not decided yet (pending: true), so the Coordinator can approve or reject it (Req 85-87).
   { studentId: '58-6614', course: 'CSEN 704', requestedHoursAgo: 6, pending: true },
+  { studentId: '58-6615', course: 'CSEN 704', requestedHoursAgo: 3, pending: true },
+  { studentId: '58-6616', course: 'CSEN 704', requestedHoursAgo: 14, pending: true },
 ];
 
 // ---- Exit-exam requests (Req 108-109) ----------------------------------------
@@ -656,6 +738,18 @@ export const exitExamRequests = [
     studentId: '62-41925', courseCode: 'CSEN 602', justification: 'no_valid_placement', hoursAgo: 40,
     status: 'approved', decidedHoursAgo: 35,
     explanation: 'CSEN 602 is his only remaining failed course. An exit exam is requested to complete this remaining requirement within his graduation plan.',
+  },
+  {
+    studentId: '57-4101', courseCode: 'CSEN 703', justification: 'other', hoursAgo: 5,
+    explanation: 'CSEN 703 is his only failed course left. He works full time this year and cannot attend the weekly lectures again, so he asks to sit the exam instead.',
+  },
+  {
+    studentId: '57-4102', courseCode: 'DMET 704', justification: 'no_valid_placement', hoursAgo: 26,
+    explanation: 'DMET 704 is her only remaining failed course. Her last two terms are already at the credit-hour limit with the bachelor project and semester-10 courses, so it does not fit anywhere.',
+  },
+  {
+    studentId: '57-4103', courseCode: 'CSEN 602', justification: 'not_offered', hoursAgo: 50,
+    explanation: 'CSEN 602 is his only failed course. It is taught in Spring only, and his final term is a Winter term, so it is not offered before he graduates.',
   },
 ];
 
@@ -676,6 +770,14 @@ export const graduationPlans = [
       { term: 2, courses: ['DMET 901', 'CSEN 901', 'CSEN 903'] },
     ],
   },
+  // Same plan as Omar Zaki's, submitted by other Advisors at other times.
+  ...[['57-4201', 50, 20], ['57-4202', 20, 3]].map(([studentId, createdHoursAgo, submittedHoursAgo]) => ({
+    studentId, status: 'submitted', createdHoursAgo, submittedHoursAgo,
+    terms: [
+      { term: 0, courses: ['CSEN 1001', 'CSEN 1002', 'CSEN 1003', 'HUMA 1001'] },
+      { term: 2, courses: ['DMET 901', 'CSEN 901', 'CSEN 903'] },
+    ],
+  })),
 ];
 
 /* ------------------------------------------------------------------ */
@@ -705,7 +807,7 @@ export const notifications = [
   { to: 'mariam.youssef@student.guc.edu.eg', type: 'system', title: 'Submit your scheduling preferences', message: `Tell your advisor which days and times you prefer before the advising deadline (${dayMonthYear(currentTerm.advisingDeadline)}). Preferences are not guaranteed.`, link: '/student/scheduling-preferences', hoursAgo: 30 },
   { to: 'youssef.tamer@student.guc.edu.eg', type: 'schedule_ready_for_review', title: 'Your schedule is ready for review', message: 'Dr. Karim Adel finished your schedule for the current term. Review it before the advising deadline.', link: '/student/schedule', hoursAgo: 12, read: true },
   { to: 'farida.ashraf@student.guc.edu.eg', type: 'schedule_processed', title: 'Your schedule was processed', message: 'Your schedule for the current term is final. You can download or print it from the schedule page.', link: '/student/schedule', hoursAgo: 10 },
-  { to: 'mohamed.baron@student.guc.edu.eg', type: 'schedule_processed', title: 'Your schedule was processed', message: 'Your schedule for the current term is final. It includes your repeat of MATH 501.', link: '/student/schedule', hoursAgo: 10, read: true },
+  { to: 'omar.ragab@student.guc.edu.eg', type: 'extra_hours_decided', title: 'Extra-hours request approved', message: 'Your request for CSEN 704 was approved. Choose how to settle the extra hours.', link: '/extra-hours', hoursAgo: 20, read: true },
   { to: 'seif.amr@student.guc.edu.eg', type: 'schedule_reopened', title: 'Your schedule was reopened', message: 'The coordinator reopened your schedule so your advisor can review your tutorial times. It is hidden until it is ready again.', hoursAgo: 20 },
 
   // Normal students: a completed whole-schedule swap (both sides)
@@ -1135,12 +1237,24 @@ export const advisingSchedules = [
   },
   // Mohamed Baron, CS 7, good standing: 28 of 28 hours, with his failed MATH 501 as a mandatory
   // repeat (Req 61, 63). His unattended CSEN 602 is Spring-only, so it cannot be scheduled now.
+  // Processed, so these courses are in progress: his accepted graduation plan (Req 103-113) only has to
+  // place the courses after this term. It cannot also hold an unsettled extra-hours approval (that blocks
+  // processing, Req 81), so the "awaiting payment" student case is Omar Ragab's below.
   {
     studentId: '62-41925',
     state: 'processed',
     studyGroup: { major: 'CS', semester: 7, group: 2, tutorial: 4 },
     sectionsFrom: { 'MATH 501': { major: 'CS', semester: 5, group: 3, tutorial: 7 } },
     courses: ['MATH 501', 'CSEN 701', 'CSEN 702', 'CSEN 703', 'CSEN 704', 'DMET 502'],
+  },
+  // Omar Ragab: an unprocessed draft and an approved CSEN 704 request awaiting payment, so his
+  // extra-hours page has an "Action needed" request (Req 88-93).
+  {
+    studentId: '58-6617',
+    state: 'draft',
+    studyGroup: { major: 'CS', semester: 7, group: 2, tutorial: 4 },
+    sectionsFrom: { 'CSEN 501': { major: 'CS', semester: 5, group: 2, tutorial: 1 } },
+    courses: ['CSEN 501', 'CSEN 701', 'CSEN 702', 'CSEN 703', 'DMET 502'],
   },
   // Youssef Tamer, CS 5, on probation: 30 - 25% = 22.5, rounded up to 23 hours; 22 chosen.
   // His unattended MATH 401 is a Spring-only course, so it cannot be scheduled this Winter.
@@ -1210,12 +1324,37 @@ export const advisingSchedules = [
     sectionsFrom: { 'CSEN 501': { major: 'CS', semester: 5, group: 2, tutorial: 1 } },
     courses: ['CSEN 501', 'CSEN 701', 'CSEN 702', 'CSEN 703', 'DMET 502'],
   },
+  // Hana Mostafa and Karim Fawzy: the same draft as Salma Nabil, with a pending CSEN 704 extra-hours request each.
+  ...['58-6615', '58-6616'].map((studentId) => ({
+    studentId,
+    state: 'draft',
+    studyGroup: { major: 'CS', semester: 7, group: 2, tutorial: 4 },
+    sectionsFrom: { 'CSEN 501': { major: 'CS', semester: 5, group: 2, tutorial: 1 } },
+    courses: ['CSEN 501', 'CSEN 701', 'CSEN 702', 'CSEN 703', 'DMET 502'],
+  })),
+  // Rawan Tarek and Adham Nasser: the CS 7 courses, Ready for Student Review, each with a pending slot change.
+  {
+    studentId: '59-6301',
+    state: 'ready_for_review',
+    studyGroup: { major: 'CS', semester: 7, group: 1, tutorial: 1 },
+    courses: ['CSEN 701', 'CSEN 702', 'CSEN 703', 'CSEN 704', 'DMET 502'],
+  },
+  {
+    studentId: '59-6302',
+    state: 'ready_for_review',
+    studyGroup: { major: 'CS', semester: 7, group: 2, tutorial: 3 },
+    courses: ['CSEN 701', 'CSEN 702', 'CSEN 703', 'CSEN 704', 'DMET 502'],
+  },
 ];
 
 // ---- Slot-change requests (Req 40-48) ---------------------------------------
 // Only on a schedule that is Ready for Student Review, before the advising deadline (Req 40).
 export const slotChangeRequests = [
   { studentId: '59-4432', courseCode: 'CSEN 501', componentType: 'tutorial', preferenceNote: 'A Sunday tutorial would suit me better, if one has seats.', hoursAgo: 4 },
+  { studentId: '59-6301', courseCode: 'CSEN 702', componentType: 'tutorial', preferenceNote: 'My CSEN 702 tutorial is right after a long lab; any later tutorial would help.', hoursAgo: 2 },
+  { studentId: '59-6302', courseCode: 'CSEN 701', componentType: 'tutorial', preferenceNote: 'I commute from 6th of October; an afternoon tutorial would be easier to reach.', hoursAgo: 9 },
+  // Withdrawn by the student (withdrawnHoursAgo): Rawan asked to move her CSEN 703 tutorial, then kept it.
+  { studentId: '59-6301', courseCode: 'CSEN 703', componentType: 'tutorial', preferenceNote: 'Could I move to a morning CSEN 703 tutorial?', hoursAgo: 20, withdrawnHoursAgo: 16 },
 ];
 
 // ---- Mandatory-course removal requests (Req 64-69) for the current term -----
@@ -1250,6 +1389,25 @@ export const mandatoryRemovalRequests = [
     studentId: '61-7788', courseCode: 'CSEN 102', reason: 'first_makeup_eligible', hoursAgo: 72,
     details: 'He missed the regular exam and has not taken a makeup yet.',
     decision: { status: 'rejected', note: 'Rejected: his absence from the exam was not excused, so CSEN 102 stays mandatory.', hoursAgo: 48 },
+  },
+  // More for the Requests page: two pending, one rejected, one approved (none has a schedule yet).
+  {
+    studentId: '59-6201', courseCode: 'CSEN 605', reason: 'first_makeup_eligible', hoursAgo: 6,
+    details: 'She failed CSEN 605 in the regular exam only and has not sat the first makeup yet.',
+  },
+  {
+    studentId: '59-6202', courseCode: 'DMET 501', reason: 'second_makeup_eligible', hoursAgo: 15,
+    details: 'He failed DMET 501 in the regular exam and the first makeup; it is his only failed course that season.',
+  },
+  {
+    studentId: '59-6203', courseCode: 'MATH 501', reason: 'first_makeup_eligible', hoursAgo: 40,
+    details: 'She failed MATH 501 in the regular exam and wants to sit the first makeup instead of repeating it.',
+    decision: { status: 'rejected', hoursAgo: 28, note: 'Rejected: the MATH 501 first makeup was already held this term, so the course stays mandatory.' },
+  },
+  {
+    studentId: '59-6204', courseCode: 'CSEN 503', reason: 'second_makeup_eligible', hoursAgo: 70,
+    details: 'He failed CSEN 503 in the regular exam and the first makeup; it is his only failed course that season.',
+    decision: { status: 'approved', hoursAgo: 50, note: 'Approved: one failed course that season, so he sits the second makeup.' },
   },
 ];
 

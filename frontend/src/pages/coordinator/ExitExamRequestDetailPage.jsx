@@ -90,7 +90,7 @@ export default function ExitExamRequestDetailPage() {
         status={{ value: request.decision.status, label: STATUS_TEXT[request.decision.status] || request.decision.status }}
       />
 
-      <RecordSheet>
+      <RecordSheet alignTop>
         <RecordRow label="Request">
           <Facts>
             <Fact label="Reason">{JUSTIFICATION_LABELS[request.justification] || request.justification}</Fact>

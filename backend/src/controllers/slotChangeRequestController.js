@@ -130,6 +130,17 @@ export async function createMySlotChangeRequest(req, res) {
   let request;
   try {
     await mongoose.connection.transaction(async (session) => {
+      // This conditional write is the shared serialization point with processing, which also writes
+      // the Schedule inside its transaction. Exactly one side can win a race: processing retries and
+      // sees the request, or this update retries and sees a schedule that is no longer reviewable.
+      const claim = await Schedule.updateOne(
+        { _id: data.schedule, state: E.SCHEDULE_STATES.READY_FOR_REVIEW },
+        { $inc: { slotChangeRequestVersion: 1 } },
+        { session },
+      );
+      if (claim.modifiedCount !== 1) {
+        throw httpError(409, 'The schedule is no longer Ready for Student Review, so a slot-change request cannot be submitted.');
+      }
       [request] = await SlotChangeRequest.create([data], { session });
       await notify(E.NOTIFICATION_TYPES.SLOT_CHANGE_SUBMITTED, {
         studentId: req.user._id, entity: { kind: 'SlotChangeRequest', id: request._id },

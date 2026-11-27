@@ -18,6 +18,7 @@ import { formatReviewDate, reviewBackLink } from '../utils/slotChangeReview';
 import errorMessage from '../utils/errorMessage';
 import { secondaryButtonClass } from '../components/ui/oxford';
 import { ROLES } from '../constants/roles';
+import useAutoRefresh from '../hooks/useAutoRefresh';
 
 const emptyResult = (id = null) => ({ id, request: null, error: '', unavailable: false });
 
@@ -49,6 +50,9 @@ export default function SlotChangeReviewDetailsPage() {
   }, [id, revision]);
 
   const reload = () => setRevision((value) => value + 1);
+  // Seats and the request's status can change while the page is open (another reviewer, the student withdrawing),
+  // so it refreshes on its own instead of a Refresh button. The decision panel keeps the chosen slot and note.
+  useAutoRefresh(reload);
   const backTo = reviewBackLink(location.state?.listSearch);
   const request = result.id === id ? result.request : null;
   const error = result.id === id ? result.error : '';
@@ -103,7 +107,7 @@ export default function SlotChangeReviewDetailsPage() {
         />
       ) : (
         <>
-          <RecordSheet>
+          <RecordSheet alignTop>
             {requestRows}
             <RecordRow label="Decision">
               {saved && <DecisionSaved message={saved} type="slot-changes" currentId={request.id} listPath={backTo} />}

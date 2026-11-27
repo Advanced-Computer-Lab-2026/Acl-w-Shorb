@@ -5,21 +5,22 @@ import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import PageShell from '../../components/PageShell';
 import DateField from '../../components/ui/DateField';
-import { textLinkClass } from '../../components/ui/oxford';
 import { FilterBar, Pager, RequestTable, ResultLine, StatusFilter } from '../../components/requests/RequestList';
 import { graduationPlanApi } from '../../api/graduationPlanApi';
 import usePlanReviewList from '../../hooks/usePlanReviewList';
+import useAutoRefresh from '../../hooks/useAutoRefresh';
 import { PLAN_STATUS_LABELS, termLabel } from '../../constants/graduationPlans';
 import { PLAN_STATUS_OPTIONS } from '../../constants/requestLists';
 import { formatCairoDateTime, hoursLabel } from '../../utils/advising';
 import { statusFromParams, chipDate, emptyText } from '../../utils/requestStatus';
 import errorMessage from '../../utils/errorMessage';
 
-const DEFAULT_STATUS = 'submitted';
+const DEFAULT_STATUS = 'all'; // opens on All: a decided plan stays in the list with its new status
 
 export default function GraduationPlansReviewPage() {
   const location = useLocation();
   const list = usePlanReviewList({ defaultStatus: DEFAULT_STATUS });
+  useAutoRefresh(list.refresh); // no Refresh button: new submissions (R120 notification) show up on their own
   const [flash] = useState(() => location.state?.flash || '');
   const [advisors, setAdvisors] = useState({ options: [], error: '' });
   const [advisorAttempt, setAdvisorAttempt] = useState(0);
@@ -60,10 +61,10 @@ export default function GraduationPlansReviewPage() {
       title="Graduation plans"
       description="Plans Advisors submitted for students who can graduate within a year."
       backTo={null}
-      actions={<button type="button" onClick={list.refresh} disabled={list.loading} className={textLinkClass}>Refresh</button>}
     >
       {flash && <p role="status" className="font-semibold text-emerald-800">{flash}</p>}
       <FilterBar
+        stretch
         status={<StatusFilter label="Plan status" options={PLAN_STATUS_OPTIONS} value={status} onChange={(value) => list.update('status', value)} />}
         search={{ value: list.search, onChange: list.setSearch, placeholder: 'Student ID, Advisor name or email' }}
         advisor={{
@@ -93,6 +94,7 @@ export default function GraduationPlansReviewPage() {
             error={list.error}
             onRetry={list.refresh}
             requestHeading="Plan"
+            widths={['w-[22%]', 'w-[30%]', 'w-[18%]', 'w-[17%]', 'w-[13%]']}
             empty={emptyText(PLAN_STATUS_OPTIONS, status, filtered, 'graduation plans')}
           />
         )}

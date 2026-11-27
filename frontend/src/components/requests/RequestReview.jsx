@@ -4,6 +4,7 @@
 //                Courses, Effect, Decision) and its content on the right, with thin rules between rows.
 //                The Decision row is always last, so the sheet reads in the order a decision is made.
 //   History      collapsed, under the sheet
+import { createContext, useContext } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Check, ChevronRight, X } from 'lucide-react';
 import { StatusText } from './RequestList';
@@ -45,14 +46,25 @@ export function ReviewHeader({ backTo, backLabel = 'Back to requests', backState
   );
 }
 
-export function RecordSheet({ children }) {
-  return <div className="divide-y divide-rule border border-rule bg-white">{children}</div>;
+// alignTop: every row's label sits at the top of the row (request pages, whose rows hold tables and long text).
+const RecordAlignContext = createContext(false);
+
+export function RecordSheet({ alignTop = false, children }) {
+  return (
+    <RecordAlignContext.Provider value={alignTop}>
+      <div className="divide-y divide-rule border border-rule bg-white">{children}</div>
+    </RecordAlignContext.Provider>
+  );
 }
 
 // One row of the sheet: the label column names the part, the content sits to its right (stacked on phones).
-export function RecordRow({ label, children }) {
+// alignTop (or a RecordSheet with alignTop): the label sits at the top, level with the row's first line, instead of
+// floating in the middle of a tall row (a table or a timetable).
+export function RecordRow({ label, alignTop, children }) {
+  const sheetAlignTop = useContext(RecordAlignContext);
+  const top = alignTop ?? sheetAlignTop;
   return (
-    <section aria-label={label} className="grid gap-x-8 gap-y-3 px-5 py-5 sm:px-6 md:grid-cols-[9rem_minmax(0,1fr)] md:items-center">
+    <section aria-label={label} className={`grid gap-x-8 gap-y-3 px-5 py-5 sm:px-6 md:grid-cols-[9rem_minmax(0,1fr)] ${top ? 'md:items-start md:[&>h2]:pt-1' : 'md:items-center'}`}>
       <h2 className="text-[13px] font-semibold uppercase tracking-[0.08em] text-muted">{label}</h2>
       <div className="min-w-0 space-y-4">{children}</div>
     </section>

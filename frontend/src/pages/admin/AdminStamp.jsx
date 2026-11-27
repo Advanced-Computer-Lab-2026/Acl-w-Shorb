@@ -27,7 +27,7 @@ function poseAt(t) {
   return Object.fromEntries(Object.keys(a).map(key => [key, a[key] + (b[key] - a[key]) * eased]));
 }
 
-export default function AdminStamp({ title = 'Adminstrator', inline = false }) {
+export default function AdminStamp({ title = 'Administrator', inline = false }) {
   const { user } = useAuth();
   const paper = useRef(null);
   const pivot = useRef(null);
@@ -106,6 +106,8 @@ export default function AdminStamp({ title = 'Adminstrator', inline = false }) {
   return (
     <section className={inline ? 'admin-stamp admin-stamp-inline' : 'admin-stamp'} aria-label="Staff identity">
       <div ref={paper} className="admin-stamp-paper" aria-live="polite">
+        {/* A quiet call to action on the blank paper until the stamp prints the name (dashboards only). */}
+        {!inline && impression === 0 && <p className="admin-stamp-hint">Press the stamp to sign</p>}
         <div key={impression} className="admin-stamp-ink" data-printed={impression > 0}>
           {inline ? <strong className="admin-stamp-role">{title}</strong> : <h2>{title}</h2>}
           <div className="admin-stamp-details">

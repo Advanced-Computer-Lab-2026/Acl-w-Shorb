@@ -15,6 +15,7 @@ import { DECISION_STATUS_OPTIONS } from '../constants/requestLists';
 import { getSlotChangeCourseOptions } from '../api/slotChangeApi';
 import { userApi } from '../api/userApi';
 import useSlotChangeReview from '../hooks/useSlotChangeReview';
+import useAutoRefresh from '../hooks/useAutoRefresh';
 import { formatReviewDate } from '../utils/slotChangeReview';
 import { ALL_STATUSES, statusFromParams, emptyText } from '../utils/requestStatus';
 import errorMessage from '../utils/errorMessage';
@@ -23,8 +24,9 @@ export default function SlotChangeReviewPage() {
   const { user } = useAuth();
   const location = useLocation();
   const coordinator = user.role === ROLES.COORDINATOR;
-  const defaultStatus = coordinator ? 'pending' : ALL_STATUSES;
+  const defaultStatus = ALL_STATUSES; // every list opens on All: a decided request stays in view with its new status
   const list = useSlotChangeReview({ defaultStatus });
+  useAutoRefresh(list.refresh); // no Refresh button: new and withdrawn requests show up on their own
   const [options, setOptions] = useState({ courses: [], advisors: [], error: '' });
   const [revision, setRevision] = useState(0);
 
@@ -61,6 +63,7 @@ export default function SlotChangeReviewPage() {
       backTo={null}
     >
       <FilterBar
+        stretch
         status={<StatusFilter label="Request status" options={DECISION_STATUS_OPTIONS} value={statusFromParams(list.params, 'status', defaultStatus)} onChange={(value) => list.update('status', value)} />}
         search={{ label: 'Search', value: list.search, onChange: list.setSearch, maxLength: 200, placeholder: 'ID, name or course' }}
         advisor={coordinator ? {

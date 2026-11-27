@@ -82,7 +82,7 @@ export default function CoordinatorExtraHoursReview({ id }) {
         status={{ value: decision.status, label: decisionText }}
       />
 
-      <RecordSheet>
+      <RecordSheet alignTop>
         <RecordRow label="Request">
           <Facts>
             <Fact label="Requested by">{requestedBy?.fullName || 'Not recorded'}</Fact>

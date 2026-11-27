@@ -43,7 +43,7 @@ export default function ExtraHoursSummary({ request, compact = false, courseHead
       </details>}
     </section>;
   if (asSheet) {
-    return <RecordSheet>
+    return <RecordSheet alignTop>
       <RecordRow label="Courses and cost">{courses}</RecordRow>
       {eligibility && <RecordRow label="Eligibility">{eligibility}</RecordRow>}
     </RecordSheet>;

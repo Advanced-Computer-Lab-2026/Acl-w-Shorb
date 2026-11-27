@@ -1,7 +1,8 @@
 import mongoose from 'mongoose';
 import * as E from '../constants/index.js';
 import Schedule from '../models/Schedule.js';
-import { getCurrentTerm } from '../services/termService.js';
+import { Student } from '../models/User.js';
+import { activeTermFor } from '../services/scheduleService.js';
 import httpError from '../utils/httpError.js';
 
 // Registered courses come from the schedule the student can see (Req 32), not the transcript,
@@ -16,8 +17,13 @@ export async function getCurrentCourses(req, res) {
     throw httpError(403, 'You can only view your own registered courses');
   }
 
-  const term = await getCurrentTerm();
-  const schedule = await Schedule.findOne({ student: studentId, term: term._id, state: { $in: VISIBLE_STATES } })
+  const student = await Student.findById(studentId).select('workflow.term').lean();
+  if (!student) throw httpError(404, 'Student not found');
+
+  // Match My Schedule: an advising student may still be working in their workflow term
+  // while the global current-term transition is being synchronized.
+  const termId = await activeTermFor(student);
+  const schedule = await Schedule.findOne({ student: studentId, term: termId, state: { $in: VISIBLE_STATES } })
     .sort({ processedAt: -1, readyForReviewAt: -1 })
     .populate('items.course', 'name');
 
@@ -27,7 +33,7 @@ export async function getCurrentCourses(req, res) {
     courseCode: item.courseCode,
     courseName: item.course?.name,
     creditHours: item.creditHours,
-    term: term._id,
+    term: termId,
   }));
   const totalCreditHours = courses.reduce((sum, c) => sum + c.creditHours, 0);
 

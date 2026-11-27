@@ -84,7 +84,8 @@ export default function Dialog({
         aria-labelledby={titleId}
         className={`relative flex max-h-[90vh] w-full flex-col bg-white shadow-lg animate-pop-in ${look.panel} ${SIZES[size] || SIZES.lg}`}
       >
-        <div className={`flex items-start justify-between gap-4 ${look.header}`}>
+        {/* Without a description the title is centred on the close button instead of sitting at the top. */}
+        <div className={`flex justify-between gap-4 ${description ? 'items-start' : 'items-center'} ${look.header}`}>
           <div className="min-w-0">
             <h2 id={titleId} className={look.title}>{title}</h2>
             {description && <p className={look.description}>{description}</p>}
@@ -94,7 +95,7 @@ export default function Dialog({
             onClick={close}
             disabled={busy}
             aria-label="Close"
-            className="-mr-2 -mt-1 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-sm text-muted transition-colors hover:bg-canvas hover:text-ink disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-indigo-600"
+            className={`-mr-2 ${description ? '-mt-1' : '-my-1'} inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-sm text-muted transition-colors hover:bg-canvas hover:text-ink disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-indigo-600`}
           >
             <X aria-hidden="true" className="h-5 w-5" />
           </button>

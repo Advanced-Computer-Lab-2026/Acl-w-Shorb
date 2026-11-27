@@ -58,7 +58,7 @@ export default function SlotChangeDecisionPanel({ request, onDecided, leadingRow
 
   return (
     <>
-      <RecordSheet>
+      <RecordSheet alignTop>
         {leadingRows}
         <RecordRow label={`Replacement ${component}`}>
           {state.loading && <p role="status" className="text-muted">Loading slot alternatives…</p>}

@@ -13,10 +13,12 @@ import { extraHoursApi } from '../../api/extraHoursApi';
 import errorMessage from '../../utils/errorMessage';
 import { SETTLEMENT_OPTIONS, dateTime, statusLabel } from '../../constants/extraHours';
 import { STATUS_TEXT } from '../../constants/requestLists';
+import { STUDENT_TYPES } from '../../constants/student';
 import { secondaryButtonClass, textLinkClass } from '../../components/ui/oxford';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
 import { CourseCostTable, Eligibility } from '../../components/extra-hours/ExtraHoursParts';
-import StudentSettlement from '../../components/extra-hours/StudentSettlement';
+import StudentExtraHoursRequest from './StudentExtraHoursRequest';
+import { isExtraHoursSettlement } from './extraHoursView';
 import CoordinatorExtraHoursReview from '../../components/extra-hours/CoordinatorExtraHoursReview';
 import {
   DecisionRecord, Fact, Facts, HistoryDetails, RecordRow, RecordSheet, RecordWideRow, ReviewBody, ReviewFooter, ReviewHeader, ReviewLoading, ReviewUnavailable,
@@ -61,7 +63,8 @@ function RequestDetail({ id }) {
   const [confirmWithdraw, setConfirmWithdraw] = useState(false);
   const withdrawTrigger = useRef(null);
   const request = report.data;
-  const studentCanSettle = user.role === 'student' && request?.decision.status === 'approved';
+  const advisingStudent = user.role === 'student' && user.studentType === STUDENT_TYPES.ADVISING;
+  const canShowRequestDrawer = advisingStudent && !isExtraHoursSettlement(new URLSearchParams(location.search));
   const pending = request?.decision.status === 'pending' && request.settlement.status === 'not_applicable'
     && !request.activatedAt && !request.cancellation?.cancelledAt;
   const canWithdraw = pending && user.role === 'advisor' && canWorkInAdvising(user) && String(request.requestedBy?.user) === String(user._id);
@@ -89,6 +92,7 @@ function RequestDetail({ id }) {
     requestAnimationFrame(() => withdrawTrigger.current?.focus());
   };
 
+  if (!request && canShowRequestDrawer) return <StudentExtraHoursRequest id={id} report={report} backTo={backTo} />;
   if (report.error && !request) return <ReviewUnavailable backTo={backTo} title="Couldn't load the request" message={report.error} onRetry={report.reload} />;
   if (!request) return <><ReviewHeader backTo={backTo} /><ReviewLoading label="Loading request details…" /></>;
 
@@ -106,11 +110,18 @@ function RequestDetail({ id }) {
     .map(({ entry, index }) => ({
       key: index,
       title: statusLabel(entry.to),
+      status: entry.to,
+      previousStatus: entry.from,
+      timestamp: entry.at,
       // Automatic steps (no person, or the move into the payment choice) are the system's.
       by: entry.by?.fullName || ((!entry.by || (entry.from === 'not_applicable' && entry.to === 'awaiting_payment_choice')) ? 'System' : ''),
       at: dateTime(entry.at),
       note: entry.note,
     }));
+
+  if (advisingStudent) {
+    return <StudentExtraHoursRequest id={id} request={shown} report={report} history={history} backTo={backTo} onSettlementChange={setSettlementUpdate} />;
+  }
 
   return (
     <ReviewBody>
@@ -141,17 +152,15 @@ function RequestDetail({ id }) {
       <RecordSheet>
         <RecordWideRow label="Courses"><CourseCostTable request={request} /></RecordWideRow>
         {request.eligibility && <RecordRow label="Eligibility"><Eligibility eligibility={request.eligibility} /></RecordRow>}
-        {/* The student settles here (Req 90-94); everyone else sees how it stands. */}
-        {studentCanSettle
-          ? <RecordRow label="Settlement"><StudentSettlement request={{ id }} onSettlementChange={setSettlementUpdate} /></RecordRow>
-          : settled && (
-            <RecordRow label="Settlement">
-              <Facts>
-                <Fact label="Option">{settlementOption || <span className="text-muted">Not chosen yet</span>}</Fact>
-                <Fact label="Status">{statusLabel(settlement.status)}</Fact>
-              </Facts>
-            </RecordRow>
-          )}
+        {/* Staff see how the settlement stands; advising students settle on their own page (StudentExtraHoursRequest). */}
+        {settled && (
+          <RecordRow label="Settlement">
+            <Facts>
+              <Fact label="Option">{settlementOption || <span className="text-muted">Not chosen yet</span>}</Fact>
+              <Fact label="Status">{statusLabel(settlement.status)}</Fact>
+            </Facts>
+          </RecordRow>
+        )}
         <RecordRow label="Decision">
           {pending
             ? <p className="text-muted">Waiting for the Coordinator’s decision.</p>
