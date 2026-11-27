@@ -8,7 +8,7 @@
 // A normal student's schedule (seen by the Administrator or Coordinator) has neither editing nor requests.
 import { useEffect, useState } from 'react';
 import { useOutletContext, useSearchParams } from 'react-router-dom';
-import { Check, CheckCircle2, Eye, Loader2, Pencil, RotateCcw, RotateCw } from 'lucide-react';
+import { Check, CheckCircle2, Eye, Loader2, Pencil, RotateCcw } from 'lucide-react';
 import { scheduleApi } from '../api/scheduleApi';
 import ScheduleGrid from '../components/ScheduleGrid';
 import errorMessage, { errorDetails } from '../utils/errorMessage';
@@ -103,7 +103,6 @@ export default function StudentRecordSchedulePage() {
   };
 
   const { loading, schedules, schedule, error } = result;
-  const hasDraft = schedules.some((item) => item.state === 'draft');
   // An Advisor removed from the advising system can still view the schedule, but every change is refused (403).
   const canWork = canWorkInAdvising(user);
   const isAdvisingStaff = student.studentType === 'advising'
@@ -214,7 +213,8 @@ export default function StudentRecordSchedulePage() {
         <div className="flex flex-wrap items-center justify-between gap-4 border-b-2 border-indigo-600 pb-3">
           <p className="font-serif text-2xl font-semibold text-ink">
             Editing {schedule ? (schedule.state === 'draft' ? 'draft' : STATE_LABELS[schedule.state]?.toLowerCase() || 'schedule') : 'a new draft'}
-            {version != null && <span className="ml-3 font-sans text-base font-normal text-muted">Version {version}</span>}
+            {/* The version only matters once there are several (a processed schedule was reopened, Req 82). */}
+            {version != null && schedules.length > 1 && <span className="ml-3 font-sans text-base font-normal text-muted">Version {version}</span>}
           </p>
           <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
             {rulesPass && <ScheduleValidationPanel inline validation={schedule.validation} credit={schedule.credit} />}
@@ -249,9 +249,6 @@ export default function StudentRecordSchedulePage() {
             {schedule?.groupNumber != null && <span className="text-sm text-muted">Group {schedule.groupNumber}</span>}
           </div>
           <div className="flex flex-wrap gap-3">
-            {canBuildAdvisingSchedule && canWork && hasDraft && schedule?.state !== 'draft' && (
-              <Button variant="secondary" icon={RotateCw} disabled={loading || action.loading || student.enrollmentStatus === 'inactive'} onClick={openDraft}>{action.loading ? 'Opening…' : 'Open draft'}</Button>
-            )}
             {canEdit && <Button variant="secondary" icon={Pencil} onClick={() => { setSuccess(''); setEditing(true); }}>Edit schedule</Button>}
             {canMarkReady && (
               <Button icon={Eye} disabled={checked && !rulesPass} title={checked && !rulesPass ? 'Fix the issues below first' : undefined} onClick={() => { setSuccess(''); setReadyDialog({ ...CLOSED_DIALOG, open: true }); }}>

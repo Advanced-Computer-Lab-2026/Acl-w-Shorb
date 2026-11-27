@@ -54,7 +54,7 @@ function StepBar({ current, done, onStep }) {
                 active ? 'text-indigo-700' : 'text-muted hover:text-ink'
               }`}
             >
-              <span className={`inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-bold leading-5 ${done[step.n] ? 'bg-emerald-700 text-white' : active ? 'bg-indigo-600 text-white' : 'bg-rule text-muted'}`}>
+              <span className={`inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-bold leading-5 ${done[step.n] ? 'bg-indigo-600 text-white' : active ? 'bg-indigo-600 text-white' : 'bg-rule text-muted'}`}>
                 {done[step.n] ? <Check aria-hidden="true" className="h-3 w-3" /> : step.n}
               </span>
               {step.label}
@@ -413,7 +413,7 @@ export default function AdvisingDraftTools({
                           </span>
                           <SlotSummary item={item} />
                           {complete
-                            ? <Check aria-label="All slots assigned" className="h-4 w-4 shrink-0 text-emerald-700" />
+                            ? <Check aria-label="All slots assigned" className="h-4 w-4 shrink-0 text-indigo-600" />
                             : <span className="w-4 shrink-0" aria-hidden="true" />}
                         </button>
                         {isOpen && (

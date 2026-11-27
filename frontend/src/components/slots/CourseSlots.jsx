@@ -86,7 +86,7 @@ export default function CourseSlots({ scheduleId, item, onChanged }) {
               // Set: one line with the chosen slot; Remove brings the choices back.
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-sm bg-indigo-50 px-4 py-3">
                 <h4 className="w-20 shrink-0 font-semibold text-ink">{name}</h4>
-                <Check aria-label="Assigned" className="h-4 w-4 shrink-0 text-emerald-700" />
+                <Check aria-label="Assigned" className="h-4 w-4 shrink-0 text-indigo-600" />
                 <span className="font-semibold text-ink">{slotName(component.assigned)}</span>
                 <span className="min-w-0 text-ink">
                   {[

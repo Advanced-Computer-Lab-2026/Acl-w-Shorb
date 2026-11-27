@@ -234,8 +234,8 @@ function Editor({ planId, studentId }) {
           found = await graduationPlanApi.get(planId);
           sid = found.student;
         } else {
-          // A student has one open plan at a time: open it instead of starting a second one.
-          const open = (await graduationPlanApi.list({ studentId })).find((p) => ['draft', 'submitted'].includes(p.status));
+          // One plan per student: open their draft, submitted or accepted plan instead of starting another one.
+          const open = (await graduationPlanApi.list({ studentId })).find((p) => ['draft', 'submitted', 'accepted'].includes(p.status));
           if (open) { navigate(`/advisor/graduation-plans/${open._id}`, { replace: true }); return; }
         }
         const planning = await graduationPlanApi.planning(sid);

@@ -32,7 +32,7 @@ export default function StudentScheduleDialog({ studentId, studentName, onClose 
 
   const { loading, schedule, version, error } = state;
   const description = version
-    ? [`Version ${version.revision ?? 1}`, STATE_LABELS[version.state] || version.state?.replace(/_/g, ' ')].filter(Boolean).join(' · ')
+    ? [(version.revision ?? 1) > 1 && `Version ${version.revision}`, STATE_LABELS[version.state] || version.state?.replace(/_/g, ' ')].filter(Boolean).join(' · ')
     : undefined;
 
   return (
