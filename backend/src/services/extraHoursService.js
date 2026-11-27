@@ -36,7 +36,11 @@ async function eligibleCourses(context, session) {
     status: E.PUBLICATION_STATUS.PUBLISHED,
     eligibleGroups: { $elemMatch: { major: { $in: [context.student.major, 'ALL'] }, semester: context.student.currentSemester } },
   }).select('course').session(session).lean();
-  return Course.find({ _id: { $in: offerings.map((o) => o.course) }, isArchived: { $ne: true }, 'placements.major': { $in: [context.student.major, 'ALL'] } })
+  // Req 60: the bachelor project is never requested as extra hours (it is added on the student's Bachelor project tab).
+  return Course.find({
+    _id: { $in: offerings.map((o) => o.course) }, isArchived: { $ne: true }, isBachelorProject: { $ne: true },
+    'placements.major': { $in: [context.student.major, 'ALL'] },
+  })
     .sort({ code: 1 }).session(session).lean();
 }
 /**

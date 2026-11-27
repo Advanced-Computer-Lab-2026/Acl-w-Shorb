@@ -164,17 +164,19 @@ function RequestForm({ studentId, onChangeStudent }) {
       </RecordSheet>
 
       {error && <p role="alert" className="font-semibold text-maroon">{error}</p>}
-      <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
-        <p className="text-muted">Approval alone will not activate these courses.</p>
-        <div className="flex flex-wrap justify-end gap-3">
-          <button type="button" className={secondaryButtonClass} disabled={!selected.length || Boolean(busy)} onClick={() => perform('preview')}>
-            {busy === 'preview' ? spinner('Checking…') : 'Check eligibility and cost'}
-          </button>
-          <button type="submit" className={primaryButtonClass} disabled={!quote?.eligibility.passed || Boolean(busy)}>
-            {busy === 'submit' ? spinner('Submitting…') : 'Submit request'}
-          </button>
+      {courses.length > 0 && (
+        <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+          <p className="text-muted">Approval alone will not activate these courses.</p>
+          <div className="flex flex-wrap justify-end gap-3">
+            <button type="button" className={secondaryButtonClass} disabled={!selected.length || Boolean(busy)} onClick={() => perform('preview')}>
+              {busy === 'preview' ? spinner('Checking…') : 'Check eligibility and cost'}
+            </button>
+            <button type="submit" className={primaryButtonClass} disabled={!quote?.eligibility.passed || Boolean(busy)}>
+              {busy === 'submit' ? spinner('Submitting…') : 'Submit request'}
+            </button>
+          </div>
         </div>
-      </div>
+      )}
     </form>
   );
 }
