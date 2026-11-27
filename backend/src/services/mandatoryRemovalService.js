@@ -503,7 +503,7 @@ async function removeFromUnprocessedSchedules(request, by, at, session) {
       await notify(E.NOTIFICATION_TYPES.SLOT_CHANGE_DECIDED, {
         studentId: slotChange.student, entity: { kind: 'SlotChangeRequest', id: slotChange._id },
         title: `Slot change rejected: ${slotChange.courseCode}`,
-        message: `Your slot-change request for ${slotChange.courseCode} was rejected automatically. ${SLOT_CHANGE_CLOSED_NOTE}`,
+        message: `Your slot-change request for ${slotChange.courseCode} was rejected automatically. ${slotChange.courseCode} was removed from your schedule after its mandatory-course removal was approved.`,
       }, { session });
     }
 
