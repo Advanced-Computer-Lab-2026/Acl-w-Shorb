@@ -99,7 +99,7 @@ export default function AdvisorManagementPage() {
     body = <p role="status" className="text-muted">Loading advisors…</p>;
   } else if (!members.length) {
     body = (
-      <div className="data-card max-w-3xl space-y-1">
+      <div className="data-card space-y-1">
         <p className="font-semibold text-ink">No advisors in the advising system yet.</p>
         <p className="flex flex-wrap items-center gap-x-3 text-muted">
           Add staff with an Advisor account so advising students can be assigned to them.

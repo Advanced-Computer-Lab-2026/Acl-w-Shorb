@@ -49,9 +49,10 @@ export function RecordSheet({ children }) {
 }
 
 // One row of the sheet: the label column names the part, the content sits to its right (stacked on phones).
-export function RecordRow({ label, children }) {
+// alignTop: for tall rows (a table or a timetable), the label sits at the top instead of floating mid-row.
+export function RecordRow({ label, alignTop = false, children }) {
   return (
-    <section aria-label={label} className="grid gap-x-8 gap-y-3 px-5 py-5 sm:px-6 md:grid-cols-[9rem_minmax(0,1fr)] md:items-center">
+    <section aria-label={label} className={`grid gap-x-8 gap-y-3 px-5 py-5 sm:px-6 md:grid-cols-[9rem_minmax(0,1fr)] ${alignTop ? 'md:items-start md:[&>h2]:pt-3' : 'md:items-center'}`}>
       <h2 className="text-[13px] font-semibold uppercase tracking-[0.08em] text-muted">{label}</h2>
       <div className="min-w-0 space-y-4">{children}</div>
     </section>

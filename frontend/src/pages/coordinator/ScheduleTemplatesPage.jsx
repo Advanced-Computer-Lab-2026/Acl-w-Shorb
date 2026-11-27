@@ -13,10 +13,9 @@ import { StatusFilter } from '../../components/requests/RequestList';
 import { primaryButtonClass, textLinkClass } from '../../components/ui/oxford';
 import TemplatesTable from '../../components/templates/TemplatesTable';
 import useScheduleTemplates from '../../hooks/useScheduleTemplates';
-import { TEMPLATE_MAJORS, TEMPLATE_SEMESTERS } from '../../constants/templates';
+import { TEMPLATE_MAJORS, semestersForSeason } from '../../constants/templates';
 import '../../components/ui/DataCard.css';
 
-const SEMESTER_OPTIONS = TEMPLATE_SEMESTERS.map((s) => ({ value: String(s), label: `Semester ${s}` }));
 const termOptionLabel = (t) => `${t.name}${t.isCurrent ? ' (current)' : ''}${new Date(t.termEnd) < new Date() ? ' (ended)' : ''}`;
 
 export default function ScheduleTemplatesPage() {
@@ -84,7 +83,7 @@ export default function ScheduleTemplatesPage() {
         <button type="button" onClick={list.clearFilters} className={textLinkClass}>Clear filters</button>
       </p>
     ) : (
-      <div className="data-card max-w-3xl space-y-1">
+      <div className="data-card space-y-1">
         <p className="font-semibold text-ink">No schedule templates in {selectedTerm?.name} yet.</p>
         <p className="text-muted">
           {termEnded
@@ -110,7 +109,7 @@ export default function ScheduleTemplatesPage() {
           options={terms.map((t) => ({ value: t._id, label: termOptionLabel(t) }))}
         />
         <SelectField appearance="filter" label="Major" value={filters.major} onChange={(v) => list.setFilter('major', v)} options={TEMPLATE_MAJORS} placeholder="Any major" />
-        <SelectField appearance="filter" label="Semester" value={filters.semester} onChange={(v) => list.setFilter('semester', v)} options={SEMESTER_OPTIONS} placeholder="Any semester" />
+        <SelectField appearance="filter" label="Semester" value={filters.semester} onChange={(v) => list.setFilter('semester', v)} options={semestersForSeason(selectedTerm?.season).map((s) => ({ value: String(s), label: `Semester ${s}` }))} placeholder="Any semester" />
       </FilterBar>
 
       {termEnded && <p className="text-muted">{selectedTerm.name} has ended, so its templates are read-only.</p>}
