@@ -43,7 +43,7 @@ export const NAV_LINKS = Object.freeze({
     { to: '/student/slot-changes/new', label: 'Slot-change Requests', icon: ArrowLeftRight, group: 'Advising', end: true, studentType: STUDENT_TYPES.ADVISING },
     { to: '/student/schedule/swap', label: 'Schedule Swap', icon: ArrowLeftRight, group: 'Scheduling', end: true, studentType: STUDENT_TYPES.NORMAL },
     { to: '/student/swaps', label: 'Swap Requests', icon: Inbox, group: 'Scheduling', end: true, studentType: STUDENT_TYPES.NORMAL },
-    { to: '/student/academic-history', label: 'Academic History', icon: History, group: 'Records', end: true },
+    { to: '/student/academic-history', label: 'Academic History', icon: History, group: 'Records', end: true, studentType: STUDENT_TYPES.ADVISING },
     { to: '/student/transaction-history', label: 'Transaction History', icon: WalletCards, group: 'Records', end: true, studentType: STUDENT_TYPES.ADVISING },
     { to: '/extra-hours', label: 'Extra-hours Requests', icon: ReceiptText, group: 'Requests and plans', end: false, studentType: STUDENT_TYPES.ADVISING },
     { to: '/student/exit-exams', label: 'Exit Exam Requests', icon: FileText, group: 'Requests and plans', end: true, studentType: STUDENT_TYPES.ADVISING },

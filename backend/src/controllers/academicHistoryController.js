@@ -1,11 +1,15 @@
 import { getStudentAcademicHistory } from '../services/courseHistoryService.js';
 import mongoose from 'mongoose';
+import * as E from '../constants/index.js';
 import { Student } from '../models/User.js';
 import httpError from '../utils/httpError.js';
 import { assertStudentHistoryAccess } from '../services/studentAccess.js';
 
 // GET /api/users/me/academic-history. Identity always comes from the auth cookie.
 export async function getMyAcademicHistory(req, res) {
+  if (req.user.studentType !== E.STUDENT_TYPES.ADVISING) {
+    throw httpError(403, 'Academic history is available to advising students only.');
+  }
   res.json(await getStudentAcademicHistory(req.user._id));
 }
 

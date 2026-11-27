@@ -36,7 +36,7 @@ test('Sprint 2 package 17 extra-hours HTTP and persistence', { skip: process.env
     { role: 'administrator', fullName: 'Administrator', email: 'extra.admin@guc.edu.eg', passwordHash: 'test-only' },
   ]);
   const year = Math.max(2026, new Date().getUTCFullYear());
-  const term = await AcademicTerm.create({ academicYear: `${year}/${year + 1}`, season: 'winter', termStart: `${year}-08-25`, termEnd: `${year + 1}-02-01`, teachingStart: `${year}-09-01`, teachingEnd: `${year + 1}-01-15`, advisingDeadline: `${year}-09-10`, swapDeadline: `${year}-09-10`, isCurrent: true });
+  const term = await AcademicTerm.create({ academicYear: `${year}/${year + 1}`, season: 'winter', termStart: `${year}-08-25`, termEnd: `${year + 1}-02-01`, teachingStart: `${year}-09-01`, teachingEnd: `${year + 1}-01-15`, advisingDeadline: `${year}-09-10`, swapDeadline: `${year}-09-10`, installment: { label: `Winter ${year}/${year + 1} next installment`, dueDate: `${year + 1}-02-15` }, isCurrent: true });
   const courses = await Course.create([30, 1, 2, 4, 2].map((creditHours, i) => ({ code: `CSEN ${500 + i}`, name: `Extra-hours test course ${i}`, creditHours, courseType: 'core', placements: [{ major: 'CS', semester: 5 }], offeringSeasons: ['winter'] })));
   const offerings = await CourseOffering.create(courses.map((course) => ({ course: course._id, courseCode: course.code, term: term._id, status: 'published', eligibleGroups: [{ major: 'CS', semester: 5 }] })));
   const createStudent = async (number, extra = {}) => {
@@ -144,7 +144,10 @@ test('Sprint 2 package 17 extra-hours HTTP and persistence', { skip: process.env
     const stale = await createStudent(5);
     const created = await api(advisor, 'POST', '', bodyFor(stale.student, [2]));
     assert.equal(created.status, 201);
-    await Schedule.create({ ...stale.schedule.toObject(), _id: new mongoose.Types.ObjectId(), revision: 2 });
+    // The unique index allows only one open advising draft per student and term. Retire the
+    // old draft before inserting its newer replacement so this test reaches the stale-request guard.
+    await Schedule.updateOne({ _id: stale.schedule._id }, { $set: { state: 'ready_for_review' } });
+    await Schedule.create({ ...stale.schedule.toObject(), _id: new mongoose.Types.ObjectId(), revision: 2, state: 'draft' });
     assert.equal((await api(coordinator, 'POST', `/${created.body._id}/decision`, { status: 'approved', note: 'Review' })).status, 409);
     const changed = await createStudent(6);
     const priced = await api(advisor, 'POST', '', bodyFor(changed.student, [2]));

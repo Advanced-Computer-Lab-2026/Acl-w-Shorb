@@ -16,6 +16,7 @@ import { notificationEmailAllowlist, notificationEmailMode } from '../config/not
 import { confirmMyCardPayment, payMyExtraHoursRequest } from '../controllers/extraHoursRequestController.js';
 import { setGatewayClientForTests } from '../services/paymentGatewayService.js';
 import createStripeFake from '../services/stripeFakeTestUtils.js';
+import { mongoDatabaseName } from './mongoUri.js';
 
 const HOUR = 3600000;
 const MARKER = 'fixtures.notificationsUi.v1';
@@ -208,8 +209,7 @@ export async function validateNotificationUiFixtures(data) {
 
 async function assertDatabase() {
   if (process.env.NODE_ENV === 'production') throw new Error('Notification UI fixtures are forbidden in production.');
-  const uri = new URL(process.env.MONGO_URI || '');
-  if (!/^\/usms_notification_ui(?:_[a-z0-9]+)?$/.test(uri.pathname)) throw new Error('MONGO_URI must name a dedicated usms_notification_ui (or usms_notification_ui_suffix) database.');
+  if (!/^usms_notification_ui(?:_[a-z0-9]+)?$/.test(mongoDatabaseName(process.env.MONGO_URI || ''))) throw new Error('MONGO_URI must name a dedicated usms_notification_ui (or usms_notification_ui_suffix) database.');
   await connectDB();
   if (!/^usms_notification_ui(?:_[a-z0-9]+)?$/.test(mongoose.connection.name)) throw new Error('Connected database is not a notification UI test database.');
 }

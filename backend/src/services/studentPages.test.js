@@ -16,10 +16,10 @@ function query(value) {
   return { select() { return this; }, populate() { return this; }, sort() { return this; }, lean: async () => value, exec: async () => value };
 }
 
-async function requestFor(t, role) {
+async function requestFor(t, role, studentType = 'advising') {
   const previousSecret = process.env.JWT_SECRET;
   process.env.JWT_SECRET = 'student-pages-tests-only';
-  const user = { _id: role === 'student' ? studentId : staffId, role, isActive: true, tokenVersion: 0 };
+  const user = { _id: role === 'student' ? studentId : staffId, role, ...(role === 'student' ? { studentType } : {}), isActive: true, tokenVersion: 0 };
   t.mock.method(User, 'findById', () => ({ select: async () => user }));
   let cookie;
   setAuthCookie({ cookie: (name, value) => { cookie = `${name}=${value}`; } }, user);
@@ -42,6 +42,11 @@ test('directory rejects anonymous and student callers', async (t) => {
   assert.equal((await request('/students')).status, 403);
   assert.equal((await request(`/students/${studentId}`)).status, 403);
   assert.equal((await request(`/students/${studentId}/academic-history`)).status, 403);
+});
+
+test('normal students cannot use the advising-only academic-history endpoint', async (t) => {
+  const request = await requestFor(t, 'student', 'normal');
+  assert.equal((await request('/users/me/academic-history')).status, 403);
 });
 
 test('advisor directory cannot be widened to normal students using query parameters', async (t) => {
@@ -133,11 +138,38 @@ test('student schedule-version requests still apply visibility and ownership che
   t.mock.method(Schedule, 'findOne', (filter) => {
     assert.equal(filter.student, studentId);
     assert.equal(filter._id, scheduleId);
-    assert.deepEqual(filter.state, { $in: ['processed', 'ready_for_review'] });
+    assert.deepEqual(filter.kind, 'advising');
+    assert.deepEqual(filter.state, { $in: ['ready_for_review', 'processed'] });
     return query(null);
   });
   assert.equal((await request(`/schedule/${studentId}?scheduleId=${scheduleId}`)).status, 404);
   assert.equal((await request(`/schedule/${staffId}?scheduleId=${scheduleId}`)).status, 403);
+});
+
+test('normal students cannot read a review-ready schedule, even by direct API request', async (t) => {
+  const request = await requestFor(t, 'student', 'normal');
+  t.mock.method(Student, 'findById', () => query({ ...student, studentType: 'normal' }));
+  let captured;
+  t.mock.method(Schedule, 'findOne', (filter) => { captured = filter; return query(null); });
+
+  assert.equal((await request(`/schedule/${studentId}`)).status, 404);
+  assert.deepEqual(captured, {
+    student: studentId, term: termId, kind: 'standard', state: { $in: ['processed'] },
+  });
+});
+
+test('registered courses use the same subtype-specific schedule visibility', async (t) => {
+  const request = await requestFor(t, 'student', 'normal');
+  t.mock.method(Student, 'findById', () => query({ ...student, studentType: 'normal' }));
+  let captured;
+  t.mock.method(Schedule, 'findOne', (filter) => { captured = filter; return query(null); });
+
+  const response = await request(`/academicRecord/${studentId}/courses/current`);
+  assert.equal(response.status, 200);
+  assert.deepEqual(captured, {
+    student: studentId, term: termId, kind: 'standard', state: { $in: ['processed'] },
+  });
+  assert.deepEqual(response.body, { courses: [], totalCreditHours: 0 });
 });
 
 for (const role of ['advisor', 'coordinator']) {
