@@ -129,7 +129,7 @@ function weeklyScheduleView(schedule) {
       .map((item) => ({
         courseCode: item.courseCode,
         courseName: item.course?.name ?? null,
-        creditHours: item.creditHours,
+        creditHours: item.creditHours ?? item.course?.creditHours,
         sections: {
           lecture: sectionView(item.sections?.lecture),
           tutorial: sectionView(item.sections?.tutorial),
@@ -366,15 +366,38 @@ export async function listMyRequests(viewerId, status = null) {
 
   const filter = { $or: [{ requester: viewerId }, { completedBy: viewerId }] };
   if (status) filter.status = status;
+  const includeTimetables = status === E.SWAP_STATUS.OPEN;
+  const destinations = includeTimetables ? {
+    path: 'desiredGroups',
+    select: `${GROUP_VIEW} entries status`,
+    populate: [
+      { path: 'entries.course', select: 'name creditHours' },
+      { path: 'entries.sections.lecture entries.sections.tutorial entries.sections.lab', select: 'type groupNumber label meetings' },
+    ],
+  } : { path: 'desiredGroups', select: GROUP_VIEW };
 
   const requests = await SwapRequest.find(filter)
     .select('requester status currentGroup currentTutorial desiredGroups desiredTutorials completedWithGroup completedWithTutorial expiresAt createdAt completedAt')
     .populate({ path: 'currentGroup', select: GROUP_VIEW })
-    .populate({ path: 'desiredGroups', select: GROUP_VIEW })
+    .populate(destinations)
     .populate({ path: 'completedWithGroup', select: GROUP_VIEW })
     .sort({ createdAt: -1 });
 
-  return requests.map((r) => myRequestSummary(r, viewerId));
+  return requests.map((request) => {
+    const summary = myRequestSummary(request, viewerId);
+    if (!includeTimetables) return summary;
+
+    return {
+      ...summary,
+      desiredGroups: request.desiredGroups.flatMap((group, index) => {
+        const destination = groupView(group, request.desiredTutorials?.[index]);
+        if (!destination) return [];
+        const items = group.status === E.PUBLICATION_STATUS.PUBLISHED
+          ? group.entries.filter((entry) => (entry.tutorialNumber ?? null) === destination.tutorialNumber) : [];
+        return [{ ...destination, schedule: weeklyScheduleView({ items }) }];
+      }),
+    };
+  });
 }
 
 /**

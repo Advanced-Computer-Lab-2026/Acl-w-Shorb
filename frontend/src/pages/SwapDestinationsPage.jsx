@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CalendarDays, ChevronRight } from 'lucide-react';
+import { CalendarDays, ChevronRight, Send } from 'lucide-react';
 import { swapApi } from '../api/swapApi';
 import ScheduleGrid from '../components/ScheduleGrid';
 import Alert from '../components/ui/Alert';
@@ -26,8 +26,11 @@ function ScheduleOption({ schedule, active, onPreview }) {
   return (
     <div className="swap-option" data-active={active}>
       <button type="button" className="swap-option-preview" aria-pressed={active} aria-controls="swap-preview" onClick={onPreview}>
-        <strong>{name}</strong>
-        {schedule.openRequestIds?.length > 0 && <span className="swap-request-label">Swap Requested</span>}
+        <span className="swap-option-copy">
+          <strong>{name}</strong>
+          {schedule.openRequestIds?.length > 0 && <span className="swap-request-label"><Send size={13} aria-hidden="true" />Swap requested</span>}
+        </span>
+        <ChevronRight size={16} aria-hidden="true" className="shrink-0" />
       </button>
     </div>
   );
@@ -119,6 +122,7 @@ export default function SwapDestinationsPage() {
 
   return (
     <div className="swap-page">
+      <div className="swap-page-card">
       <header className="swap-page-header">
         <div>
           <h1>Schedule swap</h1>
@@ -205,6 +209,7 @@ export default function SwapDestinationsPage() {
           {!isKnown && <p className="swap-closed" role="status">Swap requests are currently unavailable.</p>}
         </>
       )}
+      </div>
 
       <Dialog
         open={Boolean(confirmation)}

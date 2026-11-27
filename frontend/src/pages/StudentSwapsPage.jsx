@@ -1,55 +1,267 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { ArrowLeftRight, CheckCircle2, Clock3, Loader2, RefreshCw, ShieldCheck, XCircle } from 'lucide-react';
-import PageShell from '../components/PageShell';
-import ConfirmDialog from '../components/ConfirmDialog';
-import WeeklySchedule from '../components/WeeklySchedule';
-import { entityId, groupLabel } from '../utils/schedule';
+import { ArrowLeftRight, ChevronDown } from 'lucide-react';
+import ScheduleGrid from '../components/ScheduleGrid';
+import Alert from '../components/ui/Alert';
+import Button from '../components/ui/Button';
+import ConfirmDialog from '../components/ui/ConfirmDialog';
 import { swapApi } from '../api/swapApi';
 import errorMessage from '../utils/errorMessage';
-import { SWAP_STATUS_LABELS } from '../constants/student';
+import { entityId, groupLabel, itemSections, scheduleItems } from '../utils/schedule';
+import { minuteToTime } from '../utils/schedulingPreferences';
+import './StudentSwapsPage.css';
 
 const asRequests = (data) => Array.isArray(data) ? data : (Array.isArray(data?.requests) ? data.requests : []);
-function formatDate(value) { if (!value) return 'Not available'; const date = new Date(value); return Number.isNaN(date.getTime()) ? 'Not available' : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(date); }
+const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
-function StatusBadge({ status }) {
-  const tones = { open: 'border-blue-200 bg-blue-50 text-blue-700', completed: 'border-emerald-200 bg-emerald-50 text-emerald-700', withdrawn: 'border-gray-200 bg-gray-100 text-gray-600', expired: 'border-amber-200 bg-amber-50 text-amber-700' };
-  return <span className={`rounded-full border px-3 py-1 text-xs font-semibold ${tones[status] || tones.withdrawn}`}>{SWAP_STATUS_LABELS[status] || status}</span>;
+function formatDate(value) {
+  const date = new Date(value);
+  return value && Number.isFinite(date.getTime()) ? dateFormat.format(date) : 'Not available';
 }
 
 function GroupChips({ groups }) {
-  if (!groups?.length) return <span className="text-sm text-gray-500">None listed</span>;
-  return <div className="flex flex-wrap gap-2">{groups.map((group) => <span key={`${entityId(group) || groupLabel(group)}-${group?.tutorialNumber ?? ''}`} className="rounded-lg bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700">{groupLabel(group)}</span>)}</div>;
+  if (!groups?.length) return <p className="text-sm text-muted">None listed</p>;
+  return (
+    <ul className="flex flex-wrap gap-2">
+      {groups.map((group) => (
+        <li key={`${entityId(group)}:${group.tutorialNumber ?? ''}`} className="rounded-sm bg-indigo-50 px-2.5 py-1 text-sm font-medium text-indigo-700">
+          {groupLabel(group)}
+        </li>
+      ))}
+    </ul>
+  );
 }
 
-function EligibleSwapCard({ request, onComplete, busy }) {
-  return <article className="rounded-2xl border border-gray-200 bg-white shadow-sm"><div className="flex flex-col gap-4 border-b border-gray-100 p-5 sm:flex-row sm:items-start sm:justify-between"><div><div className="flex items-center gap-2 text-sm font-semibold text-emerald-700"><ShieldCheck className="h-4 w-4" />Eligible anonymous request</div><h2 className="mt-2 text-xl font-semibold text-gray-900">Move into {groupLabel(request.currentGroup)}</h2><p className="mt-1 text-sm text-gray-500">The requester selected your current group as an acceptable destination.</p></div><button type="button" onClick={() => onComplete(request)} disabled={busy} className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50">{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowLeftRight className="h-4 w-4" />}Complete swap</button></div><div className="space-y-5 p-5"><div className="grid gap-4 sm:grid-cols-2"><div className="rounded-xl bg-gray-50 p-4"><p className="text-xs font-semibold uppercase tracking-wide text-gray-500">Requester’s current group</p><p className="mt-1 font-semibold text-gray-900">{groupLabel(request.currentGroup)}</p></div><div className="rounded-xl bg-gray-50 p-4"><p className="text-xs font-semibold uppercase tracking-wide text-gray-500">Requester’s desired groups</p><div className="mt-2"><GroupChips groups={request.desiredGroups} /></div></div></div><div><h3 className="mb-3 text-sm font-semibold text-gray-900">Complete schedule you will receive</h3><WeeklySchedule schedule={request.requesterSchedule || request.schedule} /></div><div className="flex items-center gap-2 text-xs text-gray-500"><Clock3 className="h-4 w-4" />Available until {formatDate(request.expiresAt)}</div></div></article>;
+function RequestTimetable({ schedule }) {
+  const events = scheduleItems(schedule).flatMap((item) => itemSections(item).flatMap((section) => (
+    (section.meetings ?? []).map((meeting) => ({
+      courseCode: item.courseCode || item.code || item.course?.code,
+      courseName: item.courseName || item.name || item.course?.name,
+      creditHours: item.creditHours,
+      type: section.type,
+      slotLabel: section.label,
+      day: meeting.day,
+      startTime: meeting.startTime || minuteToTime(meeting.startMinute),
+      endTime: meeting.endTime || minuteToTime(meeting.endMinute),
+      room: meeting.room,
+    }))
+  ))).filter((event) => event.day && event.startTime);
+  return events.length > 0 ? <ScheduleGrid events={events} fitToWidth compact />
+    : <p className="text-sm text-muted">No schedule details are available.</p>;
 }
 
-function MySwapCard({ request, onWithdraw, busy }) {
-  return <article className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm"><div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between"><div><div className="flex items-center gap-3"><h2 className="text-lg font-semibold text-gray-900">{groupLabel(request.currentGroup)}</h2><StatusBadge status={request.status} /></div><p className="mt-2 text-sm text-gray-500">Submitted {formatDate(request.createdAt)}</p></div>{request.status === 'open' ? <button type="button" onClick={() => onWithdraw(request)} disabled={busy} className="inline-flex items-center justify-center gap-2 rounded-xl border border-red-200 px-4 py-2 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50">{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <XCircle className="h-4 w-4" />}Withdraw</button> : null}</div><div className="mt-5 grid gap-4 sm:grid-cols-2"><div><p className="text-xs font-semibold uppercase tracking-wide text-gray-500">Requested destination groups</p><div className="mt-2"><GroupChips groups={request.desiredGroups} /></div></div><div><p className="text-xs font-semibold uppercase tracking-wide text-gray-500">Result</p><p className="mt-2 text-sm font-medium text-gray-900">{request.status !== 'completed' ? 'Not completed' : request.role === 'completer' ? `You moved from ${groupLabel(request.previousGroup)} to ${groupLabel(request.newGroup)}` : 'Another student accepted your request'}</p></div></div></article>;
+function RequestRow({ request, own, onAction, busy }) {
+  const completing = !own;
+  const [expanded, setExpanded] = useState(false);
+  const panelId = useId();
+
+  return (
+    <div className="min-w-0 border-b border-rule last:border-b-0">
+      <button type="button" aria-expanded={expanded} aria-controls={panelId} onClick={() => setExpanded((value) => !value)} className={`flex w-full cursor-pointer flex-wrap items-center gap-x-5 gap-y-2 px-4 py-4 text-left text-ink hover:bg-indigo-50/60 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-600 sm:px-6 ${expanded ? 'bg-indigo-50/60' : ''}`}>
+        <span className="min-w-0 flex-1">
+          <strong className="block font-serif text-xl font-semibold leading-tight text-indigo-600">
+            {groupLabel(own ? request.desiredGroups?.[0] ?? request.currentGroup : request.currentGroup)}
+          </strong>
+          <span className="mt-1 block text-xs text-muted">
+            {own ? `Submitted ${formatDate(request.createdAt)}` : `Available until ${formatDate(request.expiresAt)}`}
+          </span>
+        </span>
+        <ChevronDown aria-hidden="true" className={`size-5 shrink-0 text-indigo-600 motion-safe:transition-transform ${expanded ? 'rotate-180' : ''}`} />
+      </button>
+
+      <div id={panelId} className="swap-request-expansion" data-expanded={expanded} inert={!expanded}>
+      <div className="swap-request-expansion-inner">
+      <div className="min-w-0 space-y-5 border-t border-rule px-4 py-5 sm:px-6">
+        {own ? (
+          request.desiredGroups?.length ? request.desiredGroups.map((group) => (
+            <section key={`${entityId(group)}:${group.tutorialNumber ?? ''}`}>
+              <h2 className="mb-3 text-sm font-semibold text-ink">{groupLabel(group)} timetable</h2>
+              <RequestTimetable schedule={group.schedule} />
+            </section>
+          )) : <RequestTimetable />
+        ) : (
+          <>
+            <div>
+              <h2 className="mb-2 text-sm font-semibold text-ink">Requested destinations</h2>
+              <GroupChips groups={request.desiredGroups} />
+            </div>
+            <section>
+              <h2 className="mb-3 text-sm font-semibold text-ink">Schedule you would receive</h2>
+              <RequestTimetable schedule={request.requesterSchedule || request.schedule} />
+            </section>
+          </>
+        )}
+        <div className="flex justify-end border-t border-rule pt-4">
+          <Button variant={completing ? 'primary' : 'secondary'} disabled={busy} onClick={() => onAction({ kind: completing ? 'complete' : 'withdraw', request })}>
+            {completing ? 'Review swap' : 'Withdraw request'}
+          </Button>
+        </div>
+      </div>
+      </div>
+      </div>
+    </div>
+  );
+}
+
+async function loadRequests() {
+  const [eligible, mine] = await Promise.all([swapApi.listEligibleRequests(), swapApi.listMyRequests('open')]);
+  return { eligible: asRequests(eligible), mine: asRequests(mine).filter((request) => request.status === 'open') };
 }
 
 export default function StudentSwapsPage() {
-  const [params] = useSearchParams();
-  const [tab, setTab] = useState(() => params.get('tab') === 'mine' ? 'mine' : 'eligible');
-  const [eligible, setEligible] = useState([]);
-  const [mine, setMine] = useState([]);
+  const [params, setParams] = useSearchParams();
+  const own = params.get('tab') === 'mine';
+  const [{ eligible, mine }, setRequests] = useState({ eligible: [], mine: [] });
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const [withdrawalNotice, setWithdrawalNotice] = useState(0);
   const [dialog, setDialog] = useState(null);
-  const [busyId, setBusyId] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState('');
+  const tabRefs = useRef([]);
+  const indicatorRef = useRef(null);
+
+  useLayoutEffect(() => {
+    const indicator = indicatorRef.current;
+    const activeButton = tabRefs.current[own ? 1 : 0];
+    if (!indicator || !activeButton) return undefined;
+
+    const positionIndicator = () => {
+      const x = activeButton.offsetLeft;
+      const y = activeButton.offsetTop + activeButton.offsetHeight - indicator.offsetHeight;
+      indicator.style.transform = `translate(${x}px, ${y}px) scaleX(${activeButton.offsetWidth})`;
+    };
+    positionIndicator();
+    const observer = new ResizeObserver(positionIndicator);
+    observer.observe(indicator.parentElement);
+    tabRefs.current.forEach((button) => { if (button) observer.observe(button); });
+    return () => observer.disconnect();
+  }, [own]);
 
   useEffect(() => {
     let ignore = false;
-    Promise.all([swapApi.listEligibleRequests(), swapApi.listMyRequests()]).then(([a, b]) => { if (!ignore) { setEligible(asRequests(a)); setMine(asRequests(b)); } }).catch((err) => { if (!ignore) setError(errorMessage(err, 'Could not load schedule swap requests.')); }).finally(() => { if (!ignore) setLoading(false); });
+    loadRequests().then((requests) => {
+      if (!ignore) setRequests(requests);
+    }).catch((error) => {
+      if (!ignore) setError(errorMessage(error, 'Could not load swap requests.'));
+    }).finally(() => {
+      if (!ignore) setLoading(false);
+    });
     return () => { ignore = true; };
   }, []);
 
-  const reload = async () => { setRefreshing(true); setError(''); try { const [a, b] = await Promise.all([swapApi.listEligibleRequests(), swapApi.listMyRequests()]); setEligible(asRequests(a)); setMine(asRequests(b)); } catch (err) { setError(errorMessage(err, 'Could not refresh schedule swap requests.')); } finally { setRefreshing(false); } };
-  const confirmAction = async () => { if (!dialog?.request) return; const id = entityId(dialog.request); setBusyId(id); setError(''); setSuccess(''); try { if (dialog.kind === 'complete') { await swapApi.completeRequest(id); setSuccess('The whole-schedule swap was completed successfully.'); } else { await swapApi.withdrawRequest(id); setSuccess('Your open swap request was withdrawn.'); } setDialog(null); await reload(); } catch (err) { setError(errorMessage(err, dialog.kind === 'complete' ? 'Could not complete this swap.' : 'Could not withdraw this request.')); setDialog(null); } finally { setBusyId(''); } };
+  useEffect(() => {
+    if (!withdrawalNotice) return undefined;
+    const timer = window.setTimeout(() => setWithdrawalNotice(0), 4000);
+    return () => window.clearTimeout(timer);
+  }, [withdrawalNotice]);
 
-  return <PageShell title="Schedule swaps" description="Review eligible anonymous requests or track the requests you submitted." backTo="/student" backLabel="Back to student home" actions={<button type="button" onClick={reload} disabled={loading || refreshing} className="inline-flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-50"><RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />Refresh</button>}><div className="flex flex-wrap gap-2 rounded-2xl border border-gray-200 bg-white p-2 shadow-sm"><button type="button" onClick={() => setTab('eligible')} className={`rounded-xl px-4 py-2 text-sm font-semibold ${tab === 'eligible' ? 'bg-indigo-600 text-white' : 'text-gray-600 hover:bg-gray-50'}`}>Eligible requests ({eligible.length})</button><button type="button" onClick={() => setTab('mine')} className={`rounded-xl px-4 py-2 text-sm font-semibold ${tab === 'mine' ? 'bg-indigo-600 text-white' : 'text-gray-600 hover:bg-gray-50'}`}>My requests ({mine.length})</button></div>{error ? <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-5 text-sm text-red-700">{error}</div> : null}{success ? <div role="status" className="flex items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 p-5 text-sm font-medium text-emerald-700"><CheckCircle2 className="h-5 w-5" />{success}</div> : null}{loading ? <div className="flex justify-center py-24 text-indigo-600"><Loader2 className="h-8 w-8 animate-spin" /></div> : tab === 'eligible' ? eligible.length ? <div className="space-y-6">{eligible.map((request) => <EligibleSwapCard key={entityId(request)} request={request} busy={busyId === entityId(request)} onComplete={(value) => setDialog({ kind: 'complete', request: value })} />)}</div> : <div className="rounded-2xl border border-dashed border-gray-300 bg-white p-10 text-center"><ArrowLeftRight className="mx-auto h-10 w-10 text-gray-300" /><h2 className="mt-4 text-lg font-semibold text-gray-900">No eligible swaps</h2><p className="mt-2 text-sm text-gray-500">There are no open requests matching your term, group, subjects, and processed schedule.</p></div> : mine.length ? <div className="space-y-4">{mine.map((request) => <MySwapCard key={entityId(request)} request={request} busy={busyId === entityId(request)} onWithdraw={(value) => setDialog({ kind: 'withdraw', request: value })} />)}</div> : <div className="rounded-2xl border border-dashed border-gray-300 bg-white p-10 text-center"><ArrowLeftRight className="mx-auto h-10 w-10 text-gray-300" /><h2 className="mt-4 text-lg font-semibold text-gray-900">No swap requests</h2><p className="mt-2 text-sm text-gray-500">You have not submitted or completed a whole-schedule swap request.</p></div>}<ConfirmDialog open={Boolean(dialog)} title={dialog?.kind === 'complete' ? 'Complete this whole-schedule swap?' : 'Withdraw this swap request?'} description={dialog?.kind === 'complete' ? `You will move into ${groupLabel(dialog?.request?.currentGroup)} and exchange every lecture, tutorial, and lab slot. The server will revalidate eligibility before making any change.` : 'Only an open request can be withdrawn. This action does not change your current schedule.'} confirmLabel={dialog?.kind === 'complete' ? 'Complete swap' : 'Withdraw request'} tone={dialog?.kind === 'withdraw' ? 'red' : 'indigo'} busy={Boolean(busyId)} onCancel={() => { if (!busyId) setDialog(null); }} onConfirm={confirmAction} /></PageShell>;
+  async function reload() {
+    setRefreshing(true);
+    setError('');
+    try {
+      setRequests(await loadRequests());
+    } catch (error) {
+      setError(errorMessage(error, 'Could not refresh swap requests.'));
+    } finally {
+      setRefreshing(false);
+    }
+  }
+
+  async function confirmAction() {
+    if (!dialog) return;
+    const id = entityId(dialog.request);
+    setBusy(true);
+    setActionError('');
+    setSuccess('');
+    try {
+      if (dialog.kind === 'complete') {
+        await swapApi.completeRequest(id);
+        setRequests((previous) => ({ ...previous, eligible: previous.eligible.filter((request) => entityId(request) !== id) }));
+        setSuccess('Swap completed. Your updated schedule is available in My Schedule.');
+      } else {
+        await swapApi.withdrawRequest(id);
+        setRequests((previous) => ({ ...previous, mine: previous.mine.filter((request) => entityId(request) !== id) }));
+        setWithdrawalNotice((previous) => previous + 1);
+      }
+      setDialog(null);
+      await reload();
+    } catch (error) {
+      setActionError(errorMessage(error, 'Could not update the swap request.'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const requests = own ? mine : eligible;
+  const completing = dialog?.kind === 'complete';
+
+  return (
+    <div className="space-y-4">
+      <header className="rounded-sm border border-rule bg-white px-4 pt-5 sm:px-6">
+      <h1 className="font-serif text-4xl font-semibold text-ink">Swap requests</h1>
+      <div className="relative mt-4 flex flex-wrap items-center gap-x-5 border-b border-rule" role="group" aria-label="Request views">
+        {[['Eligible requests', eligible.length, false], ['My requests', mine.length, true]].map(([label, count, myRequests], index) => (
+          <button
+            key={label}
+            ref={(element) => { tabRefs.current[index] = element; }}
+            type="button"
+            aria-pressed={own === myRequests}
+            className="min-h-11 px-3 text-sm font-semibold text-muted hover:text-indigo-600 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-600 aria-pressed:bg-white aria-pressed:text-indigo-600"
+            onClick={() => setParams((previous) => {
+              const next = new URLSearchParams(previous);
+              if (myRequests) next.set('tab', 'mine');
+              else next.delete('tab');
+              return next;
+            })}
+          >
+            {label}{!loading && ` (${count})`}
+          </button>
+        ))}
+        <span className="swap-tab-indicator" ref={indicatorRef} aria-hidden="true" />
+      </div>
+      </header>
+
+      <Alert>{error}</Alert>
+      <Alert variant="success">{success}</Alert>
+      {withdrawalNotice > 0 && (
+        <div key={withdrawalNotice} role="status" className="swap-withdrawal-notice">Swap request withdrawn.</div>
+      )}
+
+      <section key={own ? 'mine' : 'eligible'} aria-label={own ? 'My requests' : 'Eligible requests'} aria-busy={loading} className="min-w-0 rounded-sm border border-rule bg-white">
+        {loading ? <p className="px-6 py-8 text-sm text-muted" role="status">Loading swap requests…</p>
+          : requests.length > 0 ? requests.map((request) => (
+            <RequestRow key={entityId(request)} request={request} own={own} busy={busy || refreshing} onAction={(action) => {
+              setActionError('');
+              setDialog(action);
+            }} />
+          )) : (
+            <div className="grid justify-items-center gap-3 px-5 py-12 text-center">
+              <ArrowLeftRight aria-hidden="true" className="size-6 text-indigo-600" />
+              <h2 className="font-serif text-2xl font-semibold text-indigo-600">
+                {own ? 'No open swap requests' : 'No eligible requests'}
+              </h2>
+            </div>
+          )}
+      </section>
+
+      <ConfirmDialog
+        open={Boolean(dialog)}
+        title={completing ? 'Complete schedule swap?' : 'Withdraw swap request?'}
+        confirmLabel={completing ? 'Complete swap' : 'Withdraw request'}
+        confirmVariant={completing ? 'primary' : 'danger'}
+        loading={busy}
+        error={actionError}
+        onCancel={() => setDialog(null)}
+        onConfirm={confirmAction}
+        compact
+      >
+        {completing
+          ? `You’ll move into ${groupLabel(dialog.request.currentGroup)} and exchange your whole weekly schedule. Any other open requests tied to your current schedule will be revoked.`
+          : 'This closes the request. Your assigned schedule stays the same.'}
+      </ConfirmDialog>
+    </div>
+  );
 }

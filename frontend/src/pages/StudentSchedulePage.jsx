@@ -71,8 +71,10 @@ export default function StudentSchedulePage() {
   return (
     <div className="student-schedule-view">
       <div className="record-view">
-        <h1 className={error ? 'record-title' : 'sr-only'} ref={title} tabIndex={-1}>
-          {error ? 'Couldn’t load your schedule' : 'My schedule'}
+        <h1 className="record-title" ref={title} tabIndex={-1}>
+          {error ? 'Couldn’t load your schedule' : schedule?.groupNumber != null
+            ? `Group ${schedule.groupNumber}${schedule.tutorialNumber != null ? ` · Tutorial ${schedule.tutorialNumber}` : ''}`
+            : 'My schedule'}
         </h1>
 
         {loading ? (
@@ -90,7 +92,7 @@ export default function StudentSchedulePage() {
           </div>
         ) : (
           <section aria-label="Weekly schedule">
-            <div className="record-toolbar mb-3">
+            <div className="record-toolbar mb-3 mt-5">
               {events.length > 0 && (
                 <div className="flex flex-wrap items-center gap-3">
                   <label htmlFor="schedule-filter" className="text-sm font-semibold">Filter</label>
@@ -116,12 +118,6 @@ export default function StudentSchedulePage() {
                 <CalendarSync />
               </div>
             </div>
-            {schedule?.groupNumber != null && (
-              <p className="record-muted mb-3 text-sm">
-                Study group {schedule.groupNumber}
-                {schedule.tutorialNumber != null && ` · Tutorial ${schedule.tutorialNumber} in every course`}
-              </p>
-            )}
             <div ref={scheduleRef}>
               <h2 className="hidden print:mb-4 print:block print:text-2xl print:font-semibold">My weekly schedule</h2>
               {filteredEvents.length === 0 && (
