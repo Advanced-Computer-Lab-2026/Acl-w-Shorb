@@ -106,7 +106,7 @@
 
 .term-calendar-binding {
   position: absolute;
-  z-index: 1;
+  z-index: 3;
   top: -0.5rem;
   inset-inline: 10%;
   display: flex;
@@ -129,16 +129,20 @@
   padding: 0.55rem 0.75rem 0;
 }
 
-.term-calendar-header {
-  display: grid;
-  grid-template-columns: 2.25rem minmax(0, 1fr) 2.25rem;
-  align-items: center;
-  text-align: center;
+.term-calendar-page { position: relative; transform-origin: center top; }
+.term-calendar-copy { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+.term-calendar-header { display: grid; min-height: 2.25rem; place-items: center; padding-inline: 2.25rem; }
+.term-calendar-header h3 { font-size: clamp(1.125rem, 4cqi, 1.55rem); line-height: 1.15; text-align: center; }
+.term-calendar-controls {
+  position: absolute;
+  inset: calc(0.55rem + 1px) calc(0.75rem + 1px) auto;
+  z-index: 2;
+  display: flex;
+  justify-content: space-between;
+  pointer-events: none;
 }
-
-.term-calendar-header h3 { font-size: clamp(1.125rem, 4cqi, 1.55rem); line-height: 1.15; }
-.term-calendar-header button { display: grid; height: 2.25rem; place-items: center; color: var(--record-navy); }
-.term-calendar-header button:hover { background: #f2f6fb; }
+.term-calendar-controls button { display: grid; width: 2.25rem; height: 2.25rem; place-items: center; color: var(--record-navy); pointer-events: auto; }
+.term-calendar-controls button:hover { background: #f2f6fb; }
 
 .term-calendar-swipe {
   touch-action: pan-y pinch-zoom;
@@ -151,19 +155,6 @@
   grid-template-rows: 1.5rem repeat(6, 1.875rem);
   background: #fff;
   transform-origin: center top;
-}
-
-.term-calendar-grid[data-direction='next'] { animation: term-sheet-next 320ms ease-out; }
-.term-calendar-grid[data-direction='back'] { animation: term-sheet-back 320ms ease-out; }
-
-@keyframes term-sheet-next {
-  from { transform: perspective(620px) rotateX(-22deg) rotateY(-9deg); opacity: 0.65; }
-  to { transform: perspective(620px) rotateX(0) rotateY(0); opacity: 1; }
-}
-
-@keyframes term-sheet-back {
-  from { transform: perspective(620px) rotateX(-22deg) rotateY(9deg); opacity: 0.65; }
-  to { transform: perspective(620px) rotateX(0) rotateY(0); opacity: 1; }
 }
 
 .term-calendar-weekday,
@@ -181,25 +172,35 @@
   width: 1.625rem;
   height: 1.625rem;
   place-items: center;
-  border: 1px solid transparent;
+  border: 2px solid transparent;
   border-radius: 50%;
 }
 
-.term-calendar-day[data-kind='deadline'] span { border-color: var(--record-navy); }
-.term-calendar-day[data-kind='milestone'] span::before {
+.term-calendar-day[data-deadline] span { border-color: currentColor; }
+.term-calendar-day[data-milestone] span {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.15em;
+}
+.term-calendar-day[aria-current='date'] span::after {
+  content: '';
   position: absolute;
-  right: 0;
-  top: 0.15rem;
+  top: -0.125rem;
+  right: -0.1875rem;
   width: 0.25rem;
   height: 0.25rem;
   border-radius: 50%;
-  background: currentColor;
-  content: '';
+  background: var(--record-navy);
+  animation: term-today-blink 1s step-end infinite;
 }
-
-.term-calendar-day[aria-current='date'] span { text-decoration: underline; text-underline-offset: 0.22em; font-weight: 600; }
+@keyframes term-today-blink {
+  75% { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .term-calendar-day[aria-current='date'] span::after { animation: none; }
+}
 button.term-calendar-day:hover span { background: var(--record-tint); }
-button.term-calendar-day[aria-pressed='true'] span { background: var(--record-navy); color: #fff; }
+button.term-calendar-day[aria-expanded='true'] span { background: var(--record-navy); color: #fff; }
 
 .term-calendar-key {
   display: flex;
@@ -215,23 +216,43 @@ button.term-calendar-day[aria-pressed='true'] span { background: var(--record-na
 
 .term-calendar-key > span { display: inline-flex; align-items: center; gap: 0.3rem; }
 .term-calendar-key .term-calendar-swipe-hint { display: none; }
-.term-calendar-ring,
-.term-calendar-dot { display: inline-block; border-radius: 50%; }
-.term-calendar-ring { width: 0.65rem; height: 0.65rem; border: 1px solid var(--record-navy); }
-.term-calendar-dot { width: 0.25rem; height: 0.25rem; background: var(--record-navy); }
+.term-calendar-ring, .term-calendar-line {
+  display: inline-block;
+  color: var(--record-navy);
+}
+.term-calendar-ring { width: 0.65rem; height: 0.65rem; border: 2px solid currentColor; border-radius: 50%; }
+.term-calendar-line { width: 0.65rem; border-bottom: 2px solid currentColor; }
 
-.term-calendar-details {
-  margin-top: 0.875rem;
-  min-height: 2.5rem;
-  color: var(--record-muted);
+.term-calendar-return {
+  display: block;
+  min-height: 2.75rem;
+  margin: 0 auto;
+  padding: 0 0.5rem;
+  color: var(--record-navy);
+  font-size: 0.75rem;
+  font-weight: 400;
+}
+.term-calendar-return:not([aria-disabled='true']):hover { text-decoration: underline; }
+.term-calendar-return[aria-disabled='true'] { color: var(--record-muted); cursor: default; }
+
+.term-calendar-popup {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  width: max-content;
+  max-width: min(18rem, calc(100vw - 1rem));
+  max-height: calc(100dvh - 1rem);
+  overflow: auto;
+  padding: 0.7rem 2.2rem 0.7rem 0.875rem;
+  border: 1px solid #bdc7d8;
+  background: white;
+  color: var(--record-ink);
+  box-shadow: 0 3px 12px #12175224;
   font-size: 0.8125rem;
   overflow-wrap: anywhere;
 }
-.term-calendar-details:empty { margin-top: 0; min-height: 0; }
-
-.term-calendar-details h4 { color: var(--record-navy); font-weight: 600; margin-bottom: 0.2rem; }
-.term-calendar-details li { display: flex; justify-content: space-between; gap: 0.5rem; }
-.term-calendar-details li time { white-space: nowrap; }
+.term-calendar-popup h4 { font-weight: 600; color: var(--record-navy); margin-bottom: 0.2rem; }
+.term-calendar-popup button { position: absolute; right: 0.2rem; top: 0.2rem; padding: 0.4rem; }
 
 @container admin-dashboard (max-width: 39rem) {
   .current-term { grid-template-columns: minmax(0, 1fr); }
@@ -248,7 +269,6 @@ button.term-calendar-day[aria-pressed='true'] span { background: var(--record-na
 
 @media (prefers-reduced-motion: reduce) {
   .term-calendar-swipe { transform: none; }
-  .term-calendar-grid[data-direction] { animation: none; }
 }
 
 .admin-offerings-row {

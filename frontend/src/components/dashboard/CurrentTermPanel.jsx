@@ -1,40 +1,32 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowUpRight } from 'lucide-react';
 import { formatDay } from '../../constants/terms';
 import TermCalendar from '../../pages/admin/TermCalendar';
-import { shiftMonth, termDashboardDates } from '../../pages/admin/termDashboardDates';
+import { termDashboardDates } from '../../pages/admin/termDashboardDates';
 
 function CurrentTerm({ term, heading: Heading, advisingOnly, deadlineAside }) {
   const [now, setNow] = useState(() => new Date());
   const { today, start, end, byDay, nextDeadline, advisingDeadline } = termDashboardDates(term, now, { advisingOnly });
-  const [calendar, setCalendar] = useState(() => ({ month: today.slice(0, 7), selectedDay: byDay.has(today) ? today : null }));
-  const detailsRef = useRef(null);
+  const [calendar, setCalendar] = useState(() => ({ month: today.slice(0, 7), selectedDay: null }));
+  const triggerRef = useRef(null);
 
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 30_000);
     return () => clearInterval(timer);
   }, []);
 
-  function openDate(day, jumpToCalendar = false) {
-    const month = day.slice(0, 7);
-    setCalendar((previous) => ({
-      month,
-      selectedDay: day,
-      direction: month < previous.month ? 'back' : 'next',
-    }));
-    if (jumpToCalendar) {
-      const details = detailsRef.current;
-      details?.closest('.term-calendar')?.scrollIntoView({ block: 'nearest' });
-      details?.focus({ preventScroll: true });
-    }
+  function openDate(day, trigger) {
+    triggerRef.current = trigger;
+    setCalendar({ month: day.slice(0, 7), selectedDay: day });
   }
 
-  function changeMonth(offset) {
-    setCalendar(({ month }) => ({
-      month: shiftMonth(month, offset),
-      selectedDay: null,
-      direction: offset < 0 ? 'back' : 'next',
-    }));
+  const closeDate = useCallback((restoreFocus) => {
+    setCalendar(previous => ({ ...previous, selectedDay: null }));
+    if (restoreFocus) triggerRef.current?.focus();
+  }, []);
+
+  function changeMonth(month) {
+    setCalendar({ month, selectedDay: null });
   }
 
   const displayedDeadline = advisingOnly ? advisingDeadline : nextDeadline;
@@ -55,7 +47,7 @@ function CurrentTerm({ term, heading: Heading, advisingOnly, deadlineAside }) {
               <h4>{advisingOnly ? 'Advising window' : 'Next deadline'}</h4>
               {displayedDeadline ? (
                 <>
-                  <button type="button" onClick={() => openDate(displayedDeadline.day, true)}>
+                  <button type="button" aria-haspopup="dialog" onClick={event => openDate(displayedDeadline.day, event.currentTarget)}>
                     {advisingOnly ? (now > displayedDeadline.instant ? 'Closed' : 'Closes') : displayedDeadline.label}
                     <ArrowUpRight size={16} aria-hidden="true" />
                   </button>
@@ -76,7 +68,7 @@ function CurrentTerm({ term, heading: Heading, advisingOnly, deadlineAside }) {
           byDay={byDay}
           onMonthChange={changeMonth}
           onSelect={openDate}
-          detailsRef={detailsRef}
+          onClose={closeDate}
         />
       </section>
     </>
