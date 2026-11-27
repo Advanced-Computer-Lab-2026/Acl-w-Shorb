@@ -22,7 +22,7 @@ export default function SlotChangeReviewPage() {
   const { user } = useAuth();
   const location = useLocation();
   const coordinator = user.role === ROLES.COORDINATOR;
-  const defaultStatus = coordinator ? 'pending' : ALL_STATUSES;
+  const defaultStatus = ALL_STATUSES; // every list opens on All: a decided request stays in view with its new status
   const list = useSlotChangeReview({ defaultStatus });
   useAutoRefresh(list.refresh); // no Refresh button: new and withdrawn requests show up on their own
   const [options, setOptions] = useState({ courses: [], advisors: [], error: '' });
@@ -104,7 +104,7 @@ export default function SlotChangeReviewPage() {
             empty={emptyText(DECISION_STATUS_OPTIONS, statusFromParams(list.params, 'status', defaultStatus), filtered, 'slot-change requests')}
           />
         )}
-        <Pager page={list.page} totalPages={list.totalPages} disabled={list.loading} onPage={(page) => list.update('page', String(page))} pageSize={get('pageSize') || '25'} onPageSize={(value) => list.update('pageSize', value)} />
+        <Pager page={list.page} totalPages={list.totalPages} disabled={list.loading} onPage={(page) => list.update('page', String(page))} />
       </div>
     </PageShell>
   );

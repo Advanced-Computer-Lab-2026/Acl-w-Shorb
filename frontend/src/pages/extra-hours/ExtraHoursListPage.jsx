@@ -19,7 +19,7 @@ export default function ExtraHoursListPage() {
   const coordinator = user.role === 'coordinator';
   const advisor = user.role === 'advisor';
   const student = user.role === 'student';
-  const defaultStatus = coordinator ? 'pending' : ALL_STATUSES;
+  const defaultStatus = ALL_STATUSES; // every list opens on All: a decided request stays in view with its new status
   const [params, setParams] = useSearchParams();
   const report = useExtraHours('list', listQuery(params, 'decision', defaultStatus));
   useAutoRefresh(report.reload); // no Refresh button: new requests and decisions show up on their own
@@ -43,10 +43,13 @@ export default function ExtraHoursListPage() {
       to: `/extra-hours/${request._id}`,
       state: { listSearch: location.search },
       student: { name: request.studentSnapshot?.fullName || 'Student', studentId: request.studentSnapshot?.studentId },
-      request: {
-        title: <span className="tabular-nums">{request.requestedHours} hours · {money(request.totalCost)}</span>,
+      request: [{
+        // Hours and Cost are separate columns; the settlement state sits under the cost it is about.
+        title: <span className="tabular-nums">{request.requestedHours} hours</span>,
+      }, {
+        title: <span className="tabular-nums">{money(request.totalCost)}</span>,
         detail: request.settlement.status !== 'not_applicable' ? `Settlement: ${statusLabel(request.settlement.status)}` : '',
-      },
+      }],
       advisor: request.requestedBy?.fullName,
       submitted: dateTime(request.createdAt),
       status: { value: request.decision.status, label: statusLabel(request.decision.status) === 'Pending review' ? 'Pending' : statusLabel(request.decision.status) },
@@ -93,7 +96,10 @@ export default function ExtraHoursListPage() {
           loading={report.loading}
           error={report.error}
           onRetry={report.reload}
-          requestHeading="Hours and cost"
+          requestHeading={['Hours', 'Cost']}
+          widths={advisor
+            ? ['w-[26%]', 'w-[14%]', 'w-[22%]', 'w-[22%]', 'w-[16%]']
+            : ['w-[22%]', 'w-[11%]', 'w-[17%]', 'w-[19%]', 'w-[18%]', 'w-[13%]']}
           showAdvisor={!advisor}
           count={data?.total ?? 0}
           empty={emptyText(DECISION_STATUS_OPTIONS, status, filtered, 'extra-hours requests')}

@@ -4,10 +4,11 @@
 //   FilterBar     search + Advisor, "More filters" for the rest (dates, settlement), chips for hidden filters
 //   RequestTable  Student · Request · Advisor · Submitted · Status in a white card (the admin list look: count line,
 //                 navy-ruled header band); the whole row opens the request
-//   Pager         Previous / Next with "Page x of y"
+//   Pager         numbered pages (← 1 2 3 … →), REQUEST_PAGE_SIZE requests a page
 import { useState } from 'react';
+export { REQUEST_PAGE_SIZE } from '../../utils/requestStatus';
 import { Link } from 'react-router-dom';
-import { ChevronDown, Loader2, Search, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ChevronDown, Loader2, Search, X } from 'lucide-react';
 import { textLinkClass } from '../ui/oxford';
 import SharedFilterBar from '../ui/FilterBar';
 import { SelectField, TextField } from '../ui/FormFields';
@@ -154,10 +155,38 @@ export function StatusText({ status, label }) {
   );
 }
 
+// A request's decision in the request tables: a dot and the word, like StatusText, in the app's own colours: grey
+// while it waits for a decision, the deep green used for success when approved / accepted, maroon when rejected,
+// and the site's navy when withdrawn. The word carries the meaning.
+const REQUEST_DOT_TONES = {
+  pending: 'bg-gray-400', submitted: 'bg-gray-400',
+  approved: 'bg-emerald-700', accepted: 'bg-emerald-700',
+  rejected: 'bg-maroon',
+  withdrawn: 'bg-indigo-600',
+};
+
+export function RequestStatus({ status, label }) {
+  return (
+    <span className="inline-flex items-center gap-2 whitespace-nowrap text-ink">
+      <span aria-hidden="true" className={`h-2.5 w-2.5 shrink-0 rounded-full ${REQUEST_DOT_TONES[status] || 'bg-gray-400'}`} />
+      {label}
+    </span>
+  );
+}
+
 // rows: [{ id, to, state, student: { name, studentId }, request: { title, detail }, advisor, submitted, status: { value, label }, openLabel }]
 // count (optional): shows "N requests" (noun / plural) as the card's top line, like the admin lists. Pages that still
 // render <ResultLine> above the table get the same joined look from RequestList.css.
-export function RequestTable({ caption, rows, loading, error, onRetry, empty, requestHeading = 'Request', showAdvisor = true, count, noun = 'request', plural = `${noun}s` }) {
+// requestHeading: one heading, or several for several request columns (row.request is then an array of
+// { title, detail }, e.g. Hours and Cost). widths (optional): a Tailwind width class per column, in order, for a
+// type whose content needs other proportions; the default is the same on every type.
+export function RequestTable({ caption, rows, loading, error, onRetry, empty, requestHeading = 'Request', showAdvisor = true, widths, count, noun = 'request', plural = `${noun}s` }) {
+  const requestHeadings = Array.isArray(requestHeading) ? requestHeading : [requestHeading];
+  const defaultWidths = showAdvisor
+    ? ['w-[22%]', 'w-[33%]', 'w-[18%]', 'w-[15%]', 'w-[12%]']
+    : ['w-[26%]', 'w-[42%]', 'w-[18%]', 'w-[14%]'];
+  const w = widths || defaultWidths;
+  const columnCount = 3 + requestHeadings.length + (showAdvisor ? 1 : 0);
   if (error) {
     return (
       <div role="alert" className="flex flex-wrap items-center gap-x-4 border-y border-rule bg-white px-4 py-4">
@@ -178,16 +207,16 @@ export function RequestTable({ caption, rows, loading, error, onRetry, empty, re
           <caption className="sr-only">{caption}</caption>
           <thead>
             <tr>
-              <th scope="col" className={showAdvisor ? 'w-[22%]' : 'w-[26%]'}>Student</th>
-              <th scope="col" className={showAdvisor ? 'w-[33%]' : 'w-[42%]'}>{requestHeading}</th>
-              {showAdvisor && <th scope="col" className="w-[18%]">Advisor</th>}
-              <th scope="col" className={showAdvisor ? 'w-[15%]' : 'w-[18%]'}>Submitted</th>
-              <th scope="col" className={showAdvisor ? 'w-[12%]' : 'w-[14%]'}>Status</th>
+              <th scope="col" className={w[0]}>Student</th>
+              {requestHeadings.map((heading, i) => <th key={heading} scope="col" className={w[1 + i]}>{heading}</th>)}
+              {showAdvisor && <th scope="col" className={w[1 + requestHeadings.length]}>Advisor</th>}
+              <th scope="col" className={w[columnCount - 2]}>Submitted</th>
+              <th scope="col" className={w[columnCount - 1]}>Status</th>
             </tr>
           </thead>
           <tbody>
             {!rows.length ? (
-              <tr><td colSpan={showAdvisor ? 5 : 4} className="text-muted">{empty}</td></tr>
+              <tr><td colSpan={columnCount} className="text-muted">{empty}</td></tr>
             ) : rows.map((row) => (
               <tr key={row.id} className="data-row-link relative">
                 <td>
@@ -197,13 +226,15 @@ export function RequestTable({ caption, rows, loading, error, onRetry, empty, re
                   </Link>
                   <span className="mt-0.5 block text-sm tabular-nums text-muted">{row.student.studentId || 'ID not recorded'}</span>
                 </td>
-                <td>
-                  <span className="block break-words text-ink">{row.request.title}</span>
-                  {row.request.detail && <span className="mt-0.5 block text-sm text-muted">{row.request.detail}</span>}
-                </td>
+                {(Array.isArray(row.request) ? row.request : [row.request]).map((cell, i) => (
+                  <td key={i}>
+                    <span className="block break-words text-ink">{cell.title}</span>
+                    {cell.detail && <span className="mt-0.5 block text-sm text-muted">{cell.detail}</span>}
+                  </td>
+                ))}
                 {showAdvisor && <td className="break-words text-ink">{row.advisor || <span className="text-muted">Not recorded</span>}</td>}
                 <td className="whitespace-nowrap tabular-nums text-ink">{row.submitted}</td>
-                <td><StatusText status={row.status.value} label={row.status.label} /></td>
+                <td><RequestStatus status={row.status.value} label={row.status.label} /></td>
               </tr>
             ))}
           </tbody>
@@ -213,10 +244,19 @@ export function RequestTable({ caption, rows, loading, error, onRetry, empty, re
   );
 }
 
-// pageSize + onPageSize (optional): a "Rows per page" choice on the left, shown even when everything fits on one page.
+// Numbered pages under the table: ← 1 2 3 … 9 →. The first and last page, the current one and its neighbours are
+// always shown; gaps become "…". Nothing shows while everything fits on one page.
+// pageSize + onPageSize (optional, other lists only): a "Rows per page" choice on the left.
+function pageNumbers(page, totalPages) {
+  const wanted = new Set([1, totalPages, page - 1, page, page + 1].filter((n) => n >= 1 && n <= totalPages));
+  const sorted = [...wanted].sort((a, b) => a - b);
+  return sorted.flatMap((n, i) => (i > 0 && n - sorted[i - 1] > 1 ? [`gap-${n}`, n] : [n]));
+}
+
 export function Pager({ page, totalPages, onPage, disabled, pageSize, onPageSize, pageSizes = [25, 50, 100] }) {
   const paged = totalPages > 1;
   if (!paged && !onPageSize) return null;
+  const step = 'grid min-w-9 h-9 place-items-center rounded-sm px-2 text-sm font-semibold tabular-nums transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:cursor-not-allowed disabled:opacity-40';
   return (
     <div className="request-pager flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
       {onPageSize ? (
@@ -228,10 +268,28 @@ export function Pager({ page, totalPages, onPage, disabled, pageSize, onPageSize
         </label>
       ) : <span />}
       {paged && (
-        <nav aria-label="Request pages" className="flex flex-wrap items-center gap-x-5">
-          <button type="button" disabled={disabled || page <= 1} onClick={() => onPage(page - 1)} className={textLinkClass}>Previous</button>
-          <span className="text-sm tabular-nums text-muted">Page {page} of {totalPages}</span>
-          <button type="button" disabled={disabled || page >= totalPages} onClick={() => onPage(page + 1)} className={textLinkClass}>Next</button>
+        <nav aria-label="Pages" className="flex flex-wrap items-center gap-1">
+          <button type="button" aria-label="Previous page" disabled={disabled || page <= 1} onClick={() => onPage(page - 1)} className={`${step} text-indigo-600 enabled:hover:bg-indigo-50`}>
+            <ArrowLeft aria-hidden="true" className="h-4 w-4" />
+          </button>
+          {pageNumbers(page, totalPages).map((n) => (typeof n === 'string'
+            ? <span key={n} aria-hidden="true" className="px-1 text-sm text-muted">…</span>
+            : (
+              <button
+                key={n}
+                type="button"
+                aria-label={`Page ${n}`}
+                aria-current={n === page ? 'page' : undefined}
+                disabled={disabled && n !== page}
+                onClick={() => { if (n !== page) onPage(n); }}
+                className={`${step} ${n === page ? 'bg-indigo-600 text-white' : 'text-ink hover:bg-indigo-50'}`}
+              >
+                {n}
+              </button>
+            )))}
+          <button type="button" aria-label="Next page" disabled={disabled || page >= totalPages} onClick={() => onPage(page + 1)} className={`${step} text-indigo-600 enabled:hover:bg-indigo-50`}>
+            <ArrowRight aria-hidden="true" className="h-4 w-4" />
+          </button>
         </nav>
       )}
     </div>

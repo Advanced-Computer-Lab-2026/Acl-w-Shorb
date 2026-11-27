@@ -26,30 +26,40 @@ export default function CoordinatorRequestsPage() {
 
   if (!LISTS[type]) return <Navigate to={requestsPath(COORDINATOR_REQUEST_TYPES[0].key)} replace />;
   const List = LISTS[type];
+  const activeIndex = COORDINATOR_REQUEST_TYPES.findIndex((t) => t.key === type);
 
   return (
     <div className="space-y-6">
       <PageHeader title="Requests" />
 
-      <nav aria-label="Request types" className="-mb-2 flex gap-8 overflow-x-auto overflow-y-hidden border-b border-rule">
-        {COORDINATOR_REQUEST_TYPES.map(({ key, label }) => {
-          const count = counts[key];
-          return (
-            <NavLink
-              key={key}
-              to={requestsPath(key)}
-              className={({ isActive }) => `-mb-px flex shrink-0 items-center gap-2 border-b-2 px-1 pb-4 pt-2 text-base font-semibold transition-colors focus:outline-none focus-visible:text-indigo-700 ${
-                isActive ? 'border-indigo-600 text-indigo-700' : 'border-transparent text-muted hover:border-muted hover:text-ink'
-              }`}
-            >
-              {label}
-              {count > 0 && (
-                <span className="rounded-full bg-indigo-600 px-2 text-xs font-bold leading-5 text-white" aria-label={`${count} waiting`}>{count}</span>
-              )}
-            </NavLink>
-          );
-        })}
-      </nav>
+      {/* Like the Academic history tabs (navy, 15px, a sliding underline), but the five types share the full width
+          equally. Scrolls sideways on narrow screens instead of squeezing the labels. */}
+      <div className="overflow-x-auto">
+        <nav aria-label="Request types" className="relative grid min-w-[44rem] auto-cols-fr grid-flow-col border-b border-rule">
+          {COORDINATOR_REQUEST_TYPES.map(({ key, label }) => {
+            const count = counts[key];
+            return (
+              <NavLink
+                key={key}
+                to={requestsPath(key)}
+                className={({ isActive }) => `flex items-center justify-center gap-2 px-2 pb-3 pt-2 text-[15px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-600 ${
+                  isActive ? 'text-indigo-700' : 'text-muted hover:text-ink'
+                }`}
+              >
+                {label}
+                {count > 0 && (
+                  <span className="rounded-full bg-indigo-600 px-2 text-xs font-bold leading-5 text-white" aria-label={`${count} waiting`}>{count}</span>
+                )}
+              </NavLink>
+            );
+          })}
+          <span
+            aria-hidden="true"
+            className="absolute bottom-0 left-0 h-0.5 bg-indigo-600 motion-safe:transition-transform motion-safe:duration-300"
+            style={{ width: `${100 / COORDINATOR_REQUEST_TYPES.length}%`, transform: `translateX(${activeIndex * 100}%)` }}
+          />
+        </nav>
+      </div>
 
       <EmbeddedPageContext.Provider value>
         <Suspense fallback={<div role="status" className="flex justify-center py-16 text-indigo-600"><Loader2 className="h-6 w-6 animate-spin" /></div>}>

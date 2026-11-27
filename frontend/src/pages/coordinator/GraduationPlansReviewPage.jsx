@@ -15,7 +15,7 @@ import { formatCairoDateTime, hoursLabel } from '../../utils/advising';
 import { statusFromParams, chipDate, emptyText } from '../../utils/requestStatus';
 import errorMessage from '../../utils/errorMessage';
 
-const DEFAULT_STATUS = 'submitted';
+const DEFAULT_STATUS = 'all'; // opens on All: a decided plan stays in the list with its new status
 
 export default function GraduationPlansReviewPage() {
   const location = useLocation();
@@ -94,6 +94,7 @@ export default function GraduationPlansReviewPage() {
             error={list.error}
             onRetry={list.refresh}
             requestHeading="Plan"
+            widths={['w-[22%]', 'w-[30%]', 'w-[18%]', 'w-[17%]', 'w-[13%]']}
             empty={emptyText(PLAN_STATUS_OPTIONS, status, filtered, 'graduation plans')}
           />
         )}

@@ -16,7 +16,7 @@ import { formatCairoDateTime, hoursLabel } from '../../utils/advising';
 import { statusFromParams, chipDate, emptyText } from '../../utils/requestStatus';
 import errorMessage from '../../utils/errorMessage';
 
-const DEFAULT_STATUS = 'pending';
+const DEFAULT_STATUS = 'all'; // opens on All: a decided request stays in the list with its new status
 
 export default function MandatoryRemovalRequestsPage() {
   const location = useLocation();
@@ -89,6 +89,7 @@ export default function MandatoryRemovalRequestsPage() {
             loading={list.loading}
             error={list.error}
             onRetry={list.refresh}
+            widths={['w-[20%]', 'w-[34%]', 'w-[16%]', 'w-[17%]', 'w-[13%]']}
             empty={emptyText(DECISION_STATUS_OPTIONS, status, filtered, 'removal requests')}
           />
         )}
