@@ -68,6 +68,16 @@ export default function useScheduleTemplates() {
   const templates = useMemo(() => all.filter((g) => (!filters.status || g.status === filters.status)
     && (!filters.major || g.major === filters.major)
     && (!filters.semester || String(g.semester) === filters.semester)), [all, filters]);
+  // Per-status counts for the status filter, within the major / semester filters (as on Course offerings).
+  const counts = useMemo(() => {
+    const scoped = all.filter((g) => (!filters.major || g.major === filters.major)
+      && (!filters.semester || String(g.semester) === filters.semester));
+    return {
+      all: scoped.length,
+      draft: scoped.filter((g) => g.status === 'draft').length,
+      published: scoped.filter((g) => g.status === 'published').length,
+    };
+  }, [all, filters.major, filters.semester]);
 
   return {
     terms: terms.list,
@@ -83,6 +93,7 @@ export default function useScheduleTemplates() {
     hasFilters: FILTER_KEYS.some((k) => filters[k]),
     clearFilters: () => setParam({ status: '', major: '', semester: '' }),
     allCount: all.length,
+    counts,
     templates,
     // Previous results stay on screen (dimmed) while a reload runs; a new term starts from the spinner.
     hasResult: result.groups !== null && result.key?.split('#')[0] === termId,

@@ -16,6 +16,8 @@ import useTemplateDetails from '../../hooks/useTemplateDetails';
 import { scheduleGroupApi } from '../../api/scheduleGroupApi';
 import { toProblem } from '../../utils/errorMessage';
 import { TEMPLATE_STATUS, cohortLabel } from '../../constants/templates';
+import '../../components/ui/RecordTable.css';
+import '../../components/ui/DataCard.css';
 
 const LIST = '/coordinator/templates';
 const formatDate = (iso) => (iso ? new Date(iso).toLocaleString('en-GB', {
@@ -77,9 +79,6 @@ export default function TemplateDetailPage() {
     }
   };
 
-  const th = 'px-3 py-3 text-left text-sm font-semibold text-indigo-600 first:pl-1 last:pr-1';
-  const td = 'px-3 py-4 align-top first:pl-1 last:pr-1';
-
   return (
     <div className="min-w-0 space-y-8">
       <div className="space-y-4">
@@ -117,34 +116,40 @@ export default function TemplateDetailPage() {
           </div>
           <Button icon={UserPlus} disabled={!published || issues.length > 0} onClick={() => { setSuccess(null); setAssigning(true); }}>Assign students</Button>
         </div>
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[36rem] border-t-2 border-indigo-600 text-[15px]">
-            <caption className="sr-only">Students in this group and their tutorial</caption>
-            <thead>
-              <tr className="border-b border-[#75818a]">
-                <th scope="col" className={th}>Student</th>
-                <th scope="col" className={th}>Tutorial</th>
-                <th scope="col" className={`${th} text-right`}>Credit hours</th>
-                <th scope="col" className={th}>Assigned</th>
-              </tr>
-            </thead>
-            <tbody>
-              {!students.length ? (
-                <tr className="border-b border-rule"><td colSpan={4} className={`${td} text-muted`}>{published ? 'No students yet. Use Assign students to add normal students.' : 'Students can join once the template is published.'}</td></tr>
-              ) : students.map((s) => (
-                <tr key={s.id} className="border-b border-rule">
-                  <td className={td}>
-                    <Link to={`/students/${s.id}`} className="font-semibold text-ink hover:underline hover:underline-offset-4">{s.fullName}</Link>
-                    <span className="mt-0.5 block text-sm tabular-nums text-muted">{s.studentId}</span>
-                  </td>
-                  <td className={`${td} whitespace-nowrap text-ink`}>{tutorialName(s.tutorialNumber)}</td>
-                  <td className={`${td} text-right tabular-nums text-ink`}>{s.creditHours}</td>
-                  <td className={`${td} whitespace-nowrap tabular-nums text-ink`}>{formatDate(s.assignedAt)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        {!students.length ? (
+          <div className="data-card">
+            <p className="text-muted">{published ? 'No students yet. Use Assign students to add normal students.' : 'Students can join once the template is published.'}</p>
+          </div>
+        ) : (
+          <div className="data-card record-table-surface">
+            <div className="relative overflow-x-auto" role="region" aria-label="Students in this group" tabIndex={0}>
+              <table className="record-table min-w-[36rem]">
+                <caption className="sr-only">Students in this group and their tutorial</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Student</th>
+                    <th scope="col" className="w-36">Tutorial</th>
+                    <th scope="col" className="data-end w-36">Credit hours</th>
+                    <th scope="col" className="w-48">Assigned</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {students.map((s) => (
+                    <tr key={s.id} className="data-row-link relative">
+                      <th scope="row" className="!font-normal">
+                        <Link to={`/students/${s.id}`} className="block break-words font-semibold text-ink after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:outline focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-indigo-600">{s.fullName}</Link>
+                        <span className="block text-sm tabular-nums text-muted">{s.studentId}</span>
+                      </th>
+                      <td className="whitespace-nowrap">{tutorialName(s.tutorialNumber)}</td>
+                      <td className="data-end tabular-nums">{s.creditHours}</td>
+                      <td className="whitespace-nowrap tabular-nums">{formatDate(s.assignedAt)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
       </section>
 
       <ConfirmDialog
