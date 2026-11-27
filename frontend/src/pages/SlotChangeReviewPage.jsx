@@ -1,13 +1,14 @@
 // Reqs 43-46: slot-change requests for Advisors (their own students) and the Coordinator (all students).
-// Same list layout as the other request types (components/requests/RequestList.jsx): filters in one card, the table in a white card with its count line. The Coordinator's list opens on Pending.
+// Same list layout as the other request types (components/requests/RequestList.jsx): every filter visible in one card
+// (no "More filters"), the table in a white card with its count line, Previous/Next only when there is more than one page.
+// The Coordinator's list opens on Pending.
 import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import PageShell from '../components/PageShell';
 import DateField from '../components/ui/DateField';
-import { textLinkClass } from '../components/ui/oxford';
 import { FilterBar, FilterSelect, Pager, RequestTable, StatusFilter } from '../components/requests/RequestList';
 import useAuth from '../context/useAuth';
-import { ROLES, homeFor } from '../constants/roles';
+import { ROLES } from '../constants/roles';
 import { COMPONENT_LABELS, labelFor } from '../constants/student';
 import { SLOT_CHANGE_STATUS_LABELS } from '../constants/slotChanges';
 import { DECISION_STATUS_OPTIONS } from '../constants/requestLists';
@@ -15,7 +16,7 @@ import { getSlotChangeCourseOptions } from '../api/slotChangeApi';
 import { userApi } from '../api/userApi';
 import useSlotChangeReview from '../hooks/useSlotChangeReview';
 import { formatReviewDate } from '../utils/slotChangeReview';
-import { ALL_STATUSES, statusFromParams, chipDate, emptyText } from '../utils/requestStatus';
+import { ALL_STATUSES, statusFromParams, emptyText } from '../utils/requestStatus';
 import errorMessage from '../utils/errorMessage';
 
 export default function SlotChangeReviewPage() {
@@ -39,13 +40,7 @@ export default function SlotChangeReviewPage() {
   const course = get('course');
   const from = get('submittedFrom');
   const to = get('submittedTo');
-  const courseLabel = options.courses.find((option) => String(option.id) === course);
-  const chips = [
-    coordinator && course && { key: 'course', label: `Course: ${courseLabel ? courseLabel.code : 'selected'}`, onRemove: () => list.update('course', '') },
-    from && { key: 'from', label: `From ${chipDate(from)}`, onRemove: () => list.update('submittedFrom', '') },
-    to && { key: 'to', label: `To ${chipDate(to)}`, onRemove: () => list.update('submittedTo', '') },
-  ].filter(Boolean);
-  const filtered = Boolean(list.search.trim() || get('search') || get('advisor') || get('student') || course || chips.length);
+  const filtered = Boolean(list.search.trim() || get('search') || get('advisor') || get('student') || course || from || to);
 
   const rows = list.requests.map((request) => ({
     id: request.id,
@@ -63,13 +58,11 @@ export default function SlotChangeReviewPage() {
     <PageShell
       title="Slot-change requests"
       description={coordinator ? 'Advising students asking to move to another tutorial or lab.' : undefined}
-      backTo={homeFor(user)}
-      backLabel="Back to home"
-      actions={<button type="button" onClick={list.refresh} disabled={list.loading} className={textLinkClass}>Refresh</button>}
+      backTo={null}
     >
       <FilterBar
         status={<StatusFilter label="Request status" options={DECISION_STATUS_OPTIONS} value={statusFromParams(list.params, 'status', defaultStatus)} onChange={(value) => list.update('status', value)} />}
-        search={{ label: 'Search', value: list.search, onChange: list.setSearch, maxLength: 200, placeholder: 'Student ID, name or course code' }}
+        search={{ label: 'Search', value: list.search, onChange: list.setSearch, maxLength: 200, placeholder: 'ID, name or course' }}
         advisor={coordinator ? {
           value: get('advisor'),
           onChange: (value) => list.update('advisor', value),
@@ -77,15 +70,12 @@ export default function SlotChangeReviewPage() {
           error: options.error,
           onRetry: () => setRevision((value) => value + 1),
         } : null}
-        // Advisors have no Advisor filter (they only see their own students), so Course is shown beside the search.
-        fields={!coordinator && <FilterSelect label="Course" placeholder="All courses" value={course} onChange={(value) => list.update('course', value)} options={options.courses.map((option) => ({ value: String(option.id), label: `${option.code} · ${option.name}` }))} />}
-        more={<>
-          {coordinator && <FilterSelect label="Course" placeholder="All courses" value={course} onChange={(value) => list.update('course', value)} options={options.courses.map((option) => ({ value: String(option.id), label: `${option.code} · ${option.name}` }))} />}
-          <DateField label="Submitted from (UTC)" value={from} onChange={(value) => list.update('submittedFrom', value)} invalid={Boolean(list.dateError)} />
-          <DateField label="Submitted to (UTC)" value={to} onChange={(value) => list.update('submittedTo', value)} invalid={Boolean(list.dateError)} />
+        // All filters in one box: Course and the submission dates sit beside the search (and the Coordinator's Advisor).
+        fields={<>
+          <FilterSelect label="Course" placeholder="All courses" value={course} onChange={(value) => list.update('course', value)} options={options.courses.map((option) => ({ value: String(option.id), label: `${option.code} · ${option.name}` }))} />
+          <DateField label="Submitted from" value={from} onChange={(value) => list.update('submittedFrom', value)} invalid={Boolean(list.dateError)} />
+          <DateField label="Submitted to" value={to} onChange={(value) => list.update('submittedTo', value)} invalid={Boolean(list.dateError)} />
         </>}
-        moreCount={chips.length}
-        chips={chips}
         canClear={filtered}
         onClear={list.reset}
         dateError={list.dateError}
@@ -103,7 +93,7 @@ export default function SlotChangeReviewPage() {
             empty={emptyText(DECISION_STATUS_OPTIONS, statusFromParams(list.params, 'status', defaultStatus), filtered, 'slot-change requests')}
           />
         )}
-        <Pager page={list.page} totalPages={list.totalPages} disabled={list.loading} onPage={(page) => list.update('page', String(page))} pageSize={get('pageSize') || '25'} onPageSize={(value) => list.update('pageSize', value)} />
+        <Pager page={list.page} totalPages={list.totalPages} disabled={list.loading} onPage={(page) => list.update('page', String(page))} />
       </div>
     </PageShell>
   );
