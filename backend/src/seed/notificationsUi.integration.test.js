@@ -10,8 +10,7 @@ import { assertGroupAssignable, assignStudentsToGroup } from '../services/schedu
 import { createMyRequest, completeMyRequest } from '../services/swapRequestService.js';
 import { markReadyForStudentReview } from '../services/scheduleReadinessService.js';
 import { processAdvisingSchedule } from '../services/scheduleProcessingService.js';
-import { fetchAndFormatSchedule, reopenSchedule } from '../services/scheduleService.js';
-import { returnAdvisingScheduleToDraft } from '../controllers/scheduleController.js';
+import { reopenSchedule } from '../services/scheduleService.js';
 import { createMySlotChangeRequest, withdrawMySlotChangeRequestController } from '../controllers/slotChangeRequestController.js';
 import { approveSlotChange, rejectSlotChange } from '../services/slotChangeDecisionService.js';
 import { submitRequest, decideRequest } from '../services/extraHoursService.js';
@@ -79,25 +78,9 @@ test('notification UI fixtures support the documented business actions, reset an
   assert.equal(await M.Notification.countDocuments({ type: 'swap_completed' }), 2);
 
   const reviewer = await student('review');
-  const reviewScheduleId = String(fixtureId('schedule:review'));
-  await markReadyForStudentReview(reviewScheduleId, advisor);
+  await markReadyForStudentReview(String(fixtureId('schedule:review')), advisor);
   const [firstReview] = await inbox(reviewer, 'schedule_ready_for_review');
   assert.equal(firstReview.actionRequired, true);
-  await fetchAndFormatSchedule(String(reviewer._id), reviewer.role, reviewScheduleId);
-  const returned = response();
-  await returnAdvisingScheduleToDraft({ params: { scheduleId: reviewScheduleId }, user: advisor }, returned);
-  assert.equal(returned.body.schedule.state, 'draft');
-  assert.equal(returned.body.schedule.revision, 2);
-  await assert.rejects(fetchAndFormatSchedule(String(reviewer._id), reviewer.role, reviewScheduleId), { status: 404 });
-  const [hiddenReview] = await inbox(reviewer, 'schedule_ready_for_review');
-  assert.equal(hiddenReview.actionRequired, false);
-  assert.equal(hiddenReview.link, null);
-  assert.deepEqual(await inbox(reviewer, 'schedule_ready_for_review', { actionRequiredOnly: 'true' }), []);
-  await markReadyForStudentReview(reviewScheduleId, coordinator);
-  const [secondReview, originalReview] = await inbox(reviewer, 'schedule_ready_for_review');
-  assert.equal(secondReview.actionRequired, true);
-  assert.equal(originalReview.actionRequired, false);
-  assert.equal(String(originalReview.id), String(firstReview.id));
   async function slotRequest(componentType) {
     const schedule = await M.Schedule.findById(fixtureId('schedule:review'));
     const section = await M.Section.findById(schedule.items[0].sections[componentType]);
@@ -121,7 +104,7 @@ test('notification UI fixtures support the documented business actions, reset an
   }
   await markReadyForStudentReview(String(fixtureId('schedule:review')), advisor);
   const [newReview, oldReview] = await inbox(reviewer, 'schedule_ready_for_review');
-  assert.equal(String(oldReview.id), String(secondReview.id));
+  assert.equal(String(oldReview.id), String(firstReview.id));
   assert.equal(oldReview.actionRequired, false);
   assert.equal(newReview.actionRequired, true);
   await markNotificationRead({ user: reviewer, params: { id: String(newReview.id) } }, response());

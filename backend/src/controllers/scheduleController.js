@@ -4,7 +4,7 @@ import { getEligibleAdvisingCourses } from '../services/advisingCourseEligibilit
 import { assertCanBuildDrafts } from '../services/advisingDraftService.js';
 import httpError from '../utils/httpError.js';
 import * as E from '../constants/index.js';
-import { markReadyForStudentReview, returnScheduleToDraft } from '../services/scheduleReadinessService.js';
+import { markReadyForStudentReview } from '../services/scheduleReadinessService.js';
 import { processAdvisingSchedule } from '../services/scheduleProcessingService.js';
 
 export async function getUpcomingSlots(req, res, next) {
@@ -83,11 +83,6 @@ export async function markScheduleReadyForReview(req, res) {
 export async function processSchedule(req, res) {
   const schedule = await processAdvisingSchedule(req.params.scheduleId, req.user);
   res.status(200).json({ message: 'Schedule processed successfully.', schedule });
-}
-
-export async function returnAdvisingScheduleToDraft(req, res) {
-  const schedule = await returnScheduleToDraft(req.params.scheduleId, req.user);
-  res.json({ message: 'Schedule returned to draft and hidden from the student.', schedule });
 }
 
 export async function reopenAdvisingSchedule(req, res, next) {

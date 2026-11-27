@@ -8,7 +8,6 @@ import personSnapshot from '../utils/personSnapshot.js';
 import { WorkflowService } from './workflowService.js';
 import { assertCanBuildDrafts } from './advisingDraftService.js';
 import { checkCompleteness, populateForValidation } from './scheduleValidationService.js';
-import { assertBeforeDeadline, assertTermNotEnded } from './termService.js';
 
 const idOf = (value) => value?._id || value;
 
@@ -78,49 +77,4 @@ export async function markReadyForStudentReview(scheduleId, staff) {
   }
 
   return response;
-}
-
-export async function returnScheduleToDraft(scheduleId, staff) {
-  assertCanBuildDrafts(staff);
-  if (!mongoose.isValidObjectId(scheduleId)) throw httpError(400, 'Invalid schedule ID.');
-
-  try {
-    return await mongoose.connection.transaction(async (session) => {
-      const schedule = await Schedule.findById(scheduleId, null, { session })
-        .populate('student', 'fullName studentType enrollmentStatus')
-        .populate('term', 'name termEnd advisingDeadline timezone');
-      if (!schedule) throw httpError(404, 'Schedule not found.');
-      if (schedule.kind !== E.SCHEDULE_KINDS.ADVISING || schedule.student?.studentType !== E.STUDENT_TYPES.ADVISING
-        || schedule.state !== E.SCHEDULE_STATES.READY_FOR_REVIEW) {
-        throw httpError(409, 'Only an advising schedule ready for student review can be returned to draft.');
-      }
-      if (schedule.student.enrollmentStatus === E.ENROLLMENT_STATUS.INACTIVE) {
-        throw httpError(409, 'This student is not actively enrolled.');
-      }
-      if (!schedule.term) throw httpError(409, 'The schedule has no academic term.');
-      const at = new Date();
-      assertTermNotEnded(schedule.term, at);
-      assertBeforeDeadline(schedule.term, E.TERM_DEADLINES.ADVISING, at);
-
-      schedule.state = E.SCHEDULE_STATES.DRAFT;
-      schedule.revision += 1; // Republishing needs a new review notification occurrence.
-      schedule.readyForReviewAt = undefined;
-      schedule.readyForReviewBy = undefined;
-      schedule.validation = { isComplete: false, issues: [] };
-      await schedule.save({ session });
-
-      await ScheduleActivity.create([{
-        student: schedule.student._id, studentId: schedule.studentId, studentName: schedule.student.fullName,
-        schedule: schedule._id, term: schedule.term._id, scheduleRevision: schedule.revision,
-        action: E.SCHEDULE_ACTIVITY_ACTIONS.RETURNED_TO_DRAFT, actor: personSnapshot(staff), at,
-      }], { session });
-      await WorkflowService.recomputeForTerm([schedule.student._id], schedule.term._id, session);
-      return { scheduleId: schedule._id, state: schedule.state, revision: schedule.revision };
-    });
-  } catch (error) {
-    if (error.code === 11000 && error.keyPattern?.student === 1 && error.keyPattern?.term === 1) {
-      throw httpError(409, 'This student already has an open draft for this term.');
-    }
-    throw error;
-  }
 }
