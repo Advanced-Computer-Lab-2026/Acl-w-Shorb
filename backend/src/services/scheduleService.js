@@ -294,7 +294,8 @@ export async function reopenSchedule(scheduleId, rawReason, actor) {
     await schedule.save({ session });
     await notify(E.NOTIFICATION_TYPES.SCHEDULE_REOPENED, {
       studentId: schedule.student, entity: { kind: 'Schedule', id: schedule._id }, occurrence: schedule.revision,
-      message: `Your advising schedule was reopened for changes. Reason: ${reason}. You will be notified when it is ready for review again.`,
+      // The reason is the staff member's own text: add a full stop only when it does not end with one already.
+      message: `Your advising schedule was reopened for changes. Reason: ${reason.trim().replace(/[.!?]$/, '')}. You will be notified when it is ready for review again.`,
     }, { session });
     await revokeReversedExtraHoursOnReopen(schedule, personSnapshot(actor), at, session);
 

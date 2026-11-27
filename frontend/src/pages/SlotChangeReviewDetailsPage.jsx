@@ -1,7 +1,7 @@
 // Reqs 47-48: one slot-change request for its Advisor or the Coordinator, in three steps like every request page
 // (components/requests/RequestReview.jsx): who and when in the header, the student's note, compare the slots, decide.
 import { useEffect, useState } from 'react';
-import { Link, useLocation, useParams } from 'react-router-dom';
+import { useLocation, useParams } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 import AssignedSlot from '../components/student/AssignedSlot';
 import SlotChangeDecisionPanel from '../components/student/SlotChangeDecisionPanel';
@@ -15,6 +15,7 @@ import { getStaffSlotChangeRequest } from '../api/slotChangeApi';
 import { COMPONENT_LABELS, labelFor } from '../constants/student';
 import { SLOT_CHANGE_STATUS, SLOT_CHANGE_STATUS_LABELS } from '../constants/slotChanges';
 import { formatReviewDate, reviewBackLink } from '../utils/slotChangeReview';
+import StudentScheduleDialog from '../components/student/StudentScheduleDialog';
 import errorMessage from '../utils/errorMessage';
 import { secondaryButtonClass } from '../components/ui/oxford';
 import { ROLES } from '../constants/roles';
@@ -35,6 +36,7 @@ export default function SlotChangeReviewDetailsPage() {
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState(emptyResult);
   const [saved, setSaved] = useState('');
+  const [showSchedule, setShowSchedule] = useState(false); // the student's timetable in a pop-up
 
   useEffect(() => {
     const controller = new AbortController();
@@ -83,7 +85,7 @@ export default function SlotChangeReviewDetailsPage() {
   return (
     <ReviewBody>
       <ReviewHeader
-        backTo={null}
+        backTo={backTo}
         title={`${request.course.code} ${component} change`}
         meta={[
           request.student.fullName,
@@ -93,8 +95,9 @@ export default function SlotChangeReviewDetailsPage() {
           user.role === ROLES.COORDINATOR && `Advisor ${request.advisor?.fullName || 'not assigned'}`,
         ]}
         status={{ value: request.status, label: labelFor(SLOT_CHANGE_STATUS_LABELS, request.status) }}
-        actions={<Link to={`/students/${request.student.id}/schedule`} className={secondaryButtonClass}>Student&apos;s schedule</Link>}
+        actions={<button type="button" onClick={() => setShowSchedule(true)} className={secondaryButtonClass}>Student&apos;s schedule</button>}
       />
+      {showSchedule && <StudentScheduleDialog studentId={request.student.id} studentName={request.student.fullName} onClose={() => setShowSchedule(false)} />}
 
       {/* Approving and rejecting need the advising system; a removed Advisor only sees the request. */}
       {pending && canWorkInAdvising(user) ? (

@@ -376,6 +376,10 @@ export async function createGraduationPlan(advisor, body) {
 
   const student = await loadAdvisingStudent(advisor, input.studentId);
   assertAdvisingMember(advisor, 'create graduation plans');
+  // One graduation plan per student: an accepted plan is final (the open draft / submitted one is the unique index).
+  if (await GraduationPlan.exists({ student: student._id, status: E.GRADUATION_PLAN_STATUS.ACCEPTED })) {
+    throw httpError(409, `${student.fullName} already has an accepted graduation plan.`);
+  }
   const parts = await buildPlanParts(student, input, { allowIncomplete: unfinished });
 
   const by = personOf(advisor);

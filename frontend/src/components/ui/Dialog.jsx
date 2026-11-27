@@ -31,7 +31,7 @@ const LOOKS = {
 };
 
 export default function Dialog({
-  open, title, description, size = 'lg', busy = false, onClose, onSubmit, footer, appearance = 'default', children,
+  open, title, description, size = 'lg', busy = false, onClose, onSubmit, footer, appearance = 'default', className = '', children,
 }) {
   const look = LOOKS[appearance] || LOOKS.default;
   const titleId = useId();
@@ -82,7 +82,7 @@ export default function Dialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className={`relative flex max-h-[90vh] w-full flex-col bg-white shadow-lg animate-pop-in ${look.panel} ${SIZES[size] || SIZES.lg}`}
+        className={`relative flex max-h-[90vh] w-full flex-col bg-white shadow-lg animate-pop-in ${look.panel} ${SIZES[size] || SIZES.lg} ${className}`}
       >
         {/* Without a description the title is centred on the close button instead of sitting at the top. */}
         <div className={`flex justify-between gap-4 ${description ? 'items-start' : 'items-center'} ${look.header}`}>
