@@ -146,14 +146,14 @@ export default function TemplateDetailPage() {
           </div>
           {students.length > 0 && (
             <div className="record-table-surface relative overflow-x-auto" role="region" aria-label="Students in this group" tabIndex={0}>
-              <table className="record-table min-w-[36rem] [&_th]:text-start">
+              <table className="record-table min-w-[36rem] table-fixed [&_th]:text-start">
                 <caption className="sr-only">Students in this group and their tutorial</caption>
                 <thead>
                   <tr>
-                    <th scope="col">Student</th>
-                    <th scope="col" className="w-36">Tutorial</th>
-                    <th scope="col" className="record-number w-32">Credit hours</th>
-                    <th scope="col" className="w-48">Assigned</th>
+                    <th scope="col" className="w-[36%]">Student</th>
+                    <th scope="col" className="w-[20%]">Tutorial</th>
+                    <th scope="col" className="w-[18%] !text-center">Credit hours</th>
+                    <th scope="col" className="w-[26%]">Assigned</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -164,7 +164,7 @@ export default function TemplateDetailPage() {
                         <span className="block text-sm tabular-nums text-muted">{s.studentId}</span>
                       </th>
                       <td className="whitespace-nowrap">{tutorialName(s.tutorialNumber)}</td>
-                      <td className="record-number">{s.creditHours}</td>
+                      <td className="text-center tabular-nums">{s.creditHours}</td>
                       <td className="whitespace-nowrap tabular-nums">{formatDate(s.assignedAt)}</td>
                     </tr>
                   ))}
