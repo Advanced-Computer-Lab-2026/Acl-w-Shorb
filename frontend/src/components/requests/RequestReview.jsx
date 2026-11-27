@@ -226,10 +226,10 @@ export function ReviewLoading({ label = 'Loading the request…' }) {
 }
 
 // The whole request is unavailable (not found, or failed to load): one heading, the reason, and a way on.
-export function ReviewUnavailable({ backTo, title, message, onRetry }) {
+export function ReviewUnavailable({ backTo, backLabel, title, message, onRetry }) {
   return (
     <div role="alert" className="space-y-3">
-      <ReviewHeader backTo={backTo} />
+      <ReviewHeader backTo={backTo} backLabel={backLabel} />
       <h1 className="font-serif text-4xl font-semibold text-ink">{title}</h1>
       <p className="max-w-prose text-muted">{message}</p>
       {onRetry && <button type="button" onClick={onRetry} className={textLinkClass}>Try again</button>}
