@@ -109,9 +109,11 @@ function StudentDetails({ studentId }) {
 
   return (
     <div className="min-w-0 space-y-6">
-      {/* No back link: the sidebar is the way back to the list. */}
+      {/* Back to the list the record was opened from, with its search and filters kept: "Advising students" for an
+          Advisor, "Student Management" for a Coordinator or Administrator (both live at /students). */}
       <ReviewHeader
-        backTo={null}
+        backTo={backTo}
+        backLabel={user?.role === ROLES.ADVISOR ? 'Back to advising students' : 'Back to student management'}
         title={student.fullName}
         meta={[student.studentId, `${labelFor({ UNDECLARED: 'Undeclared' }, student.major)} · Semester ${student.currentSemester ?? '—'}`, advising ? 'Advising student' : 'Normal student']}
         status={status ? { value: status, label: labelFor(WORKFLOW_STATUS_LABELS, status) } : null}

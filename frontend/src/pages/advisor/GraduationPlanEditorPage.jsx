@@ -344,7 +344,8 @@ function Editor({ planId, studentId }) {
       {/* Like the slot-change and extra-hours pages: no back link (the sidebar is the way back), who and when in
           the line under the title. */}
       <ReviewHeader
-        backTo={null}
+        backTo={BACK}
+        backLabel={BACK_LABEL}
         title="Graduation plan"
         meta={[
           student.name, student.studentId, `Semester ${student.currentSemester}`, STANDING_LABELS[student.standing] ?? student.standing,

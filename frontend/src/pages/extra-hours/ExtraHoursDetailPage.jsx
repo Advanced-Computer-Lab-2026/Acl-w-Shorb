@@ -5,7 +5,7 @@
 // (components/requests/RequestReview.jsx); like the slot-change page, who and when sit under the title and the
 // student's schedule is the page's action; Withdraw is a maroon link at the bottom, like Delete on admin pages.
 import { useRef, useState } from 'react';
-import { Link, useLocation, useParams } from 'react-router-dom';
+import { useLocation, useParams } from 'react-router-dom';
 import useAuth from '../../context/useAuth';
 import { canWorkInAdvising } from '../../utils/advising';
 import useExtraHours from '../../hooks/useExtraHours';
@@ -20,6 +20,7 @@ import { CourseCostTable, Eligibility } from '../../components/extra-hours/Extra
 import StudentExtraHoursRequest from './StudentExtraHoursRequest';
 import { isExtraHoursSettlement } from './extraHoursView';
 import CoordinatorExtraHoursReview from '../../components/extra-hours/CoordinatorExtraHoursReview';
+import StudentScheduleDialog from '../../components/student/StudentScheduleDialog';
 import {
   DecisionRecord, Fact, Facts, HistoryDetails, RecordRow, RecordSheet, RecordWideRow, ReviewBody, ReviewFooter, ReviewHeader, ReviewLoading, ReviewUnavailable,
 } from '../../components/requests/RequestReview';
@@ -60,6 +61,7 @@ function RequestDetail({ id }) {
   const [settlementUpdate, setSettlementUpdate] = useState(null);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(location.state?.submitted ? 'Request submitted for Coordinator review.' : '');
+  const [showSchedule, setShowSchedule] = useState(false); // the student's timetable in a pop-up
   const [confirmWithdraw, setConfirmWithdraw] = useState(false);
   const withdrawTrigger = useRef(null);
   const request = report.data;
@@ -125,10 +127,10 @@ function RequestDetail({ id }) {
 
   return (
     <ReviewBody>
-      {/* Like the slot-change page: who and when in the line under the title (the Advisor only for the student,
-          since an Advisor sees their own requests), the student's schedule as the page's one action. */}
+      {/* Like the slot-change page: back to the requests list, who and when under the title (the Advisor only for the
+          student, since an Advisor sees their own requests), the student's schedule (in a pop-up) as the one action. */}
       <ReviewHeader
-        backTo={null}
+        backTo={backTo}
         title={`${request.requestedHours} extra hours`}
         meta={[
           student.fullName || 'Student',
@@ -138,9 +140,10 @@ function RequestDetail({ id }) {
         ]}
         status={{ value: decision.status, label: decisionText }}
         actions={user.role === 'advisor' && studentId && (
-          <Link to={`/students/${studentId}/schedule`} className={secondaryButtonClass}>Student&apos;s schedule</Link>
+          <button type="button" onClick={() => setShowSchedule(true)} className={secondaryButtonClass}>Student&apos;s schedule</button>
         )}
       />
+      {showSchedule && <StudentScheduleDialog studentId={studentId} studentName={student.fullName} onClose={() => setShowSchedule(false)} />}
       {success && <p role="status" className="font-semibold text-emerald-800">{success}</p>}
       {error && !confirmWithdraw && (
         <div role="alert" className="space-y-1">
