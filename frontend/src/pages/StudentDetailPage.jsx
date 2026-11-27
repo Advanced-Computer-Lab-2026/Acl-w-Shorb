@@ -84,7 +84,7 @@ function StudentDetails({ studentId }) {
   const { student, loading, error } = result;
   if (loading) return <ReviewLoading label="Loading the student…" />;
   if (error || !student) {
-    return <ReviewUnavailable backTo={backTo} backLabel="Back to student management" title="Student unavailable" message={error || 'Student not found.'} onRetry={() => { setResult({ loading: true, student: null, error: '' }); setAttempt((value) => value + 1); }} />;
+    return <ReviewUnavailable backTo={backTo} backLabel={user?.role === ROLES.ADVISOR ? 'Back to advising students' : 'Back to student management'} title="Student unavailable" message={error || 'Student not found.'} onRetry={() => { setResult({ loading: true, student: null, error: '' }); setAttempt((value) => value + 1); }} />;
   }
 
   const advising = student.studentType === 'advising';
@@ -109,10 +109,11 @@ function StudentDetails({ studentId }) {
 
   return (
     <div className="min-w-0 space-y-6">
-      {/* Back to the list with its search and filters, like "Back to schedule templates" on a template. */}
+      {/* Back to the list the record was opened from, with its search and filters kept: "Advising students" for an
+          Advisor, "Student Management" for a Coordinator or Administrator (both live at /students). */}
       <ReviewHeader
         backTo={backTo}
-        backLabel="Back to student management"
+        backLabel={user?.role === ROLES.ADVISOR ? 'Back to advising students' : 'Back to student management'}
         title={student.fullName}
         meta={[student.studentId, `${labelFor({ UNDECLARED: 'Undeclared' }, student.major)} · Semester ${student.currentSemester ?? '—'}`, advising ? 'Advising student' : 'Normal student']}
         status={status ? { value: status, label: labelFor(WORKFLOW_STATUS_LABELS, status) } : null}

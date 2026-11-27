@@ -234,8 +234,8 @@ function Editor({ planId, studentId }) {
           found = await graduationPlanApi.get(planId);
           sid = found.student;
         } else {
-          // A student has one open plan at a time: open it instead of starting a second one.
-          const open = (await graduationPlanApi.list({ studentId })).find((p) => ['draft', 'submitted'].includes(p.status));
+          // One plan per student: open their draft, submitted or accepted plan instead of starting another one.
+          const open = (await graduationPlanApi.list({ studentId })).find((p) => ['draft', 'submitted', 'accepted'].includes(p.status));
           if (open) { navigate(`/advisor/graduation-plans/${open._id}`, { replace: true }); return; }
         }
         const planning = await graduationPlanApi.planning(sid);
@@ -344,7 +344,8 @@ function Editor({ planId, studentId }) {
       {/* Like the slot-change and extra-hours pages: no back link (the sidebar is the way back), who and when in
           the line under the title. */}
       <ReviewHeader
-        backTo={null}
+        backTo={BACK}
+        backLabel={BACK_LABEL}
         title="Graduation plan"
         meta={[
           student.name, student.studentId, `Semester ${student.currentSemester}`, STANDING_LABELS[student.standing] ?? student.standing,

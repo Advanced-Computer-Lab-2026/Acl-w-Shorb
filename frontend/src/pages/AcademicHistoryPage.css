@@ -16,7 +16,17 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0 1.25rem;
+}
+
+/* The tab row: the tabs, then Download PDF at the far end; the rule runs under both. */
+.academic-tabs-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1.5rem;
   margin-top: 0.5rem;
+  margin-bottom: 1rem;
   border-bottom: 1px solid var(--record-rule);
 }
 

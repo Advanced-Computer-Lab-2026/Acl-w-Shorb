@@ -6,7 +6,7 @@
 //   History      collapsed, under the sheet
 import { createContext, useContext } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, Check, ChevronRight, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, X } from 'lucide-react';
 import { StatusText } from './RequestList';
 import { controlClass, primaryButtonClass, secondaryButtonClass, textLinkClass } from '../ui/oxford';
 import { COORDINATOR_REQUEST_TYPES, requestsPath } from '../../constants/coordinatorRequests';
@@ -156,10 +156,10 @@ export function DecisionActions({
 // The line under the sheet: History on the left, the decision buttons (while pending) on the right.
 export function ReviewFooter({ history, actions }) {
   return (
-    // Phones: buttons first, then History. Wider: History on the left, buttons pinned top right.
-    <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
-      <div className="min-w-0 flex-1">{history}</div>
-      {actions && <div className="shrink-0">{actions}</div>}
+    // The decision buttons on their own row (right), then the History card at full width.
+    <div className="space-y-6">
+      {actions && <div className="flex justify-end">{actions}</div>}
+      {history}
     </div>
   );
 }
@@ -199,25 +199,28 @@ export function DecisionProblem({ children }) {
 }
 
 // events: [{ key, title, by, at, note }], oldest first.
+// The request's history as a card, like the notifications page: a timeline down the left, newest first, each entry
+// with what happened, who did it, when, and its note. `events` come oldest first from the pages.
 export function HistoryDetails({ events }) {
+  const newestFirst = [...events].reverse();
   return (
-    <details className="group">
-      <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1.5 text-sm font-semibold text-indigo-600 marker:hidden">
-        <ChevronRight aria-hidden="true" className="h-4 w-4 transition-transform group-open:rotate-90" />
-        History ({events.length})
-      </summary>
+    <section aria-labelledby="request-history-title" className="data-card sm:p-6">
+      <h2 id="request-history-title" className="font-serif text-xl font-semibold text-ink">History</h2>
       {events.length ? (
-        <ol className="max-w-3xl divide-y divide-rule">
-          {events.map((event) => (
-            <li key={event.key} className="grid gap-x-6 gap-y-1 py-3 text-[15px] sm:grid-cols-[minmax(0,1fr)_auto]">
-              <p className="text-ink"><span className="font-semibold">{event.title}</span>{event.by && <span className="text-muted"> · {event.by}</span>}</p>
-              <p className="tabular-nums text-muted">{event.at}</p>
-              {event.note && <p className="whitespace-pre-wrap break-words text-ink sm:col-span-2">{event.note}</p>}
+        <ol className="ml-1.5 mt-3 border-l border-[#c4c8d8] pl-6">
+          {newestFirst.map((event) => (
+            <li key={event.key} className="relative border-b border-rule py-3 last:border-b-0">
+              <span aria-hidden="true" className="absolute top-[1.2rem] h-2.5 w-2.5 rounded-full border border-indigo-600 bg-white" style={{ left: 'calc(-1.5rem - 0.3125rem - 0.5px)' }} />
+              <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+                <p className="text-[15px] text-ink"><span className="font-semibold">{event.title}</span>{event.by && <span className="text-muted"> · {event.by}</span>}</p>
+                <p className="text-sm tabular-nums text-muted">{event.at}</p>
+              </div>
+              {event.note && <p className="mt-1 whitespace-pre-wrap break-words text-sm text-muted">{event.note}</p>}
             </li>
           ))}
         </ol>
-      ) : <p className="text-muted">No history recorded.</p>}
-    </details>
+      ) : <p className="mt-2 text-muted">No history recorded.</p>}
+    </section>
   );
 }
 
