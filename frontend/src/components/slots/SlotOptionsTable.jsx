@@ -51,20 +51,20 @@ function CompactRow({ slot, current = false, highlighted, renderAction, onSelect
   const tone = reason ? 'text-muted' : 'text-ink';
   return (
     <tr
-      className={`${highlighted ? 'bg-indigo-50' : ''} ${selectable ? 'data-row-link' : ''}`}
+      className={`[&>*]:!align-middle ${highlighted ? 'bg-indigo-50' : ''} ${selectable ? 'data-row-link' : ''}`}
       onClick={selectable ? () => onSelect(slot) : undefined}
     >
       <td>{renderAction(slot, { current, reason })}</td>
       <th scope="row" className={`whitespace-nowrap font-semibold ${tone}`}>{slotName(slot)}</th>
-      <td className={tone}>
+      <td className={`!text-center ${tone}`}>
         {slot.meetings.map((meeting, index) => <span key={index} className="block whitespace-nowrap tabular-nums">{meetingTime(meeting)}</span>)}
       </td>
-      <td className={tone}>
+      <td className={`!text-center ${tone}`}>
         {slot.meetings.map((meeting, index) => <span key={index} className="block whitespace-nowrap">{meeting.room || '—'}</span>)}
       </td>
-      <td className={`[overflow-wrap:anywhere] ${tone}`}>{slot.instructor || <span className="text-muted">Not assigned</span>}</td>
-      <td className={`data-end whitespace-nowrap tabular-nums ${tone}`}><SeatsLeft slot={slot} /></td>
-      <td className="min-w-[10rem] text-sm">
+      <td className={`!text-center [overflow-wrap:anywhere] ${tone}`}>{slot.instructor || <span className="text-muted">Not assigned</span>}</td>
+      <td className={`!text-center whitespace-nowrap tabular-nums ${tone}`}><SeatsLeft slot={slot} /></td>
+      <td className="min-w-[10rem] !text-center text-sm">
         {slot.clashes.length > 0 && (
           <ul className="space-y-1 text-maroon">
             {/* Wraps only between the class and its time, never inside "Wed 13:45-15:15". */}
@@ -78,12 +78,10 @@ function CompactRow({ slot, current = false, highlighted, renderAction, onSelect
   );
 }
 
-// "3 tutorials · 2 available", plus the chosen one while its group is closed.
-function groupSummary(slots, chosen, noun) {
+// "2 available", plus the chosen one while its group is closed.
+function groupSummary(slots, chosen) {
   const free = slots.filter((slot) => !unavailableReason(slot)).length;
-  const count = `${slots.length} ${noun}${slots.length === 1 ? '' : 's'}`;
-  return [count, free === slots.length ? 'all available' : free ? `${free} available` : 'none available', chosen && `${slotName(chosen)} chosen`]
-    .filter(Boolean);
+  return [`${free} available`, chosen && `${slotName(chosen)} chosen`].filter(Boolean);
 }
 
 /** Alternatives by study group, in the order the API returns them; untagged slots come last (like ClassTable). */
@@ -103,7 +101,7 @@ function byCohort(slots) {
 // row hover). Each study group is a row that opens to show its slots, one group at a time, so the page starts
 // as a short list of groups; a closed group still says which slot was chosen in it. The current slot is pinned
 // first, under a fixed "Current" heading, with the same columns as the options.
-function CompactTable({ current, alternatives, caption, actionHeader, nameHeader, noun, renderAction, isHighlighted, onSelect }) {
+function CompactTable({ current, alternatives, caption, actionHeader, nameHeader, renderAction, isHighlighted, onSelect }) {
   const parts = byCohort(alternatives);
   const grouped = parts.length > 1 || (parts[0] && parts[0].key !== '');
   const [openKey, setOpenKey] = useState(null);
@@ -132,11 +130,11 @@ function CompactTable({ current, alternatives, caption, actionHeader, nameHeader
           <tr>
             <th scope="col"><span className="sr-only">{actionHeader}</span></th>
             <th scope="col">{nameHeader}</th>
-            <th scope="col">Time</th>
-            <th scope="col">Location</th>
-            <th scope="col">Instructor</th>
-            <th scope="col" className="data-end">Seats left</th>
-            <th scope="col">Clash</th>
+            <th scope="col" className="!text-center">Time</th>
+            <th scope="col" className="!text-center">Location</th>
+            <th scope="col" className="!text-center">Instructor</th>
+            <th scope="col" className="!text-center">Seats left</th>
+            <th scope="col" className="!text-center">Clash</th>
           </tr>
         </thead>
         {/* Heading rows (Current, each study group) use the same columns as the slot rows: the chevron sits in the
@@ -178,7 +176,7 @@ function CompactTable({ current, alternatives, caption, actionHeader, nameHeader
                   >
                     <span className="font-semibold text-ink">{part.title}</span>
                     <span className="ml-auto flex flex-wrap justify-end gap-x-2 text-sm text-muted">
-                      {groupSummary(part.slots, open ? null : chosen, noun).map((piece, i) => (
+                      {groupSummary(part.slots, open ? null : chosen).map((piece, i) => (
                         <span key={piece} className={i === 2 ? 'font-semibold text-indigo-600' : undefined}>{i > 0 && <span aria-hidden="true" className="mr-2">·</span>}{piece}</span>
                       ))}
                     </span>
@@ -223,7 +221,7 @@ function SlotRow({ courseCode, slot, current, highlighted, renderAction }) {
 
 export default function SlotOptionsTable({
   courseCode, current, alternatives, caption, actionHeader = 'Select', renderAction, isHighlighted = () => false,
-  compact = false, onSelect, nameHeader = 'Slot', noun = 'slot',
+  compact = false, onSelect, nameHeader = 'Slot',
 }) {
   if (compact) {
     return (
@@ -233,7 +231,6 @@ export default function SlotOptionsTable({
         caption={caption}
         actionHeader={actionHeader}
         nameHeader={nameHeader}
-        noun={noun}
         renderAction={renderAction}
         isHighlighted={isHighlighted}
         onSelect={onSelect}

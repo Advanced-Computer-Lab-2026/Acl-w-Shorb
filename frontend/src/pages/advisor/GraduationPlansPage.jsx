@@ -2,7 +2,7 @@
 // Laid out like the course catalogue: serif title with the actions, the filter bar, then the table card.
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Plus, Search } from 'lucide-react';
+import { Plus, Search } from 'lucide-react';
 import PageHeader from '../../components/ui/PageHeader';
 import FilterBar from '../../components/ui/FilterBar';
 import RecordPagination from '../../components/ui/RecordPagination';
@@ -12,15 +12,21 @@ import '../../components/ui/DataCard.css';
 import { primaryButtonClass, textLinkClass } from '../../components/ui/oxford';
 import { StatusText } from '../../components/requests/RequestList';
 import { graduationPlanApi } from '../../api/graduationPlanApi';
+import useAuth from '../../context/useAuth';
+import { canWorkInAdvising } from '../../utils/advising';
 import errorMessage from '../../utils/errorMessage';
 import { PLAN_STATUS_LABELS, formatDate, termLabel } from '../../constants/graduationPlans';
 
 const STATUS_OPTIONS = Object.entries(PLAN_STATUS_LABELS).map(([value, label]) => ({ value, label }));
-const PAGE_SIZE = 25;
+const PAGE_SIZE = 10; // UI.md: record lists show 10 rows a page
+const NEW_PLAN = '/advisor/graduation-plans/new'; // choose the student there, then the plan opens
 const totalHours = (plan) => plan.terms.reduce((sum, t) => sum + t.courses.reduce((n, c) => n + c.creditHours, 0), 0);
 const termRange = (terms) => (terms.length ? `${termLabel(terms[0])}${terms.length > 1 ? ` to ${termLabel(terms[terms.length - 1])}` : ''}` : '');
 
 export default function GraduationPlansPage() {
+  const { user } = useAuth();
+  // An Advisor removed from the advising system can still open their plans, but not start one.
+  const canPlan = canWorkInAdvising(user);
   const location = useLocation();
   const navigate = useNavigate();
   const [flash] = useState(() => location.state?.flash || '');
@@ -75,18 +81,13 @@ export default function GraduationPlansPage() {
     content = <p role="status" className="text-muted">Loading graduation plans…</p>;
   } else if (!visible.length) {
     content = (
-      <div className="space-y-1 text-muted">
-        <p className="flex flex-wrap items-center gap-x-3">
-          {empty}
-          {filtered && <button type="button" onClick={clearFilters} className={textLinkClass}>Clear filters</button>}
-        </p>
-        {!filtered && (
-          <p>
-            To start one, open an advising student&apos;s record.{' '}
-            <Link to="/students" className={textLinkClass}>Go to advising students</Link>
-          </p>
-        )}
-      </div>
+      // Like the catalogue's "The catalogue is empty. Add the first course".
+      <p className="flex flex-wrap items-center gap-x-3 text-muted">
+        {empty}
+        {filtered
+          ? <button type="button" onClick={clearFilters} className={textLinkClass}>Clear filters</button>
+          : canPlan && <Link to={NEW_PLAN} className={textLinkClass}>Start the first plan</Link>}
+      </p>
     );
   } else {
     content = (
@@ -139,19 +140,11 @@ export default function GraduationPlansPage() {
 
   return (
     <div className="space-y-6">
-      <div className="space-y-4">
-        <Link to="/advisor" className={textLinkClass}><ArrowLeft aria-hidden="true" className="h-4 w-4" />Back to advisor home</Link>
-        <PageHeader
-          title="Graduation plans"
-          actions={(
-            <>
-              <button type="button" onClick={reload} disabled={loading} className={textLinkClass}>Refresh</button>
-              <Link to="/students" className={primaryButtonClass}><Plus aria-hidden="true" className="h-4 w-4" />Create a graduation plan</Link>
-            </>
-          )}
-        />
-        <p className="max-w-prose text-muted">Drafts are visible only to you.</p>
-      </div>
+      {/* Like the course catalogue: title and its one action; a plan starts from the student's record. */}
+      <PageHeader
+        title="Graduation plans"
+        actions={canPlan && <Link to={NEW_PLAN} className={primaryButtonClass}><Plus aria-hidden="true" className="h-4 w-4" />New plan</Link>}
+      />
 
       {flash && <p role="status" className="font-semibold text-emerald-800">{flash}</p>}
 

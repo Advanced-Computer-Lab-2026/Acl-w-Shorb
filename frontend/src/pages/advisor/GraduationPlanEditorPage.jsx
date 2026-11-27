@@ -1,24 +1,33 @@
 // Reqs 103-107, 108: plan an advising student's remaining courses term by term.
 //   Save draft  -> Req 106 (unfinished allowed) / Req 104 (update)    Delete draft -> Req 105
 //   Submit plan -> Req 103 / 104 strict check, then Req 107 submit    Request exit exam -> Req 108
+// Choose student: /advisor/graduation-plans/new (the list's "New plan"), then
 // New plan:      /advisor/graduation-plans/new/:studentId (opens the student's open plan instead, if any)
 // Existing plan: /advisor/graduation-plans/:planId (read-only once submitted)
 // Laid out like the admin record pages: serif title with the actions, then one white sheet in parts
-// (Decision, Courses, Credit hours, Exit exam, Exit-exam requests), via the shared request-page components.
+// (Courses, Credit hours, Exit exam, Exit-exam requests, Decision last), via the shared request-page components;
+// tables in the course catalogue's style, Delete draft as a maroon link at the bottom.
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
-import { AlertCircle, Loader2, Trash2 } from 'lucide-react';
+import { AlertCircle, Loader2 } from 'lucide-react';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
 import ProblemAlert, { ProblemText } from '../../components/ui/ProblemAlert';
 import { SelectField } from '../../components/ui/FormFields';
 import { controlClass, primaryButtonClass, secondaryButtonClass, textLinkClass } from '../../components/ui/oxford';
 import { StatusText } from '../../components/requests/RequestList';
-import { DecisionRecord, RecordRow, RecordSheet, ReviewBody, ReviewHeader, ReviewLoading } from '../../components/requests/RequestReview';
+import {
+  DecisionRecord, RecordRow, RecordSheet, RecordWideRow, ReviewBody, ReviewHeader, ReviewLoading,
+} from '../../components/requests/RequestReview';
 import ExitExamRequestDialog from '../../components/graduation/ExitExamRequestDialog';
+import AdvisingStudentPicker from '../../components/advising/AdvisingStudentPicker';
 import { buildPlanBody, hoursByTerm, initialAssignments } from '../../components/graduation/planForm';
 import { graduationPlanApi } from '../../api/graduationPlanApi';
 import { toProblem } from '../../utils/errorMessage';
-import { DECISION_LABELS, PLAN_STATUS_LABELS, formatDate, termKey, termLabel } from '../../constants/graduationPlans';
+import {
+  DECISION_LABELS, PLAN_STATUS_LABELS, SEASON_LABELS, formatDate, termKey, termLabel,
+} from '../../constants/graduationPlans';
+import '../../components/ui/RecordTable.css';
+import '../../components/ui/DataCard.css';
 
 const STANDING_LABELS = { good: 'Good standing', probation: 'On probation' };
 const BACK = '/advisor/graduation-plans';
@@ -28,12 +37,172 @@ const BACK_LABEL = 'Back to graduation plans';
 const deleteLinkClass = textLinkClass.replace('text-indigo-600', 'text-maroon');
 const noteClass = (tone) => `border-l-2 py-1 pl-4 text-ink ${tone === 'warning' ? 'border-amber-600' : tone === 'success' ? 'border-emerald-700' : 'border-indigo-600'}`;
 
-// A term's name and its hours on the tinted band with the navy rule, the same band as the admin tables.
-const termBand = 'flex flex-wrap items-baseline justify-between gap-2 border-b-2 border-indigo-600 bg-[#f3f4f9] px-3 py-2.5';
+const seasons = (list) => list.map((s) => SEASON_LABELS[s] ?? s).join(', ') || 'Not offered';
+
+// Tables in the course catalogue's style (tinted header band, navy rule, 15px rows), as on the slot-change page.
+const tableCard = 'data-card record-table-surface overflow-x-auto !p-0';
+
+// Draft: every remaining course with its hours, seasons and what to watch (failed, prerequisites), and a term to put it in.
+function CoursesToPlace({ courses, terms, assign, onPick, busy }) {
+  return (
+    <div className={tableCard} role="region" aria-label="Courses to place" tabIndex={0}>
+      <table className="record-table min-w-[44rem]">
+        <caption className="sr-only">Remaining courses and the term each is placed in</caption>
+        <thead>
+          <tr>
+            <th scope="col">Course</th>
+            <th scope="col" className="data-end">Credit hours</th>
+            <th scope="col">Offered</th>
+            <th scope="col" className="w-60">Term</th>
+          </tr>
+        </thead>
+        <tbody>
+          {courses.map((c) => (
+            <tr key={c.courseId}>
+              <th scope="row" className="!font-normal">
+                <span className="block font-semibold text-ink">{c.code}</span>
+                <span className="block text-ink">{c.name}</span>
+                {c.isFailed && <span className="block text-sm font-semibold text-maroon">Failed, must be repeated</span>}
+                {c.prerequisites.length > 0 && <span className="block text-sm text-muted">Needs {c.prerequisites.join(', ')}</span>}
+              </th>
+              <td className="data-end tabular-nums">{c.creditHours}</td>
+              <td className="whitespace-nowrap">{seasons(c.offeringSeasons)}</td>
+              <td>
+                <select
+                  aria-label={`Term for ${c.code}`}
+                  value={assign[c.courseId] || ''}
+                  onChange={(e) => onPick(c.courseId, e.target.value)}
+                  disabled={busy}
+                  className={controlClass(false)}
+                >
+                  <option value="">Not assigned</option>
+                  {terms.map((t) => {
+                    const offered = c.offeringSeasons.includes(t.season);
+                    return <option key={termKey(t)} value={termKey(t)} disabled={!offered}>{termLabel(t)}{offered ? '' : ' (not offered)'}</option>;
+                  })}
+                </select>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+// Draft: the hours placed in each term against its limit; over the limit in maroon.
+function TermHours({ terms, used }) {
+  return (
+    <div className={tableCard} role="region" aria-label="Credit hours by term" tabIndex={0}>
+      <table className="record-table">
+        <caption className="sr-only">Credit hours placed in each term</caption>
+        <thead>
+          <tr>
+            <th scope="col">Term</th>
+            <th scope="col" className="data-end">Placed</th>
+            <th scope="col" className="data-end">Limit</th>
+          </tr>
+        </thead>
+        <tbody>
+          {terms.map((t) => {
+            const hours = used[termKey(t)];
+            const over = hours > t.standardCreditHourLimit;
+            return (
+              <tr key={termKey(t)}>
+                <th scope="row" className="!font-normal text-ink">{termLabel(t)}</th>
+                <td className={`data-end tabular-nums ${over ? 'font-semibold text-maroon' : ''}`}>{hours}{over && <span className="block text-sm">Over the limit</span>}</td>
+                <td className="data-end tabular-nums">{t.standardCreditHourLimit}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+// Submitted or accepted: one table, a heading row per term with its hours (like the study-group rows on the
+// slot-change page), then its courses with their names.
+function PlannedTerms({ terms, names }) {
+  return (
+    <div className={tableCard} role="region" aria-label="Planned courses by term" tabIndex={0}>
+      <table className="record-table min-w-[32rem]">
+        <caption className="sr-only">Planned courses by term</caption>
+        <thead>
+          <tr>
+            <th scope="col">Course</th>
+            <th scope="col" className="data-end">Credit hours</th>
+          </tr>
+        </thead>
+        {terms.map((t) => (
+          <tbody key={t._id ?? termKey(t)}>
+            <tr>
+              <th scope="colgroup" colSpan={2} className="!py-0">
+                <span className="flex min-h-12 items-center justify-between gap-3">
+                  <span className="font-semibold text-ink">{termLabel(t)}</span>
+                  <span className="text-sm font-normal tabular-nums text-muted">{t.courses.reduce((n, c) => n + c.creditHours, 0)} of {t.creditHourLimit} credit hours</span>
+                </span>
+              </th>
+            </tr>
+            {t.courses.map((c) => (
+              <tr key={String(c.course ?? c.courseCode)}>
+                <th scope="row" className="!font-normal">
+                  <span className="block font-semibold text-ink">{c.courseCode}</span>
+                  {names[c.courseCode] && <span className="block text-ink">{names[c.courseCode]}</span>}
+                </th>
+                <td className="data-end tabular-nums">{c.creditHours}</td>
+              </tr>
+            ))}
+          </tbody>
+        ))}
+      </table>
+    </div>
+  );
+}
 
 export default function GraduationPlanEditorPage() {
   const { planId, studentId } = useParams();
+  const navigate = useNavigate();
+  // "New plan" from the list: choose the student here, then open their plan (or their open one, see Editor).
+  if (!planId && !studentId) return <NewPlanPicker onChoose={(id) => navigate(`/advisor/graduation-plans/new/${id}`)} />;
   return <Editor key={planId || studentId} planId={planId} studentId={studentId} />;
+}
+
+// Which plan a student already has: the open one (draft or submitted) first, then the newest other one.
+const PLAN_ORDER = { draft: 0, submitted: 0, accepted: 1, rejected: 2 };
+function plansByStudent(plans) {
+  const best = {};
+  plans.forEach((plan) => {
+    const key = String(plan.student?._id ?? plan.student);
+    const held = best[key];
+    if (!held || (PLAN_ORDER[plan.status] ?? 3) < (PLAN_ORDER[held.status] ?? 3)) best[key] = plan;
+  });
+  return best;
+}
+
+function NewPlanPicker({ onChoose }) {
+  const [plans, setPlans] = useState({});
+  useEffect(() => {
+    let cancelled = false;
+    graduationPlanApi.list()
+      .then((list) => { if (!cancelled) setPlans(plansByStudent(list)); })
+      .catch(() => { /* the column then shows dashes; choosing a student still opens their open plan */ });
+    return () => { cancelled = true; };
+  }, []);
+  const planColumn = {
+    header: 'Plan',
+    render: (student) => {
+      const plan = plans[String(student.id)];
+      return plan
+        ? <StatusText status={plan.status} label={PLAN_STATUS_LABELS[plan.status] ?? plan.status} />
+        : <span aria-label="No plan yet" className="text-muted">—</span>;
+    },
+  };
+  return (
+    <ReviewBody>
+      <AdvisingStudentPicker title="New graduation plan" onChoose={onChoose} extraColumn={planColumn} />
+    </ReviewBody>
+  );
 }
 
 function Editor({ planId, studentId }) {
@@ -167,13 +336,21 @@ function Editor({ planId, studentId }) {
 
   const { student } = data;
   const decidedBy = plan?.decision?.decidedBy?.fullName;
+  // Saved plans keep only course codes; the names come from the student's remaining courses.
+  const names = Object.fromEntries(data.remainingCourses.map((c) => [c.code, c.name]));
+  const placed = toAssign.length - unassigned.length;
   return (
     <ReviewBody>
+      {/* Like the slot-change and extra-hours pages: no back link (the sidebar is the way back), who and when in
+          the line under the title. */}
       <ReviewHeader
-        backTo={BACK}
-        backLabel={BACK_LABEL}
+        backTo={null}
         title="Graduation plan"
-        meta={[student.name, student.studentId, `Semester ${student.currentSemester}`, STANDING_LABELS[student.standing] ?? student.standing, !plan && 'New plan, not saved yet']}
+        meta={[
+          student.name, student.studentId, `Semester ${student.currentSemester}`, STANDING_LABELS[student.standing] ?? student.standing,
+          !plan && 'New plan, not saved yet',
+          readOnly && plan?.submittedAt && `Submitted ${formatDate(plan.submittedAt)}`,
+        ]}
         status={plan ? { value: plan.status, label: PLAN_STATUS_LABELS[plan.status] ?? plan.status } : null}
         actions={!readOnly && (
           <>
@@ -198,122 +375,38 @@ function Editor({ planId, studentId }) {
           {dropped} planned {dropped === 1 ? 'course is' : 'courses are'} in a term that is no longer available and now show as not assigned.
         </p>
       )}
+      {/* Req 113: a rejected plan comes back here as a draft. Why it was rejected is read before editing, so it
+          sits above the sheet, not in the Decision row at the end. */}
+      {!readOnly && plan?.decision?.status === 'rejected' && (
+        <div role="status" className="max-w-prose space-y-1 border-l-2 border-maroon py-1 pl-4">
+          <p className="font-semibold text-maroon">{decidedBy || 'The Coordinator'} rejected this plan on {formatDate(plan.decision.decidedAt)}</p>
+          {plan.decision.note && <p className="whitespace-pre-wrap break-words text-ink">{plan.decision.note}</p>}
+        </div>
+      )}
 
       <RecordSheet>
-        {/* The Coordinator's response (Reqs 107, 113): waiting, accepted, or rejected and back here as a draft. */}
-        {readOnly && plan?.status === 'accepted' && (
-          <RecordRow label="Decision">
-            <DecisionRecord
-              outcome={`Accepted by ${decidedBy || 'the Coordinator'} on ${formatDate(plan.decision?.decidedAt)}. The student can now see this plan.`}
-              note={plan.decision?.note ? `Note: ${plan.decision.note}` : ''}
-            />
-          </RecordRow>
-        )}
-        {readOnly && plan && !['accepted', 'draft'].includes(plan.status) && (
-          <RecordRow label="Decision">
-            <p className="max-w-prose text-ink">
-              {plan.submittedAt ? `Submitted ${formatDate(plan.submittedAt)}. ` : ''}Read-only while it waits for the Coordinator.
-            </p>
-          </RecordRow>
-        )}
-        {/* Req 113: a rejected plan comes back here as a draft; show why so the Advisor can correct it. */}
-        {!readOnly && plan?.decision?.status === 'rejected' && (
-          <RecordRow label="Decision">
-            <div className="max-w-prose space-y-2">
-              <p className="flex items-start gap-2 font-semibold text-maroon">
-                <AlertCircle aria-hidden="true" className="mt-1 h-4 w-4 shrink-0" />
-                {decidedBy || 'The Coordinator'} rejected this plan on {formatDate(plan.decision.decidedAt)}:
-              </p>
-              <p className="whitespace-pre-wrap break-words text-ink">{plan.decision.note}</p>
-              <p className="text-muted">Correct it and submit it again.</p>
-            </div>
-          </RecordRow>
-        )}
-
-        <RecordRow label="Courses">
-          <h3 className="font-semibold text-ink">{readOnly ? 'Planned courses' : `Courses to place (${toAssign.length})`}</h3>
+        {/* The table names itself ("Course", the terms), so it takes the full width without a side label. */}
+        <RecordWideRow label="Courses">
           {readOnly ? (
             <>
               {!plan && <p className="text-muted">No graduation plan has been saved for this student.</p>}
-              {plan?.terms.length > 0 && (
-                <ol className="space-y-6">
-                  {plan.terms.map((t) => (
-                    <li key={t._id ?? termKey(t)} className="border border-rule">
-                      <div className={termBand}>
-                        <h4 className="font-semibold text-indigo-600">{termLabel(t)}</h4>
-                        <p className="text-sm tabular-nums text-muted">{t.courses.reduce((n, c) => n + c.creditHours, 0)} of {t.creditHourLimit} credit hours</p>
-                      </div>
-                      <ul className="divide-y divide-rule">
-                        {t.courses.map((c) => (
-                          <li key={String(c.course ?? c.courseCode)} className="flex items-baseline justify-between gap-4 px-3 py-3 text-[15px]">
-                            <span className="min-w-0 font-semibold text-ink">{c.courseCode}</span>
-                            <span className="shrink-0 tabular-nums text-muted">{c.creditHours} credit hours</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </li>
-                  ))}
-                </ol>
-              )}
+              {plan?.terms.length > 0 && <PlannedTerms terms={plan.terms} names={names} />}
               {exitChoice && <p className="text-ink">{exitChoice.courseCode} is covered by an approved exit exam.</p>}
             </>
           ) : toAssign.length === 0 ? (
             <p className="text-muted">No remaining courses to place.</p>
           ) : (
-            <ul className="divide-y divide-rule border border-rule">
-              {toAssign.map((c) => (
-                <li key={c.courseId} className="grid gap-3 px-3 py-4 sm:grid-cols-[minmax(0,1fr)_15rem] sm:items-center sm:gap-6">
-                  <div className="min-w-0">
-                    <p className="text-[15px] text-ink"><span className="font-semibold">{c.code}</span> {c.name}</p>
-                    <p className="mt-0.5 text-sm text-muted">
-                      {c.creditHours} credit hours · offered {c.offeringSeasons.join(', ') || 'in no season'}
-                      {c.isFailed && <span className="font-semibold text-maroon"> · failed, must be repeated</span>}
-                      {c.prerequisites.length ? ` · needs ${c.prerequisites.join(', ')}` : ''}
-                    </p>
-                  </div>
-                  <select
-                    aria-label={`Term for ${c.code}`}
-                    value={assign[c.courseId] || ''}
-                    onChange={(e) => pickTerm(c.courseId, e.target.value)}
-                    disabled={Boolean(busy)}
-                    className={controlClass(false)}
-                  >
-                    <option value="">Not assigned</option>
-                    {terms.map((t) => {
-                      const offered = c.offeringSeasons.includes(t.season);
-                      return <option key={termKey(t)} value={termKey(t)} disabled={!offered}>{termLabel(t)}{offered ? '' : ' (not offered)'}</option>;
-                    })}
-                  </select>
-                </li>
-              ))}
-            </ul>
+            <CoursesToPlace courses={toAssign} terms={terms} assign={assign} onPick={pickTerm} busy={Boolean(busy)} />
           )}
-        </RecordRow>
+        </RecordWideRow>
 
-        {!readOnly && (
+        {!readOnly && toAssign.length > 0 && (
           <RecordRow label="Credit hours">
-            <div className="max-w-xl space-y-3 border-t-2 border-indigo-600 bg-[#f3f4f9] px-4 py-3">
-            {Object.keys(used).length === 0 ? (
-              <p className="text-muted">Nothing is assigned yet.</p>
-            ) : (
-              <ul className="divide-y divide-rule">
-                {terms.filter((t) => used[termKey(t)]).map((t) => {
-                  const over = used[termKey(t)] > t.standardCreditHourLimit;
-                  return (
-                    <li key={termKey(t)} className="flex items-baseline justify-between gap-3 py-2.5 text-[15px]">
-                      <span className="text-ink">{termLabel(t)}</span>
-                      <span className={`tabular-nums ${over ? 'font-semibold text-maroon' : 'text-ink'}`}>
-                        {over && <AlertCircle className="mr-1 inline h-4 w-4 align-[-2px]" aria-hidden="true" />}
-                        {used[termKey(t)]} / {t.standardCreditHourLimit}{over ? ' over the limit' : ''}
-                      </span>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-            <p className={unassigned.length ? 'font-semibold text-amber-800' : 'font-semibold text-emerald-800'}>
-              {unassigned.length ? `${unassigned.length} not assigned yet: ${unassigned.map((c) => c.code).join(', ')}` : 'Every remaining course is assigned.'}
-            </p>
+            <div className="max-w-xl space-y-3">
+              {Object.keys(used).length > 0 && <TermHours terms={terms.filter((t) => used[termKey(t)])} used={used} />}
+              <p className={placed === toAssign.length ? 'font-semibold text-emerald-800' : 'text-ink'}>
+                <span className="tabular-nums">{placed} of {toAssign.length}</span> courses placed
+              </p>
             </div>
           </RecordRow>
         )}
@@ -373,12 +466,28 @@ function Editor({ planId, studentId }) {
             </ul>
           </RecordRow>
         )}
+
+        {/* The Coordinator's response (Reqs 107, 113), last like on every request page. */}
+        {readOnly && plan?.status === 'submitted' && (
+          <RecordRow label="Decision"><p className="text-muted">Waiting for the Coordinator’s decision.</p></RecordRow>
+        )}
+        {readOnly && plan?.status === 'accepted' && (
+          <RecordRow label="Decision">
+            <DecisionRecord
+              outcome="Accepted. The student can now see this plan."
+              by={decidedBy}
+              at={plan.decision?.decidedAt ? formatDate(plan.decision.decidedAt) : ''}
+              note={plan.decision?.note}
+            />
+          </RecordRow>
+        )}
       </RecordSheet>
 
+      {/* Kept apart from Save and Submit (top right), like "Delete course" on the admin pages. */}
       {plan?.status === 'draft' && !locked && (
-        <div>
+        <div className="flex justify-start border-t border-rule pt-4">
           <button type="button" className={deleteLinkClass} onClick={() => { setProblem(null); setDialog('delete'); }} disabled={Boolean(busy)}>
-            <Trash2 className="h-4 w-4" aria-hidden="true" />Delete draft
+            Delete draft
           </button>
         </div>
       )}

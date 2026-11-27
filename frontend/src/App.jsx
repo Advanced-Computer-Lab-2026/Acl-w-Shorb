@@ -143,6 +143,7 @@ function App() {
             <Route path="/student/graduation-plan" element={<ProtectedRoute roles={[ROLES.STUDENT]}><StudentTypeRoute type={STUDENT_TYPES.ADVISING}><MyGraduationPlanPage /></StudentTypeRoute></ProtectedRoute>} />{/* Req 114 */}
             <Route path="/advisor/graduation-plans" element={<ProtectedRoute roles={[ROLES.ADVISOR]}><Outlet /></ProtectedRoute>}>
               <Route index element={<GraduationPlansPage />} />
+              <Route path="new" element={<GraduationPlanEditorPage />} />{/* choose the student first */}
               <Route path="new/:studentId" element={<GraduationPlanEditorPage />} />
               <Route path=":planId" element={<GraduationPlanEditorPage />} />
             </Route>

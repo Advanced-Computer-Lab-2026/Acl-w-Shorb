@@ -77,7 +77,6 @@ export default function SlotChangeDecisionPanel({ request, onDecided, leadingRow
               caption={`Current ${component} and replacement options by study group`}
               compact
               nameHeader={labelFor(COMPONENT_LABELS, request.componentType)}
-              noun={component}
               onSelect={data.problem ? undefined : (slot) => setSelectedId(slot.id)}
               isHighlighted={(slot) => String(slot.id) === String(selectedId)}
               renderAction={(slot, { current, reason }) => (current ? null : (

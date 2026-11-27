@@ -59,6 +59,16 @@ export function RecordRow({ label, children }) {
   );
 }
 
+// A row of the sheet without the label column, for content that names itself (a table with its own headings):
+// it takes the sheet's full width. label is kept for screen readers.
+export function RecordWideRow({ label, children }) {
+  return (
+    <section aria-label={label} className="space-y-4 px-5 py-5 sm:px-6">
+      {children}
+    </section>
+  );
+}
+
 // Label-value pairs, aligned in two columns.
 export function Facts({ children }) {
   // One fixed label width, so the values line up from row to row of the sheet.

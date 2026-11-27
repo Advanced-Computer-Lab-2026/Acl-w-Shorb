@@ -18,7 +18,9 @@ const formatCheckedAt = (value) => value
   ? new Date(value).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })
   : 'just now';
 
-export default function ScheduleValidationPanel({ validation, credit }) {
+// inline: the passing line without its white band, to sit in a toolbar row (the Schedule tab); the list of
+// issues is always its own sheet.
+export default function ScheduleValidationPanel({ validation, credit, inline = false }) {
   if (!validation) return null;
   const issues = validation.issues || [];
   const allowedHours = credit?.standardAllowance == null
@@ -28,7 +30,7 @@ export default function ScheduleValidationPanel({ validation, credit }) {
   // One quiet line when every rule passes; a ruled list of the blocking issues otherwise.
   if (!issues.length) {
     return (
-      <section aria-labelledby="schedule-validation-title" className="data-card flex flex-wrap items-center gap-x-2 gap-y-1 text-ink sm:px-6">
+      <section aria-labelledby="schedule-validation-title" className={`flex flex-wrap items-center gap-x-2 gap-y-1 text-ink ${inline ? '' : 'data-card sm:px-6'}`}>
         <CheckCircle2 aria-hidden="true" className="h-4 w-4 shrink-0 text-emerald-700" />
         <h3 id="schedule-validation-title" className="font-semibold">Ready for processing</h3>
         <span className="text-muted">· all schedule rules pass</span>
