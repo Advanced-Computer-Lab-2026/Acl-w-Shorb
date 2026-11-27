@@ -191,6 +191,18 @@ The [API router](backend/src/routes/index.js) indexes all route groups. The [gra
 
 ## Tests
 
+### Postman API tests
+
+The [Sprint 2 Postman collection](postman/compass-sprint-2.postman_collection.json) ran eight requests against the local Express API. All eight assertions passed. The final two access checks expect different outcomes. Baron receives **403 Forbidden** when signed in and trying to read the coordinator’s exit-exam queue. After logout, the session endpoint returns **401 Unauthorized**.
+
+![Postman run summary for the Sprint 2 collection showing eight passing assertions](screenshots/postman-run-summary.png)
+
+![Postman All Requests report showing database health, login, session restore, graduation plan, exit exam, role restrictions, logout and the final session check](screenshots/postman-request-results.png)
+
+To reproduce the run, start the seeded API, import the linked JSON file into Postman, and set the collection variable `demoPassword` locally to Baron's fixture password from [Installation](#installation). Select **Run collection** and keep the requests in their saved order so the login cookie carries through to the protected reads and is cleared on logout.
+
+### Automated rule tests
+
 Run the frontend suite in `frontend/` with `npm test` and lint with `npm run lint`. In `backend/`, the following two suites run without a database:
 
 ```sh
