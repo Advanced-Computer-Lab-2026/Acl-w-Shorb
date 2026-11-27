@@ -374,6 +374,7 @@ export const advisingStudents = [
     previousAdvisor: { advisor: 4, assignedAt: new Date('2025-09-01'), unassignedHoursAgo: 200 },
     walletBalance: 3200, // from extraHoursHistory below
     historyCases: [
+      { courseCode: 'CSEN 800', semester: 6, attempts: [{ attemptType: 'regular', result: 'passed', grade: { numeric: 2.0, letter: 'B' } }] },
       // Repeated course: failed regular + first makeup, then passed second makeup.
       { courseCode: 'CSEN 601', semester: 6, attempts: [
         { attemptType: 'regular', result: 'failed', grade: { numeric: 5, letter: 'F' } },
@@ -652,8 +653,9 @@ export const currentExtraHoursRequests = [
 // rule against the transcript. No decision = still pending for the Coordinator.
 export const exitExamRequests = [
   {
-    studentId: '62-41925', courseCode: 'CSEN 602', justification: 'no_valid_placement', hoursAgo: 8,
-    explanation: 'CSEN 602 is his only remaining failed course. It is taught in Spring only, and his Spring term is already full with the bachelor project, so there is no valid term left for it before graduation.',
+    studentId: '62-41925', courseCode: 'CSEN 602', justification: 'no_valid_placement', hoursAgo: 40,
+    status: 'approved', decidedHoursAgo: 35,
+    explanation: 'CSEN 602 is his only remaining failed course. An exit exam is requested to complete this remaining requirement within his graduation plan.',
   },
 ];
 
@@ -663,6 +665,10 @@ export const exitExamRequests = [
 // (graduationPlanService.validatePlan): every remaining course placed once, offered that season, prerequisites
 // earlier, within each term's credit-hour limit.
 export const graduationPlans = [
+  { studentId: '62-41925', status: 'accepted', exitExamCourse: 'CSEN 602', createdHoursAgo: 30, submittedHoursAgo: 20, decidedHoursAgo: 10, terms: [
+    { term: 0, courses: ['CSEN 1001', 'CSEN 1002', 'CSEN 1003', 'HUMA 1001'] },
+    { term: 2, courses: ['DMET 901', 'CSEN 901', 'CSEN 903'] },
+  ] },
   {
     studentId: '57-2468', status: 'submitted', createdHoursAgo: 30, submittedHoursAgo: 12,
     terms: [
