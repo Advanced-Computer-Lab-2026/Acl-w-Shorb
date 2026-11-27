@@ -1,0 +1,176 @@
+{
+  "info": {
+    "name": "GUC Compass - Sprint 2 API checks",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:5000/api"
+    },
+    {
+      "key": "demoEmail",
+      "value": "mohamed.baron@student.guc.edu.eg"
+    },
+    {
+      "key": "demoPassword",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Database health",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/health"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"MongoDB is connected\", () => { pm.response.to.have.status(200); pm.expect(pm.response.json().db).to.equal('connected'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Sign in as advising student",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/auth/login",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"email\":\"{{demoEmail}}\",\"password\":\"{{demoPassword}}\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Login returns an advising student\", () => { pm.response.to.have.status(200); pm.expect(pm.response.json().studentType).to.equal('advising'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Restore the session",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/auth/me"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Session belongs to the signed-in student\", () => { pm.response.to.have.status(200); pm.expect(pm.response.json().email).to.equal(pm.variables.get('demoEmail')); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Read accepted graduation plan",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/graduation-plans/accepted"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Accepted plan includes courses and an exit exam\", () => { pm.response.to.have.status(200); const plan = pm.response.json().plan; pm.expect(plan.status).to.equal('accepted'); pm.expect(plan.terms).to.be.a('array').and.not.empty; pm.expect(plan.exitExamCourse.code).to.equal('CSEN 602'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Read exit exam decision",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/exit-exam-requests/mine"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Operating Systems exit exam was approved\", () => { pm.response.to.have.status(200); pm.expect(pm.response.json().some(r => r.courseCode === 'CSEN 602' && r.status === 'approved')).to.equal(true); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Restrict coordinator review",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/exit-exam-requests"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Student cannot access the coordinator queue\", () => { pm.response.to.have.status(403); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Sign out",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/auth/logout"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Logout succeeds\", () => { pm.response.to.have.status(200); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Verify signed-out session",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/auth/me"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Session cookie no longer authenticates\", () => { pm.response.to.have.status(401); });"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

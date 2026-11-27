@@ -22,22 +22,23 @@ const CHOICES = [
   },
 ];
 
-export default function SettlementChoice({ request, isRetry, onSaved, onBack }) {
+export default function SettlementChoice({ request, isRetry, onSaved, onNext, onBack }) {
   const saved = request.settlement?.option || '';
   const canDefer = Boolean(request.installment);
   const [option, setOption] = useState(saved);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
-  async function save(event) {
-    event.preventDefault();
-    if (!option) return;
+  async function save(value) {
+    if (value === saved) return;
+    setOption(value);
     setSaving(true);
     setError('');
     try {
-      const result = await extraHoursApi.chooseSettlement(request.id, option);
+      const result = await extraHoursApi.chooseSettlement(request.id, value);
       onSaved(result.settlement);
     } catch (requestError) {
+      setOption(saved);
       setError(errorMessage(requestError, 'Your choice could not be saved. Please try again.'));
     } finally {
       setSaving(false);
@@ -50,15 +51,13 @@ export default function SettlementChoice({ request, isRetry, onSaved, onBack }) 
         <h2 id="settlement-choice-title" className="font-serif text-[28px] font-semibold leading-tight text-indigo-600">
           When would you like to pay?
         </h2>
-        <p className="mt-1 text-sm text-gray-500">
+        {(!canDefer || isRetry) && <p className="mt-1 text-sm text-gray-500">
           {!canDefer
             ? 'No university installment is configured for this term. You can still pay now.'
-            : isRetry
-            ? 'Your last payment did not go through. You can keep paying now, or switch to your next installment.'
-            : 'Pay now or add the charge to your next university installment.'}
-        </p>
+            : 'Your last payment did not go through. You can keep paying now, or switch to your next installment.'}
+        </p>}
       </div>
-      <form onSubmit={save} className="space-y-4">
+      <form onSubmit={(event) => { event.preventDefault(); onNext(); }} className="space-y-4">
         <fieldset>
           <legend className="sr-only">Settlement option</legend>
           <div className="grid gap-3">
@@ -74,9 +73,9 @@ export default function SettlementChoice({ request, isRetry, onSaved, onBack }) 
                     type="radio"
                     name="settlement-option"
                     value={choice.value}
-                    disabled={!canDefer && choice.value === EXTRA_HOURS_SETTLEMENT_OPTIONS.DEFER}
+                    disabled={saving || (!canDefer && choice.value === EXTRA_HOURS_SETTLEMENT_OPTIONS.DEFER)}
                     checked={option === choice.value}
-                    onChange={(event) => setOption(event.target.value)}
+                    onChange={(event) => save(event.target.value)}
                     className="mt-1 h-4 w-4 accent-indigo-600"
                   />
                   <span className="min-w-0 flex-1">
@@ -101,10 +100,9 @@ export default function SettlementChoice({ request, isRetry, onSaved, onBack }) 
         <Alert>{error}</Alert>
         <div className="flex flex-wrap items-center justify-between gap-4 border-t border-rule pt-4">
           {onBack && <Button variant="secondary" icon={ArrowLeft} disabled={saving} onClick={onBack}>Back</Button>}
-          {saved && option === saved && !onBack && (canDefer || saved === EXTRA_HOURS_SETTLEMENT_OPTIONS.PAY_NOW) && <p className="text-sm text-gray-500">Continue below to complete this option.</p>}
           <div className="ml-auto">
-            <Button type="submit" loading={saving} loadingText="Saving choice" disabled={!option || option === saved || (!canDefer && option === EXTRA_HOURS_SETTLEMENT_OPTIONS.DEFER)}>
-              {saved ? 'Save new choice' : 'Continue'}<ArrowRight aria-hidden="true" className="size-4" />
+            <Button type="submit" loading={saving} loadingText="Saving choice" disabled={!option || option !== saved || (!canDefer && option === EXTRA_HOURS_SETTLEMENT_OPTIONS.DEFER)}>
+              Next<ArrowRight aria-hidden="true" className="size-4" />
             </Button>
           </div>
         </div>

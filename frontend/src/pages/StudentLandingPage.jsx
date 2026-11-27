@@ -5,6 +5,7 @@ import { Link, useOutletContext } from 'react-router-dom';
 import { scheduleApi } from '../api/scheduleApi';
 import { swapApi } from '../api/swapApi';
 import DayTimeline from '../components/student/DayTimeline';
+import RegisteredCoursesTable from '../components/student/RegisteredCoursesTable';
 import { SCHEDULE_STATES, STUDENT_TYPES } from '../constants/student';
 import useAuth from '../context/useAuth';
 import errorMessage from '../utils/errorMessage';
@@ -78,27 +79,33 @@ export default function StudentLandingPage() {
   const advising = user?.studentType === STUDENT_TYPES.ADVISING;
   const review = advising && schedule.data?.state === SCHEDULE_STATES.READY_FOR_REVIEW;
   return (
-    <article className="record-view student-dashboard">
-      <header className="record-header">
-        <h1 className="record-title">{user?.fullName ? `Hello, ${user.fullName}!` : 'Hello!'}</h1>
-      </header>
-      <section aria-label="Today's timetable">
-        <div className="student-day-controls">
-          <Link className="record-action" to="/student/schedule">Go to Schedule <ArrowRight size={16} aria-hidden="true" /></Link>
+    <div className="grid gap-4">
+      <article className="record-view student-dashboard">
+        <header className="record-header">
+          <h1 className="record-title">{user?.fullName ? `Hello, ${user.fullName}!` : 'Hello!'}</h1>
+        </header>
+        <section aria-label="Today's timetable">
+          <div className="student-day-controls">
+            <Link className="record-action" to="/student/schedule">Go to Schedule <ArrowRight size={16} aria-hidden="true" /></Link>
+          </div>
+          {schedule.loading ? <p className="record-status" role="status">Loading your timetable…</p>
+            : schedule.error ? <Retry request={schedule} message="Couldn’t load your timetable." />
+            : <DayTimeline key={day.date} day={day} preview={review} />}
+        </section>
+        <div className="student-day-secondary">
+          {review && <AttentionLink to="/student/schedule">Review your advising schedule</AttentionLink>}
+          {user?.studentType === STUDENT_TYPES.NORMAL && <EligibleSwaps />}
         </div>
-        {schedule.loading ? <p className="record-status" role="status">Loading your timetable…</p>
-          : schedule.error ? <Retry request={schedule} message="Couldn’t load your timetable." />
-          : <DayTimeline key={day.date} day={day} preview={review} />}
+        {unread > 0 && <div className="student-day-inbox">
+          <NotificationBellIcon />
+          <p>{unread} unread notification{unread === 1 ? '' : 's'}</p>
+          <button type="button" className="record-action" onClick={(event) => openInbox(event.currentTarget)}>Open inbox</button>
+        </div>}
+      </article>
+      <section className="record-view student-dashboard-courses" aria-labelledby="dashboard-courses-heading">
+        <h2 id="dashboard-courses-heading" className="record-heading">Registered Courses</h2>
+        <RegisteredCoursesTable />
       </section>
-      <div className="student-day-secondary">
-        {review && <AttentionLink to="/student/schedule">Review your advising schedule</AttentionLink>}
-        {user?.studentType === STUDENT_TYPES.NORMAL && <EligibleSwaps />}
-      </div>
-      {unread > 0 && <div className="student-day-inbox">
-        <NotificationBellIcon />
-        <p>{unread} unread notification{unread === 1 ? '' : 's'}</p>
-        <button type="button" className="record-action" onClick={(event) => openInbox(event.currentTarget)}>Open inbox</button>
-      </div>}
-    </article>
+    </div>
   );
 }

@@ -27,7 +27,6 @@ const TransactionHistoryPage = lazy(() => import('./pages/TransactionHistoryPage
 const FinancialRecordsPage = lazy(() => import('./pages/FinancialRecordsPage'));
 const FinancialRecordDetailPage = lazy(() => import('./pages/FinancialRecordDetailPage'));
 const AcademicHistoryPage = lazy(() => import('./pages/AcademicHistoryPage'));
-const RegisteredCoursesPage = lazy(() => import('./pages/RegisteredCoursesPage'));
 const SchedulingPreferencesPage = lazy(() => import('./pages/SchedulingPreferencesPage'));
 function LegacyExtraHoursRedirect() {
   const { requestId } = useParams();
@@ -139,7 +138,6 @@ function App() {
             <Route path="/student/extra-hours" element={<ProtectedRoute roles={[ROLES.STUDENT]}><StudentTypeRoute type={STUDENT_TYPES.ADVISING}><LegacyExtraHoursRedirect /></StudentTypeRoute></ProtectedRoute>} />
             <Route path="/student/extra-hours/:requestId" element={<ProtectedRoute roles={[ROLES.STUDENT]}><StudentTypeRoute type={STUDENT_TYPES.ADVISING}><LegacyExtraHoursRedirect /></StudentTypeRoute></ProtectedRoute>} />
             <Route path="/student/academic-history" element={<ProtectedRoute roles={[ROLES.STUDENT]}><AcademicHistoryPage /></ProtectedRoute>} />
-            <Route path="/student/registered-courses" element={<ProtectedRoute roles={[ROLES.STUDENT]}><RegisteredCoursesPage /></ProtectedRoute>} />
             <Route path="/advisor/academic-history" element={<ProtectedRoute roles={[ROLES.ADVISOR]}><Navigate to="/students" replace /></ProtectedRoute>} />
             <Route path="/coordinator/academic-history" element={<ProtectedRoute roles={[ROLES.COORDINATOR]}><Navigate to="/students?studentType=advising" replace /></ProtectedRoute>} />
             <Route path="/student" element={<ProtectedRoute roles={[ROLES.STUDENT]}><StudentLandingPage /></ProtectedRoute>} />
