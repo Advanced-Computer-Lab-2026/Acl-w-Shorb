@@ -1,5 +1,5 @@
 // Reqs 43-46: slot-change requests for Advisors (their own students) and the Coordinator (all students).
-// Same list layout as the other request types (components/requests/RequestList.jsx): filters in one card, the table in a white card with its count line. The Coordinator's list opens on Pending.
+// Same scoped request list for Advisors and Coordinators (components/requests/RequestList.jsx).
 import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import PageShell from '../components/PageShell';
@@ -15,14 +15,14 @@ import { getSlotChangeCourseOptions } from '../api/slotChangeApi';
 import { userApi } from '../api/userApi';
 import useSlotChangeReview from '../hooks/useSlotChangeReview';
 import { formatReviewDate } from '../utils/slotChangeReview';
-import { ALL_STATUSES, statusFromParams, chipDate, emptyText } from '../utils/requestStatus';
+import { statusFromParams, chipDate, emptyText } from '../utils/requestStatus';
 import errorMessage from '../utils/errorMessage';
 
 export default function SlotChangeReviewPage() {
   const { user } = useAuth();
   const location = useLocation();
   const coordinator = user.role === ROLES.COORDINATOR;
-  const defaultStatus = coordinator ? 'pending' : ALL_STATUSES;
+  const defaultStatus = 'pending';
   const list = useSlotChangeReview({ defaultStatus });
   const [options, setOptions] = useState({ courses: [], advisors: [], error: '' });
   const [revision, setRevision] = useState(0);
@@ -62,10 +62,10 @@ export default function SlotChangeReviewPage() {
   return (
     <PageShell
       title="Slot-change requests"
-      description={coordinator ? 'Advising students asking to move to another tutorial or lab.' : undefined}
+      description="Pending slot changes requested by advising students. Advisors see their assigned students; Coordinators see all advising students."
       backTo={homeFor(user)}
       backLabel="Back to home"
-      actions={coordinator && <button type="button" onClick={list.refresh} disabled={list.loading} className={textLinkClass}>Refresh</button>}
+      actions={<button type="button" onClick={list.refresh} disabled={list.loading} className={textLinkClass}>Refresh</button>}
     >
       <FilterBar
         status={<StatusFilter label="Request status" options={DECISION_STATUS_OPTIONS} value={statusFromParams(list.params, 'status', defaultStatus)} onChange={(value) => list.update('status', value)} />}

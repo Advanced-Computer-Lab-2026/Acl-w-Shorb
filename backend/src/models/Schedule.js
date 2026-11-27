@@ -74,6 +74,9 @@ const scheduleSchema = new Schema(
       enum: E.values(E.SCHEDULE_STATES),
       default: E.SCHEDULE_STATES.DRAFT,
     },
+    // Updated when a student submits a slot-change request. It serializes that submission against
+    // processing so a request cannot be committed after processing has checked the pending queue.
+    slotChangeRequestVersion: { type: Number, default: 0, min: 0 },
     revision: { type: Number, default: 1, min: 1 }, // "schedule version" (Req 123); +1 on reopen
 
     // Req 59, 73 — computed snapshot so the UI need not recompute every render.

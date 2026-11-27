@@ -5,10 +5,11 @@ import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import mongoose from 'mongoose';
 import app from '../app.js';
+import { processAdvisingSchedule } from '../services/scheduleProcessingService.js';
 import models, { AcademicTerm, Course, CourseOffering, Schedule, Section, SlotChangeRequest, Staff, Student } from '../models/index.js';
 import { setAuthCookie } from '../utils/tokens.js';
 
-test('R40–46 HTTP ownership, staff scopes, filtering and withdrawal persistence', {
+test('R40–46 request review and the R81 slot-change/processing race', {
   skip: process.env.SLOT_CHANGE_INTEGRATION !== '1', timeout: 120000,
 }, async (t) => {
   const dbName = `acl_slot_review_test_${randomBytes(8).toString('hex')}`;
@@ -51,6 +52,7 @@ test('R40–46 HTTP ownership, staff scopes, filtering and withdrawal persistenc
     const student = await Student.create({ fullName: `Slot Student ${number}`, email: `slot${number}@student.guc.edu.eg`, studentId: `64-1234${number}`,
       passwordHash: 'test', studentType: 'advising', major: 'CS', currentSemester: 5, assignedAdvisor: advisor._id, workflow: { term: termId } });
     const schedule = await Schedule.create({ student: student._id, studentId: student.studentId, term: termId, kind: 'advising', state: 'ready_for_review',
+      credit: { standardAllowance: 30 },
       items: [{ course: course._id, courseCode: course.code, creditHours: 4, offering: offering._id, source: 'eligible', state: 'active', sections: { tutorial: section._id } }] });
     return { student, schedule };
   };
@@ -106,4 +108,23 @@ test('R40–46 HTTP ownership, staff scopes, filtering and withdrawal persistenc
   // A pre-migration pending request still covers the whole section.
   await SlotChangeRequest.updateOne({ _id: requestB.body.id }, { $unset: { meetingId: '', currentMeeting: '' } });
   assert.equal((await submitMeeting(b, secondMeetingId)).status, 409);
+
+  // Req 81: submission and processing share a write to Schedule inside their transactions. Across
+  // either commit order, a pending request cannot coexist with a processed schedule.
+  for (let round = 3; round <= 6; round += 1) {
+    const racing = await makeStudent(round, advisorA);
+    const [requestResult, processingResult] = await Promise.all([
+      submit(racing),
+      processAdvisingSchedule(racing.schedule._id, coordinator)
+        .then((value) => ({ status: 200, body: value }))
+        .catch((error) => ({ status: error.status || 500, body: { message: error.message } })),
+    ]);
+    const pending = await SlotChangeRequest.exists({ schedule: racing.schedule._id, status: 'pending' });
+    const processed = (await Schedule.findById(racing.schedule._id).select('state').lean()).state === 'processed';
+    assert.ok(!(pending && processed), `round ${round}: pending request with a processed schedule`);
+    assert.ok(requestResult.status < 500 && processingResult.status < 500,
+      `round ${round}: ${requestResult.status}/${processingResult.status}`);
+    assert.ok(requestResult.status === 201 || processingResult.status === 200,
+      `round ${round}: neither operation succeeded`);
+  }
 });
