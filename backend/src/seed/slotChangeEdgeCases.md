@@ -1,6 +1,6 @@
 # Slot-change meeting selection edge cases
 
-The main `npm run seed` command includes `slot.edge.guided@student.guc.edu.eg` and the data needed for its guided request. Run the standalone script below to add the other edge cases or reset the demo requests without a full seed.
+These fixtures are test-only: the main `npm run seed` does not include them (their synthetic CS 7 courses would otherwise join every CS 7 schedule template). Run the standalone script below after a seed to add the guided account `slot.edge.guided@student.guc.edu.eg`, the other edge cases and the Slot Edge reviewer accounts, or to reset their demo requests.
 
 After the main seed, run `npm run seed:open-advising` on your development database if the advising deadline has passed and you want to submit a new request. The main seed loads the stored deadline so you can also test the closed state as seeded.
 

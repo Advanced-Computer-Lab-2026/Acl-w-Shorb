@@ -84,7 +84,7 @@ function StudentDetails({ studentId }) {
   const { student, loading, error } = result;
   if (loading) return <ReviewLoading label="Loading the student…" />;
   if (error || !student) {
-    return <ReviewUnavailable backTo={backTo} title="Student unavailable" message={error || 'Student not found.'} onRetry={() => { setResult({ loading: true, student: null, error: '' }); setAttempt((value) => value + 1); }} />;
+    return <ReviewUnavailable backTo={backTo} backLabel={user?.role === ROLES.ADVISOR ? 'Back to advising students' : 'Back to student management'} title="Student unavailable" message={error || 'Student not found.'} onRetry={() => { setResult({ loading: true, student: null, error: '' }); setAttempt((value) => value + 1); }} />;
   }
 
   const advising = student.studentType === 'advising';

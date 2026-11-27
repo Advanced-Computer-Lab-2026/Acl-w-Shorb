@@ -925,6 +925,12 @@ const CURRENT_TERM_PLAN = {
     'DMET 703': ['MON1'],
     'DMET 704': ['SAT2'],
   },
+  // Req 29: these study groups get a second lecture for one course, so their template's Edit page offers
+  // a lecture choice (the template keeps its own lecture until the Coordinator picks the other one).
+  alternativeLectures: [
+    { major: 'CS', semester: 5, group: 1, code: 'CSEN 501' },
+    { major: 'CS', semester: 7, group: 1, code: 'CSEN 702' },
+  ],
   cohorts: [
     // CS 5 Group 3 (Tut 7-8) has slots but no template: "create template" (Req 28) can use it.
     { major: 'CS', semester: 5, courses: ['MATH 501', 'DMET 501', 'CSEN 501', 'CSEN 503', 'CSEN 605', 'CSEN 502'], groups: [3, 3, 2], templates: 2 },
@@ -1132,6 +1138,23 @@ export function buildTestTimetable(plan = CURRENT_TERM_PLAN, courseList = course
         addSection(code, 'lecture', lectureSlots(code), TEST_CAPACITY.lecture, pickFree(lecturers, lectureSlots(code), code), { tag, number: studyGroup, roomPrefix });
       });
       const lectureDays = new Set(codes.flatMap((code) => lectureSlots(code).map((s) => s.slice(0, 3))));
+      // A second lecture the group may attend instead (plan.alternativeLectures), so editing its template has a
+      // real lecture choice (Req 29). Same number of meetings, in morning periods (1-2) the group leaves free,
+      // on its lecture days first so its days off stay free. Numbered after the cohort's group lectures, so the
+      // template keeps its own Lec N (seed.js picks the lecture numbered like the group).
+      const usedMornings = new Set(codes.flatMap((code) => lectureSlots(code)));
+      (plan.alternativeLectures || [])
+        .filter((alt) => alt.major === major && alt.semester === semester && alt.group === studyGroup)
+        .forEach(({ code }) => {
+          if (!codes.includes(code) || !plan.lectures[code]) throw new Error(`Seed: alternative lecture ${code} is not a ${major} ${semester} lecture course`);
+          const candidates = [...TEST_DAYS.filter((d) => lectureDays.has(d)), ...TEST_DAYS.filter((d) => !lectureDays.has(d))]
+            .flatMap((day) => [1, 2].map((period) => `${day}${period}`))
+            .filter((slot) => !usedMornings.has(slot));
+          const slots = candidates.slice(0, lectureSlots(code).length);
+          if (slots.length < lectureSlots(code).length) throw new Error(`Seed: no free morning for the alternative ${code} lecture of ${major} ${semester} group ${studyGroup}`);
+          slots.forEach((slot) => usedMornings.add(slot));
+          addSection(code, 'lecture', slots, TEST_CAPACITY.lecture, pickFree(lecturers, slots, code), { tag, number: groups.length + studyGroup, roomPrefix });
+        });
       const tutorialNumbers = [];
       for (let t = 0; t < tutorialCount; t += 1) {
         tutorialNumber += 1;
