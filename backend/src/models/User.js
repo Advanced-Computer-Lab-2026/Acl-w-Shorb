@@ -1,7 +1,7 @@
 // Reqs 1–15, 50–53, 59, 89, 118. One `users` collection, two discriminators.
 import mongoose from 'mongoose';
 import * as E from '../constants/index.js';
-import { ObjectId, optionsHiding, money } from './_shared.js';
+import { ObjectId, optionsHiding, money, personSnapshotSchema } from './_shared.js';
 
 const { Schema } = mongoose;
 
@@ -166,6 +166,18 @@ const studentSchema = new Schema({
   },
 
   workflow: { type: workflowSchema, default: () => ({}) },
+
+  /* Req 60: the bachelor project registered for a later Winter / Spring term. It is added to that term's draft
+     when the draft is created (services/advisingDraftService.js), then cleared. null = nothing registered. */
+  bachelorProjectRegistration: {
+    type: new Schema({
+      term: { type: ObjectId, ref: 'AcademicTerm', required: true },
+      season: { type: String, enum: [E.SEASONS.WINTER, E.SEASONS.SPRING], required: true },
+      registeredBy: personSnapshotSchema,
+      registeredAt: { type: Date, default: Date.now },
+    }, { _id: false }),
+    default: null,
+  },
 
   /* Req 89. Change ONLY together with a WalletTransaction, inside a transaction:
        Student.findOneAndUpdate({ _id, walletBalance: { $gte: amount } },

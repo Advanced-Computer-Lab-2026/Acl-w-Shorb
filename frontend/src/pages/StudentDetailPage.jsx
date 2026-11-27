@@ -2,7 +2,7 @@
 // the record's parts. Each tab is its own route, so links and the browser keep the tab:
 //   Overview          record sheet: advising (advisor, reasons), workflow, account
 //   Profile           record sheet: academic facts + the advising profile (Req 59)
-//   Schedule · Academic history · Schedule history (what the user's role may see)
+//   Schedule · Bachelor project (Req 60) · Academic history · Schedule history (what the user's role may see)
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useOutletContext, useParams } from 'react-router-dom';
 import { userApi } from '../api/userApi';
@@ -84,6 +84,7 @@ function StudentDetails({ studentId }) {
     { to: basePath, label: 'Overview', end: true },
     { to: `${basePath}/profile`, label: 'Profile' },
     { to: `${basePath}/schedule`, label: 'Schedule' },
+    ...(access.canBuildAdvisingSchedule ? [{ to: `${basePath}/bachelor-project`, label: 'Bachelor project' }] : []),
     ...(access.canViewAcademicHistory ? [{ to: `${basePath}/academic-history`, label: 'Academic history' }] : []),
     ...(access.canViewScheduleHistory ? [{ to: `${basePath}/schedule-history`, label: 'Schedule history' }] : []),
   ];

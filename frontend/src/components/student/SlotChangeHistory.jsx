@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowRight, RefreshCw } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import Button from '../ui/Button';
 import Dialog from '../ui/Dialog';
 import Badge from '../ui/Badge';
@@ -16,7 +16,7 @@ export default function SlotChangeHistory({ history, submitting, onWithdrawn, ta
   const canWithdraw = confirmationRequest?.status === SLOT_CHANGE_STATUS.PENDING;
   const closeConfirmation = () => { if (!history.withdrawingId) { setConfirmId(''); history.clearWithdrawError(); } };
   const rowRefs = useRef(new Map());
-  const { requests, loading, error, refresh, withdraw, withdrawingId, withdrawError, clearWithdrawError } = history;
+  const { requests, loading, error, withdraw, withdrawingId, withdrawError, clearWithdrawError } = history;
   const pendingRequests = requests.filter((request) => request.status === SLOT_CHANGE_STATUS.PENDING);
   const pastRequests = requests.filter((request) => request.status !== SLOT_CHANGE_STATUS.PENDING);
   const visibleRequests = tab === 'pending' ? pendingRequests : pastRequests;
@@ -41,9 +41,7 @@ export default function SlotChangeHistory({ history, submitting, onWithdrawn, ta
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-gray-200 pb-3">
         <div>
           <h2 ref={titleRef} tabIndex={-1} id="slot-history-title" className="text-xl font-semibold text-gray-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500">My slot-change requests</h2>
-          <p className="mt-1 text-sm text-gray-500">Track decisions and any approved replacement slot.</p>
         </div>
-        <Button variant="secondary" icon={RefreshCw} onClick={refresh} loading={loading} loadingText="Loading…" disabled={Boolean(withdrawingId) || submitting}>Refresh</Button>
       </div>
       <div role="tablist" aria-label="Request status" className="flex gap-6 border-b border-gray-200">
         {[{ id: 'pending', label: 'Pending', count: pendingRequests.length }, { id: 'history', label: 'History', count: pastRequests.length }].map((item) => (

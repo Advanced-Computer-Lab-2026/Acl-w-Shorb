@@ -6,7 +6,7 @@
 //                  Remove for a non-mandatory course (Req 71), Request removal for a mandatory one (Req 64)
 //   Add courses    mandatory courses not yet added, ticked and added together first (Req 63), in the server's
 //                  priority order (lowest semester first); then the other eligible courses, one click each (Req 71)
-// then the bachelor project (Req 60) when the student is eligible. The two tables are full width in the course
+// The bachelor project (Req 60) has its own tab (pages/StudentBachelorProjectPage.jsx). The two tables are full width in the course
 // catalogue's style. Shows why nothing can be changed (deadline passed, schedule not a draft, Advisor outside the
 // advising system) before the user tries, instead of only after the server refuses.
 import { useEffect, useState } from 'react';
@@ -18,7 +18,6 @@ import { advisingApi } from '../../api/advisingApi';
 import { scheduleApi } from '../../api/scheduleApi';
 import Button from '../ui/OxfordButton';
 import { textLinkClass } from '../ui/oxford';
-import BachelorProjectPanel from './BachelorProjectPanel';
 import { RecordRow, RecordSheet, RecordWideRow } from '../requests/RequestReview';
 import RemovalRequestDialog from './RemovalRequestDialog';
 import ManageSlotsDialog from '../slots/ManageSlotsDialog';
@@ -322,7 +321,6 @@ export default function AdvisingDraftTools({
         )}
       </RecordSheet>
 
-      <BachelorProjectPanel studentId={student._id} termId={termId} profile={profile} mandatory={mandatory} canEdit={canEdit} onAdded={changed} />
       {removalCourse && (
         <RemovalRequestDialog
           course={removalCourse}

@@ -6,7 +6,7 @@ export const ROLES = Object.freeze({
   ADMINISTRATOR: 'administrator',
 });
 
-export const PROFILE_ROLES = Object.freeze([ROLES.STUDENT, ROLES.ADVISOR]);
+export const PROFILE_ROLES = Object.freeze([ROLES.STUDENT]);
 
 // Normal and advising students share one area.
 export const ROLE_HOME = Object.freeze({

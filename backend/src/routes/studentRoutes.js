@@ -7,7 +7,7 @@ import { getAcademicHistoryForStudent } from '../controllers/academicHistoryCont
 import { getSchedulingPreferencesForStudent } from '../controllers/schedulingPreferenceController.js';
 import {
   deleteEligibleCourse, getMandatoryCourses, getStudentAdvisingProfile,
-  postBachelorProject, postEligibleCourse, postMandatoryCourses,
+  deleteBachelorRegistration, postBachelorProject, postEligibleCourse, postMandatoryCourses,
 } from '../controllers/advisingController.js';
 
 const router = Router();
@@ -79,6 +79,13 @@ router.delete('/:id/advising-schedule/:scheduleId/courses/:itemId', requireAuth,
  * @access  Advisor (in the advising system), Coordinator
  */
 router.post('/:id/advising-schedule/bachelor-project', requireAuth, requireRole(ROLES.ADVISOR, ROLES.COORDINATOR), postBachelorProject);
+
+/**
+ * @route   DELETE /api/students/:id/advising-schedule/bachelor-project/registration
+ * @desc    Cancel the bachelor project registered for a later Winter / Spring term (Req 60)
+ * @access  Advisor (in the advising system), Coordinator
+ */
+router.delete('/:id/advising-schedule/bachelor-project/registration', requireAuth, requireRole(ROLES.ADVISOR, ROLES.COORDINATOR), deleteBachelorRegistration);
 
 /**
  * @route   PUT /api/students/:id/advisor   { advisorEmail }

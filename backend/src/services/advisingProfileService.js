@@ -18,6 +18,7 @@ import {
   DEFAULT_BACHELOR_RULES, bachelorEligibility, creditAllowance, creditSummary, deriveAdvisingReasons,
   isOnProbation, liveItems, mandatoryCandidates,
 } from './advisingRules.js';
+import { bachelorSeasonTerms, draftCompanions, registrationView } from './bachelorProjectService.js';
 
 const POLICY_KEYS = [
   'creditHours.standardAllowance', 'creditHours.probationReductionPercent', 'gpa.probationThreshold',
@@ -224,6 +225,11 @@ export async function getAdvisingProfile(user, studentId, termId) {
       ...eligibility,
       companionLimits: policy.companionLimits, // Req 60
       inSchedule: projectItem ? { courseCode: projectItem.courseCode, season: projectItem.bachelorProjectSeason } : null,
+      // Req 60: the draft's other courses against the companion limits, the Winter / Spring terms the project
+      // would go in, and a registration for a later term.
+      companions: await draftCompanions(schedule, policy.companionLimits),
+      seasons: await bachelorSeasonTerms(term),
+      registration: await registrationView(student.bachelorProjectRegistration),
     },
   };
 }

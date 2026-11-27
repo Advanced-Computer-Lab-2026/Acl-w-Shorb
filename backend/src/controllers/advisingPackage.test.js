@@ -13,6 +13,7 @@ import {
 } from '../models/index.js';
 import { deriveWorkflow } from '../services/workflowService.js';
 import { curriculumFor } from '../services/advisingProfileService.js';
+import { applyBachelorRegistration } from '../services/advisingDraftService.js';
 import { populateForValidation, validateAdvisingSchedule } from '../services/scheduleValidationService.js';
 import { getStudentAcademicHistory } from '../services/courseHistoryService.js';
 import { loadContext as loadGraduationContext } from '../services/graduationPlanService.js';
@@ -162,6 +163,7 @@ const get = (user, path) => api(path, { token: user && as(user) });
 const post = (user, path, json) => api(path, { token: user && as(user), method: 'POST', json });
 const mandatoryPath = (s) => `/students/${s._id}/advising-schedule/mandatory-courses`;
 const projectPath = (s) => `/students/${s._id}/advising-schedule/bachelor-project`;
+const del = (user, path) => api(path, { token: user && as(user), method: 'DELETE' });
 const REMOVALS = '/mandatory-course-removal-requests';
 
 /* ------------------------------------------------------------------ */
@@ -595,12 +597,10 @@ test('R60 rejects ineligible students, bad seasons, and season / term mismatches
   const s = await bachelorStudent();
   assert.equal((await post(advisor, projectPath(s), { termId: String(T._id) })).status, 400);
   assert.equal((await post(advisor, projectPath(s), { termId: String(T._id), season: 'summer' })).status, 400);
-  const mismatch = await post(advisor, projectPath(s), { termId: String(T._id), season: 'spring' });
-  assert.equal(mismatch.status, 409);
-  assert.match(mismatch.body.message, /Winter/);
+  // The other season registers the project for the next term of that season; none exists after this Summer.
   const summer = await post(advisor, projectPath(s), { termId: String(summerTerm._id), season: 'winter' });
   assert.equal(summer.status, 409);
-  assert.match(summer.body.message, /Winter or Spring/);
+  assert.match(summer.body.message, /No Winter term after Summer/);
   assert.equal((await post(advisor, projectPath(s), { termId: String(closedTerm._id), season: 'spring' })).status, 403);
   assert.equal((await post(outsider, projectPath(s), { termId: String(T._id), season: 'winter' })).status, 403);
   assert.equal((await post(admin, projectPath(s), { termId: String(T._id), season: 'winter' })).status, 403);
@@ -633,6 +633,68 @@ test('R60 mandatory courses first, then the project is added once with its seaso
 
   const profile = await get(advisor, `/students/${s._id}/advising-profile?termId=${T._id}`);
   assert.deepEqual(profile.body.bachelorProject.inSchedule, { courseCode: C.PROJ.code, season: 'winter' });
+});
+
+test('R60 the other season registers the project for that term; the registration can be cancelled', async () => {
+  const s = await bachelorStudent();
+  const reg = await post(advisor, projectPath(s), { termId: String(T._id), season: 'spring' });
+  assert.equal(reg.status, 201, reg.body?.message);
+  assert.equal(String(reg.body.registered.termId), String(closedTerm._id), 'Spring of the same academic year');
+  assert.match(reg.body.message, /Registered the bachelor project for Spring/);
+
+  const profile = await get(advisor, `/students/${s._id}/advising-profile?termId=${T._id}`);
+  const { bachelorProject } = profile.body;
+  assert.equal(bachelorProject.registration.termName, closedTerm.name);
+  assert.equal(bachelorProject.registration.season, 'spring');
+  assert.equal(bachelorProject.inSchedule, null, 'nothing is added to the Winter draft');
+  assert.deepEqual(
+    bachelorProject.seasons.map((x) => [x.season, String(x.termId), x.isCurrent]),
+    [['winter', String(T._id), true], ['spring', String(closedTerm._id), false]],
+  );
+  assert.deepEqual(bachelorProject.companions, { core: [], humanities: [], problems: [] });
+
+  assert.match((await post(advisor, projectPath(s), { termId: String(T._id), season: 'spring' })).body.message, /already registered/);
+  const winterToo = await post(advisor, projectPath(s), { termId: String(T._id), season: 'winter' });
+  assert.equal(winterToo.status, 409);
+  assert.match(winterToo.body.message, /Cancel that registration first/);
+
+  assert.equal((await del(admin, `${projectPath(s)}/registration`)).status, 403);
+  const cancelled = await del(advisor, `${projectPath(s)}/registration`);
+  assert.equal(cancelled.status, 200, cancelled.body?.message);
+  assert.equal((await Student.findById(s._id).lean()).bachelorProjectRegistration, null);
+  assert.equal((await del(advisor, `${projectPath(s)}/registration`)).status, 404);
+});
+
+test('R60 a registered project goes into the new draft of its term first; the other courses are extra hours', async () => {
+  // A later Winter / Spring pair, both open for advising.
+  const [first] = T.academicYear.split('/').map(Number);
+  const W2 = await makeTerm('winter', first + 2);
+  const S2 = await makeTerm('spring', first + 2);
+  for (const key of ['A', 'PROJ']) await publish(S2, C[key]);
+
+  const s = await bachelorStudent();
+  await attempt(s, C.A, 'failed');
+  assert.equal((await post(coordinator, projectPath(s), { termId: String(W2._id), season: 'spring' })).status, 201);
+
+  // Opening the Spring draft (here by adding the mandatory course) puts the project in first.
+  const added = await post(coordinator, mandatoryPath(s), { termId: String(S2._id), courseIds: [String(C.A._id)] });
+  assert.equal(added.status, 201, added.body?.message);
+  const project = added.body.schedule.items.find((i) => i.source === 'bachelor_project');
+  assert.ok(project, 'the registered project is in the Spring draft');
+  assert.equal(project.bachelorProjectSeason, 'spring');
+  assert.equal(project.creditHours, 24, 'the project takes the whole allowance');
+  assert.equal(added.body.schedule.credit.extraHoursNeeded, 4, 'A is extra hours');
+  assert.equal((await Student.findById(s._id).lean()).bachelorProjectRegistration, null, 'registration used up');
+
+  // The Req 62 creation hook does the same for a draft opened empty.
+  const s2 = await bachelorStudent();
+  assert.equal((await post(coordinator, projectPath(s2), { termId: String(W2._id), season: 'spring' })).status, 201);
+  await makeSchedule(s2, S2, 'draft', []);
+  const coordinatorDoc = await Staff.findById(coordinator._id);
+  assert.equal(await applyBachelorRegistration(coordinatorDoc, s2._id, S2._id), true);
+  const draft = await Schedule.findOne({ student: s2._id, term: S2._id }).lean();
+  assert.equal(draft.items.filter((i) => i.source === 'bachelor_project').length, 1);
+  assert.equal((await Student.findById(s2._id).lean()).bachelorProjectRegistration, null);
 });
 
 test('R60 companion limits: at most two core courses with the project', async () => {
