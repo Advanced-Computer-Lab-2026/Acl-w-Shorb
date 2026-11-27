@@ -542,3 +542,17 @@ button.offering-status-row:hover { color: var(--record-navy); background: #f2f6f
 @media (prefers-reduced-motion: reduce) {
   .offering-check-arrow { transition: none; }
 }
+
+/* Stamp call to action (dashboards): the hint and the printed ink share the paper's one cell, so the grey hint
+   sits where the name will appear and disappears once the stamp prints it. */
+.admin-stamp-paper > .admin-stamp-ink,
+.admin-stamp-hint { grid-area: 1 / 1; }
+
+.admin-stamp-hint {
+  max-width: 13rem;
+  margin: 0;
+  color: var(--record-muted, #53606a);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  text-align: center;
+}

@@ -1,43 +1,41 @@
-// Req 11: Coordinator adds an advisor by GUC email (the full name is shown once the email is valid).
-// Req 12: removes an advisor by GUC email; their past schedule activity is kept and their advising
-// students become unassigned so they can be given a new advisor (Req 14).
+// Req 11: Coordinator adds an advisor to the advising system ("Add advisor": pick an advisor account by name or
+// GUC email, see AddAdvisorDialog). Req 12: removes one from the table; their past schedule activity is kept and
+// their advising students become unassigned so they can be given a new advisor (Req 14).
 // Req 13: the backend emails the advisor after each add / remove.
+// Laid out like the admin lists (User accounts): serif title with the action, the filter bar, then the table card.
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Mail, Search, UserMinus, UserPlus } from 'lucide-react';
+import { Search, UserMinus, UserPlus } from 'lucide-react';
 import { advisorApi } from '../api/advisorApi';
-import Button from '../components/ui/OxfordButton';
+import AddAdvisorDialog from '../components/advisors/AddAdvisorDialog';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
-import { textLinkClass } from '../components/ui/oxford';
-import { StatusText } from '../components/requests/RequestList';
+import FilterBar from '../components/ui/FilterBar';
+import PageHeader from '../components/ui/PageHeader';
+import TransientStatus from '../components/ui/TransientStatus';
 import { TextField } from '../components/ui/FormFields';
+import { StatusText } from '../components/requests/RequestList';
+import { primaryButtonClass, textLinkClass } from '../components/ui/oxford';
 import errorMessage from '../utils/errorMessage';
+import '../components/ui/RecordTable.css';
+import '../components/ui/DataCard.css';
 
-const STAFF_DOMAIN = '@guc.edu.eg';
-
-function emailProblem(value) {
-  const email = value.trim().toLowerCase();
-  if (!email) return 'Enter the advisor’s GUC email.';
-  if (!/^[^\s@]+@guc\.edu\.eg$/.test(email)) return `Enter a GUC staff email ending in ${STAFF_DOMAIN}.`;
-  return '';
-}
-
-function membershipMessage(data, fallback) {
+// { message, emailFailed }: a failed notification email stays on screen instead of fading.
+function membershipResult(data, fallback) {
   const base = data?.message || fallback;
-  return data?.emailSent === false
-    ? `${base}. The notification email could not be sent.`
-    : `${base}. A notification email was sent to the advisor.`;
+  const emailFailed = data?.emailSent === false;
+  return {
+    message: emailFailed ? `${base}. The notification email could not be sent.` : `${base}. A notification email was sent to the advisor.`,
+    emailFailed,
+  };
 }
 
 export default function AdvisorManagementPage() {
   const [list, setList] = useState({ loading: true, advisors: [], error: '' });
-  const [email, setEmail] = useState('');
-  const [emailError, setEmailError] = useState('');
-  const [lookup, setLookup] = useState({ loading: false, advisor: null, error: '' });
-  const [success, setSuccess] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [pending, setPending] = useState(null); // { action: 'add' | 'remove', advisor }
-  const [actionError, setActionError] = useState('');
+  const [search, setSearch] = useState('');
+  const [adding, setAdding] = useState(false);
+  const [removing, setRemoving] = useState(null); // the advisor being removed
+  const [removeState, setRemoveState] = useState({ busy: false, error: '' });
+  const [success, setSuccess] = useState(null);
 
   const load = useCallback(async () => {
     try {
@@ -58,159 +56,157 @@ export default function AdvisorManagementPage() {
 
   const retry = () => { setList({ loading: true, advisors: [], error: '' }); load(); };
 
-  const findAdvisor = async () => {
-    const problem = emailProblem(email);
-    setEmailError(problem);
-    setSuccess('');
-    if (problem) { setLookup({ loading: false, advisor: null, error: '' }); return; }
-    setLookup({ loading: true, advisor: null, error: '' });
+  // Returns an error message for the dialog to show, or nothing once the advisor was added.
+  const addAdvisor = async (advisor) => {
     try {
-      const advisor = await advisorApi.lookupAdvisor(email.trim().toLowerCase());
-      setLookup({ loading: false, advisor, error: '' });
-    } catch (err) {
-      setLookup({ loading: false, advisor: null, error: errorMessage(err, 'No advisor found with this email.') });
-    }
-  };
-
-  const confirmAction = async () => {
-    const { action, advisor } = pending;
-    setBusy(true);
-    setActionError('');
-    try {
-      const data = action === 'add'
-        ? await advisorApi.addAdvisor(advisor.email)
-        : await advisorApi.removeAdvisor(advisor.email);
+      const data = await advisorApi.addAdvisor(advisor.email);
       await load();
-      setPending(null);
-      setEmail('');
-      setLookup({ loading: false, advisor: null, error: '' });
-      setSuccess(membershipMessage(data, action === 'add' ? `${advisor.fullName} was added as an advisor` : `${advisor.fullName} was removed from the advising system`));
+      setAdding(false);
+      setSuccess(membershipResult(data, `${advisor.fullName} was added as an advisor`));
+      return null;
     } catch (err) {
-      setActionError(errorMessage(err, action === 'add' ? 'The advisor could not be added.' : 'The advisor could not be removed.'));
-    } finally {
-      setBusy(false);
+      return errorMessage(err, 'The advisor could not be added.');
     }
   };
 
-  const ask = (action, advisor) => { setActionError(''); setSuccess(''); setPending({ action, advisor }); };
+  const removeAdvisor = async () => {
+    setRemoveState({ busy: true, error: '' });
+    try {
+      const data = await advisorApi.removeAdvisor(removing.email);
+      await load();
+      setSuccess(membershipResult(data, `${removing.fullName} was removed from the advising system`));
+      setRemoving(null);
+      setRemoveState({ busy: false, error: '' });
+    } catch (err) {
+      setRemoveState({ busy: false, error: errorMessage(err, 'The advisor could not be removed.') });
+    }
+  };
 
   const members = list.advisors.filter((a) => a.inAdvising);
-  const found = lookup.advisor;
-  const foundInactive = found?.accountStatus === 'inactive';
+  const candidates = list.advisors.filter((a) => !a.inAdvising);
+  const q = search.trim().toLowerCase();
+  const shown = q ? members.filter((a) => a.fullName.toLowerCase().includes(q) || a.email.toLowerCase().includes(q)) : members;
 
-  const th = 'px-3 py-3 text-left text-sm font-semibold text-indigo-600 first:pl-1 last:pr-1';
-  const td = 'px-3 py-4 align-top first:pl-1 last:pr-1';
+  let body;
+  if (list.error) {
+    body = (
+      <p role="alert" className="flex flex-wrap items-center gap-x-3 text-maroon">
+        {list.error}
+        <button type="button" onClick={retry} className={textLinkClass}>Try again</button>
+      </p>
+    );
+  } else if (list.loading) {
+    body = <p role="status" className="text-muted">Loading advisors…</p>;
+  } else if (!members.length) {
+    body = (
+      <div className="data-card space-y-1">
+        <p className="font-semibold text-ink">No advisors in the advising system yet.</p>
+        <p className="flex flex-wrap items-center gap-x-3 text-muted">
+          Add staff with an Advisor account so advising students can be assigned to them.
+          {candidates.length > 0 && <button type="button" onClick={() => { setSuccess(null); setAdding(true); }} className={textLinkClass}>Add the first advisor</button>}
+        </p>
+      </div>
+    );
+  } else if (!shown.length) {
+    body = (
+      <p className="flex flex-wrap items-center gap-x-3 text-muted">
+        No advisors match “{search.trim()}”.
+        <button type="button" onClick={() => setSearch('')} className={textLinkClass}>Clear search</button>
+      </p>
+    );
+  } else {
+    body = (
+      <div className="data-card record-table-surface">
+        <p aria-live="polite" className="mb-3 text-sm text-muted">
+          {q ? `${shown.length} of ${members.length}` : members.length} advisor{members.length === 1 ? '' : 's'} in the advising system
+        </p>
+        {/* relative: keeps the screen-reader-only text inside the scroll area, so phones never scroll the page sideways. */}
+        <div className="relative overflow-x-auto" role="region" aria-label="Advisors in the advising system" tabIndex={0}>
+          <table className="record-table min-w-[44rem]">
+            <caption className="sr-only">Advisors in the advising system</caption>
+            <thead>
+              <tr>
+                <th scope="col">Advisor</th>
+                <th scope="col">GUC email</th>
+                <th scope="col" className="data-center w-48">Assigned students</th>
+                <th scope="col" className="w-48 !pl-8">Account</th>
+                <th scope="col" className="w-28"><span className="sr-only">Actions</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map((advisor) => (
+                <tr key={advisor.id}>
+                  <th scope="row" className="!font-normal"><span className="block break-words font-semibold text-ink">{advisor.fullName}</span></th>
+                  <td className="break-all">{advisor.email}</td>
+                  <td className="data-center tabular-nums">
+                    {advisor.assignedStudentCount
+                      ? <Link to={`/students?advisor=${advisor.id}`} className="font-semibold text-indigo-600 underline decoration-1 underline-offset-4 hover:decoration-2">{advisor.assignedStudentCount}<span className="sr-only"> students: open them in Student Management</span></Link>
+                      : <span className="text-muted">0</span>}
+                  </td>
+                  <td className="whitespace-nowrap !pl-8"><StatusText status={advisor.accountStatus === 'active' ? 'active' : 'inactive'} label={advisor.accountStatus === 'active' ? 'Active' : 'Deactivated'} /></td>
+                  <td className="whitespace-nowrap">
+                    <button
+                      type="button"
+                      onClick={() => { setSuccess(null); setRemoveState({ busy: false, error: '' }); setRemoving(advisor); }}
+                      className="text-sm font-semibold text-maroon underline decoration-1 underline-offset-4 hover:decoration-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+                    >
+                      Remove<span className="sr-only"> {advisor.fullName} from the advising system</span>
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
-      <h1 className="font-serif text-4xl font-semibold text-ink">Advisor Management</h1>
-      {success && <p role="status" className="font-semibold text-emerald-800">{success}</p>}
-
-      {/* Req 11-12: find an advisor by GUC email, then add or remove them. */}
-      <section aria-label="Add or remove an advisor" className="space-y-4 border border-rule bg-white p-4 sm:p-5">
-        <form noValidate onSubmit={(e) => { e.preventDefault(); findAdvisor(); }} className="flex flex-wrap items-end gap-3">
-          <div className="min-w-[16rem] flex-1">
-            <TextField
-              appearance="filter"
-              label="Advisor GUC email"
-              type="email"
-              icon={Mail}
-              value={email}
-              placeholder={`name${STAFF_DOMAIN}`}
-              autoComplete="off"
-              error={emailError}
-              onChange={(value) => { setEmail(value); setEmailError(''); setLookup({ loading: false, advisor: null, error: '' }); }}
-            />
-          </div>
-          <Button type="submit" variant="secondary" icon={Search} loading={lookup.loading} loadingText="Finding…">Find advisor</Button>
-        </form>
-        {lookup.error && <p role="alert" className="font-semibold text-maroon">{lookup.error}</p>}
-        {found && (
-          <div className="flex flex-wrap items-center justify-between gap-4 border-t border-rule pt-4">
-            <div className="min-w-0">
-              <p className="font-semibold text-ink">{found.fullName} <span className="font-normal text-muted">· {found.email}</span></p>
-              <p className="mt-0.5 text-sm text-muted">
-                {found.alreadyMember ? 'In the advising system' : 'Not in the advising system'}
-                {found.assignedStudentCount > 0 && ` · ${found.assignedStudentCount === 1 ? '1 assigned student' : `${found.assignedStudentCount} assigned students`}`}
-                {foundInactive && <span className="font-semibold text-maroon"> · account deactivated, so it can&apos;t be added</span>}
-              </p>
-            </div>
-            {found.alreadyMember
-              ? <Button variant="secondary" icon={UserMinus} onClick={() => ask('remove', found)}>Remove from advising</Button>
-              : <Button icon={UserPlus} disabled={foundInactive} onClick={() => ask('add', found)}>Add to advising</Button>}
-          </div>
+      <PageHeader
+        title="Advisor management"
+        actions={!list.loading && !list.error && (
+          <button type="button" onClick={() => { setSuccess(null); setAdding(true); }} className={primaryButtonClass}>
+            <UserPlus aria-hidden="true" className="h-4 w-4" />Add advisor
+          </button>
         )}
-      </section>
+      />
 
-      <section aria-label="Advisors in the advising system" className="space-y-3">
-        {list.loading && <p role="status" className="text-muted">Loading advisors…</p>}
-        {list.error ? (
-          <p role="alert" className="flex flex-wrap items-center gap-x-4 border-y border-rule py-4 font-semibold text-maroon">
-            {list.error}<button type="button" onClick={retry} className={textLinkClass}>Try again</button>
-          </p>
-        ) : !list.loading && (
-          // relative: keeps the screen-reader-only text inside the scroll area, so phones never scroll the page sideways.
-          <div className="relative overflow-x-auto">
-            <table className="w-full min-w-[44rem] border-t-2 border-indigo-600 text-[15px]">
-              <caption className="sr-only">Advisors in the advising system</caption>
-              <thead>
-                <tr className="border-b border-[#75818a]">
-                  <th scope="col" className={th}>Advisor</th>
-                  <th scope="col" className={th}>GUC email</th>
-                  <th scope="col" className={`${th} text-center`}>Assigned students</th>
-                  <th scope="col" className={th}>Account</th>
-                  <th scope="col" className={th}><span className="sr-only">Action</span></th>
-                </tr>
-              </thead>
-              <tbody>
-                {!members.length ? (
-                  <tr className="border-b border-rule"><td colSpan={5} className={`${td} text-muted`}>No advisors in the advising system yet. Add one by GUC email above.</td></tr>
-                ) : members.map((advisor) => (
-                  <tr key={advisor.id} className="border-b border-rule">
-                    <td className={`${td} font-semibold text-ink`}>{advisor.fullName}</td>
-                    <td className={`${td} break-all text-ink`}>{advisor.email}</td>
-                    <td className={`${td} text-center tabular-nums`}>
-                      {advisor.assignedStudentCount
-                        ? <Link to={`/students?advisor=${advisor.id}`} className="font-semibold text-indigo-600 underline decoration-1 underline-offset-4 hover:decoration-2">{advisor.assignedStudentCount}<span className="sr-only"> students: open them in Student Management</span></Link>
-                        : <span className="text-muted">0</span>}
-                    </td>
-                    <td className={td}><StatusText status={advisor.accountStatus === 'active' ? 'accepted' : 'rejected'} label={advisor.accountStatus === 'active' ? 'Active' : 'Deactivated'} /></td>
-                    <td className={`${td} text-right`}>
-                      <button type="button" onClick={() => ask('remove', advisor)} className="text-sm font-semibold text-maroon underline decoration-1 underline-offset-4 hover:decoration-2">
-                        Remove<span className="sr-only"> {advisor.fullName} from the advising system</span>
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
+      {members.length > 0 && (
+        <FilterBar
+          label="Advisor search"
+          search={<TextField appearance="filter" label="Search" icon={Search} type="search" value={search} onChange={setSearch} placeholder="Name or GUC email" />}
+          onClear={search ? () => setSearch('') : undefined}
+        />
+      )}
 
+      {success && (success.emailFailed
+        ? <p role="status" className="text-ink">{success.message}</p>
+        : <TransientStatus message={success.message} onDismiss={setSuccess} />)}
+
+      {body}
+
+      {adding && <AddAdvisorDialog candidates={candidates} onAdd={addAdvisor} onClose={() => setAdding(false)} />}
+
+      {/* Req 12 */}
       <ConfirmDialog
-        open={Boolean(pending)}
-        title={pending?.action === 'add' ? `Add ${pending?.advisor.fullName}?` : `Remove ${pending?.advisor.fullName}?`}
-        confirmLabel={pending?.action === 'add' ? 'Add advisor' : 'Remove advisor'}
-        confirmVariant={pending?.action === 'add' ? 'primary' : 'danger'}
-        icon={pending?.action === 'add' ? UserPlus : UserMinus}
-        loading={busy}
-        error={actionError}
-        onConfirm={confirmAction}
-        onCancel={() => setPending(null)}
+        open={Boolean(removing)}
+        title={`Remove ${removing?.fullName}?`}
+        confirmLabel="Remove advisor"
+        confirmVariant="danger"
+        icon={UserMinus}
+        loading={removeState.busy}
+        error={removeState.error}
+        onConfirm={removeAdvisor}
+        onCancel={() => setRemoving(null)}
       >
-        {pending?.action === 'add'
-          ? <>{pending?.advisor.email} will join the advising system and can be assigned advising students. They will be notified by email.</>
-          : (
-            <>
-              {pending?.advisor.email} will leave the advising system. Their previous actions stay in the schedule history, and they will be notified by email.
-              {pending?.advisor.assignedStudentCount > 0 && (
-                <span className="mt-2 block font-semibold text-maroon">
-                  {pending.advisor.assignedStudentCount === 1 ? '1 advising student' : `${pending.advisor.assignedStudentCount} advising students`} assigned to them will become unassigned and need a new advisor.
-                </span>
-              )}
-            </>
-          )}
+        {removing?.email} will leave the advising system. Their previous actions stay in the schedule history, and they will be notified by email.
+        {removing?.assignedStudentCount > 0 && (
+          <span className="mt-2 block font-semibold text-maroon">
+            {removing.assignedStudentCount === 1 ? '1 advising student' : `${removing.assignedStudentCount} advising students`} assigned to them will become unassigned and need a new advisor.
+          </span>
+        )}
       </ConfirmDialog>
     </div>
   );

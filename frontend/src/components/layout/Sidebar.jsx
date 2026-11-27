@@ -35,6 +35,7 @@ function SidebarAccount({ user, onNavigate }) {
       ) : (
         <div className="sidebar-account">{identity}</div>
       )}
+      <span className="sidebar-footer-divider" aria-hidden="true" />
       <LogoutButton />
     </footer>
   );

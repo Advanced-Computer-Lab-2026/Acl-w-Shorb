@@ -16,5 +16,9 @@ export default function useExtraHours(method, value) {
     return () => controller.abort();
   }, [method, key, attempt]);
   const current = result?.key === `${method}:${key}:${attempt}` ? result : null;
-  return { data: current?.data, error: current?.error, loading: !current, reload: () => setAttempt((n) => n + 1) };
+  // A reload of the same query (e.g. an automatic refresh) keeps the previous data on screen until the new one arrives.
+  const previous = !current && result?.data && result.key.startsWith(`${method}:${key}:`) ? result : null;
+  return {
+    data: current?.data ?? previous?.data, error: current?.error, loading: !current, reload: () => setAttempt((n) => n + 1),
+  };
 }

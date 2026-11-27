@@ -149,7 +149,7 @@ export default function AssignStudentsDialog({ template, onClose, onAssigned }) 
       open
       size="xl"
       title={`Assign students to ${template.label}`}
-      description={`Normal ${template.major} semester ${template.semester} students. Each one gets the chosen tutorial's timetable as their schedule.`}
+      appearance="record"
       busy={saving}
       onClose={onClose}
       onSubmit={submit}
@@ -168,7 +168,6 @@ export default function AssignStudentsDialog({ template, onClose, onAssigned }) 
       {needsTutorial && (
         <fieldset>
           <legend className={fieldLabelClass}>Tutorial</legend>
-          <p className="text-sm text-muted">The students get the same tutorial number in every course.</p>
           <div className="mt-2 flex flex-wrap border-l border-t border-rule" role="radiogroup" aria-label="Tutorial">
             {tutorials.map((t) => {
               const active = tutorial === t.number;
@@ -196,24 +195,28 @@ export default function AssignStudentsDialog({ template, onClose, onAssigned }) 
           {!tutorial && <p className="mt-2 text-sm font-semibold text-maroon">Choose a tutorial first.</p>}
         </fieldset>
       )}
-      <div className="relative">
-        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
-        <input
-          type="search"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search by name, student ID or email"
-          aria-label="Search students"
-          className={`${controlClass()} pl-9`}
-        />
-      </div>
-      {result.truncated && <Alert variant="notice">Showing the first 200 matches. Search to narrow the list.</Alert>}
-      {moving > 0 && (
-        <Alert variant="warning" icon={ArrowRight}>
-          {moving} selected student{moving === 1 ? ' is' : 's are'} in another group or tutorial and will be reassigned. Their schedule is replaced by {tutorial ? tutorialName(tutorial).toLowerCase() : 'the chosen tutorial'}&apos;s timetable.
-        </Alert>
-      )}
-      {list}
+      {/* Students: their own section under the tutorial choice, with a thin rule between the two. */}
+      <section aria-labelledby="assign-students-heading" className={`space-y-3 ${needsTutorial ? 'border-t border-rule pt-5' : ''}`}>
+        <h3 id="assign-students-heading" className={fieldLabelClass}>Students</h3>
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search by name, student ID or email"
+            aria-label="Search students"
+            className={`${controlClass()} pl-9`}
+          />
+        </div>
+        {result.truncated && <Alert variant="notice">Showing the first 200 matches. Search to narrow the list.</Alert>}
+        {moving > 0 && (
+          <Alert variant="warning" icon={ArrowRight}>
+            {moving} selected student{moving === 1 ? ' is' : 's are'} in another group or tutorial and will be reassigned. Their schedule is replaced by {tutorial ? tutorialName(tutorial).toLowerCase() : 'the chosen tutorial'}&apos;s timetable.
+          </Alert>
+        )}
+        {list}
+      </section>
     </Dialog>
   );
 }

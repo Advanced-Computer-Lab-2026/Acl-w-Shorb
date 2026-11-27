@@ -1,14 +1,19 @@
-// Reqs 28, 29: one schedule template (a study group) — a timetable per tutorial and whether it is
+// Reqs 28, 29: one schedule template (a study group) — its courses, a timetable per tutorial and whether it is
 // complete — with Edit and Publish. Req 30: the students in each tutorial, and assigning or
 // reassigning students to one of its tutorials.
+// Laid out like an offering's page: header with status and actions, then one record sheet of labelled rows.
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Pencil, Send, UserPlus } from 'lucide-react';
 import Button from '../../components/ui/OxfordButton';
 import { ProblemText } from '../../components/ui/ProblemAlert';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
-import { ReviewHeader, ReviewLoading, ReviewUnavailable } from '../../components/requests/RequestReview';
+import TransientStatus from '../../components/ui/TransientStatus';
+import {
+  Fact, Facts, RecordRow, RecordSheet, ReviewHeader, ReviewLoading, ReviewUnavailable,
+} from '../../components/requests/RequestReview';
 import TemplateIssues from '../../components/templates/TemplateIssues';
+import TemplateCoursesTable, { LectureLines } from '../../components/templates/TemplateCoursesTable';
 import TutorialTimetables from '../../components/templates/TutorialTimetables';
 import AssignStudentsDialog from '../../components/templates/AssignStudentsDialog';
 import { tutorialName, tutorialRange } from '../../components/templates/templateForm';
@@ -16,6 +21,7 @@ import useTemplateDetails from '../../hooks/useTemplateDetails';
 import { scheduleGroupApi } from '../../api/scheduleGroupApi';
 import { toProblem } from '../../utils/errorMessage';
 import { TEMPLATE_STATUS, cohortLabel } from '../../constants/templates';
+import '../../components/ui/RecordTable.css';
 
 const LIST = '/coordinator/templates';
 const formatDate = (iso) => (iso ? new Date(iso).toLocaleString('en-GB', {
@@ -60,9 +66,10 @@ export default function TemplateDetailPage() {
 
   const published = template.status === TEMPLATE_STATUS.PUBLISHED;
   const issues = template.validation?.issues || [];
-  // Every tutorial has the same courses, so the first one gives the course list.
+  // Every tutorial has the same courses and lectures, so the first one gives the course list.
   const courses = template.tutorials[0]?.courses || [];
   const totalHours = courses.reduce((sum, c) => sum + (c.course.creditHours || 0), 0);
+  const canAssign = published && !issues.length;
 
   const publish = async () => {
     setPublishState({ loading: true, error: null });
@@ -77,75 +84,96 @@ export default function TemplateDetailPage() {
     }
   };
 
-  const th = 'px-3 py-3 text-left text-sm font-semibold text-indigo-600 first:pl-1 last:pr-1';
-  const td = 'px-3 py-4 align-top first:pl-1 last:pr-1';
-
   return (
-    <div className="min-w-0 space-y-8">
-      <div className="space-y-4">
-        <ReviewHeader
-          backTo={backTo}
-          backLabel="Back to schedule templates"
-          title={template.label}
-          meta={[
-            template.term.name,
-            `${cohortLabel(template)} · Study group ${template.groupNumber} · ${tutorialRange(template.tutorialNumbers)}`,
-            `${courses.length} ${courses.length === 1 ? 'course' : 'courses'} · ${totalHours} hours`,
-            published && template.publishedAt ? `Published ${formatDate(template.publishedAt)}` : null,
-          ]}
-          status={{ value: template.status, label: published ? 'Published' : 'Draft' }}
-          actions={(
-            <div className="flex flex-wrap gap-3">
-              <Button variant="secondary" icon={Pencil} onClick={() => navigate(`${LIST}/${template.id}/edit`, { state: { from } })}>Edit</Button>
-              {/* Same rule as the builder: a template with open issues cannot be published. */}
-              {!published && <Button icon={Send} disabled={issues.length > 0} onClick={() => { setSuccess(null); setConfirmPublish(true); }}>Publish</Button>}
+    <div className="min-w-0 space-y-6">
+      <ReviewHeader
+        backTo={backTo}
+        backLabel="Back to schedule templates"
+        title={template.label}
+        meta={[
+          template.term.name,
+          published && template.publishedAt ? `Published ${formatDate(template.publishedAt)}` : `Last updated ${formatDate(template.updatedAt)}`,
+        ]}
+        status={{ value: template.status, label: published ? 'Published' : 'Draft' }}
+        actions={(
+          <div className="flex flex-wrap gap-3">
+            <Button variant="secondary" icon={Pencil} onClick={() => navigate(`${LIST}/${template.id}/edit`, { state: { from } })}>Edit</Button>
+            {/* Same rule as the builder: a template with open issues cannot be published. */}
+            {!published && <Button icon={Send} disabled={issues.length > 0} onClick={() => { setSuccess(null); setConfirmPublish(true); }}>Publish</Button>}
+          </div>
+        )}
+      />
+
+      {(issues.length > 0 || !published) && (
+        <TemplateIssues issues={issues} published={published} okMessage="Complete and clash-free: ready to publish." />
+      )}
+      {success && <TransientStatus message={success} onDismiss={setSuccess} />}
+      {problem && <p role="alert" className="text-maroon">{problem.message}</p>}
+
+      <RecordSheet>
+        <RecordRow label="Template">
+          <Facts>
+            <Fact label="Taken by">{cohortLabel(template)} · Study group {template.groupNumber}</Fact>
+            <Fact label="Tutorials">{tutorialRange(template.tutorialNumbers)}</Fact>
+            <Fact label="Courses"><span className="tabular-nums">{courses.length} {courses.length === 1 ? 'course' : 'courses'} · {totalHours} credit hours</span></Fact>
+          </Facts>
+        </RecordRow>
+
+        <RecordRow label="Courses" alignTop>
+          {courses.length ? (
+            <TemplateCoursesTable
+              caption="The group's courses and the lecture it attends"
+              rows={courses.map(({ course, sections }) => ({
+                course,
+                lecture: sections?.lecture ? <LectureLines section={sections.lecture} /> : <span className="text-muted">No lecture</span>,
+                lecturer: sections?.lecture?.instructor,
+              }))}
+            />
+          ) : <p className="text-muted">No courses yet.</p>}
+        </RecordRow>
+
+        <RecordRow label="Timetables" alignTop>
+          <TutorialTimetables tutorials={template.tutorials} issues={issues} />
+        </RecordRow>
+
+        <RecordRow label="Students" alignTop>
+          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+            <p className="text-muted">
+              <span className="font-semibold tabular-nums text-ink">{students.length}</span> {students.length === 1 ? 'student' : 'students'}
+              {!published && ' · publish the template before assigning students'}
+            </p>
+            <Button icon={UserPlus} disabled={!canAssign} onClick={() => { setSuccess(null); setAssigning(true); }}>Assign students</Button>
+          </div>
+          {students.length > 0 && (
+            <div className="record-table-surface relative overflow-x-auto" role="region" aria-label="Students in this group" tabIndex={0}>
+              <table className="record-table min-w-[36rem] table-fixed [&_th]:text-start">
+                <caption className="sr-only">Students in this group and their tutorial</caption>
+                <thead>
+                  <tr>
+                    <th scope="col" className="w-[36%]">Student</th>
+                    <th scope="col" className="w-[20%]">Tutorial</th>
+                    <th scope="col" className="w-[18%] !text-center">Credit hours</th>
+                    <th scope="col" className="w-[26%]">Assigned</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {students.map((s) => (
+                    <tr key={s.id}>
+                      <th scope="row" className="!font-normal">
+                        <Link to={`/students/${s.id}`} className="block break-words font-semibold text-ink underline-offset-4 hover:underline">{s.fullName}</Link>
+                        <span className="block text-sm tabular-nums text-muted">{s.studentId}</span>
+                      </th>
+                      <td className="whitespace-nowrap">{tutorialName(s.tutorialNumber)}</td>
+                      <td className="text-center tabular-nums">{s.creditHours}</td>
+                      <td className="whitespace-nowrap tabular-nums">{formatDate(s.assignedAt)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           )}
-        />
-        <TemplateIssues issues={issues} published={published} okMessage={published ? null : 'Complete and clash-free: ready to publish.'} />
-        {success && <p role="status" className="font-semibold text-emerald-800">{success}</p>}
-        {problem && <p role="alert" className="font-semibold text-maroon">{problem.message}</p>}
-      </div>
-
-      <TutorialTimetables tutorials={template.tutorials} issues={issues} />
-
-      <section aria-labelledby="template-students" className="space-y-3">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <h2 id="template-students" className="font-serif text-2xl font-semibold text-ink">Students</h2>
-            <p className="mt-1 text-muted">{students.length} {students.length === 1 ? 'student' : 'students'}{published ? '' : ' · publish the template before assigning students'}</p>
-          </div>
-          <Button icon={UserPlus} disabled={!published || issues.length > 0} onClick={() => { setSuccess(null); setAssigning(true); }}>Assign students</Button>
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[36rem] border-t-2 border-indigo-600 text-[15px]">
-            <caption className="sr-only">Students in this group and their tutorial</caption>
-            <thead>
-              <tr className="border-b border-[#75818a]">
-                <th scope="col" className={th}>Student</th>
-                <th scope="col" className={th}>Tutorial</th>
-                <th scope="col" className={`${th} text-right`}>Credit hours</th>
-                <th scope="col" className={th}>Assigned</th>
-              </tr>
-            </thead>
-            <tbody>
-              {!students.length ? (
-                <tr className="border-b border-rule"><td colSpan={4} className={`${td} text-muted`}>{published ? 'No students yet. Use Assign students to add normal students.' : 'Students can join once the template is published.'}</td></tr>
-              ) : students.map((s) => (
-                <tr key={s.id} className="border-b border-rule">
-                  <td className={td}>
-                    <Link to={`/students/${s.id}`} className="font-semibold text-ink hover:underline hover:underline-offset-4">{s.fullName}</Link>
-                    <span className="mt-0.5 block text-sm tabular-nums text-muted">{s.studentId}</span>
-                  </td>
-                  <td className={`${td} whitespace-nowrap text-ink`}>{tutorialName(s.tutorialNumber)}</td>
-                  <td className={`${td} text-right tabular-nums text-ink`}>{s.creditHours}</td>
-                  <td className={`${td} whitespace-nowrap tabular-nums text-ink`}>{formatDate(s.assignedAt)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
+        </RecordRow>
+      </RecordSheet>
 
       <ConfirmDialog
         open={confirmPublish}
