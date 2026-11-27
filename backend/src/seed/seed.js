@@ -25,7 +25,6 @@ import { buildCourseSignature } from '../models/_shared.js';
 import * as E from '../constants/index.js';
 import * as data from './data.js';
 import { buildHistory } from './history.js';
-import { buildSlotChangeEdgeFixtures } from './slotChangeEdgeCases.js';
 import { passwordProblems } from '../utils/password.js';
 import personSnapshot from '../utils/personSnapshot.js';
 import { findClashes } from '../utils/timetable.js';
@@ -1420,30 +1419,30 @@ async function buildDocuments() {
   });
   assertNone(planProblems, 'graduation plans');
 
-  const guidedPassword = process.env.SLOT_EDGE_CASE_PASSWORD;
-  if (guidedPassword) checkPassword(guidedPassword, 'slot.edge.guided@student.guc.edu.eg');
-  const guided = buildSlotChangeEdgeFixtures(term, await hashFor(guidedPassword), { guidedOnly: true, now });
+  // The slot-change edge-case fixtures (EDGE 951-954, the Slot Edge accounts) are test-only: they are not part
+  // of this seed, because their CS 7 courses would join every CS 7 template. Add them with
+  // `node src/seed/slotChangeEdgeCases.js` (see slotChangeEdgeCases.md).
 
   return {
     Setting: settings,
     Program: programs,
     AcademicTerm: [term, ...testTerms],
-    Course: [...courses, ...guided.courses],
+    Course: courses,
     Instructor: instructors,
-    User: [...users, ...guided.staff, ...guided.students],
+    User: users,
     CourseAttempt: attempts,
     TermStanding: standings,
     ExtraHoursRequest: extraHoursRequests,
     FinancialRecord: financialRecords,
     WalletTransaction: walletTransactions,
     Notification: notifications,
-    CourseOffering: [...current.offerings, ...past.flatMap((p) => p.offerings), ...guided.offerings],
-    Section: [...current.sections, ...past.flatMap((p) => p.sections), ...guided.sections],
+    CourseOffering: [...current.offerings, ...past.flatMap((p) => p.offerings)],
+    Section: [...current.sections, ...past.flatMap((p) => p.sections)],
     ScheduleGroup: scheduleGroups,
-    Schedule: [...schedules, ...guided.schedules],
+    Schedule: schedules,
     ScheduleActivity: activities,
     SwapRequest: swaps,
-    SlotChangeRequest: [...slotChanges, ...guided.requests],
+    SlotChangeRequest: slotChanges,
     MandatoryCourseRemovalRequest: removalRequests,
     ExitExamRequest: exitExamRequests,
     GraduationPlan: graduationPlans,
@@ -1551,7 +1550,6 @@ async function main() {
   }
   console.log(`Seeded ${counts}.`);
   console.log(`Log in as coordinator@guc.edu.eg, admin@guc.edu.eg, any advisor or student. Password: ${PASSWORD}`);
-  console.log('Guided slot-change demo: slot.edge.guided@student.guc.edu.eg (uses SLOT_EDGE_CASE_PASSWORD if set).');
 }
 
 main()
