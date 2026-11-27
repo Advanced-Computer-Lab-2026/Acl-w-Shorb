@@ -25,7 +25,15 @@ export function eligibleCoursesForSchedule({
   approvedRemovalCourseIds = [],
   scheduleItems = [],
 }) {
-  const latestResults = latestCourseAttemptResults(attempts);
+  // An in-progress attempt in the draft's own term is this term's enrollment, which the draft itself decides.
+  // It must not block the course: otherwise a course removed from a reopened schedule could never be added
+  // back. The student's earlier result for that course applies instead (passed stays excluded, failed is a
+  // retake). In-progress courses of any other term still block.
+  const sameTerm = (attempt) => (attempt.term && term?._id && idOf(attempt.term) === idOf(term._id))
+    || (Boolean(term?.academicYear) && attempt.academicYear === term.academicYear && attempt.season === term.season);
+  const latestResults = latestCourseAttemptResults((attempts || []).filter((attempt) => !(
+    attempt.result === E.ATTEMPT_RESULTS.IN_PROGRESS && sameTerm(attempt)
+  )));
   const approvedRemovals = new Set(approvedRemovalCourseIds.map(idOf));
   const selectedCourses = new Set(scheduleItems
     .filter((item) => item.state !== E.SCHEDULE_ITEM_STATES.REVOKED)
@@ -105,9 +113,9 @@ export async function getEligibleAdvisingCourses(studentId, scheduleId) {
     ? ['ALL']
     : ['ALL', student.major];
   const [term, attempts, approvedRemovalCourseIds, offerings] = await Promise.all([
-    AcademicTerm.findById(schedule.term).select('name season').lean(),
+    AcademicTerm.findById(schedule.term).select('name season academicYear').lean(),
     CourseAttempt.find({ student: student._id })
-      .select('course academicYear season semesterNumber attemptType result createdAt')
+      .select('course term academicYear season semesterNumber attemptType result createdAt')
       .lean(),
     MandatoryCourseRemovalRequest.distinct('course', {
       student: student._id,
