@@ -1,12 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { courseApi } from '../api/courseApi';
-import useAuth from '../context/useAuth';
-import errorMessage from '../utils/errorMessage';
-import './RecordView.css';
-import './AcademicHistoryPage.css';
+import { courseApi } from '../../api/courseApi';
+import useAuth from '../../context/useAuth';
+import errorMessage from '../../utils/errorMessage';
+import '../../pages/AcademicHistoryPage.css';
 
-export default function RegisteredCoursesPage() {
+export default function RegisteredCoursesTable() {
   const { user } = useAuth();
   const [result, setResult] = useState({ courses: [], totalCreditHours: 0, loading: true, error: '' });
 
@@ -23,10 +22,7 @@ export default function RegisteredCoursesPage() {
   }, [user._id]);
 
   return (
-    <div className="record-view">
-      <header className="record-header">
-        <h1 className="record-title">Registered Courses</h1>
-      </header>
+    <>
       {result.loading ? (
         <p className="record-status record-muted" role="status">Loading registered courses…</p>
       ) : result.error ? (
@@ -56,6 +52,7 @@ export default function RegisteredCoursesPage() {
           <p>Total credit hours: 0</p>
         </section>
       )}
-    </div>
+    </>
   );
 }
+

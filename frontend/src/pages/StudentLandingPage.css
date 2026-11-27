@@ -112,7 +112,8 @@
 .student-day-error { color: var(--record-error); }
 
 @media (max-width: 45rem) {
-  .record-view.student-dashboard { padding: 1.25rem 1rem; }
+  .record-view.student-dashboard,
+  .record-view.student-dashboard-courses { padding: 1.25rem 1rem; }
   .student-day-controls { margin-bottom: 1.25rem; }
   .student-day-summary { min-height: auto; }
   .student-day-timeline { margin-inline: 1rem; }

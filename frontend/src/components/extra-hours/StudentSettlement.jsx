@@ -61,7 +61,6 @@ function RequestSummary({ request }) {
           </li>
         ))}
       </ul>
-      {request.term?.name && <p className="mt-2 text-xs text-muted">{request.term.name}</p>}
       <dl className="mt-4 space-y-2 border-t border-rule py-3 text-sm">
         <div className="hidden justify-between gap-3 lg:flex"><dt className="text-muted">Extra credit hours</dt><dd className="font-medium tabular-nums">{request.requestedHours}</dd></div>
         {rates.length === 1 && (
@@ -75,7 +74,7 @@ function RequestSummary({ request }) {
           <dd className="mt-1 break-words font-serif text-[30px] font-semibold leading-tight text-indigo-600">{formatMoney(request.totalCost, currency)}</dd>
         </div>
       </dl>
-      <p className="mt-2 hidden border-t border-rule pt-3 text-xs font-medium text-muted lg:block">{statusLabel(settlement.status)}</p>
+      {settlement.status !== STATUS.AWAITING_PAYMENT_CHOICE && <p className="mt-2 hidden border-t border-rule pt-3 text-xs font-medium text-muted lg:block">{statusLabel(settlement.status)}</p>}
     </aside>
   );
 }
@@ -114,9 +113,9 @@ function deferralOutcome(result) {
 
 function Settlement({ approved, onSettlementChange, documents }) {
   const [request, setRequest] = useState(approved);
-  const [editingChoice, setEditingChoice] = useState(false);
+  const [editingChoice, setEditingChoice] = useState(() => !approved.settlement?.option);
   const [outcome, setOutcome] = useState(null); // { tone, text, document?, checkAgain?, top? }
-  const [historyKey, setHistoryKey] = useState(0);
+  const [cardLookupVersion, setCardLookupVersion] = useState(0);
   const [searchParams, setSearchParams] = useSearchParams();
   // Back from Stripe: /extra-hours/:id?checkout=return|cancel&record=<attempt id>.
   const [stripeReturn] = useState(() => {
@@ -133,13 +132,27 @@ function Settlement({ approved, onSettlementChange, documents }) {
   const hasDeferralPanel = steps.canDefer && Boolean(request.installment);
   const hasNextPanel = steps.canPay || hasDeferralPanel;
   const choosing = steps.canChoose && (editingChoice || !hasNextPanel);
-  const firstChoice = choosing && !request.settlement.option && request.settlement.status === STATUS.AWAITING_PAYMENT_CHOICE;
   const complete = [STATUS.PAID, STATUS.DEFERRED].includes(request.settlement.status);
   const labels = request.settlement.option === OPTIONS.DEFER
     ? ['Payment choice', 'Confirmation'] : ['Payment choice', 'Payment method', 'Payment result'];
   const activeStep = steps.canChoose ? Number(!choosing) : labels.length - 1;
   const stationBody = useRef(null);
   const lastStation = useRef({ activeStep, complete });
+
+  useEffect(() => {
+    if (complete) return undefined;
+    let active = true;
+    extraHoursApi.financialHistory(request.id)
+      .then((records) => {
+        if (!active) return;
+        const open = records.find((record) => record.status === 'initiated' && record.method === 'gateway');
+        setUnfinishedCard(open?.id ?? null);
+      })
+      .catch(() => {
+        if (active) setUnfinishedCard(null);
+      });
+    return () => { active = false; };
+  }, [request.id, complete, cardLookupVersion]);
 
   useEffect(() => {
     if (lastStation.current.activeStep === activeStep && lastStation.current.complete === complete) return;
@@ -160,7 +173,6 @@ function Settlement({ approved, onSettlementChange, documents }) {
       document: payment.recordStatus === 'succeeded' && payment.recordId ? { recordId: payment.recordId, label: 'View receipt' } : null,
       top,
     });
-    setHistoryKey((n) => n + 1);
   };
 
   // R91/R93: the server reads the card payment's real outcome from Stripe. Only sets state once it answers.
@@ -183,7 +195,7 @@ function Settlement({ approved, onSettlementChange, documents }) {
     })
     .finally(() => {
       setChecking(false);
-      setHistoryKey((n) => n + 1);
+      setCardLookupVersion((n) => n + 1);
     });
 
   const checkCardPayment = (recordId, cancelled = false) => {
@@ -226,7 +238,7 @@ function Settlement({ approved, onSettlementChange, documents }) {
             )}
             {checking && <Alert variant="notice" icon={RefreshCw}>Checking your card payment with Stripe…</Alert>}
             {outcome?.top && outcomeAlert}
-            {showBanner && banner && !firstChoice && !outcome?.top && (
+            {showBanner && banner && request.settlement.status !== STATUS.AWAITING_PAYMENT_CHOICE && !outcome?.top && (
               <Alert variant={banner.tone}>
                 <p className="font-semibold">{banner.title}</p>
                 <p className="mt-0.5">{banner.text}</p>
@@ -235,7 +247,7 @@ function Settlement({ approved, onSettlementChange, documents }) {
             {!steps.canChoose && !banner && !outcome && !checking && (
               <p className="text-sm text-muted">{statusLabel(request.settlement.status)}</p>
             )}
-            {unfinishedCard && !checking && !outcome?.checkAgain && (
+            {!complete && unfinishedCard && !checking && !outcome?.checkAgain && (
               <Alert variant="warning" icon={CreditCard}>
                 <p className="font-semibold">A card payment you started on Stripe is not finished</p>
                 <p className="mt-0.5">Check whether it went through, or cancel it to pay another way.</p>
@@ -254,10 +266,10 @@ function Settlement({ approved, onSettlementChange, documents }) {
               <>
                 <div hidden={!choosing}>
                   <SettlementChoice
-                    key={request.settlement?.option || 'none'}
                     request={request}
                     isRetry={steps.isRetry}
-                    onSaved={(settlement) => { setOutcome(null); update(settlement); setEditingChoice(false); }}
+                    onSaved={(settlement) => { setOutcome(null); update(settlement); }}
+                    onNext={() => setEditingChoice(false)}
                     onBack={editingChoice && hasNextPanel ? () => setEditingChoice(false) : undefined}
                   />
                 </div>
@@ -269,13 +281,14 @@ function Settlement({ approved, onSettlementChange, documents }) {
                       onConfirmed={(result) => {
                         update(result.settlement);
                         setOutcome(deferralOutcome(result));
-                        setHistoryKey((n) => n + 1);
                       }}
                     />
                   )}
-                  {hasNextPanel && <button type="button" className={`${linkButton} mt-5 min-h-11 text-sm text-indigo-600`} onClick={() => setEditingChoice(true)}>
-                    <ArrowLeft aria-hidden="true" className="size-4" />Change payment choice
-                  </button>}
+                  {hasNextPanel && (
+                    <div className="mt-5 border-t border-rule pt-4">
+                      <Button variant="secondary" icon={ArrowLeft} onClick={() => setEditingChoice(true)}>Back</Button>
+                    </div>
+                  )}
                 </div>
               </>
             )}
@@ -284,19 +297,6 @@ function Settlement({ approved, onSettlementChange, documents }) {
         </div>
       </div>
 
-      <div className="bg-white px-4 py-6 sm:px-8"><RecordsSection
-        id="request-records-title"
-        title="Payments and charges for this request"
-        description="Every attempt is kept, including declined and cancelled card payments."
-        load={() => extraHoursApi.financialHistory(request.id)}
-        refreshKey={historyKey}
-        documents={documents}
-        emptyText="No payments or charges for this request yet."
-        onLoaded={(records) => {
-          const open = records.find((record) => record.status === 'initiated' && record.method === 'gateway');
-          setUnfinishedCard(open ? open.id : null);
-        }}
-      /></div>
     </div>
   );
 }

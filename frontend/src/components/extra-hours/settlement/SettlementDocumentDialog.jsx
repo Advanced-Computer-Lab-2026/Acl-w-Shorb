@@ -69,35 +69,41 @@ export default function SettlementDocumentDialog({ state, onClose, onDownload, d
           <Pairs title={content.settlementTitle} rows={content.settlement} />
           <section aria-label="Courses">
             <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500">Courses</h3>
-            <div className="mt-2 overflow-x-auto rounded-xl border border-gray-200">
-              <table className="w-full min-w-[32rem] text-left text-sm">
-                <thead className="bg-gray-50 text-gray-600">
+            <div className="mt-2">
+              <table className="w-full table-fixed text-left text-xs sm:text-sm">
+                <colgroup>
+                  <col className="w-[34%]" />
+                  <col className="w-[14%]" />
+                  <col className="w-[26%]" />
+                  <col className="w-[26%]" />
+                </colgroup>
+                <thead className="border-b border-indigo-600 text-muted">
                   <tr>
-                    <th scope="col" className="px-4 py-2.5 font-medium">Course</th>
-                    <th scope="col" className="px-4 py-2.5 text-right font-medium">Credit hours</th>
-                    <th scope="col" className="px-4 py-2.5 text-right font-medium">Price per hour</th>
-                    <th scope="col" className="px-4 py-2.5 text-right font-medium">Subtotal</th>
+                    <th scope="col" className="py-2.5 pr-1 font-medium">Course</th>
+                    <th scope="col" className="px-1 py-2.5 text-right font-medium">Hours</th>
+                    <th scope="col" className="px-1 py-2.5 text-right font-medium">Per hour</th>
+                    <th scope="col" className="py-2.5 pl-1 text-right font-medium">Subtotal</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-gray-100">
+                <tbody className="divide-y divide-rule">
                   {content.courses.length ? content.courses.map((course) => (
                     <tr key={course.code}>
-                      <th scope="row" className="px-4 py-2.5 font-normal">
-                        <span className="block font-semibold text-gray-900">{course.code}</span>
-                        {course.name && <span className="block text-gray-500">{course.name}</span>}
+                      <th scope="row" className="break-words py-3 pr-1 align-top font-normal">
+                        <span className="block font-semibold text-ink">{course.name || course.code}</span>
+                        {course.name && <span className="block text-muted">{course.code}</span>}
                       </th>
-                      <td className="px-4 py-2.5 text-right tabular-nums">{course.hours}</td>
-                      <td className="px-4 py-2.5 text-right tabular-nums">{course.price}</td>
-                      <td className="px-4 py-2.5 text-right tabular-nums">{course.subtotal}</td>
+                      <td className="px-1 py-3 text-right align-top tabular-nums">{course.hours}</td>
+                      <td className="break-words px-1 py-3 text-right align-top tabular-nums [overflow-wrap:anywhere]">{course.price}</td>
+                      <td className="break-words py-3 pl-1 text-right align-top tabular-nums [overflow-wrap:anywhere]">{course.subtotal}</td>
                     </tr>
                   )) : (
                     <tr><td colSpan={4} className="px-4 py-3 text-gray-500">No course lines recorded.</td></tr>
                   )}
                 </tbody>
-                <tfoot className="border-t border-gray-200 bg-gray-50">
+                <tfoot className="border-t border-rule">
                   <tr>
-                    <th scope="row" colSpan={3} className="px-4 py-3 text-right font-semibold text-gray-900">{content.totalLabel}</th>
-                    <td className="px-4 py-3 text-right font-semibold tabular-nums text-gray-900">{content.total}</td>
+                    <th scope="row" colSpan={3} className="py-3 pr-1 font-semibold text-indigo-600">{content.totalLabel}</th>
+                    <td className="break-words py-3 pl-1 text-right font-semibold tabular-nums text-indigo-600 [overflow-wrap:anywhere]">{content.total}</td>
                   </tr>
                 </tfoot>
               </table>
