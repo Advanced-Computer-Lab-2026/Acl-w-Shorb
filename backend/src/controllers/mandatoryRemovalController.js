@@ -1,6 +1,6 @@
 // Mandatory-course removal requests: Req 64 (Advisor) and Req 65-69 (Coordinator).
 import {
-  createRemovalRequest, decideRemovalRequest, getRemovalRequest, listRemovalRequests, removalAdvisorOptions,
+  createRemovalRequest, decideRemovalRequest, getRemovalRequest, listRemovalRequests, removalAdvisorOptions, removalCourseOptions,
 } from '../services/mandatoryRemovalService.js';
 
 // POST /api/mandatory-course-removal-requests
@@ -21,6 +21,11 @@ export async function getRemovalRequests(req, res) {
 // GET /api/mandatory-course-removal-requests/advisor-options
 export async function getRemovalAdvisorOptions(req, res) {
   res.json({ advisors: await removalAdvisorOptions() });
+}
+
+// GET /api/mandatory-course-removal-requests/course-options
+export async function getRemovalCourseOptions(req, res) {
+  res.json({ courses: await removalCourseOptions() });
 }
 
 // GET /api/mandatory-course-removal-requests/:id

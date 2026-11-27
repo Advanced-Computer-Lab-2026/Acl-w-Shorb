@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { ROLES } from '../constants/index.js';
 import {
-  getRemovalAdvisorOptions, getRemovalRequestDetails, getRemovalRequests, patchRemovalDecision, postRemovalRequest,
+  getRemovalAdvisorOptions, getRemovalCourseOptions, getRemovalRequestDetails, getRemovalRequests, patchRemovalDecision, postRemovalRequest,
 } from '../controllers/mandatoryRemovalController.js';
 
 const router = Router();
@@ -29,6 +29,13 @@ router.get('/', requireRole(ROLES.COORDINATOR), getRemovalRequests);
  * @access  Coordinator
  */
 router.get('/advisor-options', requireRole(ROLES.COORDINATOR), getRemovalAdvisorOptions);
+
+/**
+ * @route   GET /api/mandatory-course-removal-requests/course-options
+ * @desc    Courses that have removal requests, for the Course filter
+ * @access  Coordinator
+ */
+router.get('/course-options', requireRole(ROLES.COORDINATOR), getRemovalCourseOptions);
 
 /**
  * @route   GET /api/mandatory-course-removal-requests/:id

@@ -1,6 +1,6 @@
 // Reqs 43-46: slot-change requests for Advisors (their own students) and the Coordinator (all students).
-// Same list layout as the other request types (components/requests/RequestList.jsx): every filter visible in one card
-// (no "More filters"), the table in a white card with its count line, Previous/Next only when there is more than one page.
+// Same list layout as the other request types (components/requests/RequestList.jsx): the submission dates under
+// "More filters" like the mandatory-removal list, the table in a white card with its count line, Previous/Next only when there is more than one page.
 // The Coordinator's list opens on Pending.
 import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
@@ -17,7 +17,7 @@ import { userApi } from '../api/userApi';
 import useSlotChangeReview from '../hooks/useSlotChangeReview';
 import useAutoRefresh from '../hooks/useAutoRefresh';
 import { formatReviewDate } from '../utils/slotChangeReview';
-import { ALL_STATUSES, statusFromParams, emptyText } from '../utils/requestStatus';
+import { ALL_STATUSES, statusFromParams, chipDate, emptyText } from '../utils/requestStatus';
 import errorMessage from '../utils/errorMessage';
 
 export default function SlotChangeReviewPage() {
@@ -42,6 +42,10 @@ export default function SlotChangeReviewPage() {
   const course = get('course');
   const from = get('submittedFrom');
   const to = get('submittedTo');
+  const chips = [
+    from && { key: 'from', label: `From ${chipDate(from)}`, onRemove: () => list.update('submittedFrom', '') },
+    to && { key: 'to', label: `To ${chipDate(to)}`, onRemove: () => list.update('submittedTo', '') },
+  ].filter(Boolean);
   const filtered = Boolean(list.search.trim() || get('search') || get('advisor') || get('student') || course || from || to);
 
   const rows = list.requests.map((request) => ({
@@ -73,12 +77,15 @@ export default function SlotChangeReviewPage() {
           error: options.error,
           onRetry: () => setRevision((value) => value + 1),
         } : null}
-        // All filters in one box: Course and the submission dates sit beside the search (and the Coordinator's Advisor).
-        fields={<>
-          <FilterSelect label="Course" placeholder="All courses" value={course} onChange={(value) => list.update('course', value)} options={options.courses.map((option) => ({ value: String(option.id), label: `${option.code} · ${option.name}` }))} />
+        // Course sits beside the search (and the Coordinator's Advisor); the submission dates are under "More filters",
+        // as on the mandatory-removal list, with a chip for each date while they are hidden.
+        fields={<FilterSelect label="Course" placeholder="All courses" value={course} onChange={(value) => list.update('course', value)} options={options.courses.map((option) => ({ value: String(option.id), label: `${option.code} · ${option.name}` }))} />}
+        more={<>
           <DateField label="Submitted from" value={from} onChange={(value) => list.update('submittedFrom', value)} invalid={Boolean(list.dateError)} />
           <DateField label="Submitted to" value={to} onChange={(value) => list.update('submittedTo', value)} invalid={Boolean(list.dateError)} />
         </>}
+        moreCount={chips.length}
+        chips={chips}
         canClear={filtered}
         onClear={list.reset}
         dateError={list.dateError}

@@ -17,7 +17,7 @@ test('parseRemovalQuery defaults: page 1, default page size, nothing filtered', 
 
 test('parseRemovalQuery rejects bad values with 400', () => {
   const bad = [
-    { status: 'done' }, { advisor: 'abc' }, { advisor: '123456789012' }, { termId: 'x' },
+    { status: 'done' }, { advisor: 'abc' }, { advisor: '123456789012' }, { course: 'x' }, { termId: 'x' },
     { from: '2026-02-30' }, { from: '14/11/2026' }, { to: '2026-13-01' },
     { from: '2026-11-15', to: '2026-11-14' },
     { page: '0' }, { page: '-1' }, { page: '1.5' }, { pageSize: String(REMOVAL_LIST_LIMITS.MAX_PAGE_SIZE + 1) },
@@ -48,6 +48,13 @@ test('buildRemovalFilter: status, advisor, term and Cairo-day date range (to is 
   // Summer time (UTC+3) is handled too.
   const summer = buildRemovalFilter(parseRemovalQuery({ from: '2026-07-01' }));
   assert.equal(summer.createdAt.$gte.toISOString(), '2026-06-30T21:00:00.000Z');
+});
+
+test('buildRemovalFilter: course filter matches the requested course id', () => {
+  const course = '64b000000000000000000003';
+  const f = buildRemovalFilter(parseRemovalQuery({ course }));
+  assert.deepEqual(Object.keys(f), ['course']);
+  assert.equal(String(f.course), course);
 });
 
 test('removalSearchClauses: student ID and email, normalised course code, Advisor name and email; regex-safe', () => {

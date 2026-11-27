@@ -268,6 +268,7 @@ const nextDay = (ymd) => new Date(Date.parse(`${ymd}T00:00:00Z`) + 86_400_000).t
  * GET query for Req 65-67. Every filter is optional and they combine (AND):
  *   search     Req 66: student ID or GUC email, course code, Advisor name or GUC email (partial, case-insensitive)
  *   advisor    Req 67: requesting Advisor's user id (see GET /advisor-options)
+ *   course     the course asked to be removed (see GET /course-options)
  *   status     Req 67: pending | approved | rejected | withdrawn
  *   from, to   Req 67: submission date range, YYYY-MM-DD in Cairo time; `to` includes the whole day
  *   termId     the term the removal is for
@@ -285,6 +286,8 @@ export function parseRemovalQuery(query = {}) {
   }
   const advisor = read('advisor');
   if (advisor) assertId(advisor, 'Advisor ID');
+  const course = read('course');
+  if (course) assertId(course, 'course ID');
   const termId = read('termId');
   if (termId) assertId(termId, 'term ID');
   const from = calendarDate(read('from'), 'from');
@@ -292,7 +295,7 @@ export function parseRemovalQuery(query = {}) {
   if (from && to && from > to) throw httpError(400, 'The "from" date must not be after the "to" date.');
   const page = positiveInt(read('page'), 1, 100000, 'page');
   const pageSize = positiveInt(read('pageSize'), REMOVAL_LIST_LIMITS.PAGE_SIZE, REMOVAL_LIST_LIMITS.MAX_PAGE_SIZE, 'pageSize');
-  return { search, status, advisor, termId, from, to, page, pageSize, skip: (page - 1) * pageSize };
+  return { search, status, advisor, course, termId, from, to, page, pageSize, skip: (page - 1) * pageSize };
 }
 
 /**
@@ -317,6 +320,7 @@ export function buildRemovalFilter(input) {
   const filter = {};
   if (input.status) filter['decision.status'] = input.status;
   if (input.advisor) filter['requestedBy.user'] = new mongoose.Types.ObjectId(input.advisor);
+  if (input.course) filter.course = new mongoose.Types.ObjectId(input.course);
   if (input.termId) filter.term = new mongoose.Types.ObjectId(input.termId);
   if (input.from || input.to) {
     filter.createdAt = {
@@ -373,6 +377,16 @@ export async function removalAdvisorOptions() {
     { $sort: { fullName: 1, email: 1 } },
   ]);
   return rows.map((r) => ({ id: r._id, fullName: r.fullName, email: r.email, requestCount: r.requestCount }));
+}
+
+/** GET /course-options (Course filter): every course that has a removal request, with its code and name. */
+export async function removalCourseOptions() {
+  const rows = await MandatoryCourseRemovalRequest.aggregate([
+    { $sort: { createdAt: -1 } },
+    { $group: { _id: '$course', code: { $first: '$courseCode' }, name: { $first: '$courseName' }, requestCount: { $sum: 1 } } },
+    { $sort: { code: 1 } },
+  ]);
+  return rows.map((r) => ({ id: r._id, code: r.code, name: r.name || '', requestCount: r.requestCount }));
 }
 
 const isRemovableItem = (item, courseId) => String(item.course) === String(courseId)
