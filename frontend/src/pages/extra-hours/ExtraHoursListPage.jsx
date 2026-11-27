@@ -59,7 +59,7 @@ export default function ExtraHoursListPage() {
       backLabel="Back to students"
       description={coordinator ? 'Advisors asking for extra credit hours for a student, with eligibility and cost.' : advisor ? undefined : 'Your requests. Open an approved request to pay or confirm an installment.'}
       actions={<>
-        <button type="button" onClick={report.reload} disabled={report.loading} className={textLinkClass}>Refresh</button>
+        {!advisor && <button type="button" onClick={report.reload} disabled={report.loading} className={textLinkClass}>Refresh</button>}
         {advisor && canWorkInAdvising(user) && <Link to="/students" className={primaryButtonClass}>Request extra hours</Link>}
       </>}
     >

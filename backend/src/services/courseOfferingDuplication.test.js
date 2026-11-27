@@ -26,7 +26,7 @@ const generatedYear = (offset = 0) => {
   const year = generatedBaseYear + offset;
   return `${year}/${year + 1}`;
 };
-let courseNumber = 100;
+let courseNumber = 7000 + Math.floor(Math.random() * 3000);
 const generatedCode = () => `CSEN ${courseNumber++}`;
 const instructor = {
   instructorId: new mongoose.Types.ObjectId(),
@@ -54,12 +54,23 @@ async function makeUniqueTerm(season, offset) {
   throw new Error('Could not create a unique integration-test academic term');
 }
 
+async function makeUniqueCourse(nameSuffix) {
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    try {
+      return await makeCourse(generatedCode(), nameSuffix);
+    } catch (error) {
+      if (error?.code !== 11000) throw error;
+    }
+  }
+  throw new Error('Could not create a unique integration-test course code');
+}
+
 before(async () => {
   await connectDb();
   sourceTerm = await makeUniqueTerm(E.SEASONS.WINTER, 0);
   targetTerm = await makeUniqueTerm(E.SEASONS.SPRING, 1);
-  sourceCourse = await makeCourse(generatedCode(), 1);
-  targetCourse = await makeCourse(generatedCode(), 2);
+  sourceCourse = await makeUniqueCourse(1);
+  targetCourse = await makeUniqueCourse(2);
   sourceOffering = await makeOffering(sourceTerm, sourceCourse);
   targetOffering = await makeOffering(targetTerm, targetCourse);
   await Course.updateOne({ _id: sourceCourse._id }, {
@@ -100,7 +111,7 @@ before(async () => {
     });
     additionalSections.push(section);
   }
-  const secondSourceCourse = await makeCourse(generatedCode(), 3);
+  const secondSourceCourse = await makeUniqueCourse(3);
   secondSourceOffering = await makeOffering(sourceTerm, secondSourceCourse);
   await CourseOffering.updateOne({ _id: secondSourceOffering._id }, { $set: { instructors: [instructor] } });
   await makeSection({

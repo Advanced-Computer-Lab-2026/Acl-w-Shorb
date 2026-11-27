@@ -1,7 +1,9 @@
 import { NavLink } from 'react-router-dom';
+import { X } from 'lucide-react';
 import useAuth from '../../context/useAuth';
 import { navLinksFor } from '../../constants/navigation';
-import { PROFILE_ROLES } from '../../constants/roles';
+import { PROFILE_ROLES, ROLE_LABELS, ROLES } from '../../constants/roles';
+import { STUDENT_TYPES } from '../../constants/student';
 import LogoutButton from './LogoutButton';
 import './Sidebar.css';
 
@@ -11,19 +13,27 @@ const initials = (name = '') => name.split(/\s+/).filter((word) => word && !/^(d
 
 function SidebarAccount({ user, onNavigate }) {
   const name = user?.fullName;
+  const role = user?.role === ROLES.STUDENT
+    ? (user.studentType === STUDENT_TYPES.ADVISING ? 'Advising student' : 'Normal student')
+    : ROLE_LABELS[user?.role];
+  const identity = (
+    <>
+      <span className="sidebar-initials" aria-hidden="true" title={name}>{initials(name)}</span>
+      <div className="min-w-0">
+        <span className="sidebar-name">{name}</span>
+        <span className="sidebar-role">{role}</span>
+      </div>
+    </>
+  );
 
   return (
     <footer className="sidebar-footer">
       {PROFILE_ROLES.includes(user?.role) ? (
         <NavLink to="/profile" onClick={onNavigate} className="sidebar-account sidebar-account-link" aria-label="Open profile" title="Open profile">
-          <span className="sidebar-initials" aria-hidden="true">{initials(name)}</span>
-          <div className="min-w-0"><span className="sidebar-name">{name}</span></div>
+          {identity}
         </NavLink>
       ) : (
-        <div className="sidebar-account">
-          <span className="sidebar-initials" aria-hidden="true">{initials(name)}</span>
-          <div className="min-w-0"><span className="sidebar-name">{name}</span></div>
-        </div>
+        <div className="sidebar-account">{identity}</div>
       )}
       <LogoutButton />
     </footer>
@@ -59,6 +69,11 @@ export default function Sidebar({ open, onOpen, onClose, onNavigate }) {
             <span>GUC Compass</span>
             <small>University portal</small>
           </div>
+          {open && (
+            <button type="button" className="sidebar-close" onClick={onClose} aria-label="Close navigation">
+              <X size={18} aria-hidden="true" />
+            </button>
+          )}
         </div>
 
         <nav className="sidebar-navigation" aria-label="Main navigation">

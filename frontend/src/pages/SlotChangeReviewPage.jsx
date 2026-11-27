@@ -65,7 +65,7 @@ export default function SlotChangeReviewPage() {
       description={coordinator ? 'Advising students asking to move to another tutorial or lab.' : undefined}
       backTo={homeFor(user)}
       backLabel="Back to home"
-      actions={<button type="button" onClick={list.refresh} disabled={list.loading} className={textLinkClass}>Refresh</button>}
+      actions={coordinator && <button type="button" onClick={list.refresh} disabled={list.loading} className={textLinkClass}>Refresh</button>}
     >
       <FilterBar
         status={<StatusFilter label="Request status" options={DECISION_STATUS_OPTIONS} value={statusFromParams(list.params, 'status', defaultStatus)} onChange={(value) => list.update('status', value)} />}

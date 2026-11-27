@@ -93,7 +93,7 @@ export default function SlotChangeReviewDetailsPage() {
         meta={[request.student.fullName, request.student.studentId, request.course.name]}
         status={{ value: request.status, label: labelFor(SLOT_CHANGE_STATUS_LABELS, request.status) }}
         // Seats and the request's status can change while the page is open (another reviewer, the student withdrawing).
-        actions={<button type="button" onClick={reload} className={textLinkClass}>Refresh</button>}
+        actions={user.role !== 'advisor' && <button type="button" onClick={reload} className={textLinkClass}>Refresh</button>}
       />
 
       {/* Approving and rejecting need the advising system; a removed Advisor only sees the request. */}
