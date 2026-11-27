@@ -145,7 +145,6 @@ export default function GraduationPlansPage() {
           title="Graduation plans"
           actions={(
             <>
-              <button type="button" onClick={reload} disabled={loading} className={textLinkClass}>Refresh</button>
               <Link to="/students" className={primaryButtonClass}><Plus aria-hidden="true" className="h-4 w-4" />Create a graduation plan</Link>
             </>
           )}

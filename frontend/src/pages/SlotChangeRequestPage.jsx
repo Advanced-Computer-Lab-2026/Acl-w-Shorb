@@ -1,8 +1,8 @@
 ﻿import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import BackLink from '../components/ui/BackLink';
+import { ChevronDown, Info } from 'lucide-react';
+import Alert from '../components/ui/Alert';
 import OxfordButton from '../components/ui/OxfordButton';
-import { textLinkClass } from '../components/ui/oxford';
 import FullPageLoader from '../components/FullPageLoader';
 import GuidedSlotChangeRequest, { GuidedSlotChangeReceipt } from '../components/student/GuidedSlotChangeRequest';
 import SlotChangeSchedule from '../components/student/SlotChangeSchedule';
@@ -56,7 +56,6 @@ function DeadlineBanner({ closed, deadline, term, headingRef }) {
 
 function scheduleUnavailableReason(schedule) {
   if (!schedule) return 'Your advising schedule will appear here once it is ready for student review.';
-  if (schedule.state === SCHEDULE_STATES.PROCESSED) return 'Your advising schedule has already been processed.';
   return 'You can request a change once your advising schedule is ready for student review.';
 }
 
@@ -80,6 +79,7 @@ export default function SlotChangeRequestPage() {
   const [receipt, setReceipt] = useState(null);
   const [feedback, setFeedback] = useState(null);
   const statusHeading = useRef(null);
+  const historyToggle = useRef(null);
   const historyPanel = useRef(null);
   const deadline = term?.advisingClosesAt ?? term?.advisingDeadline;
   const { isKnown, isPassed, refreshDeadline } = useDeadlineStatus(deadline);
@@ -117,6 +117,7 @@ export default function SlotChangeRequestPage() {
   }, [loadVersion, refreshDeadline, workflowTermId]);
 
   const closed = deadlineRejected || term?.advisingOpen === false || isPassed;
+  const scheduleProcessed = schedule?.state === SCHEDULE_STATES.PROCESSED;
   const canRequest = !loadError && schedule?.kind === 'advising'
     && schedule.state === SCHEDULE_STATES.READY_FOR_REVIEW && isKnown && !closed;
 
@@ -125,7 +126,7 @@ export default function SlotChangeRequestPage() {
   }, [canRequest, closed, loadError, loading]);
 
   useEffect(() => {
-    if (!loading && historyVisible) {
+    if (!loading && historyVisible && document.activeElement !== historyToggle.current) {
       historyPanel.current?.querySelector('#slot-history-title')?.focus();
     }
   }, [historyVisible, loading]);
@@ -179,39 +180,30 @@ export default function SlotChangeRequestPage() {
 
   return (
     <div className="mx-auto max-w-6xl min-w-0 space-y-6 pb-8">
-      <header className="space-y-3">
-        <BackLink to="/student/schedule">Back to My Schedule</BackLink>
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          <div className="space-y-2">
-            <h1 ref={!canRequest && !closed ? statusHeading : undefined} tabIndex={!canRequest && !closed ? -1 : undefined} className="font-serif text-[2rem] font-semibold leading-tight text-ink sm:text-[2.375rem]">
-              {canRequest || closed ? 'Request a slot change' : loadError ? 'Couldn’t load slot-change requests' : 'Slot changes are unavailable'}
-            </h1>
-            {canRequest && <p className="max-w-prose text-muted">Request a change to one assigned lecture, tutorial, or lab.</p>}
-          </div>
-          <button type="button" className={textLinkClass} aria-expanded={historyVisible} aria-controls="slot-change-history" onClick={() => {
-            const hasPending = history.requests.some((request) => request.status === SLOT_CHANGE_STATUS.PENDING);
-            showHistory(historyVisible ? null : hasPending ? 'pending' : 'history');
-          }}>
-            {historyVisible ? 'Hide existing requests' : 'View existing requests'}
-          </button>
-        </div>
+      <header className="space-y-2">
+        <h1 ref={!canRequest && !closed ? statusHeading : undefined} tabIndex={!canRequest && !closed ? -1 : undefined} className="font-serif text-[2rem] font-semibold leading-tight text-ink sm:text-[2.375rem]">
+          {canRequest || closed ? 'Request a slot change' : loadError ? 'Couldn’t load slot-change requests' : 'Slot changes are unavailable'}
+        </h1>
+        {canRequest && <p className="max-w-prose text-muted">Request a change to one assigned lecture, tutorial, or lab.</p>}
       </header>
 
       {(canRequest || closed) && (
         <DeadlineBanner closed={closed} deadline={isKnown && !deadlineRejected ? deadline : null} term={term} headingRef={closed ? statusHeading : undefined} />
       )}
 
-      {!canRequest && !closed && (
+      {!canRequest && !closed && !loadError && scheduleProcessed && (
+        <Alert variant="notice" icon={Info}>
+          <p className="text-base font-semibold">Your advising schedule has already been processed.</p>
+          <p className="mt-1 text-muted">You can still review your existing slot-change requests below.</p>
+        </Alert>
+      )}
+
+      {!canRequest && !closed && (loadError || !scheduleProcessed) && (
         <div className="space-y-3 border-t border-rule pt-4">
           <p role={loadError ? 'alert' : 'status'} className={loadError ? 'text-maroon' : 'text-muted'}>
             {loadError || scheduleUnavailableReason(schedule)}
           </p>
-          {!loadError && isKnown && (
-            <p className="text-sm text-muted">Advising deadline <time dateTime={deadline}>{dateLabel.format(new Date(deadline))} Cairo time</time></p>
-          )}
-          {(loadError || schedule?.state !== SCHEDULE_STATES.PROCESSED) && (
-            <OxfordButton variant="secondary" onClick={retrySchedule}>{loadError ? 'Try again' : 'Check availability again'}</OxfordButton>
-          )}
+          <OxfordButton variant="secondary" onClick={retrySchedule}>{loadError ? 'Try again' : 'Check availability again'}</OxfordButton>
         </div>
       )}
 
@@ -225,15 +217,26 @@ export default function SlotChangeRequestPage() {
       )}
       {!canRequest && Boolean(schedule?.events?.length) && <SlotChangeSchedule events={schedule.events} />}
 
-      <div id="slot-change-history" ref={historyPanel} hidden={!historyVisible} className="rounded-sm border border-rule bg-white p-4 sm:p-6">
-        {historyVisible && (
-          <SlotChangeHistory history={history} submitting={submitting} tab={historyTab} onTabChange={showHistory} feedback={feedback}
-            onWithdrawn={(id) => {
-              if (entityId(receipt) === id) setReceipt(null);
-              showHistory('history');
-              setFeedback({ id, message: 'Request withdrawn. Your assigned slot has not changed.' });
-            }} />
-        )}
+      <div className="rounded-sm border border-rule bg-white">
+        <button ref={historyToggle} type="button"
+          className="flex min-h-11 w-full items-center gap-2 px-4 py-3 text-left text-sm font-semibold text-indigo-600 hover:bg-indigo-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-indigo-600 sm:px-6"
+          aria-expanded={historyVisible} aria-controls="slot-change-history" onClick={() => {
+            const hasPending = history.requests.some((request) => request.status === SLOT_CHANGE_STATUS.PENDING);
+            showHistory(historyVisible ? null : hasPending ? 'pending' : 'history');
+          }}>
+          {historyVisible ? 'Hide existing requests' : 'View existing requests'}
+          <ChevronDown size={16} aria-hidden="true" className={historyVisible ? 'rotate-180' : undefined} />
+        </button>
+        <div id="slot-change-history" ref={historyPanel} hidden={!historyVisible} className="border-t border-rule p-4 sm:p-6">
+          {historyVisible && (
+            <SlotChangeHistory history={history} submitting={submitting} tab={historyTab} onTabChange={showHistory} feedback={feedback}
+              onWithdrawn={(id) => {
+                if (entityId(receipt) === id) setReceipt(null);
+                showHistory('history');
+                setFeedback({ id, message: 'Request withdrawn. Your assigned slot has not changed.' });
+              }} />
+          )}
+        </div>
       </div>
     </div>
   );

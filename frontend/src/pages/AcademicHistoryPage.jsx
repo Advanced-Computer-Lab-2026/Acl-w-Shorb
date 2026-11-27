@@ -10,7 +10,6 @@ import './AcademicHistoryPage.css';
 
 const TABS = [
   { id: 'completed', label: 'Completed' },
-  { id: 'in-progress', label: 'In progress' },
   { id: 'failed', label: 'Failed / to repeat' },
   // Dropped or not attended (e.g. an advising student that term): not failed, not completed, no GPA effect.
   { id: 'unattended', label: 'Unattended' },

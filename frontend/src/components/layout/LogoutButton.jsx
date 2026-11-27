@@ -21,7 +21,6 @@ export default function LogoutButton() {
       title="Log out"
     >
       {loggingOut ? <Loader2 className="motion-safe:animate-spin" aria-hidden="true" /> : <LogOut aria-hidden="true" />}
-      <span>{loggingOut ? 'Logging out…' : 'Log out'}</span>
     </button>
   );
 }

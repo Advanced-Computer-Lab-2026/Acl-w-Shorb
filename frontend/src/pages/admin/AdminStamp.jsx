@@ -4,7 +4,7 @@ import { drawAdminStamp } from './drawAdminStamp';
 
 const rest = { x: 0, y: 0, pitch: 74, twist: 0, roll: 0, depth: -340 };
 const contact = { x: 0, y: 1, pitch: 0, twist: 0, roll: 0, depth: 0 };
-// y is travel from the resting spot to the paper. Depth is toward the viewer.
+// y is progress from the resting spot to the paper. Depth is toward the viewer.
 const poses = [
   [0, rest],
   [0.18, { x: 5, y: 0.18, pitch: 106, twist: -26, roll: -9, depth: -240 }],
@@ -27,7 +27,7 @@ function poseAt(t) {
   return Object.fromEntries(Object.keys(a).map(key => [key, a[key] + (b[key] - a[key]) * eased]));
 }
 
-export default function AdminStamp({ title = 'Adminstrator' }) {
+export default function AdminStamp({ title = 'Adminstrator', inline = false }) {
   const { user } = useAuth();
   const paper = useRef(null);
   const pivot = useRef(null);
@@ -38,14 +38,17 @@ export default function AdminStamp({ title = 'Adminstrator' }) {
   useLayoutEffect(() => {
     const art = canvas.current;
     const ctx = art.getContext('2d');
+    const restingScale = inline ? 0.62 : 1;
     let frame = 0;
     let pose = rest;
-    let travel, centerX, centerY, width, height;
+    let startX, startY, travelX, travelY, width, height;
     function draw() {
       if (!ctx) return;
       ctx.clearRect(0, 0, art.clientWidth, art.clientHeight);
       ctx.save();
-      ctx.translate(centerX + pose.x, centerY + travel * pose.y);
+      ctx.translate(startX + travelX * pose.y + pose.x, startY + travelY * pose.y);
+      const scale = restingScale + (1 - restingScale) * Math.min(pose.y, 1);
+      ctx.scale(scale, scale);
       drawAdminStamp(ctx, width, height, pose);
       ctx.restore();
     }
@@ -57,9 +60,10 @@ export default function AdminStamp({ title = 'Adminstrator' }) {
       art.width = Math.ceil(bounds.width * ratio);
       art.height = Math.ceil(bounds.height * ratio);
       ctx?.setTransform(ratio, 0, 0, ratio, 0, 0);
-      centerX = sheet.left + sheet.width / 2 - bounds.left;
-      centerY = stand.top + stand.height * 0.63 - bounds.top;
-      travel = sheet.top + sheet.height / 2 - bounds.top - centerY;
+      startX = stand.left + stand.width / 2 - bounds.left;
+      startY = stand.top + stand.height * (inline ? 0.92 : 0.63) - bounds.top;
+      travelX = sheet.left + sheet.width / 2 - bounds.left - startX;
+      travelY = sheet.top + sheet.height / 2 - bounds.top - startY;
       width = sheet.width;
       height = sheet.height;
       draw();
@@ -68,6 +72,7 @@ export default function AdminStamp({ title = 'Adminstrator' }) {
     const observer = new ResizeObserver(fit);
     observer.observe(art);
     observer.observe(paper.current);
+    observer.observe(pivot.current);
     function print() {
       setImpression(previous => previous + 1);
     }
@@ -96,13 +101,13 @@ export default function AdminStamp({ title = 'Adminstrator' }) {
       cancelAnimationFrame(frame);
       play.current = null;
     };
-  }, []);
+  }, [inline]);
 
   return (
-    <section className="admin-stamp" aria-label="Staff identity">
+    <section className={inline ? 'admin-stamp admin-stamp-inline' : 'admin-stamp'} aria-label="Staff identity">
       <div ref={paper} className="admin-stamp-paper" aria-live="polite">
         <div key={impression} className="admin-stamp-ink" data-printed={impression > 0}>
-          <h2>{title}</h2>
+          {inline ? <strong className="admin-stamp-role">{title}</strong> : <h2>{title}</h2>}
           <div className="admin-stamp-details">
             <p>{user.fullName}</p>
             <p>{user.email}</p>
