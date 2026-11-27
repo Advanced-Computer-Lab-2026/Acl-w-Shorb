@@ -1,13 +1,50 @@
 // Req 115: an advising student sees the status of their exit-exam requests and the Coordinator's response.
 import { useEffect, useState } from 'react';
-import { ClipboardCheck, Loader2 } from 'lucide-react';
-import PageShell from '../../components/PageShell';
+import { FileText } from 'lucide-react';
 import Alert from '../../components/ui/Alert';
-import EmptyState from '../../components/ui/EmptyState';
-import { DecisionBadge } from '../../components/graduation/StatusBadges';
 import { exitExamApi } from '../../api/exitExamApi';
 import errorMessage from '../../utils/errorMessage';
-import { JUSTIFICATION_LABELS, formatDate } from '../../constants/graduationPlans';
+import { DECISION_LABELS, JUSTIFICATION_LABELS, formatDate } from '../../constants/graduationPlans';
+import '../RecordView.css';
+import './ExitExamRequestsPage.css';
+
+const NEXT_STEP = {
+  approved: 'Your advisor can include the exit exam in your graduation plan.',
+  rejected: 'Your advisor can review other ways to place the course in your graduation plan.',
+};
+
+function ExitExamRequest({ request }) {
+  const { courseCode, courseName, requestedAt, requestedBy, justification, explanation, status, response } = request;
+  const pending = status === 'pending';
+  const statusLabel = pending ? 'Awaiting decision' : DECISION_LABELS[status] ?? status;
+
+  return (
+    <article className="exit-exam-record" data-status={status}>
+      <header className="exit-exam-record-header">
+        <h2>{courseCode}{courseName && <> <span aria-hidden="true">·</span> {courseName}</>}</h2>
+        <p className="exit-exam-status">{statusLabel}</p>
+      </header>
+      <section className="exit-exam-history" aria-label="Request history">
+        <ol className="exit-exam-spine">
+          <li>
+            {requestedAt && <time dateTime={requestedAt}>{formatDate(requestedAt)}</time>}
+            <h4>Request submitted</h4>
+            <p className="exit-exam-byline">{requestedBy || 'Academic advisor'}</p>
+            {justification && <p className="exit-exam-reason">{JUSTIFICATION_LABELS[justification] ?? justification}</p>}
+            <p className="exit-exam-copy">{explanation}</p>
+          </li>
+          <li>
+            {response?.decidedAt && <time dateTime={response.decidedAt}>{formatDate(response.decidedAt)}</time>}
+            <h4>{pending ? 'Awaiting Coordinator review' : `Request ${statusLabel.toLowerCase()}`}</h4>
+            {!pending && response?.decidedBy && <p className="exit-exam-byline">{response.decidedBy} · Coordinator</p>}
+            <p className="exit-exam-copy">{pending ? 'No action is needed from you while your request is under review.' : response?.note}</p>
+            {NEXT_STEP[status] && <p className="exit-exam-next">{NEXT_STEP[status]}</p>}
+          </li>
+        </ol>
+      </section>
+    </article>
+  );
+}
 
 export default function MyExitExamRequestsPage() {
   const [state, setState] = useState({ loading: true, requests: [], error: '' });
@@ -23,34 +60,27 @@ export default function MyExitExamRequestsPage() {
   const { loading, requests, error } = state;
 
   return (
-    <PageShell title="Exit-exam requests" description="Requests your advisor sent for you, and the Coordinator's response." backTo="/student" backLabel="Back to student home">
-      <Alert>{error}</Alert>
+    <div className="record-view exit-exam-page">
+      <header>
+        <h1 className="record-title">Exit Exam Requests</h1>
+      </header>
       {loading ? (
-        <div className="flex justify-center py-16 text-indigo-600" role="status" aria-label="Loading requests"><Loader2 className="h-8 w-8 animate-spin" /></div>
-      ) : requests.length === 0 && !error ? (
-        <EmptyState icon={ClipboardCheck} title="No exit-exam requests" description="If your advisor asks for an exit exam for you, it appears here." />
+        <p className="record-muted" role="status">Loading exit exam requests…</p>
+      ) : error ? (
+        <Alert>{error}</Alert>
+      ) : requests.length === 0 ? (
+        <section className="exit-exam-record exit-exam-empty">
+          <span className="exit-exam-empty-icon" aria-hidden="true">
+            <FileText size={72} strokeWidth={1} />
+          </span>
+          <h2>No exit exam requests</h2>
+          <p>If your advisor submits a request, you’ll see its progress and the Coordinator’s response here.</p>
+        </section>
       ) : (
-        <ul className="space-y-4">
-          {requests.map((r) => (
-            <li key={r.id} className="rounded-2xl border border-gray-200 bg-white p-5">
-              <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-                <div>
-                  <p className="font-semibold text-gray-900">{r.courseCode}{r.courseName ? <span className="font-normal text-gray-600"> {r.courseName}</span> : null}</p>
-                  <p className="text-sm text-gray-500">Requested{r.requestedBy ? ` by ${r.requestedBy}` : ''} on {formatDate(r.requestedAt)}</p>
-                </div>
-                <DecisionBadge status={r.status} />
-              </div>
-              <p className="mt-3 text-sm font-semibold text-gray-700">{JUSTIFICATION_LABELS[r.justification] ?? r.justification}</p>
-              <p className="mt-1 whitespace-pre-line break-words text-sm text-gray-600">{r.explanation}</p>
-              <p className="mt-4 border-t border-gray-100 pt-3 text-sm text-gray-600">
-                {r.response
-                  ? <><span className="font-semibold text-gray-700">Response{r.response.decidedBy ? ` from ${r.response.decidedBy}` : ''} on {formatDate(r.response.decidedAt)}:</span> {r.response.note}</>
-                  : 'Waiting for the Coordinator to respond.'}
-              </p>
-            </li>
-          ))}
-        </ul>
+        <ul className="exit-exam-records">{requests.map(request => (
+          <li key={request.id}><ExitExamRequest request={request} /></li>
+        ))}</ul>
       )}
-    </PageShell>
+    </div>
   );
 }
