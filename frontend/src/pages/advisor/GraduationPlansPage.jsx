@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import PageShell from '../../components/PageShell';
-import { textLinkClass } from '../../components/ui/oxford';
+import { primaryButtonClass, textLinkClass } from '../../components/ui/oxford';
 import { FilterBar, Pager, ResultLine, StatusFilter, StatusText } from '../../components/requests/RequestList';
 import { graduationPlanApi } from '../../api/graduationPlanApi';
 import errorMessage from '../../utils/errorMessage';
@@ -66,8 +66,8 @@ export default function GraduationPlansPage() {
       backTo="/advisor"
       backLabel="Back to advisor home"
       actions={<>
-        <Link to="/students" className={textLinkClass}>Advising students</Link>
         <button type="button" onClick={reload} disabled={loading} className={textLinkClass}>Refresh</button>
+        <Link to="/students" className={primaryButtonClass}>Create a graduation plan</Link>
       </>}
     >
       {flash && <p role="status" className="font-semibold text-emerald-800">{flash}</p>}

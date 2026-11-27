@@ -77,3 +77,10 @@
 @container (width < 38rem) {
   .academic-scroll-hint { display: block; }
 }
+.academic-table .academic-credit-total th,
+.academic-table .academic-credit-total td {
+  background: #f8fafc;
+  color: #53606a;
+  font-size: 0.8125rem;
+  font-weight: 500;
+}

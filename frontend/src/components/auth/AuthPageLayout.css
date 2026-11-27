@@ -1,6 +1,6 @@
 @import '@fontsource/inter/latin-400.css';
 @import '@fontsource/inter/latin-600.css';
-@import '@fontsource/source-serif-4/latin-600.css';
+@import '../layout/Wordmark.css';
 
 .auth-shell {
   min-height: 100svh;
@@ -20,11 +20,6 @@
   border-bottom: 1px solid #dddcd7;
   color: #121752;
   font-size: .875rem;
-}
-.auth-wordmark {
-  font: 600 1.8rem/1 'Source Serif 4', Georgia, serif;
-  padding-right: 1rem;
-  border-right: 1px solid #dddcd7;
 }
 .auth-layout { flex: 1; display: grid; align-content: center; }
 .auth-form {
@@ -51,9 +46,8 @@
 }
 .auth-primary:hover { background: #0d1140; }
 .auth-primary:disabled { opacity: .6; cursor: wait; }
-.auth-description, .auth-contact { font-size: .875rem; line-height: 1.6; color: #53606a; }
+.auth-description { font-size: .875rem; line-height: 1.6; color: #53606a; }
 .auth-description { margin-top: .75rem; }
-.auth-contact { padding-top: 1.25rem; border-top: 1px solid #dddcd7; }
 .auth-error { color: #8f2732; font-size: .875rem; }
 .auth-link { color: #121752; text-decoration: underline; text-underline-offset: 3px; font-size: .875rem; }
 .auth-scene { position: relative; display: grid; place-items: center; background: #f2f6fb; }

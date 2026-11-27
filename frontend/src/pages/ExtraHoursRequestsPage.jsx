@@ -103,8 +103,8 @@ function RequestsContent({ requestId }) {
         <span className="block break-all text-sm">Request ID {requestId}</span>
         {state.data && <span className="mt-3 block"><DecisionBadge status="approved" /></span>}
       </> : 'View your coordinator-approved requests and their costs.'}
-      backTo={requestId ? '/student/extra-hours' : '/student'}
-      backLabel={requestId ? 'All approved requests' : 'Back to dashboard'}
+      backTo={requestId ? '/student/extra-hours' : null}
+      backLabel="All approved requests"
     >
       {state.loading ? (
         <div role="status" className="space-y-4 rounded-2xl border border-gray-200 bg-white p-6">

@@ -1,99 +1,53 @@
 // Req 16: Administrator creates an academic term. Req 17: updates its dates and deadlines.
 // The current term (the one everyone works in) changes by itself when the next term starts.
-import { useState } from 'react';
-import {
-  Plus, CalendarRange, Loader2, RotateCw, CheckCircle2, AlertCircle,
-} from 'lucide-react';
-import Button from '../../components/ui/Button';
-import Alert from '../../components/ui/Alert';
-import EmptyState from '../../components/ui/EmptyState';
+// Laid out like the course catalogue: title with "New term", then the table; a term opens its own page.
+import { useNavigate } from 'react-router-dom';
+import { Plus } from 'lucide-react';
+import PageHeader from '../../components/ui/PageHeader';
 import TermsTable from '../../components/terms/TermsTable';
-import TermFormDialog from '../../components/terms/TermFormDialog';
 import useAcademicTerms from '../../hooks/useAcademicTerms';
+import { primaryButtonClass, textLinkClass } from '../../components/ui/oxford';
 
 export default function AcademicTermsPage() {
+  const navigate = useNavigate();
   const {
-    terms, loading, error, reload, retry,
+    terms, loading, error, retry,
   } = useAcademicTerms();
-  const [success, setSuccess] = useState(null);
-  const [form, setForm] = useState(null); // { term? } — no term = create
 
   const current = terms.find((t) => t.isCurrent);
-
-  // Refreshes the list first, so the success message appears together with the new data.
-  const done = async (message) => {
-    await reload();
-    setSuccess(message);
-  };
-
-  const header = (
-    <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-      <div className="min-w-0 max-w-2xl">
-        <h1 className="text-3xl font-bold text-gray-900">Academic Terms</h1>
-        <p className="mt-2 text-gray-500">Each term&apos;s dates, plus the advising and swap deadlines. Actions are blocked once their deadline passes, and a term becomes the current term by itself when it starts.</p>
-      </div>
-      {!loading && !error && (
-        <div className="shrink-0 whitespace-nowrap">
-          <Button icon={Plus} onClick={() => { setSuccess(null); setForm({}); }}>New term</Button>
-        </div>
-      )}
-    </div>
-  );
+  const newTerm = () => navigate('/admin/terms/new');
 
   let body;
   if (loading) {
-    body = <p className="flex items-center justify-center gap-2 py-16 text-gray-500"><Loader2 className="h-5 w-5 animate-spin" /> Loading academic terms...</p>;
+    body = <p role="status" className="text-muted">Loading academic terms…</p>;
   } else if (error) {
     body = (
-      <div className="space-y-4">
-        <Alert icon={AlertCircle}>{error}</Alert>
-        <Button variant="secondary" icon={RotateCw} onClick={retry}>Try again</Button>
-      </div>
+      <p role="alert" className="flex flex-wrap items-center gap-x-3 text-maroon">
+        {error}
+        <button type="button" onClick={retry} className={textLinkClass}>Try again</button>
+      </p>
     );
   } else if (!terms.length) {
     body = (
-      <EmptyState
-        icon={CalendarRange}
-        title="No academic terms yet"
-        description="Create the first term to start offering courses and building schedules."
-        action={<Button icon={Plus} onClick={() => setForm({})}>New term</Button>}
-      />
+      <p className="flex flex-wrap items-center gap-x-3 text-muted">
+        No academic terms yet.
+        <button type="button" onClick={newTerm} className={textLinkClass}>Create the first term</button>
+      </p>
     );
   } else {
-    body = (
-      <section className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm" aria-label="Academic terms">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 p-4 sm:p-5">
-          <p className="text-sm text-gray-500">
-            {terms.length} term{terms.length === 1 ? '' : 's'}
-            {current && <> · current term: <span className="font-semibold text-gray-900">{current.name}</span></>}
-          </p>
-        </div>
-        <TermsTable
-          terms={terms}
-          onEdit={(term) => { setSuccess(null); setForm({ term }); }}
-        />
-      </section>
-    );
+    body = <TermsTable terms={terms} />;
   }
 
   return (
     <div className="space-y-6">
-      {header}
+      <PageHeader
+        title="Academic terms"
+        actions={<button type="button" onClick={newTerm} className={primaryButtonClass}><Plus aria-hidden="true" className="h-4 w-4" />New term</button>}
+      />
       {!loading && !error && terms.length > 0 && !current && (
-        <Alert variant="warning" icon={AlertCircle}>No term is current yet. The server picks it automatically within a few minutes; reload the page.</Alert>
+        <p className="text-maroon">No term is current yet. One becomes current by itself within a few minutes; reload the page.</p>
       )}
-      {success && <Alert variant="success" icon={CheckCircle2}>{success}</Alert>}
       {body}
-
-      {form && (
-        <TermFormDialog
-          term={form.term}
-          terms={terms}
-          onClose={() => setForm(null)}
-          onSaved={async (message) => { await done(message); setForm(null); }}
-        />
-      )}
-
     </div>
   );
 }

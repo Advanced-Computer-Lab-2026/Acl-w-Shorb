@@ -1,0 +1,21 @@
+.coordinator-schedule-toggle {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin-bottom: 1rem;
+  border-bottom: 1px solid var(--record-rule);
+}
+
+.coordinator-schedule-toggle button {
+  padding: 0.65rem 0.2rem;
+  border-bottom: 2px solid transparent;
+  color: var(--record-muted);
+  font-size: 0.875rem;
+}
+
+.coordinator-schedule-toggle button[aria-pressed='true'] {
+  border-color: var(--record-navy);
+  color: var(--record-navy);
+  font-weight: 600;
+}
+

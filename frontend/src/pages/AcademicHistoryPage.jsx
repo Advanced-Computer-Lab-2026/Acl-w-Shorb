@@ -1,6 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { getMyAcademicHistory, getStudentAcademicHistory } from '../api/academicHistoryApi';
-import BackLink from '../components/ui/BackLink';
 import errorMessage from '../utils/errorMessage';
 import useAuth from '../context/useAuth';
 import { ROLES } from '../constants/roles';
@@ -154,7 +153,7 @@ function TermTotals({ courses, summary, columnCount }) {
   );
 }
 
-function CourseTable({ tab, courses, semesterSummaries }) {
+function CourseTable({ tab, courses, semesterSummaries, showCreditTotal = false }) {
   const columns = COURSE_COLUMNS[tab.id];
   const isWide = columns.length > 4;
   let groups = [{ key: tab.id, courses }];
@@ -194,7 +193,7 @@ function CourseTable({ tab, courses, semesterSummaries }) {
           </thead>
           {groups.map((group) => (
             <tbody key={group.key}>
-              {group.label && (
+              {group.label && !showCreditTotal && (
                 <tr className="academic-term-heading">
                   <th scope="rowgroup" colSpan={columns.length}>{group.label}</th>
                 </tr>
@@ -205,13 +204,21 @@ function CourseTable({ tab, courses, semesterSummaries }) {
               )}
             </tbody>
           ))}
+          {showCreditTotal && (
+            <tfoot>
+              <tr className="academic-credit-total">
+                <th scope="row" colSpan={columns.length - 1}>Total credit hours</th>
+                <td className="academic-table-metric">{courses.reduce((sum, course) => sum + (Number(course.creditHours) || 0), 0)}</td>
+              </tr>
+            </tfoot>
+          )}
         </table>
       </div>
     </div>
   );
 }
 
-export default function AcademicHistoryPage({ studentId, embedded = false }) {
+export default function AcademicHistoryPage({ studentId, embedded = false, registeredCoursesOnly = false }) {
   const { user } = useAuth();
   const titleRef = useRef(null);
   const tabListId = useId();
@@ -324,23 +331,22 @@ export default function AcademicHistoryPage({ studentId, embedded = false }) {
   };
 
   const Title = embedded ? 'h2' : 'h1';
+  const title = registeredCoursesOnly ? 'Registered Courses' : 'Academic history';
+  const registeredCourses = coursesByTab['in-progress'];
 
   return (
     <>
-      {!embedded && (
-        <div className="mb-3 px-8">
-          <BackLink to="/student">Back to dashboard</BackLink>
-        </div>
-      )}
       <div className="record-view">
         <header className="record-header">
           <Title className={embedded ? 'record-heading' : 'record-title'} ref={titleRef} tabIndex={-1}>
-            {error ? 'Couldn’t load academic history' : 'Academic history'}
+            {error && !registeredCoursesOnly ? 'Couldn’t load academic history' : title}
           </Title>
         </header>
 
         {isPageLoading ? (
-          <p className="record-status record-muted" role="status">Loading academic history…</p>
+          <p className="record-status record-muted" role="status">
+            {registeredCoursesOnly ? 'Loading registered courses…' : 'Loading academic history…'}
+          </p>
         ) : error && canLoadHistory ? (
           <div className="record-status">
             <p className="record-error" role="alert">{error}</p>
@@ -348,6 +354,16 @@ export default function AcademicHistoryPage({ studentId, embedded = false }) {
           </div>
         ) : !canShowHistory ? (
           <p className="record-status record-muted" role="status">No academic history is available.</p>
+        ) : registeredCoursesOnly ? (
+          <>
+            <section className="mt-4" aria-label="Registered courses">
+              {registeredCourses.length > 0 ? (
+                <CourseTable tab={{ id: 'in-progress', label: 'Registered' }} courses={registeredCourses} showCreditTotal />
+              ) : (
+                <><p className="record-muted border-t border-[var(--record-rule)] py-4" role="status">No registered courses.</p><p>Total credit hours: 0</p></>
+              )}
+            </section>
+          </>
         ) : (
           <>
             <StudentSummary student={history.student} />

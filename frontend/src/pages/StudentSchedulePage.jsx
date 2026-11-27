@@ -5,8 +5,8 @@ import { termApi } from '../api/termApi';
 import ScheduleGrid from '../components/ScheduleGrid';
 import PrintButton from '../components/PrintButton';
 import CalendarSync from '../components/student/CalendarSync';
-import BackLink from '../components/ui/BackLink';
-import { SCHEDULE_STATES } from '../constants/student';
+import { SCHEDULE_STATES, STUDENT_TYPES } from '../constants/student';
+import useAuth from '../context/useAuth';
 import useDeadlineStatus from '../hooks/useDeadlineStatus';
 import errorMessage from '../utils/errorMessage';
 import { entityId } from '../utils/schedule';
@@ -16,6 +16,7 @@ import './StudentSchedulePage.css';
 const loadingSchedule = { loading: true, schedule: null, error: '' };
 
 export default function StudentSchedulePage() {
+  const { user } = useAuth();
   const [{ loading, schedule, error }, setRequest] = useState(loadingSchedule);
   const [attempt, setAttempt] = useState(0);
   const [filter, setFilter] = useState('');
@@ -40,8 +41,12 @@ export default function StudentSchedulePage() {
     return () => controller.abort();
   }, [attempt]);
 
-  const scheduleReady = schedule?.kind === 'advising' && schedule.state === SCHEDULE_STATES.READY_FOR_REVIEW;
-  const termId = scheduleReady ? entityId(schedule.term) : '';
+  const events = schedule?.events ?? [];
+  const canRequestSlotChange = user?.studentType === STUDENT_TYPES.ADVISING
+    && schedule?.kind === 'advising'
+    && schedule.state === SCHEDULE_STATES.READY_FOR_REVIEW
+    && events.length > 0;
+  const termId = canRequestSlotChange ? entityId(schedule.term) : '';
   const activeTerm = advisingTerm?.id === termId ? advisingTerm.data : null;
   const { isKnown, isPassed, refreshDeadline } = useDeadlineStatus(activeTerm?.advisingClosesAt ?? activeTerm?.advisingDeadline);
 
@@ -58,7 +63,6 @@ export default function StudentSchedulePage() {
     return () => { active = false; };
   }, [termId, refreshDeadline]);
 
-  const events = schedule?.events ?? [];
   const query = filter.trim().toLowerCase();
   const filteredEvents = query ? events.filter(({ courseCode, courseName }) => (
     courseCode?.toLowerCase().includes(query) || courseName?.toLowerCase().includes(query)
@@ -66,9 +70,6 @@ export default function StudentSchedulePage() {
 
   return (
     <div className="student-schedule-view">
-      <div className="mb-3 px-2">
-        <BackLink to="/student">Back to dashboard</BackLink>
-      </div>
       <div className="record-view">
         <h1 className={error ? 'record-title' : 'sr-only'} ref={title} tabIndex={-1}>
           {error ? 'Couldn’t load your schedule' : 'My schedule'}
@@ -104,7 +105,7 @@ export default function StudentSchedulePage() {
                 </div>
               )}
               <div className="ml-auto flex flex-wrap items-start gap-x-5 gap-y-2">
-                {scheduleReady && activeTerm?.advisingOpen !== false && isKnown && !isPassed && (
+                {canRequestSlotChange && activeTerm?.advisingOpen !== false && isKnown && !isPassed && (
                   <Link className="record-action" to="/student/slot-changes/new?compose=1">Request a slot change</Link>
                 )}
                 {schedule?.state === SCHEDULE_STATES.PROCESSED ? (

@@ -35,32 +35,48 @@ export default function AccountStatusToggle({ account, onChanged, disabled = fal
 
   return (
     <>
-      <button
-        type="button"
-        onClick={() => { setError(''); setOpen(true); }}
-        disabled={disabled}
-        aria-label={`${actionLabel} account of ${account.fullName}`}
-        className={`inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl border font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 ${compact ? 'px-3 py-1.5 text-sm' : 'px-4 py-2.5 text-sm'} ${
-          isActive ? 'border-red-200 bg-white text-red-700 hover:bg-red-50' : 'border-indigo-600 bg-indigo-600 text-white hover:bg-indigo-700'
-        }`}
-      >
-        <Icon aria-hidden="true" className="h-4 w-4" />
-        {actionLabel}
-      </button>
+      {compact ? (
+        // In a table row (User accounts): a text link, maroon when it takes access away.
+        <button
+          type="button"
+          onClick={() => { setError(''); setOpen(true); }}
+          disabled={disabled}
+          aria-label={`${actionLabel} account of ${account.fullName}`}
+          className={`whitespace-nowrap text-sm font-semibold underline decoration-1 underline-offset-4 hover:decoration-2 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 ${
+            isActive ? 'text-maroon' : 'text-indigo-600'
+          }`}
+        >
+          {actionLabel}
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={() => { setError(''); setOpen(true); }}
+          disabled={disabled}
+          aria-label={`${actionLabel} account of ${account.fullName}`}
+          className={`inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl border px-4 py-2.5 text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 ${
+            isActive ? 'border-red-200 bg-white text-red-700 hover:bg-red-50' : 'border-indigo-600 bg-indigo-600 text-white hover:bg-indigo-700'
+          }`}
+        >
+          <Icon aria-hidden="true" className="h-4 w-4" />
+          {actionLabel}
+        </button>
+      )}
       <ConfirmDialog
         open={open}
         title={`${actionLabel} ${account.fullName}'s account?`}
         confirmLabel={`${actionLabel} account`}
         confirmVariant={isActive ? 'danger' : 'primary'}
         icon={Icon}
+        compact={compact}
         loading={saving}
         error={error}
         onConfirm={confirm}
         onCancel={() => setOpen(false)}
       >
         {isActive
-          ? <>{account.email} will no longer be able to log in, and any open session ends. Their academic, scheduling and audit history is kept.</>
-          : <>{account.email} will be able to log in again with their existing password.</>}
+          ? <>{account.email} can no longer log in, and any open session ends. Their records are kept.</>
+          : <>{account.email} can log in again with their existing password.</>}
       </ConfirmDialog>
     </>
   );

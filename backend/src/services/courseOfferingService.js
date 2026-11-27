@@ -1171,7 +1171,8 @@ export async function deleteOffering(offeringId) {
     }
     await CourseOffering.deleteOne({ _id: offering._id }, { session });
   });
-  return { message: `${offering.courseCode} offering was deleted` };
+  const classes = sectionIds.length ? ` with its ${sectionIds.length} class${sectionIds.length === 1 ? '' : 'es'}` : '';
+  return { message: `${offering.courseCode} was deleted${classes}` };
 }
 
 /* ------------------------------------------------------------------ */

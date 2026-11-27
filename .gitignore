@@ -12,3 +12,5 @@ agents.md
 MET and DMET Curriculum.md
 /.github/
 product.md
+# Browser automation screenshots and logs
+.playwright-mcp/

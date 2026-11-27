@@ -1,393 +1,240 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowLeft } from 'lucide-react';
-import PageShell from '../components/PageShell';
+﻿import { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import BackLink from '../components/ui/BackLink';
+import OxfordButton from '../components/ui/OxfordButton';
+import { textLinkClass } from '../components/ui/oxford';
 import FullPageLoader from '../components/FullPageLoader';
+import GuidedSlotChangeRequest, { GuidedSlotChangeReceipt } from '../components/student/GuidedSlotChangeRequest';
 import SlotChangeSchedule from '../components/student/SlotChangeSchedule';
-import Button from '../components/ui/Button';
-import { SelectField } from '../components/ui/FormFields';
-import SlotComponentChoices from '../components/student/SlotComponentChoices';
 import SlotChangeHistory from '../components/student/SlotChangeHistory';
 import useSlotChangeRequests from '../hooks/useSlotChangeRequests';
 import useDeadlineStatus from '../hooks/useDeadlineStatus';
 import useAuth from '../context/useAuth';
-import { entityId, getDeadlineStatus, scheduleItems } from '../utils/schedule';
-import { meetingChoices, selectableEvents } from '../utils/slotMeetingSelection';
+import { entityId, getDeadlineStatus } from '../utils/schedule';
 import { hasPendingSlotRequest } from '../utils/slotChanges';
 import { scheduleApi } from '../api/scheduleApi';
 import { termApi } from '../api/termApi';
 import { createSlotChangeRequest } from '../api/slotChangeApi';
 import { SCHEDULE_STATES } from '../constants/student';
-import { PREFERENCE_NOTE_LIMIT, SLOT_CHANGE_STATUS } from '../constants/slotChanges';
+import { SLOT_CHANGE_STATUS } from '../constants/slotChanges';
 import errorMessage from '../utils/errorMessage';
 
-function courseLabel(item) {
-  const code = item.courseCode || item.course?.code || 'Course';
-  const name = item.courseName || item.course?.name;
-  return name ? `${code} · ${name}` : code;
+const timeZone = 'Africa/Cairo';
+const dateBlock = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone });
+const dateLabel = new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeStyle: 'short', timeZone });
+
+function DeadlineBanner({ closed, deadline, term, headingRef }) {
+  const dayMonth = deadline && dateBlock.formatToParts(new Date(deadline));
+  return (
+    <section className={`flex flex-wrap items-center gap-x-4 gap-y-2 rounded-sm border border-rule border-l-[3px] bg-white px-4 py-3 sm:px-5 ${closed ? 'border-l-maroon' : 'border-l-indigo-600'}`}>
+      {dayMonth && (
+        <div aria-hidden="true" className="min-w-12 shrink-0 border-r border-rule pr-3 text-center text-indigo-600 sm:pr-4">
+          <span className="block font-serif text-[2rem] font-semibold leading-none tabular-nums">{dayMonth.find((part) => part.type === 'day')?.value}</span>
+          <span className="text-xs font-semibold uppercase tracking-wide">{dayMonth.find((part) => part.type === 'month')?.value}</span>
+        </div>
+      )}
+      <div className="min-w-0 flex-1 basis-48">
+        <h2 ref={headingRef} tabIndex={closed ? -1 : undefined} className="text-sm font-semibold text-ink">
+          {closed ? 'Advising deadline has passed' : 'Slot-change requests are open'}
+        </h2>
+        <p className="mt-1 text-sm text-muted">
+          {closed ? 'You can still view your timetable and existing requests.' : 'Submit while your schedule is ready for student review.'}
+        </p>
+      </div>
+      <div className="text-sm">
+        <p className={`font-semibold ${closed ? 'text-maroon' : 'text-indigo-600'}`}>{closed ? 'Closed' : 'Open for submission'}</p>
+        {(term?.name || deadline) && (
+          <p className="mt-1 text-muted">
+            {term?.name}{term?.name && deadline && ' · '}
+            {deadline && <>{closed ? 'Closed on ' : 'Submit by '}<time dateTime={deadline}>{dateLabel.format(new Date(deadline))} Cairo time</time></>}
+          </p>
+        )}
+      </div>
+    </section>
+  );
 }
 
-function formatDeadline(value) {
-  if (!value) return null;
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return null;
-  return new Intl.DateTimeFormat(undefined, {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-    timeZoneName: 'short',
-  }).format(date);
+function scheduleUnavailableReason(schedule) {
+  if (!schedule) return 'Your advising schedule will appear here once it is ready for student review.';
+  if (schedule.state === SCHEDULE_STATES.PROCESSED) return 'Your advising schedule has already been processed.';
+  return 'You can request a change once your advising schedule is ready for student review.';
 }
 
-function isDeadlineConflict(error) {
-  return error?.response?.status === 409
-    && /advising deadline has passed/i.test(error.response.data?.message || '');
-}
+const isDeadlineConflict = (error) => error?.response?.status === 409
+  && /advising deadline has passed/i.test(error.response.data?.message || '');
+
+const initialAvailability = { schedule: null, term: null, error: '', loading: true };
 
 export default function SlotChangeRequestPage() {
   const { user } = useAuth();
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
+  const historyTab = params.get('tab');
+  const historyVisible = historyTab === 'history' || historyTab === 'pending';
   const workflowTermId = entityId(user?.workflow?.term);
   const history = useSlotChangeRequests();
-  const [schedule, setSchedule] = useState(null);
-  const [term, setTerm] = useState(null);
-  const [deadlineRejected, setDeadlineRejected] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [submitting, setSubmitting] = useState(false);
-  const [loadError, setLoadError] = useState('');
-  const [error, setError] = useState('');
-  const [feedback, setFeedback] = useState(null);
-  const [composerOpen, setComposerOpen] = useState(params.get('compose') === '1');
-  const openHistory = params.get('tab') === 'history';
-  const [requestTab, setRequestTab] = useState(openHistory ? 'history' : 'pending');
-  const [requestHistoryVisible, setRequestHistoryVisible] = useState(openHistory);
-  const [scheduleItemId, setScheduleItemId] = useState('');
-  const [meetingValue, setMeetingValue] = useState('');
-  const [preferenceNote, setPreferenceNote] = useState('');
+  const [{ schedule, term, error: loadError, loading }, setAvailability] = useState(initialAvailability);
   const [loadVersion, setLoadVersion] = useState(0);
-  const deadlineHeadingRef = useRef(null);
-  const requestHistoryRef = useRef(null);
-  const preferenceNoteRef = useRef(null);
+  const [deadlineRejected, setDeadlineRejected] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
+  const [receipt, setReceipt] = useState(null);
+  const [feedback, setFeedback] = useState(null);
+  const statusHeading = useRef(null);
+  const historyPanel = useRef(null);
   const deadline = term?.advisingClosesAt ?? term?.advisingDeadline;
-  const deadlineStatus = useDeadlineStatus(deadline);
-  const { refreshDeadline } = deadlineStatus;
+  const { isKnown, isPassed, refreshDeadline } = useDeadlineStatus(deadline);
 
   useEffect(() => {
-    let ignore = false;
+    const controller = new AbortController();
     async function loadAvailability() {
       let failureMessage = 'Could not load your schedule.';
       try {
-        const scheduleValue = await scheduleApi.getMySchedule().catch((requestError) => {
+        const scheduleValue = await scheduleApi.getMySchedule('', { signal: controller.signal }).catch((requestError) => {
           if (requestError.response?.status === 404) return null;
           throw requestError;
         });
-        if (ignore) return;
-        setSchedule(scheduleValue);
+        if (controller.signal.aborted) return;
         failureMessage = 'Could not load the advising deadline.';
-        // Match the student's active term even before an advising schedule is published.
         const termId = entityId(scheduleValue?.term) || workflowTermId;
         const termValue = termId
           ? await termApi.getById(termId)
-          : await termApi.getCurrent();
-        if (ignore) return;
+          : await termApi.getCurrent().catch((requestError) => {
+            if (requestError.response?.status === 404) return null;
+            throw requestError;
+          });
+        if (controller.signal.aborted) return;
         const cutoff = termValue?.advisingClosesAt ?? termValue?.advisingDeadline;
-        if (termValue?.advisingOpen !== false && !getDeadlineStatus(cutoff).isKnown) {
-          setLoadError(failureMessage);
-          setTerm(null);
-          return;
-        }
-        setTerm(termValue);
-        setDeadlineRejected(false);
+        const invalidDeadline = termValue && termValue.advisingOpen !== false && !getDeadlineStatus(cutoff).isKnown;
         refreshDeadline();
+        setAvailability({ schedule: scheduleValue, term: termValue, error: invalidDeadline ? failureMessage : '', loading: false });
       } catch (requestError) {
-        if (ignore) return;
-        setLoadError(errorMessage(requestError, failureMessage));
-        setTerm(null);
-      } finally {
-        if (!ignore) setLoading(false);
+        if (controller.signal.aborted) return;
+        setAvailability({ schedule: null, term: null, error: errorMessage(requestError, failureMessage), loading: false });
       }
     }
     loadAvailability();
-    return () => { ignore = true; };
+    return () => controller.abort();
   }, [loadVersion, refreshDeadline, workflowTermId]);
 
-  const deadlinePassed = deadlineRejected || term?.advisingOpen === false || deadlineStatus.isPassed;
-  const deadlineLabel = formatDeadline(deadline);
-  const passedDeadlineLabel = deadlinePassed && !deadlineRejected ? deadlineLabel : null;
-  useEffect(() => {
-    if (!requestHistoryVisible) return;
-    const section = requestHistoryRef.current;
-    section?.scrollIntoView({ block: 'start' });
-    section?.querySelector('#slot-history-title')?.focus({ preventScroll: true });
-  }, [requestHistoryVisible, loading]);
-  useEffect(() => {
-    const textarea = preferenceNoteRef.current;
-    if (!textarea) return;
-    textarea.style.height = 'auto';
-    textarea.style.height = `${textarea.scrollHeight}px`;
-  }, [composerOpen, preferenceNote]);
-
-  const items = useMemo(() => scheduleItems(schedule).filter((item) => item.state !== 'revoked'), [schedule]);
-  const selectedItem = items.find((item) => entityId(item) === scheduleItemId);
-  const availableSections = meetingChoices(selectedItem);
-  const currentSection = availableSections.find((section) => section.value === meetingValue);
-  const componentType = currentSection?.type || '';
-  const events = useMemo(() => selectableEvents(schedule?.events || [], items), [schedule, items]);
-  const highlightedEvent = events.find((event) => event.slotChoice?.itemId === scheduleItemId && event.slotChoice?.value === meetingValue);
-  const isPending = (type, meetingId) => hasPendingSlotRequest(history.requests, schedule?.scheduleId, scheduleItemId, type, meetingId);
-  const duplicate = componentType && isPending(componentType, currentSection?.meetingId);
-  const scheduleReady = schedule?.state === SCHEDULE_STATES.READY_FOR_REVIEW;
-  const canRequest = scheduleReady && deadlineStatus.isKnown && !deadlinePassed;
-  const busy = submitting || Boolean(history.withdrawingId);
-  const requestUnavailableReason = !canRequest && !loading && !loadError
-    ? !schedule
-      ? 'No advising schedule is available yet. You can request a change after your schedule is ready for review.'
-      : schedule.state === SCHEDULE_STATES.PROCESSED
-        ? 'Your schedule has been processed. You can no longer submit a new slot-change request.'
-        : 'You can submit a slot-change request after your schedule is ready for student review.'
-    : '';
-  const canRetryAvailability = schedule?.state !== SCHEDULE_STATES.PROCESSED;
+  const closed = deadlineRejected || term?.advisingOpen === false || isPassed;
+  const canRequest = !loadError && schedule?.kind === 'advising'
+    && schedule.state === SCHEDULE_STATES.READY_FOR_REVIEW && isKnown && !closed;
 
   useEffect(() => {
-    if (!loading && (deadlinePassed || loadError || !canRequest)) deadlineHeadingRef.current?.focus();
-  }, [deadlinePassed, loadError, loading, canRequest]);
+    if (!loading && !canRequest) statusHeading.current?.focus();
+  }, [canRequest, closed, loadError, loading]);
 
-  async function handleSubmit(event) {
-    event.preventDefault();
-    const currentDeadline = getDeadlineStatus(deadline, refreshDeadline());
-    if (!selectedItem || !currentSection || !canRequest || duplicate || busy || history.loading || history.error || currentDeadline.isPassed) {
-      return;
+  useEffect(() => {
+    if (!loading && historyVisible) {
+      historyPanel.current?.querySelector('#slot-history-title')?.focus();
     }
+  }, [historyVisible, loading]);
+
+  function showHistory(tab) {
+    const nextParams = new URLSearchParams(params);
+    if (tab) nextParams.set('tab', tab);
+    else nextParams.delete('tab');
+    setParams(nextParams, { replace: true, preventScrollReset: true });
+  }
+
+  function retrySchedule() {
+    setAvailability(initialAvailability);
+    setDeadlineRejected(false);
+    setError('');
+    setLoadVersion((version) => version + 1);
+  }
+
+  async function submit({ itemId, section, note }) {
+    if (!canRequest || submitting || history.loading || history.error || history.withdrawingId
+      || getDeadlineStatus(deadline, refreshDeadline()).isPassed
+      || hasPendingSlotRequest(history.requests, schedule.scheduleId, itemId, section.type, section.meetingId)) return;
+
     setSubmitting(true);
     setError('');
-    setFeedback(null);
     try {
       const request = await createSlotChangeRequest({
-        scheduleItemId, componentType, meetingId: currentSection.meetingId || undefined, preferenceNote: preferenceNote.trim() || undefined,
+        scheduleItemId: itemId, componentType: section.type,
+        meetingId: section.meetingId || undefined, preferenceNote: note.trim() || undefined,
       });
-      history.addRequest({
-        ...request,
-        scheduleId: schedule.scheduleId,
-        scheduleItemId,
-        term: null,
-        response: null,
-      });
-      setFeedback({ id: entityId(request), message: 'Request sent for review. Your assigned slot has not changed.' });
-      setRequestTab('pending');
-      setComposerOpen(false);
-      setScheduleItemId('');
-      setMeetingValue('');
-      setPreferenceNote('');
-    } catch (err) {
-      if (isDeadlineConflict(err)) {
+      const newRequest = { ...request, scheduleId: schedule.scheduleId, scheduleItemId: itemId, term, response: null };
+      history.addRequest(newRequest);
+      setReceipt(newRequest);
+      if (historyVisible) showHistory('pending');
+    } catch (requestError) {
+      if (isDeadlineConflict(requestError)) {
         setDeadlineRejected(true);
-        setComposerOpen(false);
-        retrySchedule();
       } else {
-        setError(errorMessage(err, 'Could not send your slot-change request. Your note has been kept. Try again.'));
+        setError(errorMessage(requestError, 'Could not submit your request. Try again.'));
+        if ([404, 409].includes(requestError.response?.status)) {
+          setLoadVersion((version) => version + 1);
+          await history.refresh();
+        }
       }
-      if (err.response?.status === 409) await history.refresh();
     } finally {
       setSubmitting(false);
     }
   }
 
-  function retrySchedule() {
-    setLoading(true);
-    setLoadError('');
-    setError('');
-    setLoadVersion((version) => version + 1);
-  }
-
-  function handleViewRequests() {
-    if (requestHistoryVisible) {
-      setRequestHistoryVisible(false);
-      return;
-    }
-    const hasPendingRequests = history.requests.some((request) => request.status === SLOT_CHANGE_STATUS.PENDING);
-    setRequestTab(hasPendingRequests ? 'pending' : 'history');
-    setRequestHistoryVisible(true);
-  }
-
-  const requestHistory = (
-    <SlotChangeHistory
-      history={history}
-      submitting={submitting}
-      tab={requestTab}
-      onTabChange={setRequestTab}
-      feedback={feedback}
-      onWithdrawn={(id) => {
-        setRequestTab('history');
-        setFeedback({ id, message: 'Request withdrawn. Your assigned slot has not changed.' });
-      }}
-    />
-  );
-  const requestHistoryToggle = (
-    <button
-      type="button"
-      aria-expanded={requestHistoryVisible}
-      aria-controls="slot-change-history"
-      onClick={handleViewRequests}
-      className="inline-flex text-sm font-semibold text-indigo-700 underline underline-offset-4 hover:text-indigo-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600"
-    >
-      {requestHistoryVisible ? 'Hide existing requests' : 'View existing requests'}
-    </button>
-  );
-  const requestHistoryPanel = (
-    <div id="slot-change-history" ref={requestHistoryRef} hidden={!requestHistoryVisible}>
-      {requestHistoryVisible && requestHistory}
-    </div>
-  );
-
   if (loading) return <FullPageLoader />;
 
-  if (deadlinePassed) {
-    return (
-      <div className="min-w-0 space-y-4">
-        <header className="space-y-3">
-          <Link
-            to="/student"
-            className="inline-flex items-center gap-2 text-sm font-medium text-indigo-700 transition-colors hover:text-indigo-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600"
-          >
-            <ArrowLeft aria-hidden="true" className="h-4 w-4" />
-            Student home
-          </Link>
-          <h1
-            ref={deadlineHeadingRef}
-            tabIndex={-1}
-            className="font-serif text-4xl font-semibold leading-tight text-gray-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 focus-visible:outline-offset-2"
-          >
-            Deadline has passed
-          </h1>
-          <p className="max-w-2xl text-base leading-6 text-gray-600">
-            {passedDeadlineLabel
-              ? `You can no longer submit a slot-change request for this term. The advising deadline passed on ${passedDeadlineLabel}.`
-              : 'The advising deadline has passed. You can no longer submit a slot-change request for this term.'}
-            {' '}You can still view existing requests, and pending requests can still be withdrawn.
-          </p>
-          {requestHistoryToggle}
-        </header>
-        {requestHistoryPanel}
-      </div>
-    );
-  }
-
-  if (loadError) {
-    return (
-      <div className="min-w-0 space-y-4">
-        <header className="space-y-3">
-          <Link
-            to="/student"
-            className="inline-flex items-center gap-2 text-sm font-medium text-indigo-700 transition-colors hover:text-indigo-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600"
-          >
-            <ArrowLeft aria-hidden="true" className="h-4 w-4" />
-            Student home
-          </Link>
-          <h1
-            ref={deadlineHeadingRef}
-            tabIndex={-1}
-            className="font-serif text-4xl font-semibold leading-tight text-gray-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 focus-visible:outline-offset-2"
-          >
-            Couldn’t load slot-change requests
-          </h1>
-          <p role="alert" className="max-w-2xl text-base leading-6 text-red-700">{loadError}</p>
-          <Button variant="secondary" onClick={retrySchedule}>Try again</Button>
-          {requestHistoryToggle}
-        </header>
-        {requestHistoryPanel}
-      </div>
-    );
-  }
-
-  if (!canRequest) {
-    return (
-      <div className="min-w-0 space-y-4">
-        <header className="space-y-3">
-          <Link
-            to="/student"
-            className="inline-flex items-center gap-2 text-sm font-medium text-indigo-700 transition-colors hover:text-indigo-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600"
-          >
-            <ArrowLeft aria-hidden="true" className="h-4 w-4" />
-            Student home
-          </Link>
-          <h1
-            ref={deadlineHeadingRef}
-            tabIndex={-1}
-            className="font-serif text-4xl font-semibold leading-tight text-gray-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 focus-visible:outline-offset-2"
-          >
-            Slot changes are unavailable
-          </h1>
-          {deadlineStatus.isKnown && (
-            <p className="text-sm font-medium text-gray-700">The advising deadline is still open until {deadlineLabel}.</p>
-          )}
-          <p role="status" className="max-w-2xl text-base leading-6 text-gray-600">{requestUnavailableReason}</p>
-          {canRetryAvailability && <Button variant="secondary" onClick={retrySchedule}>Check availability again</Button>}
-          {requestHistoryToggle}
-        </header>
-        {requestHistoryPanel}
-      </div>
-    );
-  }
-
   return (
-    <PageShell compact title="Slot-change requests" description="Request a different lecture, tutorial, or lab and track your advisor or coordinator's response." backTo="/student/schedule" backLabel="Back to My Schedule">
-      <div className="min-w-0 space-y-4 [&_button]:shadow-none motion-reduce:[&_button]:transition-none">
-        {error && !(composerOpen && canRequest) && <p role="alert" className="border-y border-red-200 py-3 text-sm leading-6 text-red-700">{error}</p>}
-        {!(composerOpen && canRequest) && requestHistory}
-        {composerOpen && canRequest && (
-        <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[20rem_minmax(0,1fr)]">
-        <section aria-labelledby="new-slot-request-title" className="min-w-0">
-          <div className="flex flex-col justify-between gap-2 border-b border-gray-200 pb-3">
-            <div>
-              <h2 id="new-slot-request-title" className="text-lg font-semibold text-gray-900">Request a slot change</h2>
-              <p className="mt-1 max-w-prose text-sm leading-5 text-gray-600">Choose one assigned lecture, tutorial, or lab for review.</p>
-            </div>
-            {!loading && schedule && (
-              <div className="flex flex-wrap items-baseline justify-between gap-x-2 text-sm leading-5">
-                <p className="font-medium text-gray-600">Advising deadline</p>
-                <p className="font-semibold tabular-nums text-gray-900">{deadlineLabel || 'Unavailable'}</p>
-              </div>
-            )}
+    <div className="mx-auto max-w-6xl min-w-0 space-y-6 pb-8">
+      <header className="space-y-3">
+        <BackLink to="/student/schedule">Back to My Schedule</BackLink>
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="space-y-2">
+            <h1 ref={!canRequest && !closed ? statusHeading : undefined} tabIndex={!canRequest && !closed ? -1 : undefined} className="font-serif text-[2rem] font-semibold leading-tight text-ink sm:text-[2.375rem]">
+              {canRequest || closed ? 'Request a slot change' : loadError ? 'Couldn’t load slot-change requests' : 'Slot changes are unavailable'}
+            </h1>
+            {canRequest && <p className="max-w-prose text-muted">Request a change to one assigned lecture, tutorial, or lab.</p>}
           </div>
-          <div className="py-4">
-                <form onSubmit={handleSubmit} className="min-w-0 space-y-4 [&_select]:py-2 [&_button]:py-2 [&_button]:text-sm">
-                  <fieldset disabled={!canRequest || busy} className="grid min-w-0 gap-4">
-                    <legend className="sr-only">Slot-change request details</legend>
-                    <div className="min-w-0 space-y-3">
-                      <SelectField label="Course" autoFocus value={scheduleItemId} required placeholder="Select a course" options={items.map((item) => ({ value: entityId(item), label: courseLabel(item) }))} onChange={(value) => { setScheduleItemId(value); setMeetingValue(''); setError(''); }} />
-                      <SlotComponentChoices sections={availableSections} value={meetingValue} onChange={(value) => { setMeetingValue(value); setError(''); }} isPending={isPending} />
-                      {duplicate && <p role="status" className="border-y border-amber-200 py-3 text-sm leading-6 text-amber-900">You already have a pending request covering this meeting. Return to Pending requests to view it or withdraw it before sending another.</p>}
-                    </div>
-                    <div className="min-w-0 space-y-2">
-                      <label htmlFor="slot-preference" className="block text-sm font-semibold text-gray-700">Preference note <span className="font-normal text-gray-500">(optional)</span></label>
-                      <textarea ref={preferenceNoteRef} id="slot-preference" aria-describedby="slot-preference-hint slot-preference-count" value={preferenceNote} onChange={(event) => setPreferenceNote(event.target.value)} maxLength={PREFERENCE_NOTE_LIMIT} rows={3} placeholder="For example: I prefer a Tuesday group or a morning slot." className="block w-full resize-none overflow-hidden rounded-md border border-gray-200 bg-white px-3 py-2 text-sm leading-5 text-gray-900 caret-indigo-600 placeholder:text-sm placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:bg-gray-100" />
-                      <div className="flex flex-wrap justify-between gap-1 text-xs leading-5 text-gray-500">
-                        <p id="slot-preference-hint">Mention a preferred group or day.</p>
-                        <p id="slot-preference-count" className="tabular-nums">{preferenceNote.length}/{PREFERENCE_NOTE_LIMIT}</p>
-                      </div>
-                    </div>
-                  </fieldset>
-                  {history.error && canRequest && <div className="space-y-2"><Button variant="secondary" onClick={history.refresh} loading={history.loading}>Refresh requests</Button><p className="text-sm text-gray-600">Refresh your requests before sending a new one, so existing pending requests can be checked.</p></div>}
-                  {error && <p role="alert" className="border-y border-red-200 py-3 text-sm text-red-700">{error}</p>}
-                  <div className="flex flex-col gap-3 border-t border-gray-100 pt-3">
-                    <p className="max-w-prose text-xs leading-5 text-gray-500">Your advisor or coordinator selects any replacement.<br className="hidden sm:block" /> Sending a request does not change your assigned slot.</p>
-                    <div className="flex w-full shrink-0 flex-wrap items-center justify-between gap-3"><Button variant="secondary" disabled={busy} onClick={() => setComposerOpen(false)}>Cancel</Button><Button type="submit" loading={submitting} loadingText="Sending request…" disabled={!canRequest || !currentSection || duplicate || busy || history.loading || Boolean(history.error)}>Submit</Button></div>
-                  </div>
-                </form>
-          </div>
-        </section>
-        <SlotChangeSchedule events={events} highlightedEvent={highlightedEvent} isEventDisabled={(event) => busy || !event.slotChoice || hasPendingSlotRequest(history.requests, schedule?.scheduleId, event.slotChoice.itemId, event.slotChoice.type, event.slotChoice.meetingId)} onEventClick={(event) => {
-          if (busy || !event.slotChoice || hasPendingSlotRequest(history.requests, schedule?.scheduleId, event.slotChoice.itemId, event.slotChoice.type, event.slotChoice.meetingId)) return;
-          setScheduleItemId(event.slotChoice.itemId);
-          setMeetingValue(event.slotChoice.value);
-          setError('');
-        }} />
+          <button type="button" className={textLinkClass} aria-expanded={historyVisible} aria-controls="slot-change-history" onClick={() => {
+            const hasPending = history.requests.some((request) => request.status === SLOT_CHANGE_STATUS.PENDING);
+            showHistory(historyVisible ? null : hasPending ? 'pending' : 'history');
+          }}>
+            {historyVisible ? 'Hide existing requests' : 'View existing requests'}
+          </button>
         </div>
-        )}
+      </header>
 
+      {(canRequest || closed) && (
+        <DeadlineBanner closed={closed} deadline={isKnown && !deadlineRejected ? deadline : null} term={term} headingRef={closed ? statusHeading : undefined} />
+      )}
+
+      {!canRequest && !closed && (
+        <div className="space-y-3 border-t border-rule pt-4">
+          <p role={loadError ? 'alert' : 'status'} className={loadError ? 'text-maroon' : 'text-muted'}>
+            {loadError || scheduleUnavailableReason(schedule)}
+          </p>
+          {!loadError && isKnown && (
+            <p className="text-sm text-muted">Advising deadline <time dateTime={deadline}>{dateLabel.format(new Date(deadline))} Cairo time</time></p>
+          )}
+          {(loadError || schedule?.state !== SCHEDULE_STATES.PROCESSED) && (
+            <OxfordButton variant="secondary" onClick={retrySchedule}>{loadError ? 'Try again' : 'Check availability again'}</OxfordButton>
+          )}
+        </div>
+      )}
+
+      {receipt && (
+        <GuidedSlotChangeReceipt request={history.requests.find((request) => entityId(request) === entityId(receipt)) || receipt}
+          canRequest={canRequest} onNewRequest={() => setReceipt(null)} />
+      )}
+      {canRequest && !receipt && (
+        <GuidedSlotChangeRequest key={schedule.scheduleId} schedule={schedule} history={history} submitting={submitting}
+          error={error} onSubmit={submit} onClearError={() => setError('')} />
+      )}
+      {!canRequest && Boolean(schedule?.events?.length) && <SlotChangeSchedule events={schedule.events} />}
+
+      <div id="slot-change-history" ref={historyPanel} hidden={!historyVisible} className="rounded-sm border border-rule bg-white p-4 sm:p-6">
+        {historyVisible && (
+          <SlotChangeHistory history={history} submitting={submitting} tab={historyTab} onTabChange={showHistory} feedback={feedback}
+            onWithdrawn={(id) => {
+              if (entityId(receipt) === id) setReceipt(null);
+              showHistory('history');
+              setFeedback({ id, message: 'Request withdrawn. Your assigned slot has not changed.' });
+            }} />
+        )}
       </div>
-    </PageShell>
+    </div>
   );
 }

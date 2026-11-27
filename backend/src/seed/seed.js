@@ -25,6 +25,7 @@ import { buildCourseSignature } from '../models/_shared.js';
 import * as E from '../constants/index.js';
 import * as data from './data.js';
 import { buildHistory } from './history.js';
+import { buildSlotChangeEdgeFixtures } from './slotChangeEdgeCases.js';
 import { passwordProblems } from '../utils/password.js';
 import personSnapshot from '../utils/personSnapshot.js';
 import { findClashes } from '../utils/timetable.js';
@@ -131,6 +132,8 @@ async function buildDocuments() {
   const instructors = [
     ...data.doctors.map((d) => new Instructor({ ...d, kind: E.INSTRUCTOR_KINDS.DOCTOR })),
     ...data.tas.map((t) => new Instructor({ ...t, kind: E.INSTRUCTOR_KINDS.TA })),
+    ...data.visitingStaff.doctors.map((d) => new Instructor({ ...d, kind: E.INSTRUCTOR_KINDS.DOCTOR })),
+    ...data.visitingStaff.tas.map((t) => new Instructor({ ...t, kind: E.INSTRUCTOR_KINDS.TA })),
   ];
   const instructorByEmail = new Map(instructors.map((i) => [i.email, i]));
   // Same shape the offering service stores on offerings and slots.
@@ -554,9 +557,11 @@ async function buildDocuments() {
   };
 
   const current = buildTermOfferings(term, undefined);
-  const pastTerm = testTerms.find((t) => t.academicYear === data.PAST_TERM_PLAN.academicYear && t.season === data.PAST_TERM_PLAN.season);
-  if (!pastTerm) throw new Error('Seed: PAST_TERM_PLAN must name one of the testTerms');
-  const past = buildTermOfferings(pastTerm, data.PAST_TERM_PLAN);
+  const past = data.PAST_TERM_PLANS.map((plan) => {
+    const pastTerm = testTerms.find((t) => t.academicYear === plan.academicYear && t.season === plan.season);
+    if (!pastTerm) throw new Error(`Seed: past term plan ${plan.season} ${plan.academicYear} must name one of the testTerms`);
+    return buildTermOfferings(pastTerm, plan);
+  });
   assertNone(offeringProblems, 'course offerings');
   const { offeringByCode, sectionOf } = current;
   const isPublished = (code) => offeringByCode.get(code)?.status === E.PUBLICATION_STATUS.PUBLISHED;
@@ -1375,26 +1380,30 @@ async function buildDocuments() {
   });
   assertNone(planProblems, 'graduation plans');
 
+  const guidedPassword = process.env.SLOT_EDGE_CASE_PASSWORD;
+  if (guidedPassword) checkPassword(guidedPassword, 'slot.edge.guided@student.guc.edu.eg');
+  const guided = buildSlotChangeEdgeFixtures(term, await hashFor(guidedPassword), { guidedOnly: true, now });
+
   return {
     Setting: settings,
     Program: programs,
     AcademicTerm: [term, ...testTerms],
-    Course: courses,
+    Course: [...courses, ...guided.courses],
     Instructor: instructors,
-    User: users,
+    User: [...users, ...guided.staff, ...guided.students],
     CourseAttempt: attempts,
     TermStanding: standings,
     ExtraHoursRequest: extraHoursRequests,
     FinancialRecord: financialRecords,
     WalletTransaction: walletTransactions,
     Notification: notifications,
-    CourseOffering: [...current.offerings, ...past.offerings],
-    Section: [...current.sections, ...past.sections],
+    CourseOffering: [...current.offerings, ...past.flatMap((p) => p.offerings), ...guided.offerings],
+    Section: [...current.sections, ...past.flatMap((p) => p.sections), ...guided.sections],
     ScheduleGroup: scheduleGroups,
-    Schedule: schedules,
+    Schedule: [...schedules, ...guided.schedules],
     ScheduleActivity: activities,
     SwapRequest: swaps,
-    SlotChangeRequest: slotChanges,
+    SlotChangeRequest: [...slotChanges, ...guided.requests],
     MandatoryCourseRemovalRequest: removalRequests,
     ExitExamRequest: exitExamRequests,
     GraduationPlan: graduationPlans,
@@ -1502,6 +1511,7 @@ async function main() {
   }
   console.log(`Seeded ${counts}.`);
   console.log(`Log in as coordinator@guc.edu.eg, admin@guc.edu.eg, any advisor or student. Password: ${PASSWORD}`);
+  console.log('Guided slot-change demo: slot.edge.guided@student.guc.edu.eg (uses SLOT_EDGE_CASE_PASSWORD if set).');
 }
 
 main()

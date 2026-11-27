@@ -32,9 +32,7 @@ export default function GroupsStep({
 
   return (
     <div className="space-y-8">
-      <StepHeading title="Who takes it">
-        Students in these groups can be scheduled into {offering.courseCode}. They start from the catalogue; change them if this term is different.
-      </StepHeading>
+      <StepHeading title="Who takes it">Students in these groups can be scheduled into {offering.courseCode}.</StepHeading>
       {problem && <div role="alert" className="max-w-prose text-maroon"><ProblemText problem={problem} /></div>}
       <EligibleGroupsEditor value={groups} onChange={(next) => { setGroups(next); setProblem(null); }} disabled={readOnly} />
     </div>

@@ -56,8 +56,7 @@ export default function MandatoryRemovalRequestsPage() {
     <PageShell
       title="Mandatory-course removal requests"
       description="Advisors ask to take a failed or unattended course off a student's mandatory list."
-      backTo="/coordinator"
-      backLabel="Back to dashboard"
+      backTo={null}
       actions={<button type="button" onClick={list.refresh} disabled={list.loading} className={textLinkClass}>Refresh</button>}
     >
       <FilterBar

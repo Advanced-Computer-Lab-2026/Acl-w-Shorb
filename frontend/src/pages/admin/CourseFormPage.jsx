@@ -1,19 +1,20 @@
 // Reqs 18 and 20: add a course (/admin/courses/new) or edit one (/admin/courses/:id/edit).
 // Logic lives in useCourseForm().
+// Add: one page that grows. Each "Continue" checks what is shown so far and adds the next section underneath;
+// the last one turns it into "Create course". The tabs at the top jump to a section and follow the scroll.
+// Edit: the whole course as a record sheet of fields.
 import { useEffect, useId, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
-import { BookOpen, BookX, Hash } from 'lucide-react';
 import useCourseForm from '../../hooks/useCourseForm';
-import Alert from '../../components/ui/Alert';
 import BackLink from '../../components/ui/BackLink';
-import Button from '../../components/ui/Button';
-import EmptyState from '../../components/ui/EmptyState';
 import { SelectField, TextField } from '../../components/ui/FormFields';
+import {
+  RecordRow, RecordSheet, ReviewHeader, ReviewLoading, ReviewUnavailable,
+} from '../../components/requests/RequestReview';
 import { StepNavigation } from '../../components/ui/StepRail';
-import { controlClass, fieldLabelClass, primaryButtonClass, textLinkClass } from '../../components/ui/oxford';
+import { controlClass, fieldLabelClass, primaryButtonClass, secondaryButtonClass, textLinkClass } from '../../components/ui/oxford';
 import PlacementsEditor from '../../components/courses/PlacementsEditor';
 import PrerequisitePicker from '../../components/courses/PrerequisitePicker';
-import CourseFormReview from '../../components/courses/CourseFormReview';
 import {
   COURSE_TYPE_LABELS, FACULTY_LABELS, SEASON_LABELS, toOptions,
 } from '../../constants/courses';
@@ -25,18 +26,14 @@ const STATIONS = [
   { key: 'hours', label: 'Teaching hours', fields: ['hours'] },
   { key: 'curriculum', label: 'Curriculum and offering', fields: ['placements', 'offeringSeasons'] },
   { key: 'optional', label: 'Optional details', fields: ['prerequisites'] },
-  { key: 'review', label: 'Review', fields: [] },
 ];
-const REVIEW = STATIONS.length - 1;
+const LAST = STATIONS.length - 1;
+const smooth = () => (window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');
 
+// A part of the form: one step of the "Add a course" wizard, or one row of the edit page's record sheet.
 function Section({ title, embedded, children }) {
   if (embedded) return <div className="space-y-5">{children}</div>;
-  return (
-    <section className="bg-white border border-gray-200 rounded-2xl p-6 space-y-5">
-      <h2 className="text-lg font-semibold text-gray-900">{title}</h2>
-      {children}
-    </section>
-  );
+  return <RecordRow label={title}><div className="max-w-3xl space-y-5">{children}</div></RecordRow>;
 }
 
 function FieldError({ message }) {
@@ -51,11 +48,10 @@ function CourseForm({ id }) {
   const topRef = useRef(null);
   const wizardContent = useRef(null);
   const stepBody = useRef(null);
-  const stepHeading = useRef(null);
-  const previousStep = useRef(0);
-  const [step, setStep] = useState(0);
-  const [furthestStep, setFurthestStep] = useState(0);
-  const [returnToReview, setReturnToReview] = useState(false);
+  const sectionRefs = useRef([]);
+  const shownBefore = useRef(0);
+  const [shown, setShown] = useState(0); // index of the last section on the page
+  const [inView, setInView] = useState(0); // the section the tabs mark as current
   const catalogueSearch = location.state?.catalogueSearch || '';
 
   // replace: the form leaves the history once saved, so the browser's Back doesn't reopen it.
@@ -63,20 +59,22 @@ function CourseForm({ id }) {
     onSaved: ({ id: savedId, message }) => navigate(`/admin/courses/${savedId}`, { replace: true, state: { catalogueSearch, notice: message } }),
   });
   const { form, errors } = flow;
-  const appearance = flow.isEdit ? undefined : 'portal';
+  const appearance = 'portal';
 
   // Bring the message at the top into view when saving fails.
   useEffect(() => {
     if (flow.error) topRef.current?.scrollIntoView({ behavior: id ? 'smooth' : 'instant', block: 'center' });
   }, [flow.error, id]);
+  // A section just added: bring it to the top and move focus to its heading.
   useEffect(() => {
-    if (previousStep.current !== step) {
-      if (wizardContent.current) wizardContent.current.scrollTop = 0;
-      if (stepBody.current) stepBody.current.scrollTop = 0;
-      stepHeading.current?.focus();
+    if (shown > shownBefore.current) {
+      const section = sectionRefs.current[shown];
+      section?.scrollIntoView({ block: 'start', behavior: smooth() });
+      section?.querySelector('h2')?.focus({ preventScroll: true });
+      setInView(shown);
     }
-    previousStep.current = step;
-  }, [step]);
+    shownBefore.current = shown;
+  }, [shown]);
 
   // Edit -> back to the course; create -> back to the catalogue (with its filters).
   const backTo = flow.isEdit ? `/admin/courses/${id}` : `/admin/courses${catalogueSearch}`;
@@ -84,41 +82,23 @@ function CourseForm({ id }) {
   const backLink = <BackLink to={backTo} state={{ catalogueSearch }}>{backLabel}</BackLink>;
   const goBack = () => navigate(backTo, { state: { catalogueSearch } });
 
-  if (flow.loading) {
-    return (
-      <div className="space-y-6">
-        {backLink}
-        <div className="h-96 rounded-2xl bg-white border border-gray-200 animate-pulse" role="status" aria-label="Loading course" />
-      </div>
-    );
-  }
+  if (flow.loading) return <><ReviewHeader backTo={backTo} backLabel={backLabel} /><ReviewLoading label="Loading the course…" /></>;
   if (flow.notFound || flow.archived) {
     return (
-      <div className="space-y-6">
-        {backLink}
-        <EmptyState
-          icon={BookX}
-          title={flow.archived ? `${flow.originalCode} was deleted` : 'Course not found'}
-          description={flow.archived ? 'Deleted courses are kept for past records and cannot be edited.' : 'The link may be wrong, or the course no longer exists.'}
-          action={<Button variant="secondary" onClick={goBack}>{backLabel}</Button>}
-        />
-      </div>
+      <ReviewUnavailable
+        backTo={backTo}
+        title={flow.archived ? `${flow.originalCode} was deleted` : 'Course not found'}
+        message={flow.archived ? 'Deleted courses are kept for past records and cannot be edited.' : 'The link may be wrong, or the course no longer exists.'}
+      />
     );
   }
-  if (flow.loadError) {
-    return (
-      <div className="space-y-6">
-        {backLink}
-        <Alert>{flow.loadError}</Alert>
-      </div>
-    );
-  }
+  if (flow.loadError) return <ReviewUnavailable backTo={backTo} title="Could not load the course" message={flow.loadError} />;
 
   const sections = [
-      <Section key="basics" title="Basic information" embedded={!flow.isEdit}>
+      <Section key="basics" title="Course" embedded={!flow.isEdit}>
         <div className="grid gap-5 sm:grid-cols-2">
-          <TextField appearance={appearance} label="Course code" icon={flow.isEdit ? Hash : undefined} value={form.code} onChange={(v) => flow.setField('code', v)} error={errors.code} placeholder="CSEN 301" />
-          <TextField appearance={appearance} label="Course name" icon={flow.isEdit ? BookOpen : undefined} value={form.name} onChange={(v) => flow.setField('name', v)} error={errors.name} placeholder="Data Structures and Algorithms" />
+          <TextField appearance={appearance} label="Course code" value={form.code} onChange={(v) => flow.setField('code', v)} error={errors.code} placeholder="CSEN 301" />
+          <TextField appearance={appearance} label="Course name" value={form.name} onChange={(v) => flow.setField('name', v)} error={errors.name} placeholder="Data Structures and Algorithms" />
         </div>
         <div className="grid gap-5 sm:grid-cols-2">
           <SelectField appearance={appearance} label="Course type" value={form.courseType} onChange={(v) => flow.setField('courseType', v)} options={toOptions(COURSE_TYPE_LABELS)} />
@@ -127,22 +107,18 @@ function CourseForm({ id }) {
       </Section>,
 
       <Section key="hours" title="Hours" embedded={!flow.isEdit}>
-        <div className={flow.isEdit ? 'grid grid-cols-2 gap-5 sm:grid-cols-4 sm:items-end' : 'grid gap-5 sm:grid-cols-3'}>
+        <div className="grid gap-5 sm:grid-cols-3">
           <TextField appearance={appearance} label="Lecture hours" type="number" min="0" step="1" inputMode="numeric" value={form.lecture} onChange={(v) => flow.setHours('lecture', v)} />
           <TextField appearance={appearance} label="Tutorial hours" type="number" min="0" step="1" inputMode="numeric" value={form.tutorial} onChange={(v) => flow.setHours('tutorial', v)} />
           <TextField appearance={appearance} label="Lab hours" type="number" min="0" step="1" inputMode="numeric" value={form.lab} onChange={(v) => flow.setHours('lab', v)} />
-          {flow.isEdit && (
-            <div className="rounded-xl bg-indigo-600 p-4 text-center text-white" aria-live="polite">
-              <p className="text-2xl font-bold">{flow.totalHours}</p>
-              <p className="mt-1 text-xs font-medium text-indigo-100">Credit hours</p>
-            </div>
-          )}
         </div>
-        {flow.isEdit && <p className="text-sm text-gray-500">Credit hours = lecture + tutorial + lab. 2 hours = 1 weekly session.</p>}
+        <p aria-live="polite" className="text-sm text-muted">
+          Credit hours: <span className="font-semibold tabular-nums text-ink">{flow.totalHours}</span> (lecture + tutorial + lab; 2 hours = 1 weekly class)
+        </p>
         <FieldError message={errors.hours} />
       </Section>,
 
-      <Section key="curriculum" title="Where and when it is taught" embedded={!flow.isEdit}>
+      <Section key="curriculum" title="Curriculum" embedded={!flow.isEdit}>
         <PlacementsEditor
           appearance={appearance}
           placements={form.placements}
@@ -152,15 +128,15 @@ function CourseForm({ id }) {
           onRemove={flow.removePlacement}
         />
         <fieldset className="space-y-3">
-          <legend className={appearance ? 'sr-only' : 'text-sm font-semibold text-gray-700'}>Offered in</legend>
+          <legend className={fieldLabelClass}>Offered in</legend>
           <div className="flex flex-wrap gap-5">
             {Object.entries(SEASON_LABELS).map(([value, label]) => (
-              <label key={value} className={`inline-flex cursor-pointer items-center gap-2 text-sm ${appearance ? 'text-ink' : 'text-gray-700'}`}>
+              <label key={value} className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-[15px] text-ink">
                 <input
                   type="checkbox"
                   checked={form.offeringSeasons.includes(value)}
                   onChange={() => flow.toggleSeason(value)}
-                  className="h-4 w-4 accent-indigo-600"
+                  className="ml-1 h-4 w-4 shrink-0 accent-[#121752]"
                 />
                 {label}
               </label>
@@ -170,8 +146,8 @@ function CourseForm({ id }) {
         </fieldset>
       </Section>,
 
-      <Section key="optional" title="Prerequisites and description" embedded={!flow.isEdit}>
-        <Alert variant="warning">{flow.optionsError}</Alert>
+      <Section key="optional" title="Details" embedded={!flow.isEdit}>
+        {flow.optionsError && <p role="alert" className="text-sm text-maroon">{flow.optionsError}</p>}
         <PrerequisitePicker
           appearance={appearance}
           selected={form.prerequisites}
@@ -180,18 +156,18 @@ function CourseForm({ id }) {
           onAdd={flow.addPrerequisite}
           onRemove={flow.removePrerequisite}
         />
-        <label className={`inline-flex cursor-pointer items-center gap-2 text-sm ${appearance ? 'text-ink' : 'font-medium text-gray-700'}`}>
+        <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-[15px] text-ink">
           <input
             type="checkbox"
             checked={form.isBachelorProject}
             onChange={(e) => flow.setField('isBachelorProject', e.target.checked)}
-            className="h-4 w-4 accent-indigo-600"
+            className="ml-1 h-4 w-4 shrink-0 accent-[#121752]"
           />
           This is the bachelor project
         </label>
-        <div className={appearance ? 'space-y-1' : 'space-y-2'}>
-          <label htmlFor={descriptionId} className={appearance ? fieldLabelClass : 'text-sm font-semibold text-gray-700 block'}>
-            Description{flow.isEdit && <span className="ml-1 font-normal text-gray-500">(optional)</span>}
+        <div className="space-y-1">
+          <label htmlFor={descriptionId} className={fieldLabelClass}>
+            Description <span className="font-normal text-muted">(optional)</span>
           </label>
           <textarea
             id={descriptionId}
@@ -199,104 +175,105 @@ function CourseForm({ id }) {
             value={form.description}
             onChange={(e) => flow.setField('description', e.target.value)}
             placeholder="What the course covers"
-            className={appearance ? `${controlClass()} resize-y py-2.5` : 'block w-full px-3 py-3 bg-white border border-gray-200 rounded-xl text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all'}
+            className={`${controlClass()} resize-y py-2.5`}
           />
         </div>
       </Section>,
   ];
 
+  // Edit: the whole course on one page, as a record sheet of fields, laid out like the course page itself.
   if (flow.isEdit) {
     return (
-      <form onSubmit={(event) => { event.preventDefault(); if (!flow.saving) flow.submit(); }} noValidate className="space-y-6">
-        {backLink}
-        <div>
-          <h1 className="text-3xl font-bold text-gray-900">Edit {flow.originalCode}</h1>
-          <p className="text-gray-500 mt-2">Change what you need, then save.</p>
-        </div>
-        <div ref={topRef}><Alert>{flow.error}</Alert></div>
-        {sections}
+      <form onSubmit={(event) => { event.preventDefault(); if (!flow.saving) flow.submit(); }} noValidate className="min-w-0 space-y-6">
+        <ReviewHeader backTo={backTo} backState={{ catalogueSearch }} backLabel={backLabel} title={`Edit ${flow.originalCode}`} />
+        {flow.error && <p ref={topRef} role="alert" className="text-maroon">{flow.error}</p>}
+        <RecordSheet>{sections}</RecordSheet>
         <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-          <Button variant="secondary" onClick={goBack} disabled={flow.saving}>Cancel</Button>
-          <Button type="submit" loading={flow.saving} loadingText="Saving…">Save changes</Button>
+          <button type="button" onClick={goBack} disabled={flow.saving} className={secondaryButtonClass}>Cancel</button>
+          <button type="submit" disabled={flow.saving} className={primaryButtonClass}>{flow.saving ? 'Saving…' : 'Save changes'}</button>
         </div>
       </form>
     );
   }
 
-  const rail = STATIONS.map((station, index) => ({
-    ...station,
-    locked: index > furthestStep,
-    done: index < furthestStep,
-    attention: station.fields.some((field) => errors[field]),
-  }));
-
-  const editReviewStep = (index) => {
-    setReturnToReview(true);
-    setStep(index);
-  };
-
-  const firstInvalidStep = (before) => {
-    const invalid = flow.validateFields(STATIONS.slice(0, before).flatMap(({ fields }) => fields));
+  const firstInvalid = (upTo) => {
+    const invalid = flow.validateFields(STATIONS.slice(0, upTo + 1).flatMap(({ fields }) => fields));
     return STATIONS.findIndex(({ fields }) => fields.some((field) => invalid.includes(field)));
   };
 
-  const selectStep = (key) => {
-    const next = STATIONS.findIndex((station) => station.key === key);
-    if (flow.saving || next < 0 || next > furthestStep || next === step) return;
-    const invalid = next > step ? firstInvalidStep(next) : -1;
-    setReturnToReview(next !== REVIEW && (returnToReview || step === REVIEW));
-    setStep(invalid >= 0 ? invalid : next);
+  const rail = STATIONS.map((station, index) => ({
+    ...station,
+    locked: index > shown,
+    done: index < shown && !station.fields.some((field) => errors[field]),
+    attention: station.fields.some((field) => errors[field]),
+  }));
+
+  const jumpTo = (key) => {
+    const index = STATIONS.findIndex((station) => station.key === key);
+    if (index < 0 || index > shown) return;
+    const section = sectionRefs.current[index];
+    section?.scrollIntoView({ block: 'start', behavior: smooth() });
+    section?.querySelector('h2')?.focus({ preventScroll: true });
+    setInView(index);
+  };
+
+  // The tabs follow the scroll: the current section is the last one whose top has reached the top of the view.
+  const trackScroll = (event) => {
+    const top = event.currentTarget.getBoundingClientRect().top + 96;
+    let current = 0;
+    sectionRefs.current.slice(0, shown + 1).forEach((section, index) => {
+      if (section && section.getBoundingClientRect().top <= top) current = index;
+    });
+    const { scrollTop, scrollHeight, clientHeight } = event.currentTarget;
+    if (scrollHeight - scrollTop - clientHeight < 4) current = shown;
+    setInView(current);
   };
 
   const advance = (event) => {
     event.preventDefault();
     if (flow.saving) return;
-    const target = returnToReview || step === REVIEW ? REVIEW : step + 1;
-    const invalid = firstInvalidStep(target);
+    const invalid = firstInvalid(shown);
     if (invalid >= 0) {
-      const activeForm = event.currentTarget;
-      setStep(invalid);
-      requestAnimationFrame(() => (activeForm.querySelector('[aria-invalid="true"]') || stepHeading.current)?.focus());
+      const formElement = event.currentTarget;
+      sectionRefs.current[invalid]?.scrollIntoView({ block: 'start', behavior: smooth() });
+      setInView(invalid);
+      requestAnimationFrame(() => formElement.querySelector('[aria-invalid="true"]')?.focus({ preventScroll: true }));
       return;
     }
-    if (step === REVIEW) {
-      flow.submit();
-      return;
-    }
-    setFurthestStep((previous) => Math.max(previous, target));
-    setReturnToReview(false);
-    setStep(target);
+    if (shown < LAST) setShown(shown + 1);
+    else flow.submit();
   };
 
   return (
     <div className="course-create">
       {backLink}
       <div className="record-view course-create-wizard">
-        <form onSubmit={advance} noValidate className="course-create-form" aria-labelledby="step-heading">
-          <div ref={wizardContent} className="course-create-content">
-            <h1 className="record-title">Add a course</h1>
+        <form onSubmit={advance} noValidate className="course-create-form" aria-labelledby="course-create-title">
+          <div ref={wizardContent} onScroll={trackScroll} className="course-create-content">
+            <h1 id="course-create-title" className="record-title">Add a course</h1>
             <div className="record-section">
-              <StepNavigation steps={rail} current={STATIONS[step].key} onSelect={selectStep} disabled={flow.saving} slidingIndicator />
+              <StepNavigation steps={rail} current={STATIONS[inView].key} onSelect={jumpTo} disabled={flow.saving} slidingIndicator />
             </div>
-            <h2 id="step-heading" ref={stepHeading} className="sr-only" tabIndex={-1}>{STATIONS[step].label}</h2>
-            <div ref={stepBody} className="course-create-body space-y-4" role="region" aria-labelledby="step-heading" tabIndex={0}>
+            <div ref={stepBody} onScroll={trackScroll} className="course-create-body space-y-8" role="region" aria-label="Course details" tabIndex={0}>
               {flow.error && <p ref={topRef} role="alert" className="record-error text-sm">{flow.error}</p>}
-              {step === REVIEW ? (
-                <CourseFormReview form={form} totalHours={flow.totalHours} onEdit={editReviewStep} disabled={flow.saving} />
-              ) : sections[step]}
+              {STATIONS.slice(0, shown + 1).map((station, index) => (
+                <section
+                  key={station.key}
+                  ref={(el) => { sectionRefs.current[index] = el; }}
+                  aria-labelledby={`course-section-${station.key}`}
+                  className={`scroll-mt-2 space-y-4 ${index > 0 ? 'border-t border-rule pt-8 animate-step-in' : ''}`}
+                >
+                  <h2 id={`course-section-${station.key}`} tabIndex={-1} className="font-serif text-2xl font-semibold leading-tight text-ink focus:outline-none">{station.label}</h2>
+                  {sections[index]}
+                </section>
+              ))}
             </div>
           </div>
           <div className="course-create-actions">
-            {(step > 0 || returnToReview) && (
-              <button type="button" className={`${textLinkClass} course-create-back`} onClick={() => {
-                setStep(returnToReview ? REVIEW : step - 1);
-                setReturnToReview(false);
-              }} disabled={flow.saving}>Back</button>
-            )}
             <div className="course-create-primary-actions">
               <button type="button" className={textLinkClass} onClick={goBack} disabled={flow.saving}>Cancel</button>
               <button type="submit" className={`${primaryButtonClass} course-create-continue`} disabled={flow.saving}>
-                {flow.saving ? 'Creating…' : step === REVIEW ? 'Create course' : returnToReview ? 'Return to review' : 'Continue'}
+                {flow.saving ? 'Creating…' : shown < LAST ? 'Continue' : 'Create course'}
               </button>
             </div>
           </div>

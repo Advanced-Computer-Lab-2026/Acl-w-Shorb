@@ -19,8 +19,13 @@ export function extraHoursFilters(query, user) {
     filter.student = query.student;
   }
   if (query.search) {
-    if (typeof query.search !== 'string' || query.search.length > 50) throw httpError(400, 'Student ID search must be at most 50 characters');
-    filter['studentSnapshot.studentId'] = { $regex: query.search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' };
+    const advisorSearch = user.role === E.ROLES.ADVISOR;
+    if (typeof query.search !== 'string' || query.search.length > 50) {
+      throw httpError(400, advisorSearch ? 'Student search must be at most 50 characters' : 'Student ID search must be at most 50 characters');
+    }
+    const match = { $regex: query.search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' };
+    if (advisorSearch) filter.$or = [{ 'studentSnapshot.studentId': match }, { 'studentSnapshot.fullName': match }];
+    else filter['studentSnapshot.studentId'] = match;
   }
   for (const [key, path, allowed] of [
     ['decision', 'decision.status', E.values(E.DECISION_STATUS)],
