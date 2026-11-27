@@ -5,7 +5,6 @@ import { useEffect, useRef, useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import TopNav from './TopNav';
-import NotificationPopups from '../NotificationPopups';
 import useAuth from '../../context/useAuth';
 import useUnreadNotificationCount from '../../hooks/useUnreadNotificationCount';
 
@@ -61,7 +60,6 @@ export default function AppLayout({ children }) {
           {children || <Outlet context={{ unread, openInbox }} />}
         </main>
       </div>
-      <NotificationPopups />
     </div>
   );
 }

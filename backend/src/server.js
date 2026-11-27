@@ -5,6 +5,7 @@ import connectDB from './config/db.js';
 import { syncCurrentTerm } from './services/termService.js';
 import { startNotificationJobs } from './services/notificationJobs.js';
 import Notification from './models/Notification.js';
+import { removeLegacySwapRequestIndex } from './models/SwapRequest.js';
 import { warnDevDeadlines } from './utils/devDeadlines.js';
 
 const PORT = process.env.PORT || 5000;
@@ -13,6 +14,7 @@ try {
   if (!process.env.JWT_SECRET) throw new Error('JWT_SECRET is not set. Add it to backend/.env');
   const connection = await connectDB();
   console.log(`MongoDB connected: ${connection.name}`);
+  await removeLegacySwapRequestIndex();
   // The current academic term follows the calendar (Req 16, 17): check now and every 5 minutes.
   await syncCurrentTerm();
   await Notification.init();

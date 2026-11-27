@@ -39,7 +39,6 @@ export const NAV_LINKS = Object.freeze({
   [ROLES.STUDENT]: [
     { to: '/student', label: 'Dashboard', icon: LayoutDashboard, group: 'Overview', end: true },
     { to: '/student/schedule', label: 'My Schedule', icon: CalendarDays, group: 'Overview', end: true },
-    { to: '/student/registered-courses', label: 'Registered Courses', icon: BookOpen, group: 'Overview', end: true },
     { to: '/student/scheduling-preferences', label: 'Scheduling Preferences', icon: SlidersHorizontal, group: 'Advising', end: true, studentType: STUDENT_TYPES.ADVISING },
     { to: '/student/slot-changes/new', label: 'Slot-change Requests', icon: ArrowLeftRight, group: 'Advising', end: true, studentType: STUDENT_TYPES.ADVISING },
     { to: '/student/schedule/swap', label: 'Schedule Swap', icon: ArrowLeftRight, group: 'Scheduling', end: true, studentType: STUDENT_TYPES.NORMAL },

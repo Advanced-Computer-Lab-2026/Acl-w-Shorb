@@ -204,7 +204,7 @@ const VALIDATION_ISSUE_CODES = Object.freeze({
 
 // Req 38
 const SWAP_STATUS = Object.freeze({
-  OPEN: 'open', COMPLETED: 'completed', WITHDRAWN: 'withdrawn', EXPIRED: 'expired',
+  OPEN: 'open', COMPLETED: 'completed', WITHDRAWN: 'withdrawn', EXPIRED: 'expired', REVOKED: 'revoked',
 });
 
 // Req 41
