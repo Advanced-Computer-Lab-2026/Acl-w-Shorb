@@ -77,6 +77,7 @@ import { LOGIN_REQUIRED_MESSAGE } from './constants/messages';
 import ExtraHoursListPage from './pages/extra-hours/ExtraHoursListPage';
 import ExtraHoursNewPage from './pages/extra-hours/ExtraHoursNewPage';
 import ExtraHoursDetailPage from './pages/extra-hours/ExtraHoursDetailPage';
+import ExtraHoursWorkspace from './pages/extra-hours/ExtraHoursWorkspace';
 
 // The Coordinator's request lists now live as tabs of /coordinator/requests. Old links and the detail pages'
 // back links still point at the old list pages, so a Coordinator is sent to the matching tab (filters kept);
@@ -105,7 +106,7 @@ function App() {
             <Route path="/financial-records/:id" element={<ProtectedRoute roles={[ROLES.ADMINISTRATOR, ROLES.COORDINATOR]}><FinancialRecordDetailPage /></ProtectedRoute>} />
             <Route path="/notifications" element={<NotificationsPage />} />
             <Route path="/student/notifications" element={<ProtectedRoute roles={[ROLES.STUDENT]}><NotificationsPage /></ProtectedRoute>} />
-            <Route path="/extra-hours" element={<ProtectedRoute roles={[ROLES.ADVISOR, ROLES.COORDINATOR, ROLES.STUDENT]}><Outlet /></ProtectedRoute>}>
+            <Route path="/extra-hours" element={<ProtectedRoute roles={[ROLES.ADVISOR, ROLES.COORDINATOR, ROLES.STUDENT]}><ExtraHoursWorkspace /></ProtectedRoute>}>
               <Route index element={<CoordinatorRequestsRedirect type="extra-hours"><ExtraHoursListPage /></CoordinatorRequestsRedirect>} />
               <Route path="new" element={<ProtectedRoute roles={[ROLES.ADVISOR]}><ExtraHoursNewPage /></ProtectedRoute>} />
               <Route path=":id" element={<ExtraHoursDetailPage />} />

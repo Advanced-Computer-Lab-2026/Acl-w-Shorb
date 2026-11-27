@@ -32,16 +32,19 @@ export default function DeferralPanel({ request, onConfirmed }) {
   }
 
   return (
-    <section aria-labelledby="deferral-title" className="space-y-4 rounded-2xl border border-gray-200 bg-white p-6">
+    <section aria-labelledby="deferral-title" className="space-y-4">
       <div>
-        <h2 id="deferral-title" className="text-xl font-semibold text-gray-900">Add to next installment</h2>
-        <p className="mt-1 text-sm text-gray-500">
-          {amount} will be added to <strong className="font-semibold text-gray-700">{installmentName}{due}</strong> as an
-          outstanding charge. Nothing is charged to your wallet or card, and the approved hours and courses become active as
-          soon as you confirm.
-        </p>
+        <h2 id="deferral-title" className="font-serif text-[28px] font-semibold leading-tight text-indigo-600">Confirm next installment</h2>
+        <p className="mt-1 text-sm text-muted">The approved courses become active after you confirm.</p>
       </div>
-      <Button icon={CalendarClock} onClick={() => { setError(''); setOpen(true); }}>Confirm and add to installment</Button>
+      <dl className="divide-y divide-rule border-y border-rule text-sm">
+        <div className="flex justify-between gap-4 py-3"><dt className="text-muted">Installment</dt><dd className="text-right font-semibold text-ink">{installmentName}</dd></div>
+        {request.installment?.dueDate && <div className="flex justify-between gap-4 py-3"><dt className="text-muted">Due date</dt><dd className="text-right font-semibold text-ink">{formatDate(request.installment.dueDate)}</dd></div>}
+        <div className="flex justify-between gap-4 py-3"><dt className="text-muted">Amount added</dt><dd className="text-right font-semibold tabular-nums text-ink">{amount}</dd></div>
+      </dl>
+      <div className="flex justify-end">
+        <Button icon={CalendarClock} onClick={() => { setError(''); setOpen(true); }}>Confirm and add to installment</Button>
+      </div>
       <ConfirmDialog
         open={open}
         title="Add this amount to your next installment?"
