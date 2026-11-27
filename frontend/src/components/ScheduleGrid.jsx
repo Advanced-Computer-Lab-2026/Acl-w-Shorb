@@ -24,6 +24,7 @@ export default function ScheduleGrid({
   fitToWidth = false,
   simplifiedSlots = false,
   compact = false,
+  showEmptyPeriods = false,
   majorConfig = DEFAULT_SCHEDULE_CONFIG,
 }) {
   const [selectedEvent, setSelectedEvent] = useState(null);
@@ -107,7 +108,7 @@ export default function ScheduleGrid({
                     takenSlots.has(`${code}-${column.id}`)
                       ? <td key={column.id}>{renderClasses(code, label, column)}</td>
                       : <td key={column.id} className="timetable-free">Free</td>
-                  )) : (
+                  )) : showEmptyPeriods ? periods.map(({ id }) => <td key={id} />) : (
                     <td className="timetable-day-off" colSpan={periods.length}>Day off</td>
                   )}
                 </tr>

@@ -172,6 +172,18 @@ after(async () => {
 test('37: completes the swap and exchanges both groups and every section', async () => {
   const requesterBefore = await Schedule.findById(fx.requesterSchedule._id).lean();
   const completerBefore = await Schedule.findById(fx.completerSchedule._id).lean();
+  const extraRequests = [];
+  for (const [schedule, destination] of [[requesterBefore, fx.gCompleter], [completerBefore, fx.gRequester]]) {
+    extraRequests.push(await makeRequest({
+      term: fx.term._id,
+      requester: schedule.student,
+      requesterSchedule: schedule._id,
+      currentGroup: schedule.standardGroup,
+      desiredGroups: [destination._id],
+      courseSignature: fx.signature,
+      expiresAt: inHours(24),
+    }));
+  }
 
   const response = await api(`/swap-requests/${fx.request._id}/complete`, {
     token: tokenFor(fx.completer),
@@ -199,6 +211,17 @@ test('37: completes the swap and exchanges both groups and every section', async
   assert.equal(String(requestAfter.completedBySchedule), String(fx.completerSchedule._id));
   assert.equal(String(requestAfter.completedWithGroup), String(fx.gCompleter._id));
   assert.ok(requestAfter.completedAt);
+
+  const revoked = await SwapRequest.find({ _id: { $in: extraRequests.map((request) => request._id) } }).lean();
+  assert.equal(revoked.length, 2);
+  for (const request of revoked) {
+    assert.equal(request.status, E.SWAP_STATUS.REVOKED);
+    assert.deepEqual(request.revokedAt, requestAfter.completedAt);
+    assert.equal(request.history.at(-1).to, E.SWAP_STATUS.REVOKED);
+  }
+  const history = await api('/swap-requests/mine?status=revoked', { token: tokenFor(fx.requester) });
+  assert.equal(history.status, 200);
+  assert.deepEqual(history.body.map((request) => request.requestId), [String(extraRequests[0]._id)]);
 
   const sectionsAfter = await Section.find({ _id: { $in: [...fx.initialCounts.keys()] } }).lean();
   for (const section of sectionsAfter) {
@@ -340,7 +363,6 @@ test('37: completion failures leave state unchanged', async (t) => {
     ['already completed', { status: E.SWAP_STATUS.COMPLETED }, /no longer open/i],
     ['already withdrawn', { status: E.SWAP_STATUS.WITHDRAWN }, /no longer open/i],
     ['own request', { ownRequest: true }, /own/i],
-    ['completer has own open request', { completerOwnOpenRequest: true }, /withdraw it first/i],
   ];
 
   for (const [name, options, message] of cases) {
@@ -390,4 +412,16 @@ test('37: concurrent completions produce exactly one success and one conflict', 
     responses.map((response) => response.status).sort((a, b) => a - b),
     [200, 409],
   );
+});
+
+test('37: concurrent completions of competing requests revoke the losing request', async () => {
+  const scenario = await makeFailureScenario({ completerOwnOpenRequest: true });
+  const [request, reverseRequest] = scenario.requests;
+  const responses = await Promise.all([
+    api(`/swap-requests/${request._id}/complete`, { token: tokenFor(scenario.completer), method: 'POST' }),
+    api(`/swap-requests/${reverseRequest._id}/complete`, { token: tokenFor(scenario.requester), method: 'POST' }),
+  ]);
+  assert.deepEqual(responses.map(({ status }) => status).sort(), [200, 409]);
+  const requests = await SwapRequest.find({ _id: { $in: [request._id, reverseRequest._id] } }).lean();
+  assert.deepEqual(requests.map(({ status }) => status).sort(), [E.SWAP_STATUS.COMPLETED, E.SWAP_STATUS.REVOKED]);
 });

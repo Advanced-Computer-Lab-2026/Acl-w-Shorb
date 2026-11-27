@@ -87,10 +87,15 @@ function desiredViews(r) {
 }
 
 /** Does the request ask for this group + tutorial? Old requests (no tutorials) ask for whole groups. */
-function wantsPlace(r, groupId, tutorialNumber) {
+export function wantsPlace(r, groupId, tutorialNumber) {
   const groups = (r.desiredGroups || []).map((g) => String(g?._id ?? g));
   if (!r.desiredTutorials?.length) return groups.includes(String(groupId));
   return groups.some((g, i) => g === String(groupId) && r.desiredTutorials[i] === tutorialNumber);
+}
+
+export function findOpenRequestsForTerm(studentId, termId, session = null) {
+  return SwapRequest.find({ requester: studentId, term: termId, status: E.SWAP_STATUS.OPEN, expiresAt: { $gt: new Date() } })
+    .select('desiredGroups desiredTutorials').session(session).lean();
 }
 
 /**
@@ -124,7 +129,7 @@ function weeklyScheduleView(schedule) {
       .map((item) => ({
         courseCode: item.courseCode,
         courseName: item.course?.name ?? null,
-        creditHours: item.creditHours,
+        creditHours: item.creditHours ?? item.course?.creditHours,
         sections: {
           lecture: sectionView(item.sections?.lecture),
           tutorial: sectionView(item.sections?.tutorial),
@@ -178,7 +183,7 @@ export async function listEligibleRequests(viewerId) {
     state: E.SCHEDULE_STATES.PROCESSED,
     courseSignature: mine.courseSignature,
   })
-    .select('items.course items.courseCode items.creditHours items.sections items.state')
+    .select('standardGroup standardTutorial items.course items.courseCode items.creditHours items.sections items.state')
     .populate({ path: 'items.course', select: 'code name creditHours' })
     .populate({
       path: 'items.sections.lecture items.sections.tutorial items.sections.lab',
@@ -189,7 +194,8 @@ export async function listEligibleRequests(viewerId) {
 
   return candidates.flatMap((r) => {
     const schedule = byId.get(String(r.requesterSchedule));
-    if (!schedule) return []; // schedule no longer processed / signature drifted
+    if (!schedule || String(schedule.standardGroup) !== String(r.currentGroup?._id)
+      || (schedule.standardTutorial ?? null) !== (r.currentTutorial ?? null)) return [];
     return [{
       requestId: r._id,
       expiresAt: r.expiresAt,
@@ -255,7 +261,7 @@ function parseDesiredPlaces(input) {
  * The current group, tutorial, term and course signature come from the student's processed
  * standard schedule, never from the request body. Desired places must be published tutorials of
  * the same term, major, semester and course set (the same list Req 34 shows), excluding the
- * student's own place. One open request per student per term (also enforced by a unique index).
+ * student's own place.
  */
 export async function createMyRequest(studentId, body) {
   const places = parseDesiredPlaces(body?.desiredGroups);
@@ -270,14 +276,7 @@ export async function createMyRequest(studentId, body) {
     throw httpError(409, 'You need a processed standard schedule to request a swap.');
   }
 
-  // A stale open request must not block a new one.
   await expireStaleRequests({ requester: studentId, term: term._id });
-  const alreadyOpen = await SwapRequest.exists({
-    requester: studentId, term: term._id, status: E.SWAP_STATUS.OPEN,
-  });
-  if (alreadyOpen) {
-    throw httpError(409, 'You already have an open swap request. Withdraw it before submitting a new one.');
-  }
 
   const myGroup = await ScheduleGroup.findById(schedule.standardGroup).select('major semester').lean();
   if (!myGroup) throw httpError(409, 'Your study group could not be found.');
@@ -307,34 +306,48 @@ export async function createMyRequest(studentId, body) {
   const hasTutorials = places.some((p) => p.tutorialNumber !== null);
 
   let request;
-  try {
-    await mongoose.connection.transaction(async (session) => {
-      [request] = await SwapRequest.create([{
-        term: term._id,
-        requester: studentId,
-        requesterStudentId: student?.studentId,
-        requesterSchedule: schedule._id,
-        currentGroup: schedule.standardGroup,
-        currentTutorial: myTutorial,
-        desiredGroups: places.map((p) => p.groupId),
-        ...(hasTutorials ? { desiredTutorials: places.map((p) => p.tutorialNumber) } : {}),
-        courseSignature: schedule.courseSignature,
-        expiresAt: term.swapClosesAt, // = term.swapDeadline unless DEV_DEADLINES_OPEN keeps swaps open
-        history: [{ to: E.SWAP_STATUS.OPEN, at: now }],
-      }], { session });
-      await notify(E.NOTIFICATION_TYPES.SWAP_OPENED, {
-        studentId, entity: { kind: 'SwapRequest', id: request._id },
-        message: 'Your group-based swap request is open. You will be notified when a swap is completed.',
-      }, { session });
-      await WorkflowService.recomputeForTerm([studentId], term._id, session);
-    });
-  } catch (err) {
-    // Two submits racing past the check above: the unique index lets exactly one through.
-    if (err?.code === 11000) {
-      throw httpError(409, 'You already have an open swap request. Withdraw it before submitting a new one.');
+  await mongoose.connection.transaction(async (session) => {
+    // Take a write lock on the schedule so creation and swap completion cannot
+    // leave an open request pointing to the student's former group.
+    const locked = await Schedule.updateOne({
+      _id: schedule._id,
+      revision: schedule.revision,
+      state: E.SCHEDULE_STATES.PROCESSED,
+      standardGroup: schedule.standardGroup,
+      standardTutorial: myTutorial,
+      courseSignature: schedule.courseSignature,
+    }, { $inc: { __v: 1 } }, { session, timestamps: false });
+    if (locked.matchedCount !== 1) {
+      throw httpError(409, 'Your schedule changed. Reload the page before requesting a swap.');
     }
-    throw err;
-  }
+    const openRequests = await findOpenRequestsForTerm(studentId, term._id, session);
+    for (const place of places) {
+      const duplicates = openRequests.filter((open) => wantsPlace(open, place.groupId, place.tutorialNumber));
+      if (duplicates.length) {
+        throw httpError(409, 'You already have an open swap request for this destination.', {
+          openRequestIds: duplicates.map((open) => open._id),
+        });
+      }
+    }
+    [request] = await SwapRequest.create([{
+      term: term._id,
+      requester: studentId,
+      requesterStudentId: student?.studentId,
+      requesterSchedule: schedule._id,
+      currentGroup: schedule.standardGroup,
+      currentTutorial: myTutorial,
+      desiredGroups: places.map((p) => p.groupId),
+      ...(hasTutorials ? { desiredTutorials: places.map((p) => p.tutorialNumber) } : {}),
+      courseSignature: schedule.courseSignature,
+      expiresAt: term.swapClosesAt, // = term.swapDeadline unless DEV_DEADLINES_OPEN keeps swaps open
+      history: [{ to: E.SWAP_STATUS.OPEN, at: now }],
+    }], { session });
+    await notify(E.NOTIFICATION_TYPES.SWAP_OPENED, {
+      studentId, entity: { kind: 'SwapRequest', id: request._id },
+      message: 'Your group-based swap request is open. You will be notified when a swap is completed.',
+    }, { session });
+    await WorkflowService.recomputeForTerm([studentId], term._id, session);
+  });
 
   await request.populate([
     { path: 'currentGroup', select: GROUP_VIEW },
@@ -353,15 +366,38 @@ export async function listMyRequests(viewerId, status = null) {
 
   const filter = { $or: [{ requester: viewerId }, { completedBy: viewerId }] };
   if (status) filter.status = status;
+  const includeTimetables = status === E.SWAP_STATUS.OPEN;
+  const destinations = includeTimetables ? {
+    path: 'desiredGroups',
+    select: `${GROUP_VIEW} entries status`,
+    populate: [
+      { path: 'entries.course', select: 'name creditHours' },
+      { path: 'entries.sections.lecture entries.sections.tutorial entries.sections.lab', select: 'type groupNumber label meetings' },
+    ],
+  } : { path: 'desiredGroups', select: GROUP_VIEW };
 
   const requests = await SwapRequest.find(filter)
     .select('requester status currentGroup currentTutorial desiredGroups desiredTutorials completedWithGroup completedWithTutorial expiresAt createdAt completedAt')
     .populate({ path: 'currentGroup', select: GROUP_VIEW })
-    .populate({ path: 'desiredGroups', select: GROUP_VIEW })
+    .populate(destinations)
     .populate({ path: 'completedWithGroup', select: GROUP_VIEW })
     .sort({ createdAt: -1 });
 
-  return requests.map((r) => myRequestSummary(r, viewerId));
+  return requests.map((request) => {
+    const summary = myRequestSummary(request, viewerId);
+    if (!includeTimetables) return summary;
+
+    return {
+      ...summary,
+      desiredGroups: request.desiredGroups.flatMap((group, index) => {
+        const destination = groupView(group, request.desiredTutorials?.[index]);
+        if (!destination) return [];
+        const items = group.status === E.PUBLICATION_STATUS.PUBLISHED
+          ? group.entries.filter((entry) => (entry.tutorialNumber ?? null) === destination.tutorialNumber) : [];
+        return [{ ...destination, schedule: weeklyScheduleView({ items }) }];
+      }),
+    };
+  });
 }
 
 /**
@@ -400,6 +436,9 @@ export async function withdrawMyRequest(viewerId, requestId) {
   }
   if (existing.status === E.SWAP_STATUS.EXPIRED) {
     throw httpError(409, 'This swap request has expired.');
+  }
+  if (existing.status === E.SWAP_STATUS.REVOKED) {
+    throw httpError(409, 'This swap request was revoked after a swap completed.');
   }
   // Still open but the atomic match failed (expiry raced between the two reads).
   throw httpError(409, 'This swap request is no longer open.');
@@ -487,6 +526,10 @@ export async function completeMyRequest(viewerId, requestId) {
       if (!requesterSchedule) {
         throw httpError(409, "The requester's processed standard schedule was not found.");
       }
+      const requesterTutorial = requesterSchedule.standardTutorial ?? null;
+      if (requesterTutorial !== (request.currentTutorial ?? null)) {
+        throw httpError(409, "The requester's assigned tutorial has changed.");
+      }
       if (
         requesterSchedule.courseSignature !== completerSchedule.courseSignature
         || requesterSchedule.courseSignature !== request.courseSignature
@@ -495,20 +538,6 @@ export async function completeMyRequest(viewerId, requestId) {
       }
       const completerItems = completerSchedule.toObject({ depopulate: true }).items;
       const requesterItems = requesterSchedule.toObject({ depopulate: true }).items;
-
-      const ownOpenRequest = await SwapRequest.findOne(
-        {
-          requester: viewerId,
-          term: request.term,
-          status: E.SWAP_STATUS.OPEN,
-          expiresAt: { $gt: now },
-        },
-        null,
-        { session },
-      );
-      if (ownOpenRequest) {
-        throw httpError(409, 'You already have an open swap request; withdraw it first.');
-      }
 
       const claimed = await SwapRequest.findOneAndUpdate(
         { _id: requestId, status: E.SWAP_STATUS.OPEN, expiresAt: { $gt: now } },
@@ -534,7 +563,6 @@ export async function completeMyRequest(viewerId, requestId) {
         standardGroup: completerSchedule.standardGroup,
         standardTutorial: completerTutorial,
       };
-      const requesterTutorial = requesterSchedule.standardTutorial ?? null;
       const requesterFilter = {
         _id: requesterSchedule._id,
         revision: requesterSchedule.revision,
@@ -562,6 +590,24 @@ export async function completeMyRequest(viewerId, requestId) {
       if (requesterUpdate.modifiedCount !== 1) {
         throw httpError(409, 'A schedule changed while completing the swap.');
       }
+
+      // Both students changed schedules. Close all requests based on the old assignments.
+      await SwapRequest.updateMany(
+        {
+          term: request.term,
+          requester: { $in: [viewerId, request.requester] },
+          status: E.SWAP_STATUS.OPEN,
+          expiresAt: { $gt: now },
+        },
+        {
+          $set: { status: E.SWAP_STATUS.REVOKED, revokedAt: now },
+          $push: { history: {
+            from: E.SWAP_STATUS.OPEN, to: E.SWAP_STATUS.REVOKED, at: now,
+            note: 'Revoked because a schedule swap completed.',
+          } },
+        },
+        { session },
+      );
 
       // Req 6: both students' status becomes Swap Completed, in the same transaction.
       for (const studentId of [viewerId, request.requester]) {
