@@ -6,8 +6,8 @@
 //   - Advisors only, advising students only.
 //   - "Remaining failed course" = failed or unattended and never passed, not approved for removal
 //     (the same definition the graduation plan uses). The student must have exactly one.
-//   - The advisor names the reason (not offered / no valid placement / other) and explains it. The reason
-//     is not checked against offering data: future offerings are not known.
+//   - The advisor names the reason (not offered / no valid placement / other) and explains it. A
+//     "not offered" claim is checked against the same three-term horizon shown by graduation planning.
 //   - One live (pending or approved) request per student and course; a rejected or withdrawn one can be redone.
 import * as E from '../constants/index.js';
 import mongoose from 'mongoose';
@@ -20,6 +20,16 @@ import {
 
 const MIN_EXPLANATION = 10;
 const MAX_EXPLANATION = 2000;
+
+export function assertExitExamReasonSupported(justification, course, terms) {
+  if (justification !== E.EXIT_EXAM_JUSTIFICATIONS.NOT_OFFERED) return;
+  const offeredSeasons = new Set(course.offeringSeasons || []);
+  const availableTerms = terms.filter((term) => offeredSeasons.has(term.season));
+  if (availableTerms.length) {
+    const labels = availableTerms.map((term) => `${term.season} ${term.academicYear}`).join(', ');
+    throw httpError(409, `${course.code} is offered in the graduation-planning horizon (${labels}); use a different reason if no valid placement remains.`);
+  }
+}
 
 /**
  * POST body: { studentId, justification: 'not_offered' | 'no_valid_placement' | 'other', explanation }
@@ -48,6 +58,7 @@ export async function createExitExamRequest(advisor, body = {}) {
   }
   const course = ctx.remaining.get(failed[0]);
   if (!course) throw httpError(409, "The student's remaining failed course could not be found in the catalogue.");
+  assertExitExamReasonSupported(body.justification, course, ctx.allowedTerms);
 
   const by = personOf(advisor);
   try {
@@ -120,6 +131,8 @@ export async function decideExitExamRequest(coordinator, requestId, body = {}) {
     if (ctx.failedIds.size !== 1 || !ctx.failedIds.has(String(request.course))) {
       throw httpError(409, `${request.courseCode} is no longer one of this student's remaining failed courses.`);
     }
+    const course = ctx.remaining.get(String(request.course));
+    if (course) assertExitExamReasonSupported(request.justification, course, ctx.allowedTerms);
   }
 
   const by = personOf(coordinator);

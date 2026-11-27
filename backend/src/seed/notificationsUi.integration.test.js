@@ -162,7 +162,7 @@ test('notification UI fixtures support the documented business actions, reset an
   assert.equal(newPlan.link, `/coordinator/graduation-plans/${fixtureId('plan')}`);
   await decidePlan(coordinator, String(fixtureId('plan')), { decision: 'approved', note: 'Plan accepted.' });
   for (const [key, decision] of [['exit-approve', 'approved'], ['exit-reject', 'rejected']]) {
-    const request = await createExitExamRequest(advisor, { studentId: String(fixtureId(`student:${key}`)), justification: 'not_offered', explanation: 'No suitable offering before graduation in this notification fixture.' });
+    const request = await createExitExamRequest(advisor, { studentId: String(fixtureId(`student:${key}`)), justification: 'no_valid_placement', explanation: 'No valid placement remains before graduation in this notification fixture.' });
     assert.equal((await inbox(coordinator, 'exit_exam_requested'))[0].link, `/coordinator/exit-exams/${request._id}`);
     await decideExitExamRequest(coordinator, String(request._id), { decision, note: 'Notification exit-exam decision.' });
   }
