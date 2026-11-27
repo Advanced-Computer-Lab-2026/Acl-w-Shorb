@@ -3,7 +3,6 @@ import mongoose from 'mongoose';
 import * as E from '../constants/index.js';
 import { Student } from '../models/User.js';
 import httpError from '../utils/httpError.js';
-import * as E from '../constants/index.js';
 import { assertStudentHistoryAccess } from '../services/studentAccess.js';
 
 // GET /api/users/me/academic-history. Identity always comes from the auth cookie.
