@@ -101,10 +101,13 @@ function byCohort(slots) {
 // row hover). Each study group is a row that opens to show its slots, one group at a time, so the page starts
 // as a short list of groups; a closed group still says which slot was chosen in it. The current slot is pinned
 // first, under a fixed "Current" heading, with the same columns as the options.
-function CompactTable({ current, alternatives, caption, actionHeader, nameHeader, renderAction, isHighlighted, onSelect }) {
+// defaultOpenKey: the study group (its label) open at first, e.g. the one the course's other slots are in.
+function CompactTable({
+  current, alternatives, caption, actionHeader, nameHeader, renderAction, isHighlighted, onSelect, currentLabel, defaultOpenKey,
+}) {
   const parts = byCohort(alternatives);
   const grouped = parts.length > 1 || (parts[0] && parts[0].key !== '');
-  const [openKey, setOpenKey] = useState(null);
+  const [openKey, setOpenKey] = useState(defaultOpenKey ?? null);
   const baseId = useId();
   const columns = 7;
 
@@ -146,7 +149,7 @@ function CompactTable({ current, alternatives, caption, actionHeader, nameHeader
               <td aria-hidden="true" />
               <th scope="colgroup" colSpan={columns - 1} className="!py-0">
                 <span className="flex min-h-12 items-center gap-2">
-                  <span className="font-semibold text-indigo-600">Current</span>
+                  <span className="font-semibold text-indigo-600">{currentLabel}</span>
                   {cohortLabel(current.cohort) && <><span aria-hidden="true" className="text-muted">·</span><span className="font-semibold text-ink">{cohortLabel(current.cohort)}</span></>}
                 </span>
               </th>
@@ -221,11 +224,13 @@ function SlotRow({ courseCode, slot, current, highlighted, renderAction }) {
 
 export default function SlotOptionsTable({
   courseCode, current, alternatives, caption, actionHeader = 'Select', renderAction, isHighlighted = () => false,
-  compact = false, onSelect, nameHeader = 'Slot',
+  compact = false, onSelect, nameHeader = 'Slot', currentLabel = 'Current', defaultOpenKey,
 }) {
   if (compact) {
     return (
       <CompactTable
+        currentLabel={currentLabel}
+        defaultOpenKey={defaultOpenKey}
         current={current}
         alternatives={alternatives}
         caption={caption}

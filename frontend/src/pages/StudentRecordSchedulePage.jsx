@@ -1,9 +1,9 @@
 // A student's Schedule tab (Req 58-82), in two modes:
 //   Viewing (default)  the timetable; the toolbar has the rules status, the version, "Edit schedule" and the
 //                      action that moves the schedule on.
-//   Editing            "Edit schedule" switches here (?mode=edit): a bar saying so with Done, then one sheet
-//                      (AdvisingDraftTools: credit hours, the student's preferences, the course tables) and the
-//                      timetable under it, updating after each change.
+//   Editing            "Edit schedule" switches here (?mode=edit): a bar saying so with Save, then the step-based
+//                      builder (AdvisingDraftTools: mandatory courses, other courses, slots, review; ?step=) and the
+//                      timetable under its Slots and Review steps, updating after each change.
 // Pending slot-change requests show as one line in both modes, only when there are some.
 // A normal student's schedule (seen by the Administrator or Coordinator) has neither editing nor requests.
 import { useEffect, useState } from 'react';
@@ -36,11 +36,20 @@ const STATE_LABELS = {
 const CLOSED_DIALOG = { open: false, loading: false, error: '' };
 const EMPTY_REOPEN = { open: false, reason: '', error: '', saving: false };
 
-// The server's message plus the list of problems it sent in `details` (R80–R82).
+// The server's message, then the problems it sent in `details` as a short list (R80–R82), without the advice
+// every one of them repeats.
 function describeFailure(requestError, fallback) {
   const message = errorMessage(requestError, fallback);
   const details = errorDetails(requestError);
-  return details.length ? `${message} ${details.join(' ')}` : message;
+  if (!details.length) return message;
+  return (
+    <div className="space-y-2">
+      <p>{message}</p>
+      <ul className="list-disc space-y-0.5 pl-5">
+        {details.map((detail) => <li key={detail}>{detail.replace(/\s*Choose one before processing\.$/, '')}</li>)}
+      </ul>
+    </div>
+  );
 }
 
 export default function StudentRecordSchedulePage() {
@@ -169,7 +178,14 @@ export default function StudentRecordSchedulePage() {
   const setEditing = (on) => setParams((previous) => {
     const next = new URLSearchParams(previous);
     next.delete('view');
-    if (on) next.set('mode', 'edit'); else next.delete('mode');
+    if (on) next.set('mode', 'edit'); else { next.delete('mode'); next.delete('step'); }
+    return next;
+  }, { replace: true });
+  // The builder's step (1-4) is in the URL too; none means "the first step with something left to do".
+  const step = Number(params.get('step')) || null;
+  const setStep = (n) => setParams((previous) => {
+    const next = new URLSearchParams(previous);
+    next.set('step', String(n));
     return next;
   }, { replace: true });
   const showRequests = canViewSchedulingPreferences;
@@ -194,7 +210,7 @@ export default function StudentRecordSchedulePage() {
   return (
     <section aria-label={`${student.fullName}'s schedule`} className="min-w-0 space-y-6">
       {editing ? (
-        // Editing: a clear bar saying so, and Done to go back to the timetable. Each change saves as it is made.
+        // Editing: a clear bar saying so, and Save to go back to the timetable. Each change saves as it is made.
         <div className="flex flex-wrap items-center justify-between gap-4 border-b-2 border-indigo-600 pb-3">
           <p className="font-serif text-2xl font-semibold text-ink">
             Editing {schedule ? (schedule.state === 'draft' ? 'draft' : STATE_LABELS[schedule.state]?.toLowerCase() || 'schedule') : 'a new draft'}
@@ -202,7 +218,7 @@ export default function StudentRecordSchedulePage() {
           </p>
           <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
             {rulesPass && <ScheduleValidationPanel inline validation={schedule.validation} credit={schedule.credit} />}
-            <Button icon={Check} onClick={() => setEditing(false)}>Done</Button>
+            <Button icon={Check} onClick={() => setEditing(false)}>Save</Button>
           </div>
         </div>
       ) : (
@@ -237,14 +253,18 @@ export default function StudentRecordSchedulePage() {
               <Button variant="secondary" icon={RotateCw} disabled={loading || action.loading || student.enrollmentStatus === 'inactive'} onClick={openDraft}>{action.loading ? 'Opening…' : 'Open draft'}</Button>
             )}
             {canEdit && <Button variant="secondary" icon={Pencil} onClick={() => { setSuccess(''); setEditing(true); }}>Edit schedule</Button>}
-            {canMarkReady && <Button icon={Eye} onClick={() => { setSuccess(''); setReadyDialog({ ...CLOSED_DIALOG, open: true }); }}>Mark ready for student review</Button>}
+            {canMarkReady && (
+              <Button icon={Eye} disabled={checked && !rulesPass} title={checked && !rulesPass ? 'Fix the issues below first' : undefined} onClick={() => { setSuccess(''); setReadyDialog({ ...CLOSED_DIALOG, open: true }); }}>
+                Mark ready for student review
+              </Button>
+            )}
             {canProcess && <Button icon={CheckCircle2} onClick={() => { setSuccess(''); setProcessDialog({ ...CLOSED_DIALOG, open: true }); }}>Process schedule</Button>}
             {canReopen && <Button variant="secondary" icon={RotateCcw} onClick={() => { setSuccess(''); setReopen({ ...EMPTY_REOPEN, open: true }); }}>Reopen schedule</Button>}
           </div>
         </div>
       )}
-      {/* The issues to fix are their own sheet; a passing check is the one line in the toolbar above. */}
-      {checked && !rulesPass && <ScheduleValidationPanel validation={schedule.validation} credit={schedule.credit} />}
+      {/* The issues to fix are their own sheet (in editing, on the Review step); a passing check is one line above. */}
+      {!editing && checked && !rulesPass && <ScheduleValidationPanel validation={schedule.validation} credit={schedule.credit} />}
       {action.error && <p role="alert" className="font-semibold text-maroon">{action.error}</p>}
       {messages.map((message) => <p key={message} role="status" className="font-semibold text-emerald-800">{message}</p>)}
 
@@ -252,26 +272,33 @@ export default function StudentRecordSchedulePage() {
       {canViewSlotChanges && <PendingSlotChangesNote key={`slot-changes-${student._id}`} studentId={student._id} />}
 
       {editing ? (
-        // One sheet: credit hours, the student's preferences, the course tables; then the timetable at full width,
-        // updating after each change.
-        <>
-          <AdvisingDraftTools
-            key={student._id}
-            student={student}
-            termId={schedule?.term}
-            scheduleId={schedule?.scheduleId}
-            scheduleItems={schedule?.items || []}
-            scheduleState={schedule?.state}
-            onScheduleChanged={reloadAfterDraftChange}
-            leadingRows={showRequests && <RecordRow label="Preferences"><StudentPreferences key={student._id} studentId={student._id} /></RecordRow>}
-          />
-          {schedule && (
+        // The step-based builder; the timetable shows under the Slots and Review steps, updating after each change.
+        <AdvisingDraftTools
+          key={student._id}
+          student={student}
+          termId={schedule?.term}
+          scheduleId={schedule?.scheduleId}
+          scheduleItems={schedule?.items || []}
+          scheduleState={schedule?.state}
+          onScheduleChanged={reloadAfterDraftChange}
+          leadingRows={showRequests && <RecordRow label="Preferences"><StudentPreferences key={student._id} studentId={student._id} /></RecordRow>}
+          step={step}
+          onStep={setStep}
+          onCreateDraft={openDraft}
+          timetable={schedule && (
             <section aria-label="Timetable" className="space-y-3">
               <h2 className="font-serif text-2xl font-semibold text-ink">Timetable</h2>
               {timetable}
             </section>
           )}
-        </>
+          review={checked && !rulesPass && <ScheduleValidationPanel validation={schedule.validation} credit={schedule.credit} />}
+          finishAction={canMarkReady && (
+            <div className="flex flex-wrap items-center justify-end gap-4">
+              {!rulesPass && <p className="text-muted">Fix the issues above first.</p>}
+              <Button icon={Eye} disabled={!rulesPass} onClick={() => { setSuccess(''); setReadyDialog({ ...CLOSED_DIALOG, open: true }); }}>Mark ready for student review</Button>
+            </div>
+          )}
+        />
       ) : timetable}
 
       <ConfirmDialog

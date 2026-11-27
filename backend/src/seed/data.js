@@ -900,8 +900,8 @@ const TEST_CAPACITY = { lecture: 200, tutorial: 25, lab: 25, elective: 30 };
 //     groups become published schedule templates (Req 28); the rest are tagged but have no template,
 //     so a Coordinator can create one (Req 28). status 'draft' = offerings not published yet (Req 27).
 //   electiveBlocks: electives are not part of a cohort (students pick them separately), so they
-//     never appear in a schedule template. Every elective meets in one of two fixed blocks that
-//     CS 9 keeps free, so any Elective I + Elective II pair fits around a CS 9 week.
+//     never appear in a schedule template. Each elective has its own lecture + tutorial times in the
+//     periods CS 9 keeps free (see the plan below), so a student can take several of them.
 const CURRENT_TERM_PLAN = {
   lectures: {
     'MATH 501': ['SAT1'],
@@ -935,9 +935,20 @@ const CURRENT_TERM_PLAN = {
   slotlessOfferings: [
     { code: 'CSEN 800', eligibleGroups: [{ major: 'CS', semester: 8 }, { major: 'DMET', semester: 8 }] },
   ],
+  // One block per elective, in the periods the semester 9 core leaves free (SAT2-TUE2, all of WED and THU). The CS
+  // electives never clash with each other, so any set of them fits a CS 9 week; the DMET electives never clash
+  // with each other either, but share some times with CS ones (14 free periods, 20 classes).
   electiveBlocks: [
-    { lecture: 'WED1', tutorial: 'WED2', courses: ['CSEN 905', 'CSEN 909', 'CSEN 913', 'DMET 905', 'DMET 909'] },
-    { lecture: 'THU1', tutorial: 'THU2', courses: ['CSEN 907', 'CSEN 911', 'CSEN 915', 'DMET 907', 'DMET 911'] },
+    { lecture: 'SAT2', tutorial: 'WED2', courses: ['CSEN 905'] },
+    { lecture: 'SUN2', tutorial: 'WED3', courses: ['CSEN 907'] },
+    { lecture: 'MON2', tutorial: 'WED4', courses: ['CSEN 909'] },
+    { lecture: 'TUE2', tutorial: 'THU2', courses: ['CSEN 911'] },
+    { lecture: 'WED1', tutorial: 'THU3', courses: ['CSEN 913'] },
+    { lecture: 'THU1', tutorial: 'THU4', courses: ['CSEN 915'] },
+    { lecture: 'SAT2', tutorial: 'WED5', courses: ['DMET 905'] },
+    { lecture: 'SUN2', tutorial: 'THU5', courses: ['DMET 907'] },
+    { lecture: 'MON2', tutorial: 'WED3', courses: ['DMET 909'] },
+    { lecture: 'TUE2', tutorial: 'THU3', courses: ['DMET 911'] },
   ],
 };
 

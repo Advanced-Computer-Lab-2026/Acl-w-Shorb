@@ -72,11 +72,11 @@ export default function RemovalRequestDialog({ course, student, termId, termName
 
       <fieldset aria-describedby={errors.reason ? 'removal-reason-error' : undefined}>
         <legend className={fieldLabelClass}>Reason</legend>
-        <div className="mt-2 divide-y divide-rule border-y border-rule">
+        <div className="mt-2 border-y border-rule">
           {REMOVAL_REASON_OPTIONS.map((option) => {
             const checked = form.reason === option.value;
             return (
-              <label key={option.value} className={`flex min-h-11 cursor-pointer gap-3 border-l-4 px-3 py-3 transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-indigo-600 ${checked ? 'border-l-indigo-600 bg-canvas' : 'border-l-transparent hover:bg-canvas'}`}>
+              <label key={option.value} className={`flex min-h-11 cursor-pointer gap-3 border-l-4 border-t border-t-rule px-3 py-3 first:border-t-0 transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-indigo-600 ${checked ? 'border-l-indigo-600 bg-canvas' : 'border-l-transparent hover:bg-canvas'}`}>
                 <input type="radio" name="removal-reason" value={option.value} checked={checked} onChange={() => set('reason')(option.value)} disabled={saving} className="mt-1 h-4 w-4 shrink-0 accent-indigo-600" />
                 <span className="min-w-0">
                   <span className={`block text-sm text-ink ${checked ? 'font-semibold' : 'font-medium'}`}>{option.label}</span>
