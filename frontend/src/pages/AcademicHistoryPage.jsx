@@ -379,31 +379,37 @@ export default function AcademicHistoryPage({ studentId, embedded = false, regis
             <StudentSummary student={history.student} />
 
             <section className="mt-4" aria-label="Courses">
-              <div role="tablist" aria-label="Course categories" className="academic-tabs">
-                {TABS.map(({ id, label }, index) => {
-                  const selected = activeTab === id;
-                  return (
-                    <button
-                      key={id}
-                      ref={(element) => { tabRefs.current[index] = element; }}
-                      id={`${tabListId}-${id}-tab`}
-                      type="button"
-                      role="tab"
-                      aria-selected={selected}
-                      aria-controls={`${tabListId}-${id}-panel`}
-                      tabIndex={selected ? 0 : -1}
-                      onClick={() => setActiveTab(id)}
-                      onKeyDown={(event) => handleTabKeyDown(event, index)}
-                    >
-                      {label}
-                    </button>
-                  );
-                })}
-                <span className="academic-tab-indicator" ref={indicatorRef} aria-hidden="true" />
+              {/* The tabs, with Download PDF at the end of the same row (not a row of its own). */}
+              <div className="academic-tabs-row">
+                <div role="tablist" aria-label="Course categories" className="academic-tabs">
+                  {TABS.map(({ id, label }, index) => {
+                    const selected = activeTab === id;
+                    return (
+                      <button
+                        key={id}
+                        ref={(element) => { tabRefs.current[index] = element; }}
+                        id={`${tabListId}-${id}-tab`}
+                        type="button"
+                        role="tab"
+                        aria-selected={selected}
+                        aria-controls={`${tabListId}-${id}-panel`}
+                        tabIndex={selected ? 0 : -1}
+                        onClick={() => setActiveTab(id)}
+                        onKeyDown={(event) => handleTabKeyDown(event, index)}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
+                  <span className="academic-tab-indicator" ref={indicatorRef} aria-hidden="true" />
+                </div>
+                <button className="record-action academic-pdf" type="button" onClick={handleDownloadPdf}>
+                  Download PDF
+                </button>
               </div>
 
-              <div className="record-toolbar academic-tools">
-                {activeTab === 'completed' && years.length > 0 && (
+              {activeTab === 'completed' && years.length > 0 && (
+                <div className="record-toolbar academic-tools">
                   <div className="academic-year">
                     <label htmlFor={`${tabListId}-year`}>Academic year</label>
                     <select
@@ -416,11 +422,8 @@ export default function AcademicHistoryPage({ studentId, embedded = false, regis
                       <option value={ENTIRE_TRANSCRIPT}>Entire transcript</option>
                     </select>
                   </div>
-                )}
-                <button className="record-action ml-auto" type="button" onClick={handleDownloadPdf}>
-                  Download PDF
-                </button>
-              </div>
+                </div>
+              )}
               {exportError && <p role="alert" className="record-error mb-3">{exportError}</p>}
 
               {TABS.map((tab) => {
