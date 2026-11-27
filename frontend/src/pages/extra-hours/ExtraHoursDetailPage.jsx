@@ -2,20 +2,22 @@
 // (Req 90-94, 97: the student settles an approved request here). Status and decision history (Req 95); the Advisor
 // can withdraw a pending request after confirming (Req 96). The Coordinator decides on their own page (Req 85-87).
 // Laid out like every request page: header, one record sheet of ruled rows, history underneath
-// (components/requests/RequestReview.jsx).
+// (components/requests/RequestReview.jsx); like the slot-change page, who and when sit under the title and the
+// student's schedule is the page's action; Withdraw is a maroon link at the bottom, like Delete on admin pages.
 import { useRef, useState } from 'react';
-import { useLocation, useParams } from 'react-router-dom';
-import { Undo2 } from 'lucide-react';
+import { Link, useLocation, useParams } from 'react-router-dom';
+import { Check, X } from 'lucide-react';
 import useAuth from '../../context/useAuth';
 import { canWorkInAdvising } from '../../utils/advising';
 import useExtraHours from '../../hooks/useExtraHours';
 import { extraHoursApi } from '../../api/extraHoursApi';
 import errorMessage from '../../utils/errorMessage';
-import { SETTLEMENT_OPTIONS, dateTime, money, statusLabel } from '../../constants/extraHours';
+import { SETTLEMENT_OPTIONS, checkLabel, dateTime, money, statusLabel } from '../../constants/extraHours';
 import { STATUS_TEXT } from '../../constants/requestLists';
 import { secondaryButtonClass, textLinkClass } from '../../components/ui/oxford';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
-import ExtraHoursSummary from '../../components/extra-hours/ExtraHoursSummary';
+import '../../components/ui/RecordTable.css';
+import '../../components/ui/DataCard.css';
 import StudentSettlement from '../../components/extra-hours/StudentSettlement';
 import CoordinatorExtraHoursReview from '../../components/extra-hours/CoordinatorExtraHoursReview';
 import {
@@ -23,6 +25,100 @@ import {
 } from '../../components/requests/RequestReview';
 
 const listPath = (search) => `/extra-hours${typeof search === 'string' && search.startsWith('?') ? search : ''}`;
+
+// What the decision means, like the slot-change page's outcomes (the status itself is beside the title).
+// The student reads it about themselves.
+const OUTCOMES = {
+  staff: {
+    approved: 'Approved. The student pays now or adds the cost to the next installment.',
+    rejected: 'Rejected. The student keeps the standard allowance.',
+    withdrawn: 'Withdrawn by the Advisor before a decision.',
+  },
+  student: {
+    approved: 'Approved. You pay now or add the cost to your next installment.',
+    rejected: 'Rejected. You keep the standard allowance.',
+    withdrawn: 'Withdrawn by your Advisor before a decision.',
+  },
+};
+
+const pricingLabel = (course) => (typeof course.isRepeated !== 'boolean' ? 'Not recorded' : course.isRepeated ? 'Repeated course' : 'New course');
+
+// The requested courses and their cost, in the course catalogue's table style, every column shown (no
+// "Show pricing details" toggle) and the total on the last row, so the total and hours are read here once.
+function CourseCostTable({ request }) {
+  const currency = request.currency || 'EGP';
+  return (
+    <div className="data-card record-table-surface overflow-x-auto !p-0" role="region" aria-label="Courses and cost" tabIndex={0}>
+      <table className="record-table min-w-[36rem]">
+        <caption className="sr-only">Requested courses and their cost in {currency}</caption>
+        <thead>
+          <tr>
+            <th scope="col">Course</th>
+            <th scope="col">Pricing</th>
+            <th scope="col" className="data-end">Hours</th>
+            <th scope="col" className="data-end">Per hour</th>
+            <th scope="col" className="data-end">Subtotal</th>
+          </tr>
+        </thead>
+        <tbody>
+          {request.courses.map((course) => (
+            <tr key={course.course ?? course.id}>
+              <th scope="row" className="!font-normal">
+                <span className="block whitespace-nowrap font-semibold text-ink">{course.courseCode}</span>
+                <span className="block text-ink">{course.courseName}</span>
+              </th>
+              <td className="whitespace-nowrap">{pricingLabel(course)}</td>
+              <td className="data-end tabular-nums">{course.creditHours}</td>
+              <td className="data-end whitespace-nowrap tabular-nums">{money(course.pricePerHour, currency)}</td>
+              <td className="data-end whitespace-nowrap tabular-nums">{money(course.subtotal, currency)}</td>
+            </tr>
+          ))}
+        </tbody>
+        <tfoot>
+          <tr className="font-semibold">
+            <th scope="row" colSpan={2}>Total</th>
+            <td className="data-end tabular-nums">{request.requestedHours}</td>
+            <td />
+            <td className="data-end whitespace-nowrap tabular-nums">{money(request.totalCost, currency)}</td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  );
+}
+
+// The hours the request is checked against, then every check with a tick or a cross (like the Bachelor
+// project row on the student's profile), all visible instead of behind "Eligibility details".
+function Eligibility({ eligibility }) {
+  const checks = eligibility.checks ?? [];
+  return (
+    <div className="space-y-4">
+      {eligibility.bachelorSemester ? (
+        <p className="max-w-prose text-ink">
+          Bachelor semester: the project takes the {eligibility.standardAllowance}-hour standard allowance, so every course taken with it is extra hours.
+          The 34-hour and three-hour limits do not apply; at most two core and two humanities courses can be taken with the project.
+        </p>
+      ) : (
+        <Facts>
+          <Fact label="Standard allowance"><span className="tabular-nums">{eligibility.standardAllowance} h</span></Fact>
+          <Fact label="Resulting total"><span className="tabular-nums">{eligibility.resultingTotalHours} of {eligibility.maxTotalHours} h</span> <span className="text-muted">including other active requests</span></Fact>
+        </Facts>
+      )}
+      {checks.length > 0 && (
+        <ul className="space-y-2">
+          {checks.map((check) => (
+            <li key={check.rule} className="flex items-start gap-2 text-ink">
+              {check.passed
+                ? <Check aria-label="Passed" className="mt-1 h-4 w-4 shrink-0 text-emerald-700" />
+                : <X aria-label="Blocked" className="mt-1 h-4 w-4 shrink-0 text-maroon" />}
+              <span className={check.passed ? undefined : 'text-maroon'}>{checkLabel(check)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
 
 export default function ExtraHoursDetailPage() {
   const { id } = useParams();
@@ -81,9 +177,10 @@ function RequestDetail({ id }) {
   const shown = settlementUpdate ? { ...request, settlement: { ...request.settlement, ...settlementUpdate } } : request;
   const { decision, settlement, requestedBy } = shown;
   const student = request.studentSnapshot || {};
-  const costStatus = { pending: 'Pending approval', approved: 'Approved total' }[decision.status] || 'Requested total';
+  const studentId = request.student?._id || request.student;
   const settlementOption = SETTLEMENT_OPTIONS[settlement.option];
   const decisionText = STATUS_TEXT[decision.status] || statusLabel(decision.status);
+  const settled = settlement.status && settlement.status !== 'not_applicable';
 
   const history = (request.history ?? []).map((entry, index) => ({ entry, index }))
     .sort((a, b) => (Date.parse(a.entry.at) || 0) - (Date.parse(b.entry.at) || 0) || a.index - b.index)
@@ -92,21 +189,26 @@ function RequestDetail({ id }) {
       title: statusLabel(entry.to),
       // Automatic steps (no person, or the move into the payment choice) are the system's.
       by: entry.by?.fullName || ((!entry.by || (entry.from === 'not_applicable' && entry.to === 'awaiting_payment_choice')) ? 'System' : ''),
-      at: `${dateTime(entry.at)} (Cairo)`,
+      at: dateTime(entry.at),
       note: entry.note,
     }));
 
   return (
     <ReviewBody>
+      {/* Like the slot-change page: who and when in the line under the title (the Advisor only for the student,
+          since an Advisor sees their own requests), the student's schedule as the page's one action. */}
       <ReviewHeader
-        backTo={backTo}
+        backTo={null}
         title={`${request.requestedHours} extra hours`}
-        meta={[student.fullName || 'Student', student.studentId || 'ID not recorded']}
+        meta={[
+          student.fullName || 'Student',
+          student.studentId || 'ID not recorded',
+          `Submitted ${dateTime(request.createdAt)}`,
+          user.role === 'student' && requestedBy?.fullName && `Advisor ${requestedBy.fullName}`,
+        ]}
         status={{ value: decision.status, label: decisionText }}
-        actions={canWithdraw && (
-          <button ref={withdrawTrigger} type="button" className={secondaryButtonClass} aria-haspopup="dialog" onClick={() => setConfirmWithdraw(true)}>
-            <Undo2 aria-hidden="true" className="h-4 w-4" />Withdraw request
-          </button>
+        actions={user.role === 'advisor' && studentId && (
+          <Link to={`/students/${studentId}/schedule`} className={secondaryButtonClass}>Student&apos;s schedule</Link>
         )}
       />
       {success && <p role="status" className="font-semibold text-emerald-800">{success}</p>}
@@ -118,25 +220,24 @@ function RequestDetail({ id }) {
       )}
 
       <RecordSheet>
-        <RecordRow label="Request">
-          <Facts>
-            <Fact label={costStatus}><span className="font-semibold tabular-nums">{money(request.totalCost, request.currency)}</span></Fact>
-            <Fact label="Credit hours"><span className="tabular-nums">{request.requestedHours}</span></Fact>
-            <Fact label="Requesting Advisor">{requestedBy?.fullName || 'Not recorded'}</Fact>
-            {requestedBy?.email && <Fact label="Advisor email"><span className="break-all">{requestedBy.email}</span></Fact>}
-            <Fact label="Submitted (Cairo)"><span className="tabular-nums">{dateTime(request.createdAt)}</span></Fact>
-            {settlement.status && settlement.status !== 'not_applicable' && <Fact label="Settlement status">{statusLabel(settlement.status)}</Fact>}
-            {settlementOption && <Fact label="Settlement option">{settlementOption}</Fact>}
-            <Fact label="Request ID"><span className="break-all text-sm tabular-nums">{id}</span></Fact>
-          </Facts>
-        </RecordRow>
-        <RecordRow label="Courses"><ExtraHoursSummary request={request} compact quietHeadings /></RecordRow>
-        {studentCanSettle && <RecordRow label="Settlement"><StudentSettlement request={{ id }} onSettlementChange={setSettlementUpdate} /></RecordRow>}
+        <RecordRow label="Courses"><CourseCostTable request={request} /></RecordRow>
+        {request.eligibility && <RecordRow label="Eligibility"><Eligibility eligibility={request.eligibility} /></RecordRow>}
+        {/* The student settles here (Req 90-94); everyone else sees how it stands. */}
+        {studentCanSettle
+          ? <RecordRow label="Settlement"><StudentSettlement request={{ id }} onSettlementChange={setSettlementUpdate} /></RecordRow>
+          : settled && (
+            <RecordRow label="Settlement">
+              <Facts>
+                <Fact label="Option">{settlementOption || <span className="text-muted">Not chosen yet</span>}</Fact>
+                <Fact label="Status">{statusLabel(settlement.status)}</Fact>
+              </Facts>
+            </RecordRow>
+          )}
         <RecordRow label="Decision">
           {pending
-            ? <p className="text-muted">Waiting for the Coordinator’s decision.{canWithdraw ? ' You can withdraw the request until it is decided.' : ''}</p>
+            ? <p className="text-muted">Waiting for the Coordinator’s decision.</p>
             : <DecisionRecord
-              outcome={decision.status === 'approved' ? `Approved · settlement ${statusLabel(settlement.status).toLowerCase()}.` : decisionText}
+              outcome={OUTCOMES[user.role === 'student' ? 'student' : 'staff'][decision.status] || decisionText}
               by={decision.status === 'withdrawn' ? undefined : decision.decidedBy?.fullName}
               at={decision.decidedAt ? dateTime(decision.decidedAt) : ''}
               note={decision.note}
@@ -145,6 +246,21 @@ function RequestDetail({ id }) {
       </RecordSheet>
 
       <ReviewFooter history={<HistoryDetails events={history} />} />
+
+      {/* Withdraw is kept apart from the page's action, like "Delete course" on the admin pages. */}
+      {canWithdraw && (
+        <div className="flex justify-start border-t border-rule pt-4">
+          <button
+            ref={withdrawTrigger}
+            type="button"
+            aria-haspopup="dialog"
+            onClick={() => setConfirmWithdraw(true)}
+            className={textLinkClass.replace('text-indigo-600', 'text-maroon')}
+          >
+            Withdraw request
+          </button>
+        </div>
+      )}
 
       {canWithdraw && (
         <ConfirmDialog

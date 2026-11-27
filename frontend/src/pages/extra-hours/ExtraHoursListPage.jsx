@@ -5,7 +5,7 @@ import useAuth from '../../context/useAuth';
 import { canWorkInAdvising } from '../../utils/advising';
 import useExtraHours from '../../hooks/useExtraHours';
 import PageShell from '../../components/PageShell';
-import { primaryButtonClass, textLinkClass } from '../../components/ui/oxford';
+import { primaryButtonClass } from '../../components/ui/oxford';
 import { FilterBar, FilterSelect, Pager, RequestTable, StatusFilter } from '../../components/requests/RequestList';
 import { SETTLEMENT_OPTIONS, SETTLEMENT_STATUSES, optionsFor, statusLabel, money, dateTime } from '../../constants/extraHours';
 import { DECISION_STATUS_OPTIONS } from '../../constants/requestLists';
@@ -55,13 +55,9 @@ export default function ExtraHoursListPage() {
   return (
     <PageShell
       title="Extra-hours requests"
-      backTo={advisor || coordinator ? '/students' : null}
-      backLabel="Back to students"
+      backTo={null}
       description={coordinator ? 'Advisors asking for extra credit hours for a student, with eligibility and cost.' : advisor ? undefined : 'Your requests. Open an approved request to pay or confirm an installment.'}
-      actions={<>
-        <button type="button" onClick={report.reload} disabled={report.loading} className={textLinkClass}>Refresh</button>
-        {advisor && canWorkInAdvising(user) && <Link to="/students" className={primaryButtonClass}>Request extra hours</Link>}
-      </>}
+      actions={advisor && canWorkInAdvising(user) && <Link to="/extra-hours/new" className={primaryButtonClass}>Request extra hours</Link>}
     >
       <FilterBar
         status={<StatusFilter label="Coordinator decision" options={DECISION_STATUS_OPTIONS} value={status} onChange={(value) => setFilter('decision', value)} />}
