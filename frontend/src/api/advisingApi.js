@@ -34,9 +34,15 @@ export const advisingApi = {
     return data;
   },
 
-  /** Req 60: season is 'winter' or 'spring'. */
+  /** Req 60: season is 'winter' or 'spring'. The draft's own season adds it now; the other registers it for that term. */
   async addBachelorProject(studentId, season, termId) {
     const { data } = await api.post(`/students/${studentId}/advising-schedule/bachelor-project`, { season, ...(termId ? { termId } : {}) });
+    return data;
+  },
+
+  /** Req 60: cancel the bachelor project registered for a later term. */
+  async cancelBachelorRegistration(studentId) {
+    const { data } = await api.delete(`/students/${studentId}/advising-schedule/bachelor-project/registration`);
     return data;
   },
 };

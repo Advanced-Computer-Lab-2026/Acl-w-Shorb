@@ -21,6 +21,31 @@ function Requirement({ met, children }) {
   );
 }
 
+/** Req 59, 60: the bachelor-project requirements as a met / not met list (Profile tab and Bachelor project tab). */
+export function BachelorRequirements({ bachelorProject }) {
+  const upTo = bachelorProject.requiredUpToSemester;
+  const failedCount = bachelorProject.failedCourses.length;
+  return (
+    <ul className="space-y-1.5 text-ink" aria-label="Bachelor-project requirements">
+      {/* Req 59, 60 (TA): probation students are not eligible for the project. */}
+      <Requirement met={!bachelorProject.onProbation}>
+        {bachelorProject.onProbation ? 'On probation (probation students are not eligible)' : 'Not on probation'}
+      </Requirement>
+      <Requirement met={bachelorProject.englishComplete}>
+        All English courses, including RPW{bachelorProject.englishMissing.length ? `: missing ${bachelorProject.englishMissing.join(', ')}` : ''}
+      </Requirement>
+      <Requirement met={!bachelorProject.incompleteCourses.length}>
+        Semester 1-{upTo} courses taken{bachelorProject.incompleteCourses.length ? `: not taken ${bachelorProject.incompleteCourses.join(', ')}` : ''}
+      </Requirement>
+      <Requirement met={failedCount <= bachelorProject.maxFailedCoursesAllowed}>
+        {failedCount
+          ? `${failedCount} failed semester 1-${upTo} ${failedCount === 1 ? 'course' : 'courses'} (${bachelorProject.failedCourses.join(', ')}); at most ${bachelorProject.maxFailedCoursesAllowed} allowed`
+          : `No failed semester 1-${upTo} courses`}
+      </Requirement>
+    </ul>
+  );
+}
+
 function AllowanceLedger({ allowance, mandatoryCourses }) {
   const steps = allowanceSteps(allowance);
   if (!steps.length) return <p className="text-maroon">{allowance?.message || 'No credit-hour allowance is defined for this semester.'}</p>;
@@ -78,8 +103,6 @@ export default function AdvisingProfilePanel({ studentId, schedulePath, navigati
 
   const { term, advisingReasons, creditAllowance, scheduleStatus, mandatoryCourses, bachelorProject } = profile;
   const schedule = scheduleStatus.schedule;
-  const failedCount = bachelorProject.failedCourses.length;
-  const upTo = bachelorProject.requiredUpToSemester;
 
   return (
     <>
@@ -126,23 +149,7 @@ export default function AdvisingProfilePanel({ studentId, schedulePath, navigati
             ? `Already passed (${bachelorProject.passedProjectCode})`
             : bachelorProject.eligible ? 'Eligible' : 'Not eligible'}
         </p>
-        <ul className="space-y-1.5 text-ink" aria-label="Bachelor-project requirements">
-          {/* Req 59, 60 (TA): probation students are not eligible for the project. */}
-          <Requirement met={!bachelorProject.onProbation}>
-            {bachelorProject.onProbation ? 'On probation (probation students are not eligible)' : 'Not on probation'}
-          </Requirement>
-          <Requirement met={bachelorProject.englishComplete}>
-            All English courses, including RPW{bachelorProject.englishMissing.length ? `: missing ${bachelorProject.englishMissing.join(', ')}` : ''}
-          </Requirement>
-          <Requirement met={!bachelorProject.incompleteCourses.length}>
-            Semester 1-{upTo} courses taken{bachelorProject.incompleteCourses.length ? `: not taken ${bachelorProject.incompleteCourses.join(', ')}` : ''}
-          </Requirement>
-          <Requirement met={failedCount <= bachelorProject.maxFailedCoursesAllowed}>
-            {failedCount
-              ? `${failedCount} failed semester 1-${upTo} ${failedCount === 1 ? 'course' : 'courses'} (${bachelorProject.failedCourses.join(', ')}); at most ${bachelorProject.maxFailedCoursesAllowed} allowed`
-              : `No failed semester 1-${upTo} courses`}
-          </Requirement>
-        </ul>
+        <BachelorRequirements bachelorProject={bachelorProject} />
         {bachelorProject.inSchedule && (
           <p className="text-ink">{bachelorProject.inSchedule.courseCode} is in the schedule for {bachelorProject.inSchedule.season === 'spring' ? 'Spring' : 'Winter'}.</p>
         )}

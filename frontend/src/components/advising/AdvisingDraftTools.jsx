@@ -1,14 +1,14 @@
-// The "Courses" view of a student's Schedule tab: everything an Advisor or Coordinator does with the courses of an
-// advising draft, in two tables instead of separate panels.
-//   In the draft   every course in the draft: why it is there, hours, its assigned slots; Manage slots (Req 75-78),
+// The editor of a student's Schedule tab (editing mode): everything an Advisor or Coordinator does with the courses
+// of an advising draft, as one record sheet like the request pages:
+//   Credit hours   Req 73 in one line ("15 of 18 h · 3 h left"; extra hours and going over only when they apply)
+//   (page rows)    leadingRows, e.g. the student's preferences
+//   In the draft   every course in the draft: why it is there, hours, its assigned slots; Slots (Req 75-78),
 //                  Remove for a non-mandatory course (Req 71), Request removal for a mandatory one (Req 64)
 //   Add courses    mandatory courses not yet added, ticked and added together first (Req 63), in the server's
-//                  priority order (lowest semester first, failed and unattended mixed); then the other
-//                  eligible courses, one click each (Req 71); the bachelor project below them (Req 60)
-// Laid out like the admin record pages: each part is a white sheet with a serif heading and a count line, the credit
-// figures (Req 73) sit in a tinted summary panel with a navy top rule, and the tables use the shared record-table styles.
-// Shows why nothing can be changed (deadline passed, schedule not a draft, Advisor outside the advising system)
-// before the user tries, instead of only after the server refuses.
+//                  priority order (lowest semester first); then the other eligible courses, one click each (Req 71)
+// The bachelor project (Req 60) has its own tab (pages/StudentBachelorProjectPage.jsx). The two tables are full width in the course
+// catalogue's style. Shows why nothing can be changed (deadline passed, schedule not a draft, Advisor outside the
+// advising system) before the user tries, instead of only after the server refuses.
 import { useEffect, useState } from 'react';
 import { Plus } from 'lucide-react';
 import useAuth from '../../context/useAuth';
@@ -18,7 +18,7 @@ import { advisingApi } from '../../api/advisingApi';
 import { scheduleApi } from '../../api/scheduleApi';
 import Button from '../ui/OxfordButton';
 import { textLinkClass } from '../ui/oxford';
-import BachelorProjectPanel from './BachelorProjectPanel';
+import { RecordRow, RecordSheet, RecordWideRow } from '../requests/RequestReview';
 import RemovalRequestDialog from './RemovalRequestDialog';
 import ManageSlotsDialog from '../slots/ManageSlotsDialog';
 import {
@@ -41,7 +41,7 @@ function SlotSummary({ item }) {
   const parts = COMPONENTS.filter(([type]) => item.requiredComponents?.includes(type) || item.sections?.[type]);
   if (!parts.length) return <span className="text-muted">—</span>;
   return (
-    <span className="flex flex-wrap gap-x-2">
+    <span className="flex flex-wrap justify-center gap-x-2">
       {parts.map(([type, label], index) => {
         const section = item.sections?.[type];
         return (
@@ -55,25 +55,34 @@ function SlotSummary({ item }) {
   );
 }
 
-const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
-
-// One white sheet of the Courses view (like the admin list and record cards): serif heading, a count line, the content.
-function CourseSheet({ id, title, count, children }) {
+// A full-width table in the course catalogue's style, in its own labelled, keyboard-scrollable region (UI.md).
+function TableCard({ label, children }) {
   return (
-    <section aria-labelledby={id} className="data-card record-table-surface space-y-4 sm:p-6">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
-        <h3 id={id} className="font-serif text-2xl font-semibold leading-tight text-ink">{title}</h3>
-        {count && <p aria-live="polite" className="text-sm text-muted">{count}</p>}
-      </div>
-      {children}
-    </section>
+    <div className="data-card record-table-surface relative overflow-x-auto !p-0" role="region" aria-label={label} tabIndex={0}>{children}</div>
   );
 }
 
-// A wide table in its own labelled, keyboard-scrollable region (UI.md).
-function TableRegion({ label, children }) {
+// Req 73 in one line: "15 of 18 h · 3 h left", with extra hours and going over only when they apply (in maroon).
+function CreditLine({ budget }) {
+  const parts = [
+    <span key="used" className="font-semibold tabular-nums text-ink">{budget.used} of {budget.allowed} h</span>,
+    budget.over > 0
+      ? <span key="left" className="font-semibold text-maroon">{hoursLabel(budget.over)} over the allowance</span>
+      : <span key="left" className="tabular-nums">{budget.remaining} h left</span>,
+    budget.preview > 0 && <span key="preview" className="text-muted">includes {budget.preview} h ticked to add</span>,
+    budget.extraNeeded > 0 && (
+      <span key="extra" className={budget.uncovered > 0 ? 'font-semibold text-maroon' : ''}>
+        {budget.extraNeeded} h extra{budget.uncovered > 0 ? `, ${budget.uncovered} h still need approval` : ', approved'}
+      </span>
+    ),
+  ].filter(Boolean);
   return (
-    <div className="relative overflow-x-auto" role="region" aria-label={label} tabIndex={0}>{children}</div>
+    <div aria-live="polite" className="space-y-1">
+      <p className="flex flex-wrap gap-x-3 text-ink">
+        {parts.map((part, index) => <span key={index}>{index > 0 && <span aria-hidden="true" className="mr-3 text-muted">·</span>}{part}</span>)}
+      </p>
+      {budget.approvedExtra > 0 && <p className="text-sm text-muted">{budget.baseAllowance} h base + {budget.approvedExtra} h approved extra</p>}
+    </div>
   );
 }
 
@@ -91,8 +100,9 @@ function useEligibleCourses(studentId, scheduleId, items, enabled) {
   return { loading: enabled && result.key !== key, courses: result.courses, error: result.error };
 }
 
+// leadingRows: the page's own short rows for the sheet, after Credit hours (e.g. the student's preferences).
 export default function AdvisingDraftTools({
-  student, termId, scheduleId, scheduleItems = [], scheduleState, onScheduleChanged,
+  student, termId, scheduleId, scheduleItems = [], scheduleState, onScheduleChanged, leadingRows = null,
 }) {
   const { user } = useAuth();
   const draft = useAdvisingDraft(student._id, termId);
@@ -162,14 +172,7 @@ export default function AdvisingDraftTools({
     ? <span className="text-sm text-muted">Removal pending</span>
     : canRequestRemoval && <button type="button" className={rowLink} onClick={() => { setMessage({ success: '', error: '' }); setRemovalCourse(course); }}>Request removal<span className="sr-only"> of {course.code}</span></button>);
 
-  const addCount = toAdd.length + (isDraft && member ? eligible.courses.length : 0);
-  const figures = budget && [
-    { label: 'Selected', value: `${budget.used} h`, note: budget.preview > 0 ? `Includes ${budget.preview} h ticked to add` : `${budget.mandatory} h mandatory` },
-    { label: 'Allowed', value: `${budget.allowed} h`, note: `${budget.baseAllowance} h base${budget.approvedExtra > 0 ? ` + ${budget.approvedExtra} h approved extra` : ''}` },
-    { label: 'Extra hours', value: `${budget.extraNeeded} h`, note: budget.uncovered > 0 ? `${budget.uncovered} h still need approval` : budget.extraNeeded > 0 ? 'Covered by approval' : 'None needed', alert: budget.uncovered > 0 },
-    { label: 'Remaining', value: budget.remaining < 0 ? `−${Math.abs(budget.remaining)} h` : `${budget.remaining} h`, note: budget.over ? `${hoursLabel(budget.over)} over the allowance` : 'Left to add', alert: budget.over > 0 },
-  ];
-
+  const actionsGap = 'inline-flex flex-wrap justify-end gap-x-4';
   return (
     <div className="space-y-6">
       {(notice || message.success || message.error) && (
@@ -180,152 +183,144 @@ export default function AdvisingDraftTools({
         </div>
       )}
 
-      <CourseSheet id="draft-courses-title" title="In the draft" count={plural(items.length, 'course')}>
-        {/* Req 73: selected, allowed, extra and remaining credit hours, live while the draft is built
-            (ticked mandatory courses are counted before they are added). A tinted summary panel with a navy top rule. */}
-        {figures && (
-          <dl aria-label="Credit hours" aria-live="polite" className="grid grid-cols-2 border border-t-2 border-[#d6dde8] border-t-indigo-600 bg-[#f2f6fb] sm:grid-cols-4 sm:divide-x sm:divide-[#d6dde8]">
-            {figures.map((figure) => (
-              <div key={figure.label} className="min-w-0 px-4 py-3 sm:px-5 sm:py-4">
-                <dt className="text-sm text-muted">{figure.label}</dt>
-                <dd className={`font-serif text-2xl font-semibold tabular-nums ${figure.alert ? 'text-maroon' : 'text-indigo-600'}`}>{figure.value}</dd>
-                <dd className={`text-sm ${figure.alert ? 'font-semibold text-maroon' : 'text-muted'}`}>{figure.note}</dd>
-              </div>
-            ))}
-          </dl>
-        )}
-        <TableRegion label="Courses in the draft">
-          <table className="record-table min-w-[44rem]">
-            <caption className="sr-only">Courses in the draft with their slots</caption>
-            <thead>
-              <tr>
-                <th scope="col">Course</th>
-                <th scope="col">Type</th>
-                <th scope="col" className="data-end">Hours</th>
-                <th scope="col">Slots</th>
-                <th scope="col"><span className="sr-only">Actions</span></th>
-              </tr>
-            </thead>
-            <tbody>
-              {!items.length ? (
-                <tr><td colSpan={5} className="text-muted">No courses in the draft yet.</td></tr>
-              ) : items.map((item) => {
-                const mandatoryCourse = mandatoryByCode.get(item.courseCode);
-                const optional = item.source === 'eligible' && !item.isMandatory;
-                return (
-                  <tr key={item.id}>
-                    <td className="min-w-[14rem]">
-                      <span className="font-semibold text-ink">{item.courseCode}</span> <span className="text-ink">{item.courseName}</span>
-                    </td>
-                    <td className="text-muted">
-                      <span className="block whitespace-nowrap">{item.isMandatory ? 'Mandatory' : SOURCE_LABELS[item.source] || 'Course'}</span>
-                      {/* Req 61: why it is mandatory (Failed or Unattended, its semester and term), also once it is in the draft. */}
-                      {item.isMandatory && mandatoryCourse && <span className="block text-sm">{[mandatoryKindLabel(mandatoryCourse), mandatoryPriorityDetail(mandatoryCourse)].filter(Boolean).join(' · ')}</span>}
-                    </td>
-                    <td className="data-end tabular-nums text-ink">{item.creditHours} h</td>
-                    <td><SlotSummary item={item} /></td>
-                    <td className="data-end whitespace-nowrap">
-                      <span className="inline-flex flex-wrap justify-end gap-x-4">
-                        {isDraft && member && <button type="button" className={rowLink} onClick={() => setSlotsItem(item)}>Manage slots<span className="sr-only"> for {item.courseCode}</span></button>}
-                        {optional && canEdit && (
-                          <button type="button" className={`${rowLink} text-maroon`} disabled={Boolean(busy)} onClick={() => run(item.id, () => advisingApi.removeEligibleCourse(student._id, scheduleId, item.id), 'The course could not be removed from the draft.')}>
-                            {busy === item.id ? 'Removing…' : 'Remove'}<span className="sr-only"> {item.courseCode}</span>
-                          </button>
-                        )}
-                        {mandatoryCourse && removalLink(mandatoryCourse)}
-                      </span>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </TableRegion>
-      </CourseSheet>
+      {/* One sheet like the request pages: short facts as labelled rows, the two course tables at full width
+          (their first heading names them). */}
+      <RecordSheet>
+        {budget && <RecordRow label="Credit hours"><CreditLine budget={budget} /></RecordRow>}
+        {leadingRows}
 
-      {(toAdd.length > 0 || isDraft) && (
-        <CourseSheet id="add-courses-title" title="Add courses" count={!(isDraft && member && eligible.loading) && plural(addCount, 'course')}>
-          {mandatory.mustSelectBeforeOtherCourses.length > 0 && (
-            <p className="text-ink">Add the mandatory {mandatory.mustSelectBeforeOtherCourses.join(', ')} before any other course, or request {mandatory.mustSelectBeforeOtherCourses.length === 1 ? 'its' : 'their'} removal. They are listed by priority: the lowest semester first.</p>
-          )}
-          <TableRegion label="Courses that can be added">
-            <table className="record-table min-w-[44rem]">
-              <caption className="sr-only">Courses that can be added: mandatory courses first (lowest semester first), then the other eligible courses</caption>
+        <RecordWideRow label="In the draft">
+          <TableCard label="Courses in the draft">
+            <table className="record-table min-w-[40rem]">
+              <caption className="sr-only">Courses in the draft with their slots</caption>
               <thead>
                 <tr>
-                  <th scope="col">Course</th>
-                  <th scope="col">Type</th>
-                  <th scope="col" className="data-end">Hours</th>
-                  <th scope="col">Notes</th>
+                  <th scope="col">In the draft</th>
+                  <th scope="col" className="!text-center">Hours</th>
+                  <th scope="col" className="!text-center">Slots</th>
                   <th scope="col"><span className="sr-only">Actions</span></th>
                 </tr>
               </thead>
               <tbody>
-                {toAdd.map((course) => {
-                  const id = String(course.courseId);
-                  const selectable = canEdit && course.selectable;
+                {!items.length ? (
+                  <tr><td colSpan={4} className="text-muted">No courses in the draft yet.</td></tr>
+                ) : items.map((item) => {
+                  const mandatoryCourse = mandatoryByCode.get(item.courseCode);
+                  const optional = item.source === 'eligible' && !item.isMandatory;
+                  // Req 61: why it is there (and for a mandatory course: Failed or Unattended, its semester and term).
+                  const why = item.isMandatory
+                    ? ['Mandatory', mandatoryCourse && mandatoryKindLabel(mandatoryCourse).toLowerCase(), mandatoryCourse && mandatoryPriorityDetail(mandatoryCourse)]
+                    : [SOURCE_LABELS[item.source] || 'Course'];
                   return (
-                    <tr key={`m-${id}`}>
-                      <td className="min-w-[14rem]">
-                        <label className={`flex items-start gap-3 ${selectable ? 'cursor-pointer' : ''}`}>
-                          <input
-                            type="checkbox"
-                            checked={selected.includes(id) && course.selectable}
-                            onChange={() => setSelected((current) => (current.includes(id) ? current.filter((value) => value !== id) : [...current, id]))}
-                            disabled={!selectable || Boolean(busy)}
-                            className="mt-1 h-4 w-4 shrink-0 accent-indigo-600 disabled:opacity-40"
-                          />
-                          <span><span className="font-semibold text-ink">{course.code}</span> <span className="text-ink">{course.name}</span></span>
-                        </label>
+                    <tr key={item.id}>
+                      <th scope="row" className="min-w-[14rem] !font-normal">
+                        <span className="font-semibold text-ink">{item.courseCode}</span> <span className="text-ink">{item.courseName}</span>
+                        <span className="block text-sm text-muted">{why.filter(Boolean).join(' · ')}</span>
+                      </th>
+                      <td className="!align-middle !text-center tabular-nums">{item.creditHours}</td>
+                      <td className="!align-middle !text-center"><SlotSummary item={item} /></td>
+                      <td className="data-end whitespace-nowrap !align-middle">
+                        <span className={actionsGap}>
+                          {isDraft && member && <button type="button" className={rowLink} onClick={() => setSlotsItem(item)}>Slots<span className="sr-only"> of {item.courseCode}</span></button>}
+                          {optional && canEdit && (
+                            <button type="button" className={`${rowLink} !text-maroon`} disabled={Boolean(busy)} onClick={() => run(item.id, () => advisingApi.removeEligibleCourse(student._id, scheduleId, item.id), 'The course could not be removed from the draft.')}>
+                              {busy === item.id ? 'Removing…' : 'Remove'}<span className="sr-only"> {item.courseCode}</span>
+                            </button>
+                          )}
+                          {mandatoryCourse && removalLink(mandatoryCourse)}
+                        </span>
                       </td>
-                      <td className="whitespace-nowrap">
-                        <span className="block font-semibold text-ink">Mandatory</span>
-                        <span className="block text-sm text-muted">{mandatoryKindLabel(course)}</span>
-                      </td>
-                      <td className="data-end tabular-nums text-ink">{course.creditHours} h</td>
-                      <td className="text-sm text-muted">{[mandatoryPriorityDetail(course), course.notSelectableReason].filter(Boolean).join(' · ')}</td>
-                      <td className="data-end whitespace-nowrap">{removalLink(course)}</td>
                     </tr>
                   );
                 })}
-                {isDraft && member && eligible.courses.map((course) => (
-                  <tr key={`e-${course.id}`}>
-                    <td className="min-w-[14rem]"><span className="font-semibold text-ink">{course.code}</span> <span className="text-ink">{course.name}</span></td>
-                    <td className="whitespace-nowrap capitalize text-muted">{course.courseType}</td>
-                    <td className="data-end tabular-nums text-ink">{course.creditHours} h</td>
-                    <td className="text-sm text-muted">
-                      Semester {course.recommendedSemester}{course.prerequisites.length > 0 && ` · needs ${course.prerequisites.map((prerequisite) => prerequisite.code).join(', ')}`}
-                    </td>
-                    <td className="data-end whitespace-nowrap">
-                      <button type="button" className={rowLink} disabled={!canEdit || Boolean(busy)} onClick={() => run(course.id, () => advisingApi.addEligibleCourse(student._id, scheduleId, course.id), 'The course could not be added to the draft.')}>
-                        {busy === course.id ? 'Adding…' : 'Add'}<span className="sr-only"> {course.code}</span>
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-                {isDraft && member && eligible.loading && <tr><td colSpan={5} className="text-muted">Checking which other courses are eligible…</td></tr>}
-                {isDraft && member && eligible.error && <tr><td colSpan={5} className="font-semibold text-maroon">{eligible.error}</td></tr>}
-                {!toAdd.length && !member && (
-                  <tr><td colSpan={5} className="text-muted">The other eligible courses are listed only for users in the advising system.</td></tr>
-                )}
-                {!toAdd.length && isDraft && member && !eligible.loading && !eligible.error && !eligible.courses.length && (
-                  <tr><td colSpan={5} className="text-muted">No other course is eligible this term.</td></tr>
-                )}
               </tbody>
             </table>
-          </TableRegion>
-          {canEdit && toAdd.some((course) => course.selectable) && (
-            <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
-              <p className="text-sm text-muted" aria-live="polite">{chosen.length ? `${chosen.length} mandatory selected · ${hoursLabel(chosenHours)}` : 'Tick the mandatory courses to add.'}</p>
-              <Button icon={Plus} disabled={!chosen.length} loading={busy === 'mandatory'} loadingText="Adding…" onClick={() => run('mandatory', () => advisingApi.addMandatoryCourses(student._id, chosen.map((course) => course.courseId), termId), 'The mandatory courses could not be added.')}>
-                {chosen.length > 1 ? `Add ${chosen.length} mandatory courses` : 'Add mandatory course'}
-              </Button>
-            </div>
-          )}
-        </CourseSheet>
-      )}
+          </TableCard>
+        </RecordWideRow>
 
-      <BachelorProjectPanel studentId={student._id} termId={termId} profile={profile} mandatory={mandatory} canEdit={canEdit} onAdded={changed} />
+        {(toAdd.length > 0 || isDraft) && (
+          <RecordWideRow label="Add courses">
+            {mandatory.mustSelectBeforeOtherCourses.length > 0 && (
+              <p className="text-ink">Add the mandatory {mandatory.mustSelectBeforeOtherCourses.join(', ')} before any other course, or request {mandatory.mustSelectBeforeOtherCourses.length === 1 ? 'its' : 'their'} removal. They are listed by priority: the lowest semester first.</p>
+            )}
+            <TableCard label="Courses that can be added">
+              <table className="record-table min-w-[40rem]">
+                <caption className="sr-only">Courses that can be added: mandatory courses first (lowest semester first), then the other eligible courses</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Add courses</th>
+                    <th scope="col" className="!text-center">Hours</th>
+                    <th scope="col"><span className="sr-only">Actions</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {toAdd.map((course) => {
+                    const id = String(course.courseId);
+                    const selectable = canEdit && course.selectable;
+                    return (
+                      <tr key={`m-${id}`}>
+                        <th scope="row" className="min-w-[14rem] !font-normal">
+                          <label className={`flex items-start gap-3 ${selectable ? 'cursor-pointer' : ''}`}>
+                            <input
+                              type="checkbox"
+                              checked={selected.includes(id) && course.selectable}
+                              onChange={() => setSelected((current) => (current.includes(id) ? current.filter((value) => value !== id) : [...current, id]))}
+                              disabled={!selectable || Boolean(busy)}
+                              className="mt-1 h-4 w-4 shrink-0 accent-indigo-600 disabled:opacity-40"
+                            />
+                            <span>
+                              <span className="font-semibold text-ink">{course.code}</span> <span className="text-ink">{course.name}</span>
+                              <span className="block text-sm text-muted">
+                                {['Mandatory', mandatoryKindLabel(course).toLowerCase(), mandatoryPriorityDetail(course), course.notSelectableReason].filter(Boolean).join(' · ')}
+                              </span>
+                            </span>
+                          </label>
+                        </th>
+                        <td className="!align-middle !text-center tabular-nums">{course.creditHours}</td>
+                        <td className="data-end whitespace-nowrap !align-middle">{removalLink(course)}</td>
+                      </tr>
+                    );
+                  })}
+                  {isDraft && member && eligible.courses.map((course) => (
+                    <tr key={`e-${course.id}`}>
+                      <th scope="row" className="min-w-[14rem] !font-normal">
+                        <span className="font-semibold text-ink">{course.code}</span> <span className="text-ink">{course.name}</span>
+                        <span className="block text-sm text-muted">
+                          <span className="capitalize">{course.courseType}</span> · Semester {course.recommendedSemester}
+                          {course.prerequisites.length > 0 && ` · needs ${course.prerequisites.map((prerequisite) => prerequisite.code).join(', ')}`}
+                        </span>
+                      </th>
+                      <td className="!align-middle !text-center tabular-nums">{course.creditHours}</td>
+                      <td className="data-end whitespace-nowrap !align-middle">
+                        <button type="button" className={rowLink} disabled={!canEdit || Boolean(busy)} onClick={() => run(course.id, () => advisingApi.addEligibleCourse(student._id, scheduleId, course.id), 'The course could not be added to the draft.')}>
+                          {busy === course.id ? 'Adding…' : 'Add'}<span className="sr-only"> {course.code}</span>
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                  {isDraft && member && eligible.loading && <tr><td colSpan={3} className="text-muted">Checking which other courses are eligible…</td></tr>}
+                  {isDraft && member && eligible.error && <tr><td colSpan={3} className="font-semibold text-maroon">{eligible.error}</td></tr>}
+                  {!toAdd.length && !member && (
+                    <tr><td colSpan={3} className="text-muted">The other eligible courses are listed only for users in the advising system.</td></tr>
+                  )}
+                  {!toAdd.length && isDraft && member && !eligible.loading && !eligible.error && !eligible.courses.length && (
+                    <tr><td colSpan={3} className="text-muted">No other course is eligible this term.</td></tr>
+                  )}
+                </tbody>
+              </table>
+            </TableCard>
+            {canEdit && toAdd.some((course) => course.selectable) && (
+              <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
+                <p className="text-sm text-muted" aria-live="polite">{chosen.length ? `${chosen.length} mandatory selected · ${hoursLabel(chosenHours)}` : 'Tick the mandatory courses to add.'}</p>
+                <Button icon={Plus} disabled={!chosen.length} loading={busy === 'mandatory'} loadingText="Adding…" onClick={() => run('mandatory', () => advisingApi.addMandatoryCourses(student._id, chosen.map((course) => course.courseId), termId), 'The mandatory courses could not be added.')}>
+                  {chosen.length > 1 ? `Add ${chosen.length} mandatory courses` : 'Add mandatory course'}
+                </Button>
+              </div>
+            )}
+          </RecordWideRow>
+        )}
+      </RecordSheet>
+
       {removalCourse && (
         <RemovalRequestDialog
           course={removalCourse}

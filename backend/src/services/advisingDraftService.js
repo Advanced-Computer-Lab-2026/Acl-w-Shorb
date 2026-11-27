@@ -11,13 +11,16 @@
  */
 import mongoose from 'mongoose';
 import * as E from '../constants/index.js';
-import { Course, Schedule, ScheduleActivity } from '../models/index.js';
+import {
+  AcademicTerm, Course, Schedule, ScheduleActivity, Student,
+} from '../models/index.js';
 import httpError from '../utils/httpError.js';
 import personSnapshot from '../utils/personSnapshot.js';
 import { assertBeforeDeadline, assertTermNotEnded } from './termService.js';
 import { WorkflowService } from './workflowService.js';
 import { bachelorProjectCourseIds, curriculumFor, loadAdvisingContext } from './advisingProfileService.js';
 import { getEligibleAdvisingCourses } from './advisingCourseEligibilityService.js';
+import { bachelorTermFor } from './bachelorProjectService.js';
 import {
   DEFAULT_BACHELOR_RULES, bachelorCompanionProblems, bachelorEligibility, creditSummary, eligibleAdditionProblems,
   isBachelorProjectItem, liveItems, mandatoryAdditionProblems, unselectedMandatory,
@@ -338,7 +341,8 @@ export async function addMandatoryCourses(user, studentId, { termId, courseIds }
   const ids = validIds(courseIds, 'course');
   const ctx = await loadAdvisingContext(studentId, termId, { user });
   assertDraftChangeAllowed(ctx);
-  const draft = prepareDraft(ctx, user);
+  // Req 60: a project registered for this term goes into a new draft first, so these courses count against it.
+  const { draft, registered } = await prepareDraftWithProject(ctx, user);
 
   const mandatoryById = new Map(ctx.mandatory.map((c) => [c.courseId, c]));
   const inDraft = new Set(liveItems(draft).map((i) => String(i.course)));
@@ -383,6 +387,7 @@ export async function addMandatoryCourses(user, studentId, { termId, courseIds }
     });
   });
   const created = await saveDraft(ctx, draft, user);
+  if (registered) await clearRegistration(ctx.student);
   return { ...draftView(draft, ctx.allowance.allowance, created), added: selected.map(courseLabel) };
 }
 
@@ -404,32 +409,57 @@ async function bachelorProjectCourse(ctx) {
   return offered.find((c) => c.placements?.some((p) => p.major === ctx.student.major)) || offered[0];
 }
 
-/** POST: add the bachelor project to an eligible student's draft for Winter or Spring. */
+/** Req 59, 60: the student's bachelor-project eligibility for the context's term. */
+async function projectEligibility(ctx) {
+  const rules = { ...DEFAULT_BACHELOR_RULES, ...(ctx.program?.bachelorEligibility || {}) };
+  return bachelorEligibility({
+    student: ctx.student, attempts: ctx.attempts, curriculumCourses: await curriculumFor(ctx.student.major), rules,
+    isProbation: ctx.isProbation, bachelorProjectCourseIds: await bachelorProjectCourseIds(),
+  });
+}
+
+/** The project's schedule item: it takes every normal hour of the semester (kept in step by saveDraft). */
+function projectItem(ctx, project, season, user) {
+  return {
+    course: project._id,
+    courseCode: project.code,
+    creditHours: ctx.allowance.allowance,
+    offering: ctx.offeringByCourse.get(String(project._id)),
+    source: E.SCHEDULE_ITEM_SOURCES.BACHELOR_PROJECT,
+    isMandatory: false,
+    isRepeated: ctx.attempts.some((a) => String(a.course) === String(project._id)),
+    state: E.SCHEDULE_ITEM_STATES.ACTIVE,
+    bachelorProjectSeason: season,
+    addedBy: user._id,
+    addedAt: new Date(),
+  };
+}
+
+const seasonName = (season) => `${season[0].toUpperCase()}${season.slice(1)}`;
+
+/**
+ * POST: the bachelor project for Winter or Spring. The draft's own season adds it to this draft now; the other
+ * season registers it for the next term of that season, where it is added as soon as that term's draft opens
+ * (addRegisteredBachelorProject), so every other course there is extra hours.
+ */
 export async function addBachelorProject(user, studentId, { termId, season } = {}) {
   assertCanBuildDrafts(user);
   if (!BACHELOR_SEASONS.includes(season)) throw httpError(400, 'Season must be winter or spring.');
   const ctx = await loadAdvisingContext(studentId, termId, { user });
+  if (season !== ctx.term.season) return registerBachelorProject(ctx, user, season);
   assertDraftChangeAllowed(ctx);
-  if (!BACHELOR_SEASONS.includes(ctx.term.season)) {
-    throw httpError(409, `The bachelor project is taken in Winter or Spring, not in ${ctx.term.name}.`);
-  }
-  if (season !== ctx.term.season) {
-    throw httpError(409, `This draft is for ${ctx.term.name}; to take the project in ${season}, add it to a ${season} term's schedule.`);
-  }
 
-  const rules = { ...DEFAULT_BACHELOR_RULES, ...(ctx.program?.bachelorEligibility || {}) };
   // Req 59, 60: probation students are not eligible (checked here, so the R60 refusal names it).
-  const eligibility = bachelorEligibility({
-    student: ctx.student, attempts: ctx.attempts, curriculumCourses: await curriculumFor(ctx.student.major), rules,
-    isProbation: ctx.isProbation, bachelorProjectCourseIds: await bachelorProjectCourseIds(),
-  });
+  const eligibility = await projectEligibility(ctx);
   if (!eligibility.eligible) {
     throw httpError(409, `${ctx.student.fullName} is not eligible for the bachelor project. ${eligibility.reasons.join('. ')}.`, eligibility.reasons);
   }
+  if (ctx.student.bachelorProjectRegistration) {
+    throw httpError(409, `${ctx.student.fullName} is registered for the bachelor project in another term. Cancel that registration first.`);
+  }
 
   const project = await bachelorProjectCourse(ctx);
-  const projectAttempts = ctx.attempts.filter((a) => String(a.course) === String(project._id));
-  if (projectAttempts.some((a) => a.result === E.ATTEMPT_RESULTS.PASSED)) {
+  if (ctx.attempts.some((a) => String(a.course) === String(project._id) && a.result === E.ATTEMPT_RESULTS.PASSED)) {
     throw httpError(409, `${ctx.student.fullName} has already passed ${project.code}.`);
   }
 
@@ -442,20 +472,89 @@ export async function addBachelorProject(user, studentId, { termId, season } = {
   const limitProblems = bachelorCompanionProblems(await companionCourses(draft), ctx.policy.companionLimits);
   if (limitProblems.length) throw httpError(409, limitProblems.join(' '), limitProblems);
 
-  draft.items.push({
-    course: project._id,
-    courseCode: project.code,
-    // Req 60: the project takes every normal hour of the semester (kept in step by saveDraft).
-    creditHours: ctx.allowance.allowance,
-    offering: ctx.offeringByCourse.get(String(project._id)),
-    source: E.SCHEDULE_ITEM_SOURCES.BACHELOR_PROJECT,
-    isMandatory: false,
-    isRepeated: projectAttempts.length > 0,
-    state: E.SCHEDULE_ITEM_STATES.ACTIVE,
-    bachelorProjectSeason: season,
-    addedBy: user._id,
-    addedAt: new Date(),
-  });
+  draft.items.push(projectItem(ctx, project, season, user));
   const created = await saveDraft(ctx, draft, user);
   return { ...draftView(draft, ctx.allowance.allowance, created), added: [courseLabel(project)], season };
+}
+
+/** Req 60: register the project for the next term of the other season (nothing is added to this term). */
+async function registerBachelorProject(ctx, user, season) {
+  const { student } = ctx;
+  if (student.enrollmentStatus === E.ENROLLMENT_STATUS.INACTIVE) {
+    throw httpError(409, `${student.fullName} is not actively enrolled, so the bachelor project cannot be registered.`);
+  }
+  const eligibility = await projectEligibility(ctx);
+  if (!eligibility.eligible) {
+    throw httpError(409, `${student.fullName} is not eligible for the bachelor project. ${eligibility.reasons.join('. ')}.`, eligibility.reasons);
+  }
+  if (hasBachelorProject(ctx.schedule)) {
+    throw httpError(409, `The bachelor project is already in the ${ctx.term.name} draft.`);
+  }
+  if (student.bachelorProjectRegistration) {
+    throw httpError(409, `${student.fullName} is already registered for the bachelor project. Cancel that registration first.`);
+  }
+  const target = await bachelorTermFor(ctx.term, season);
+  if (!target) throw httpError(409, `No ${seasonName(season)} term after ${ctx.term.name} has been created yet.`);
+  assertTermNotEnded(target);
+  if (await Schedule.exists({ student: student._id, term: target._id, kind: E.SCHEDULE_KINDS.ADVISING })) {
+    throw httpError(409, `${target.name} already has a schedule for ${student.fullName}. Add the project from that term's draft.`);
+  }
+
+  await Student.updateOne({ _id: student._id }, {
+    $set: {
+      bachelorProjectRegistration: {
+        term: target._id, season, registeredBy: personSnapshot(user), registeredAt: new Date(),
+      },
+    },
+  });
+  return { registered: { termId: target._id, termName: target.name, season } };
+}
+
+/** DELETE: cancel a registration for a later term (before that term's draft has picked it up). */
+export async function cancelBachelorRegistration(user, studentId) {
+  assertCanBuildDrafts(user);
+  const ctx = await loadAdvisingContext(studentId, undefined, { user });
+  const registration = ctx.student.bachelorProjectRegistration;
+  if (!registration) throw httpError(404, 'There is no bachelor project registration to cancel.');
+  await Student.updateOne({ _id: ctx.student._id }, { $set: { bachelorProjectRegistration: null } });
+  const term = await AcademicTerm.findById(registration.term).select('name').lean();
+  return { cancelled: { termName: term?.name ?? null, season: registration.season } };
+}
+
+/**
+ * Req 60: when the draft of the term the project was registered for opens, the project goes in first and the
+ * registration is cleared. Skipped (registration kept, shown on the Bachelor project tab) when the student is
+ * no longer eligible or no project course is offered. Returns true when the project was added (not saved).
+ */
+async function addRegisteredBachelorProject(ctx, draft, user) {
+  const registration = ctx.student.bachelorProjectRegistration;
+  if (!registration || String(registration.term) !== String(ctx.term._id) || hasBachelorProject(draft)) return false;
+  if (!(await projectEligibility(ctx)).eligible) return false;
+  let project;
+  try {
+    project = await bachelorProjectCourse(ctx);
+  } catch {
+    return false; // no published project offering in this term yet
+  }
+  draft.items.push(projectItem(ctx, project, registration.season, user));
+  return true;
+}
+
+const clearRegistration = (student) => Student.updateOne({ _id: student._id }, { $set: { bachelorProjectRegistration: null } });
+
+/** A new draft for the term (or the open one): with a registered project added when the draft is new. */
+async function prepareDraftWithProject(ctx, user) {
+  const draft = prepareDraft(ctx, user);
+  const registered = draft.isNew ? await addRegisteredBachelorProject(ctx, draft, user) : false;
+  return { draft, registered };
+}
+
+/** Req 62 + 60: called right after an advising draft is created (advisingScheduleDraftService). */
+export async function applyBachelorRegistration(user, studentId, termId) {
+  const ctx = await loadAdvisingContext(studentId, termId, { user });
+  if (!ctx.schedule || ctx.schedule.state !== E.SCHEDULE_STATES.DRAFT) return false;
+  if (!(await addRegisteredBachelorProject(ctx, ctx.schedule, user))) return false;
+  await saveDraft(ctx, ctx.schedule, user);
+  await clearRegistration(ctx.student);
+  return true;
 }
