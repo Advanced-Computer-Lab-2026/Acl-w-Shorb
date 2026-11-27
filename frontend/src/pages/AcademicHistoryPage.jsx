@@ -10,6 +10,8 @@ import './AcademicHistoryPage.css';
 
 const TABS = [
   { id: 'completed', label: 'Completed' },
+  // Req 54: the student's current courses (in progress this term), for the student and for staff.
+  { id: 'in-progress', label: 'In progress' },
   { id: 'failed', label: 'Failed / to repeat' },
   // Dropped or not attended (e.g. an advising student that term): not failed, not completed, no GPA effect.
   { id: 'unattended', label: 'Unattended' },
@@ -66,7 +68,11 @@ function displayValue(value) {
   return value;
 }
 
+// Req 54: the header shows the student's Advisor, major, GPA, completed hours and current semester.
 const SUMMARY_FIELDS = [
+  ['assignedAdvisor', 'Advisor', (value) => value || 'Not assigned'],
+  ['major', 'Major', (value) => (value === 'UNDECLARED' ? 'Undeclared' : value)],
+  ['currentSemester', 'Current semester', (value) => (value == null ? value : `Semester ${value}`)],
   ['gpa', 'GPA'],
   ['completedHours', 'Completed hours'],
 ];
@@ -74,10 +80,10 @@ const SUMMARY_FIELDS = [
 function StudentSummary({ student = {} }) {
   return (
     <dl className="academic-facts" aria-label="Academic summary">
-      {SUMMARY_FIELDS.map(([key, label]) => (
+      {SUMMARY_FIELDS.map(([key, label, format = (value) => value]) => (
         <div key={key}>
           <dt>{label}</dt>
-          <dd>{displayValue(student[key])}</dd>
+          <dd>{displayValue(format(student[key]))}</dd>
         </div>
       ))}
     </dl>
