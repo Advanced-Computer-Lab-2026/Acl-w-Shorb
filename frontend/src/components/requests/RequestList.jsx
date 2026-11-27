@@ -1,4 +1,3 @@
-import TableLoading from '../ui/TableLoading';
 // The pieces every request list is built from, so the five request types on the Coordinator's Requests page
 // (and the Advisor's own lists) filter, read and page the same way:
 //   StatusFilter  2-5 statuses as one segmented row (the selection rule: few options -> segmented)
@@ -9,7 +8,7 @@ import TableLoading from '../ui/TableLoading';
 import { useId, useState } from 'react';
 export { REQUEST_PAGE_SIZE } from '../../utils/requestStatus';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, ChevronDown, Search, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ChevronDown, Loader2, Search, X } from 'lucide-react';
 import { textLinkClass } from '../ui/oxford';
 import SharedFilterBar from '../ui/FilterBar';
 import { SelectField, TextField } from '../ui/FormFields';
@@ -119,12 +118,12 @@ export function FilterSelect({ label, value, placeholder = 'All', options, onCha
   return <SelectField appearance="filter" label={label} value={value || ''} onChange={onChange} options={options} placeholder={placeholder} />;
 }
 
-// Result count after loading; announced to screen readers.
+// "12 requests" / "Loading requests…"; announced to screen readers.
 export function ResultLine({ loading, count, noun = 'request', plural = `${noun}s`, hidden }) {
   return (
     <p aria-live="polite" className="request-result-line flex min-h-6 items-center text-sm text-muted">
       {!hidden && (loading
-        ? null
+        ? <><Loader2 aria-hidden="true" className="mr-1.5 h-4 w-4 motion-safe:animate-spin text-indigo-600" />Loading {plural}…</>
         : `${count} ${count === 1 ? noun : plural}`)}
     </p>
   );
@@ -184,11 +183,7 @@ export function RequestStatus({ status, label }) {
 // requestHeading: one heading, or several for several request columns (row.request is then an array of
 // { title, detail }, e.g. Hours and Cost). widths (optional): a Tailwind width class per column, in order, for a
 // type whose content needs other proportions; the default is the same on every type.
-export function RequestTable(props) {
-  return <TableLoading loading={Boolean(props.loading && !props.rows.length && !props.error)} initialHeight={440}><RequestTableContents {...props} /></TableLoading>;
-}
-
-function RequestTableContents({ caption, rows, loading, error, onRetry, empty, requestHeading = 'Request', showAdvisor = true, widths, count, noun = 'request', plural = `${noun}s` }) {
+export function RequestTable({ caption, rows, loading, error, onRetry, empty, requestHeading = 'Request', showAdvisor = true, widths, count, noun = 'request', plural = `${noun}s` }) {
   const requestHeadings = Array.isArray(requestHeading) ? requestHeading : [requestHeading];
   const defaultWidths = showAdvisor
     ? ['w-[22%]', 'w-[33%]', 'w-[18%]', 'w-[15%]', 'w-[12%]']
@@ -203,7 +198,9 @@ function RequestTableContents({ caption, rows, loading, error, onRetry, empty, r
       </div>
     );
   }
-
+  if (loading && !rows.length) {
+    return <div role="status" aria-label="Loading requests" className="data-card request-card space-y-px">{[0, 1, 2].map((row) => <div key={row} className="h-16 border-b border-rule bg-gray-50 motion-safe:animate-pulse" />)}</div>;
+  }
   return (
     <div className={`data-card record-table-surface request-card transition-opacity ${loading ? 'opacity-60' : ''}`}>
       {count != null && <p aria-live="polite" className="mb-3 text-sm text-muted">{count} {count === 1 ? noun : plural}</p>}

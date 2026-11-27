@@ -1,4 +1,3 @@
-import TableLoading from '../ui/TableLoading';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { courseApi } from '../../api/courseApi';
@@ -23,8 +22,10 @@ export default function RegisteredCoursesTable() {
   }, [user._id]);
 
   return (
-    <TableLoading loading={result.loading} initialHeight={280} label="Loading registered courses">
-      {result.error ? (
+    <>
+      {result.loading ? (
+        <p className="record-status record-muted" role="status">Loading registered courses…</p>
+      ) : result.error ? (
         <div className="record-status"><p className="record-error" role="alert">{result.error}</p></div>
       ) : result.courses.length ? (
         <section className="mt-4" aria-label="Registered courses">
@@ -55,7 +56,7 @@ export default function RegisteredCoursesTable() {
           <p>Total credit hours: 0</p>
         </section>
       )}
-    </TableLoading>
+    </>
   );
 }
 

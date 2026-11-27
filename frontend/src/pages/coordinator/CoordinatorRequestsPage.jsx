@@ -1,9 +1,9 @@
-import TableLoading from '../../components/ui/TableLoading';
 // One place for every request the Coordinator decides on. Each tab shows the existing list page for that request
 // type (with its own search, filters and detail pages); the tab bar shows how many of each are waiting.
 // No Refresh button: the counts and the open list update on their own (useAutoRefresh) when a request comes in.
 import { lazy, Suspense, useState } from 'react';
 import { Navigate, NavLink, useParams } from 'react-router-dom';
+import { Loader2 } from 'lucide-react';
 import { EmbeddedPageContext } from '../../components/PageShell';
 import { COORDINATOR_REQUEST_TYPES, requestsPath } from '../../constants/coordinatorRequests';
 import useCoordinatorRequestCounts from '../../hooks/useCoordinatorRequestCounts';
@@ -62,7 +62,7 @@ export default function CoordinatorRequestsPage() {
       </div>
 
       <EmbeddedPageContext.Provider value>
-        <Suspense fallback={<TableLoading initialHeight={440} label="Loading requests" />}>
+        <Suspense fallback={<div role="status" className="flex justify-center py-16 text-indigo-600"><Loader2 className="h-6 w-6 animate-spin" /></div>}>
           <List key={type} />
         </Suspense>
       </EmbeddedPageContext.Provider>

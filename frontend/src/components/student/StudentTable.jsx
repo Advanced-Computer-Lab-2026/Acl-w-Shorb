@@ -1,4 +1,3 @@
-import TableLoading from '../ui/TableLoading';
 // Student directory results (Req 7, 8 for Coordinators / Administrators; Req 50-53 for Advisors), in the same
 // table card as the course offerings and the catalogue (DataCard.css). Kept short: each row has only what R6 / R50
 // ask for (name, ID, email, programme, type, Advisor, workflow status, blocking step, last update); advising reasons
@@ -27,11 +26,7 @@ function advisorText(student, currentUserId) {
   return <>{advisor.fullName}{isMe && <span className="text-muted"> (you)</span>}</>;
 }
 
-export default function StudentTable(props) {
-  return <TableLoading loading={Boolean(props.loading && !props.students.length && !props.error)} initialHeight={460}><StudentTableContents {...props} /></TableLoading>;
-}
-
-function StudentTableContents({
+export default function StudentTable({
   students, loading, error, onRetry, hasFilters = false, currentUserId, showStudentType = true,
 }) {
   const { search } = useLocation();
@@ -45,7 +40,13 @@ function StudentTableContents({
       </div>
     );
   }
-
+  if (loading && !students.length) {
+    return (
+      <div role="status" aria-label="Loading students" className="data-card space-y-px">
+        {[0, 1, 2].map((row) => <div key={row} className="h-16 border-b border-rule bg-gray-50 motion-safe:animate-pulse" />)}
+      </div>
+    );
+  }
 
   return (
     <div className={`data-card record-table-surface transition-opacity ${loading ? 'opacity-60' : ''}`}>

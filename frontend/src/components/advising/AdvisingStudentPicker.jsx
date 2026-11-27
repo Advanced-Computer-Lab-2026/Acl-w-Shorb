@@ -1,4 +1,3 @@
-import TableLoading from '../ui/TableLoading';
 // Step one of starting something for an advising student (Request extra hours, New graduation plan), laid out
 // like a list page: the title, the filter box (search, and "My students" / "All advising students"), then the
 // students in a catalogue-style table. It opens on the Advisor's own students, so most of the time the student
@@ -67,7 +66,7 @@ export default function AdvisingStudentPicker({ title, onChoose, extraColumn }) 
       </p>
     );
   } else if (loading && !students.length) {
-    content = null;
+    content = <p role="status" className="text-muted">Loading students…</p>;
   } else if (!students.length) {
     content = (
       <p className="flex flex-wrap items-center gap-x-3 text-muted">
@@ -124,7 +123,7 @@ export default function AdvisingStudentPicker({ title, onChoose, extraColumn }) 
         search={{ label: 'Search', value: text, onChange: setText, maxLength: 200, placeholder: 'Student name, ID or GUC email' }}
         canClear={false}
       />
-      <TableLoading loading={loading && !students.length} initialHeight={400}>{content}</TableLoading>
+      {content}
     </>
   );
 }

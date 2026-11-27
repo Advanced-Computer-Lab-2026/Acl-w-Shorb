@@ -1,4 +1,3 @@
-import TableLoading from '../../components/ui/TableLoading';
 // Req 19: Administrator views the course catalogue. Logic lives in useCourseCatalogue().
 // Laid out like Course offerings: serif title with the actions, the filter bar, then the table card.
 import { useEffect, useRef, useState } from 'react';
@@ -91,7 +90,7 @@ export default function CourseCataloguePage() {
   if (error) {
     content = <p role="alert" className="text-maroon">{error}</p>;
   } else if (loading && courses.length === 0) {
-    content = null;
+    content = <p role="status" className="text-muted">Loading the catalogue…</p>;
   } else if (courses.length === 0) {
     content = hasFilters ? (
       <p className="flex flex-wrap items-center gap-x-3 text-muted">
@@ -138,7 +137,7 @@ export default function CourseCataloguePage() {
       {imported && <p role="status" className="font-semibold text-emerald-800">{imported}</p>}
       {undoError && <p role="alert" className="text-maroon">{undoError}</p>}
 
-      <TableLoading loading={loading && !courses.length} initialHeight={440}>{content}</TableLoading>
+      {content}
 
       {importProblem && (
         <Dialog

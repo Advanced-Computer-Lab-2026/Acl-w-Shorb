@@ -1,4 +1,3 @@
-import TableLoading from '../components/ui/TableLoading';
 // R98-R101, R127: extra-hours payments and deferred charges across all students, for the Administrator and the
 // Coordinator. Same list layout as the other lists: the shared filter bar (filters apply as they change, the search
 // once typing stops), one table in the same card as the course offerings (DataCard.css) where the whole row opens
@@ -120,7 +119,6 @@ export default function FinancialRecordsPage() {
       {error ? (
         <p role="alert" className="flex flex-wrap items-center gap-x-4 border-y border-rule py-4 font-semibold text-maroon">{error}<button type="button" onClick={() => setAttempt((n) => n + 1)} className={textLinkClass}>Try again</button></p>
       ) : !dateError && (
-        <TableLoading loading={loading && !records.length} initialHeight={440} label="Loading financial records">
         <div className={`data-card record-table-surface space-y-3 transition-opacity ${loading ? 'opacity-60' : ''}`}>
           <ResultLine loading={loading} count={total} noun="record" />
           <div className="relative overflow-x-auto" role="region" aria-label="Financial records" tabIndex={0}>
@@ -171,7 +169,6 @@ export default function FinancialRecordsPage() {
           </div>
           <Pager page={page} totalPages={pageCount} disabled={loading} onPage={setPage} />
         </div>
-        </TableLoading>
       )}
     </div>
   );

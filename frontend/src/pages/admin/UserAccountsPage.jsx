@@ -1,4 +1,3 @@
-import TableLoading from '../../components/ui/TableLoading';
 // Req 10: Administrator activates or deactivates any user account (students and staff).
 // Deactivation blocks login only; nothing is deleted. Admins can't change their own account.
 // Laid out like Course offerings: serif title, the filter bar, the status filter, then the table card (10 a page).
@@ -72,7 +71,7 @@ export default function UserAccountsPage() {
       </p>
     );
   } else if (loading && !users.length) {
-    body = null;
+    body = <p role="status" className="text-muted">Loading accounts…</p>;
   } else if (!users.length) {
     body = (
       <p className="flex flex-wrap items-center gap-x-3 text-muted">
@@ -150,7 +149,7 @@ export default function UserAccountsPage() {
         {success && <TransientStatus message={success} onDismiss={setSuccess} />}
       </div>
 
-      <TableLoading loading={loading && !users.length} initialHeight={420}>{body}</TableLoading>
+      {body}
     </div>
   );
 }

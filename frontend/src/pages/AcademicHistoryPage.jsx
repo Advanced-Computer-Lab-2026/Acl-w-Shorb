@@ -1,4 +1,3 @@
-import TableLoading from '../components/ui/TableLoading';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { getMyAcademicHistory, getStudentAcademicHistory } from '../api/academicHistoryApi';
 import errorMessage from '../utils/errorMessage';
@@ -354,8 +353,11 @@ export default function AcademicHistoryPage({ studentId, embedded = false, regis
           </Title>
         </header>
 
-        <TableLoading loading={isPageLoading} initialHeight={540} label="Loading academic history">
-        {error && canLoadHistory ? (
+        {isPageLoading ? (
+          <p className="record-status record-muted" role="status">
+            {registeredCoursesOnly ? 'Loading registered courses…' : 'Loading academic history…'}
+          </p>
+        ) : error && canLoadHistory ? (
           <div className="record-status">
             <p className="record-error" role="alert">{error}</p>
             <button className="record-action mt-2" type="button" onClick={fetchHistory}>Try again</button>
@@ -452,7 +454,6 @@ export default function AcademicHistoryPage({ studentId, embedded = false, regis
             </section>
           </>
         )}
-        </TableLoading>
       </div>
     </>
   );

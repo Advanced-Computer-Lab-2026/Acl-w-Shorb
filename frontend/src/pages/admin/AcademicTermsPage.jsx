@@ -1,4 +1,3 @@
-import TableLoading from '../../components/ui/TableLoading';
 // Req 16: Administrator creates an academic term. Req 17: updates its dates and deadlines.
 // The current term (the one everyone works in) changes by itself when the next term starts.
 // Laid out like the course catalogue: title with "New term", then the table; a term opens its own page.
@@ -20,7 +19,7 @@ export default function AcademicTermsPage() {
 
   let body;
   if (loading) {
-    body = null;
+    body = <p role="status" className="text-muted">Loading academic terms…</p>;
   } else if (error) {
     body = (
       <p role="alert" className="flex flex-wrap items-center gap-x-3 text-maroon">
@@ -48,7 +47,7 @@ export default function AcademicTermsPage() {
       {!loading && !error && terms.length > 0 && !current && (
         <p className="text-maroon">No term is current yet. One becomes current by itself within a few minutes; reload the page.</p>
       )}
-      <TableLoading loading={loading} initialHeight={310}>{body}</TableLoading>
+      {body}
     </div>
   );
 }

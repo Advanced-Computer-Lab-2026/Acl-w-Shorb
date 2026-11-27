@@ -1,17 +1,4 @@
 import { lazy, Suspense } from 'react';
-import TableLoading from './components/ui/TableLoading';
-
-function lazyTablePage(load, title, initialHeight) {
-  const Page = lazy(load);
-  return function TablePage(props) {
-    return (
-      <Suspense fallback={<div className="space-y-6"><h1 className="font-serif text-4xl font-semibold text-ink">{title}</h1><TableLoading initialHeight={initialHeight} /></div>}>
-        <Page {...props} />
-      </Suspense>
-    );
-  };
-}
-
 import { BrowserRouter as Router, Routes, Route, Navigate, Outlet, useLocation, useParams } from 'react-router-dom';
 const LoginPage = lazy(() => import('./pages/LoginPage'));
 const ForgotPasswordPage = lazy(() => import('./pages/ForgotPasswordPage'));
@@ -28,7 +15,7 @@ const SlotChangeRequestPage = lazy(() => import('./pages/SlotChangeRequestPage')
 const StudentSchedulePage = lazy(() => import('./pages/StudentSchedulePage'));
 const StudentScheduleLookup = lazy(() => import('./pages/StudentScheduleLookup'));
 const SwapDestinationsPage = lazy(() => import('./pages/SwapDestinationsPage'));
-const StudentManagementPage = lazyTablePage(() => import('./pages/StudentManagementPage'), 'Student Management', 460);
+const StudentManagementPage = lazy(() => import('./pages/StudentManagementPage'));
 const StudentDetailPage = lazy(() => import('./pages/StudentDetailPage'));
 const StudentOverviewPage = lazy(() => import('./pages/StudentDetailPage').then((module) => ({ default: module.StudentOverviewPage })));
 const StudentProfilePage = lazy(() => import('./pages/StudentDetailPage').then((module) => ({ default: module.StudentProfilePage })));
@@ -36,10 +23,10 @@ const StudentAcademicHistoryPage = lazy(() => import('./pages/StudentDetailPage'
 const ScheduleActivityHistoryPageForStudent = lazy(() => import('./pages/StudentDetailPage').then((module) => ({ default: module.ScheduleActivityHistoryPageForStudent })));
 const StudentRecordSchedulePage = lazy(() => import('./pages/StudentRecordSchedulePage'));
 const StudentBachelorProjectPage = lazy(() => import('./pages/StudentBachelorProjectPage'));
-const TransactionHistoryPage = lazyTablePage(() => import('./pages/TransactionHistoryPage'), 'Transactions', 400);
-const FinancialRecordsPage = lazyTablePage(() => import('./pages/FinancialRecordsPage'), 'Financial records', 440);
+const TransactionHistoryPage = lazy(() => import('./pages/TransactionHistoryPage'));
+const FinancialRecordsPage = lazy(() => import('./pages/FinancialRecordsPage'));
 const FinancialRecordDetailPage = lazy(() => import('./pages/FinancialRecordDetailPage'));
-const AcademicHistoryPage = lazyTablePage(() => import('./pages/AcademicHistoryPage'), 'Academic history', 540);
+const AcademicHistoryPage = lazy(() => import('./pages/AcademicHistoryPage'));
 const SchedulingPreferencesPage = lazy(() => import('./pages/SchedulingPreferencesPage'));
 function LegacyExtraHoursRedirect() {
   const { requestId } = useParams();
@@ -57,26 +44,26 @@ import RedirectHome from './components/RedirectHome';
 const CourseDetails = lazy(() => import('./pages/CourseDetailPage'));
 
 import AppLayout from './components/layout/AppLayout';
-const CourseCataloguePage = lazyTablePage(() => import('./pages/admin/CourseCataloguePage'), 'Course catalogue', 440);
+const CourseCataloguePage = lazy(() => import('./pages/admin/CourseCataloguePage'));
 const AdminDashboardPage = lazy(() => import('./pages/admin/AdminDashboardPage'));
 const CourseDetailsPage = lazy(() => import('./pages/admin/CourseDetailsPage'));
 const CourseFormPage = lazy(() => import('./pages/admin/CourseFormPage'));
-const CourseOfferingsPage = lazyTablePage(() => import('./pages/admin/CourseOfferingsPage'), 'Course offerings', 440);
+const CourseOfferingsPage = lazy(() => import('./pages/admin/CourseOfferingsPage'));
 const CourseOfferingDetailPage = lazy(() => import('./pages/admin/CourseOfferingDetailPage'));
 const CourseOfferingSetupPage = lazy(() => import('./pages/admin/CourseOfferingSetupPage'));
-const AcademicTermsPage = lazyTablePage(() => import('./pages/admin/AcademicTermsPage'), 'Academic terms', 310);
+const AcademicTermsPage = lazy(() => import('./pages/admin/AcademicTermsPage'));
 const AcademicTermDetailPage = lazy(() => import('./pages/admin/AcademicTermDetailPage'));
 const AcademicTermFormPage = lazy(() => import('./pages/admin/AcademicTermFormPage'));
-const UserAccountsPage = lazyTablePage(() => import('./pages/admin/UserAccountsPage'), 'User accounts', 420);
-const AdvisorManagementPage = lazyTablePage(() => import('./pages/AdvisorManagementPage'), 'Advisors', 390);
-const ScheduleTemplatesPage = lazyTablePage(() => import('./pages/coordinator/ScheduleTemplatesPage'), 'Schedule templates', 380);
+const UserAccountsPage = lazy(() => import('./pages/admin/UserAccountsPage'));
+const AdvisorManagementPage = lazy(() => import('./pages/AdvisorManagementPage'));
+const ScheduleTemplatesPage = lazy(() => import('./pages/coordinator/ScheduleTemplatesPage'));
 const TemplateBuilderPage = lazy(() => import('./pages/coordinator/TemplateBuilderPage'));
 const TemplateDetailPage = lazy(() => import('./pages/coordinator/TemplateDetailPage'));
-const WorkflowDashboardPage = lazyTablePage(() => import('./pages/coordinator/WorkflowDashboardPage'), 'Pending work', 460);
+const WorkflowDashboardPage = lazy(() => import('./pages/coordinator/WorkflowDashboardPage'));
 const CoordinatorDashboardPage = lazy(() => import('./pages/coordinator/CoordinatorDashboardPage'));
-const CoordinatorRequestsPage = lazyTablePage(() => import('./pages/coordinator/CoordinatorRequestsPage'), 'Requests', 440);
-const ScheduleActivityHistoryPage = lazyTablePage(() => import('./pages/ScheduleActivityHistoryPage'), 'Schedule activity', 360);
-const GraduationPlansPage = lazyTablePage(() => import('./pages/advisor/GraduationPlansPage'), 'Graduation plans', 400);
+const CoordinatorRequestsPage = lazy(() => import('./pages/coordinator/CoordinatorRequestsPage'));
+const ScheduleActivityHistoryPage = lazy(() => import('./pages/ScheduleActivityHistoryPage'));
+const GraduationPlansPage = lazy(() => import('./pages/advisor/GraduationPlansPage'));
 const GraduationPlanEditorPage = lazy(() => import('./pages/advisor/GraduationPlanEditorPage'));
 const MyExitExamRequestsPage = lazy(() => import('./pages/student/ExitExamRequestsPage'));
 const MandatoryRemovalRequestDetailPage = lazy(() => import('./pages/coordinator/MandatoryRemovalRequestDetailPage'));

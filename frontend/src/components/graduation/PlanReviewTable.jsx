@@ -1,4 +1,3 @@
-import TableLoading from '../ui/TableLoading';
 // Req 110, 112: submitted and accepted graduation plans as a table; a row (or the student's name) opens the plan.
 // Same table pattern as RemovalRequestsTable (Req 65).
 import { Link, useNavigate } from 'react-router-dom';
@@ -13,16 +12,14 @@ const th = 'px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider';
 
 const planReviewPath = (plan) => `/coordinator/graduation-plans/${plan.id}`;
 
-export default function PlanReviewTable(props) {
-  return <TableLoading loading={Boolean(props.list.loading && !props.list.plans.length && !props.list.error && !props.list.dateError)} initialHeight={400}><PlanReviewTableContents {...props} /></TableLoading>;
-}
-
-function PlanReviewTableContents({ list, listSearch, hasFilters }) {
+export default function PlanReviewTable({ list, listSearch, hasFilters }) {
   const navigate = useNavigate();
   const state = { listSearch };
 
   if (list.dateError) return null;
-
+  if (list.loading && !list.plans.length) {
+    return <div role="status" aria-label="Loading plans" className="space-y-3">{[0, 1, 2, 3].map((row) => <div key={row} className="h-16 rounded-xl bg-gray-100 motion-safe:animate-pulse" />)}</div>;
+  }
   if (list.error) {
     return (
       <div role="alert" className="flex flex-col gap-4 rounded-xl border border-red-200 bg-red-50 p-4 text-red-700 sm:flex-row sm:items-center">

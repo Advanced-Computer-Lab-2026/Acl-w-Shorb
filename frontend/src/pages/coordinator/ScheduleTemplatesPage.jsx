@@ -1,4 +1,3 @@
-import TableLoading from '../../components/ui/TableLoading';
 // Req 28: Coordinator creates standard schedule templates for normal students (major, semester, study group).
 // Req 29: opens one to update it. Req 30: opens one to assign students to it.
 // Laid out like the admin lists (Course offerings): serif title with the action, the filter bar, the status
@@ -51,7 +50,7 @@ export default function ScheduleTemplatesPage() {
     />
   );
 
-  if (list.termsLoading) return <div className="space-y-6">{header}<TableLoading initialHeight={380} label="Loading schedule templates" /></div>;
+  if (list.termsLoading) return <div className="space-y-6">{header}<p role="status" className="text-muted">Loading academic terms…</p></div>;
   if (list.termsError) {
     return (
       <div className="space-y-6">
@@ -76,7 +75,7 @@ export default function ScheduleTemplatesPage() {
       </p>
     );
   } else if (!hasResult) {
-    body = null;
+    body = <p role="status" className="text-muted">Loading schedule templates…</p>;
   } else if (!templates.length) {
     body = list.hasFilters && list.allCount ? (
       <p className="flex flex-wrap items-center gap-x-3 text-muted">
@@ -129,7 +128,7 @@ export default function ScheduleTemplatesPage() {
         />
       </div>
 
-      <TableLoading loading={!hasResult && !list.error} initialHeight={380}>{body}</TableLoading>
+      {body}
     </div>
   );
 }

@@ -1,8 +1,8 @@
-import TableLoading from '../ui/TableLoading';
 // Req 75-78: the slots of ONE course in an advising draft. For each component the course needs (lecture,
 // tutorial, lab) it shows the assigned slot and every other slot with remaining seats and clashes, and lets the
 // Advisor / Coordinator assign (76), change (77) or remove (78) it. The server re-checks clashes and seats.
 import { useEffect, useState } from 'react';
+import { Loader2 } from 'lucide-react';
 import Alert from '../ui/Alert';
 import Button from '../ui/OxfordButton';
 import Dialog from '../ui/Dialog';
@@ -65,7 +65,7 @@ export default function ManageSlotsDialog({ scheduleId, item, onClose, onChanged
       footer={<Button variant="secondary" disabled={Boolean(busy)} onClick={onClose}>Done</Button>}
     >
       {state.loading && (
-        <TableLoading initialHeight={260} label="Loading slots" />
+        <p role="status" className="flex items-center gap-2 text-sm text-muted"><Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />Loading slots…</p>
       )}
       {state.error && (
         <div className="space-y-3">

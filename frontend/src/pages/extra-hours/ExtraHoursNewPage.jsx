@@ -1,4 +1,3 @@
-import TableLoading from '../../components/ui/TableLoading';
 // Req 83: an Advisor asks for extra credit hours for an advising student. Eligibility first (a student who cannot get
 // any more hours sees only why), then the courses; ticking courses loads the cost at once, then Request extra hours.
 // Laid out like the request page it turns into (ExtraHoursDetailPage). No back link: the sidebar is the way back.
@@ -128,7 +127,7 @@ function RequestForm({ studentId, onChangeStudent }) {
   };
 
   const change = <button type="button" onClick={onChangeStudent} className={secondaryButtonClass}>Change student</button>;
-  if (report.loading) return <><ReviewHeader backTo={null} title={TITLE} actions={change} /><TableLoading initialHeight={300} label="Loading available courses" /></>;
+  if (report.loading) return <><ReviewHeader backTo={null} title={TITLE} actions={change} /><p role="status" className="py-8 text-muted">Loading the student’s advising schedule…</p></>;
   if (report.error) {
     return (
       <>

@@ -1,4 +1,3 @@
-import TableLoading from '../components/ui/TableLoading';
 // Req 11: Coordinator adds an advisor to the advising system ("Add advisor": pick an advisor account by name or
 // GUC email, see AddAdvisorDialog). Req 12: removes one from the table; their past schedule activity is kept and
 // their advising students become unassigned so they can be given a new advisor (Req 14).
@@ -97,7 +96,7 @@ export default function AdvisorManagementPage() {
       </p>
     );
   } else if (list.loading) {
-    body = null;
+    body = <p role="status" className="text-muted">Loading advisors…</p>;
   } else if (!members.length) {
     body = (
       <div className="data-card space-y-1">
@@ -186,7 +185,7 @@ export default function AdvisorManagementPage() {
         ? <p role="status" className="text-ink">{success.message}</p>
         : <TransientStatus message={success.message} onDismiss={setSuccess} />)}
 
-      <TableLoading loading={list.loading && !list.error} initialHeight={390}>{body}</TableLoading>
+      {body}
 
       {adding && <AddAdvisorDialog candidates={candidates} onAdd={addAdvisor} onClose={() => setAdding(false)} />}
 

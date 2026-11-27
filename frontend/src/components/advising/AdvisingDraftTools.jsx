@@ -1,4 +1,3 @@
-import TableLoading from '../ui/TableLoading';
 // The schedule builder of a student's Schedule tab (editing mode), in four steps with a step bar (Back / Next, any
 // step can be opened; editing starts on Mandatory courses; the step is in the URL):
 //   1 Mandatory courses  failed and unattended courses, lowest semester first; ticked and added together (Req 61, 63),
@@ -162,7 +161,7 @@ export default function AdvisingDraftTools({
   const [openItem, setOpenItem] = useState(null); // the course whose slots are open in step 3
   const [advanceFrom, setAdvanceFrom] = useState(null); // a course just given a slot: open the next one once it is complete
 
-  if (draft.loading && !draft.mandatory) return <TableLoading initialHeight={360} label="Loading student courses" />;
+  if (draft.loading && !draft.mandatory) return <p role="status" className="data-card text-muted sm:p-6">Loading the student&apos;s courses…</p>;
   if (draft.error && !draft.mandatory) {
     return (
       <p role="alert" className="data-card flex flex-wrap items-center gap-x-4 font-semibold text-maroon sm:p-6">
