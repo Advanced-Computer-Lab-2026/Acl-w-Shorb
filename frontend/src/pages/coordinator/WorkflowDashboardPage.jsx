@@ -1,3 +1,4 @@
+import TableLoading from '../../components/ui/TableLoading';
 // Req 122: pending-work dashboard (Coordinator). Every student's system-derived workflow status, blocking step and
 // requests awaiting action, grouped by student type, request type and Advisor. Same look as the student directory.
 import { useEffect, useMemo, useState } from 'react';
@@ -197,10 +198,7 @@ export default function WorkflowDashboardPage() {
           <button type="button" onClick={load} className={textLinkClass}>Try again</button>
         </div>
       ) : !dashboard ? (
-        <div role="status" aria-label="Loading pending work" className="space-y-px border-t-2 border-indigo-600">
-          {[0, 1, 2].map((row) => <div key={row} className="h-16 border-b border-rule bg-white/60 motion-safe:animate-pulse" />)}
-          <span className="sr-only">Loading pending work...</span>
-        </div>
+        <TableLoading initialHeight={460} label="Loading pending work" />
       ) : (
         <>
           {/* Grouped counts: a framed row of three ruled lists of figures (same frame as the dashboard's pending-work grid). */}

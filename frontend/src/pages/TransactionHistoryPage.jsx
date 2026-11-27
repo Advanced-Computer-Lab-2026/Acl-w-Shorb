@@ -1,3 +1,4 @@
+import TableLoading from '../components/ui/TableLoading';
 import { useEffect, useRef, useState } from 'react';
 import RecordPagination from '../components/ui/RecordPagination';
 import { getMyWallet } from '../api/walletApi';
@@ -102,12 +103,11 @@ export default function TransactionHistoryPage() {
               Try again
             </button>
           </div>
-        ) : loading && (
-          <p className="record-status record-muted" role="status">Loading wallet…</p>
-        )}
+        ) : null}
       </div>
 
-      {!error && !loading && (
+      {!error && <TableLoading loading={loading} initialHeight={400} label="Loading wallet transactions">
+      {!loading && (
         <section className="record-view mt-4 border border-[var(--record-rule)]" aria-labelledby="wallet-transactions">
           <h2 id="wallet-transactions" className="record-heading mb-3">History</h2>
           {transactions.length > 0 ? (
@@ -138,6 +138,7 @@ export default function TransactionHistoryPage() {
           )}
         </section>
       )}
+      </TableLoading>}
     </>
   );
 }

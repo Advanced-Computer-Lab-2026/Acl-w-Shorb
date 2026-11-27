@@ -1,3 +1,4 @@
+import TableLoading from '../../components/ui/TableLoading';
 // Reqs 84-87, 97: extra-hours requests for the Coordinator (all), Advisors (their own) and advising students (their own).
 // Every list opens on All. Students see a status-first list of their own requests.
 import { ArrowRight } from 'lucide-react';
@@ -152,14 +153,13 @@ function StudentDocket({ report, pager, paged, empty, listSearch }) {
       <header className="mb-6">
         <h1 className="font-serif text-[30px] font-semibold leading-tight tracking-tight text-indigo-600 sm:text-[40px]">Extra-hours requests</h1>
       </header>
+      <TableLoading loading={!report.error && (report.loading || (approval.loading && report.data?.requests.some((request) => request.decision.status === 'approved')))} initialHeight={390} label="Loading extra-hours requests">
       <div className="extra-hours-docket__sheet bg-white px-5 pb-2 sm:px-8">
         {report.error ? (
           <div role="alert" className="flex flex-wrap items-center gap-x-4 py-3">
             <p className="text-sm font-semibold text-maroon">{report.error}</p>
             <button type="button" onClick={reload} className={textLinkClass}>Try again</button>
           </div>
-        ) : report.loading || (approval.loading && report.data?.requests.some((request) => request.decision.status === 'approved')) ? (
-          <p role="status" className="py-9 text-sm text-muted">Loading extra-hours requests…</p>
         ) : (
           <div className="divide-y divide-rule">
             {!report.data?.requests.length && <p className="py-4 text-sm text-muted">{empty}</p>}
@@ -170,6 +170,7 @@ function StudentDocket({ report, pager, paged, empty, listSearch }) {
         )}
         {paged && <div className="border-t border-rule py-1">{pager}</div>}
       </div>
+      </TableLoading>
     </div>
   );
 }

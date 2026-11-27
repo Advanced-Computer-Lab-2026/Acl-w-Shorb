@@ -1,3 +1,4 @@
+import TableLoading from '../components/ui/TableLoading';
 import { useEffect, useMemo, useState } from 'react';
 import { Download } from 'lucide-react';
 import { scheduleActivityApi } from '../api/scheduleActivityApi';
@@ -184,6 +185,7 @@ export default function ScheduleActivityHistoryPage({ studentId = null, studentN
           <button type="button" className={textLinkClass} onClick={() => { setLoading(true); setError(''); setAttempt((value) => value + 1); }}>Try again</button>
         </div>
       ) : (
+        <TableLoading loading={loading && !activities.length} initialHeight={360} label="Loading schedule history">
         <div aria-busy={loading} className={`data-card record-table-surface space-y-3 transition-opacity ${loading ? 'opacity-60' : ''}`}>
           <div className="flex flex-wrap items-center justify-between gap-x-4">
             <ResultLine loading={loading} count={activities.length} noun="entry" plural="entries" />
@@ -193,6 +195,7 @@ export default function ScheduleActivityHistoryPage({ studentId = null, studentN
             ? <p className="border-y border-rule py-4 text-muted">{filtered ? 'No entries match these filters.' : studentId ? 'No processing or reopening yet for this student.' : 'No processing or reopening yet.'}</p>
             : <ActivityTable activities={activities} showStudent={!studentId} />}
         </div>
+        </TableLoading>
       )}
     </section>
   );

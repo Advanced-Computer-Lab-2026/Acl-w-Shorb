@@ -1,3 +1,4 @@
+import TableLoading from '../ui/TableLoading';
 import { Link, useNavigate } from 'react-router-dom';
 import { AlertCircle, ChevronRight, RefreshCw, RotateCcw, SearchX } from 'lucide-react';
 import Badge from '../ui/Badge';
@@ -10,12 +11,15 @@ import { formatReviewDate } from '../../utils/slotChangeReview';
 const th = 'px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider';
 const initials = (name = '') => name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0].toUpperCase()).join('');
 
-export default function SlotChangeReviewTable({ list, listSearch, hasFilters }) {
+export default function SlotChangeReviewTable(props) {
+  return <TableLoading loading={Boolean(props.list.loading && !props.list.requests.length && !props.list.error && !props.list.dateError)} initialHeight={400}><SlotChangeReviewTableContents {...props} /></TableLoading>;
+}
+
+function SlotChangeReviewTableContents({ list, listSearch, hasFilters }) {
   const navigate = useNavigate();
   const navigationState = { listSearch };
   const path = (request) => `/slot-change-requests/${request.id}`;
   if (list.dateError) return null;
-  if (list.loading && !list.requests.length) return <div role="status" aria-label="Loading requests" className="space-y-3">{[0, 1, 2, 3].map((row) => <div key={row} className="h-16 rounded-xl bg-gray-100 motion-safe:animate-pulse" />)}</div>;
   if (list.error) return (
     <div role="alert" className="flex flex-col gap-4 rounded-xl border border-red-200 bg-red-50 p-4 text-red-700 sm:flex-row sm:items-center">
       <div className="flex flex-1 items-start gap-2"><AlertCircle aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0" /><p className="text-sm">{list.error}</p></div>

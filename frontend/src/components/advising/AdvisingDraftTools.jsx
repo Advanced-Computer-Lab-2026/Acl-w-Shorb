@@ -1,3 +1,4 @@
+import TableLoading from '../ui/TableLoading';
 // The editor of a student's Schedule tab (editing mode): everything an Advisor or Coordinator does with the courses
 // of an advising draft, as one record sheet like the request pages:
 //   Credit hours   Req 73 in one line ("15 of 18 h · 3 h left"; extra hours and going over only when they apply)
@@ -117,7 +118,7 @@ export default function AdvisingDraftTools({
   const [removalCourse, setRemovalCourse] = useState(null);
   const [slotsItem, setSlotsItem] = useState(null);
 
-  if (draft.loading && !draft.mandatory) return <p role="status" className="data-card text-muted sm:p-6">Loading the student&apos;s courses…</p>;
+  if (draft.loading && !draft.mandatory) return <TableLoading initialHeight={360} label="Loading student courses" />;
   if (draft.error && !draft.mandatory) {
     return (
       <p role="alert" className="data-card flex flex-wrap items-center gap-x-4 font-semibold text-maroon sm:p-6">

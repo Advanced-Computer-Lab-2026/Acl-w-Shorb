@@ -1,3 +1,4 @@
+import TableLoading from '../ui/TableLoading';
 // Req 65, 68: removal requests as a table; a row (or the student's name) opens the request.
 import { Link, useNavigate } from 'react-router-dom';
 import { AlertCircle, ChevronRight, RefreshCw, RotateCcw, SearchX } from 'lucide-react';
@@ -10,15 +11,17 @@ import { formatCairoDateTime } from '../../utils/advising';
 
 const th = 'px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider';
 
-export default function RemovalRequestsTable({ list, listSearch, hasFilters }) {
+export default function RemovalRequestsTable(props) {
+  return <TableLoading loading={Boolean(props.list.loading && !props.list.requests.length && !props.list.error && !props.list.dateError)} initialHeight={400}><RemovalRequestsTableContents {...props} /></TableLoading>;
+}
+
+function RemovalRequestsTableContents({ list, listSearch, hasFilters }) {
   const navigate = useNavigate();
   const state = { listSearch };
   const path = (request) => `/coordinator/mandatory-removal-requests/${request.id}`;
 
   if (list.dateError) return null;
-  if (list.loading && !list.requests.length) {
-    return <div role="status" aria-label="Loading requests" className="space-y-3">{[0, 1, 2, 3].map((row) => <div key={row} className="h-16 rounded-xl bg-gray-100 motion-safe:animate-pulse" />)}</div>;
-  }
+
   if (list.error) {
     return (
       <div role="alert" className="flex flex-col gap-4 rounded-xl border border-red-200 bg-red-50 p-4 text-red-700 sm:flex-row sm:items-center">

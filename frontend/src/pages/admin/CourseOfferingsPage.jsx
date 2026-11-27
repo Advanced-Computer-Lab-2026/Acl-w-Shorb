@@ -1,3 +1,4 @@
+import TableLoading from '../../components/ui/TableLoading';
 // Req 23: Administrator views the course offerings of an academic term and opens one.
 // Req 22: "New offering" opens the step-by-step setup page. Req 24: copy offerings from an earlier term.
 // Req 27: publish / unpublish the selected offerings, or every draft (or every published offering) of the term.
@@ -179,7 +180,7 @@ export default function CourseOfferingsPage() {
     </div>
   );
 
-  if (list.termsLoading) return <div className="space-y-6">{header}<p role="status" className="text-muted">Loading academic terms…</p></div>;
+  if (list.termsLoading) return <div className="space-y-6">{header}<TableLoading initialHeight={440} label="Loading course offerings" /></div>;
   if (list.termsError) {
     return (
       <div className="space-y-6">
@@ -204,7 +205,7 @@ export default function CourseOfferingsPage() {
       </p>
     );
   } else if (!hasResult) {
-    body = <p role="status" className="border-t-2 border-indigo-600 py-6 text-muted">Loading course offerings…</p>;
+    body = null;
   } else if (termEmpty) {
     body = readOnly
       ? <p className="text-muted">No courses were offered in {selectedTerm.name}.</p>
@@ -286,7 +287,7 @@ export default function CourseOfferingsPage() {
         </div>
       )}
 
-      {body}
+      <TableLoading loading={!hasResult && !list.error} initialHeight={440}>{body}</TableLoading>
 
       <ConfirmDialog
         open={Boolean(confirmAll)}

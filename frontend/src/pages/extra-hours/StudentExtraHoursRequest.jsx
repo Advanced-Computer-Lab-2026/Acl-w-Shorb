@@ -1,3 +1,4 @@
+import TableLoading from '../../components/ui/TableLoading';
 import { useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Download, FileText, GripVertical } from 'lucide-react';
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
@@ -221,11 +222,12 @@ function SettlementDetails({ request, settlement, history, statusText, financial
     <section aria-labelledby="extra-hours-settlement-details" className="extra-hours-request-drawer__section">
       <h2 id="extra-hours-settlement-details" className={sectionTitle}>Settlement details</h2>
       <DetailFacts fields={fields} />
-      {financial?.loading && <p role="status" className="mt-3 text-xs text-muted">Loading payment records…</p>}
+
       {financial?.error && <div role="alert" className="mt-3 text-sm text-maroon">
         <p>{financial.error}</p>
         <button type="button" className={textLinkClass} onClick={financial.reload}>Try again</button>
       </div>}
+      <TableLoading loading={Boolean(financial?.loading) && !records.length} initialHeight={230} label="Loading payment records">
       <SettlementDocuments records={records} documents={documents} />
       {records.length > 1 && (
         <details className="mt-3">
@@ -236,6 +238,7 @@ function SettlementDetails({ request, settlement, history, statusText, financial
           </div>
         </details>
       )}
+      </TableLoading>
     </section>
   );
 }

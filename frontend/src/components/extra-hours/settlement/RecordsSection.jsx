@@ -1,3 +1,4 @@
+import TableLoading from '../../ui/TableLoading';
 // R97 (all records) and the per-request history: loads payment attempts / deferred charges and shows them in
 // FinancialRecordsTable, with R94 document actions. `load` returns a promise of records.
 import { useEffect, useState } from 'react';
@@ -30,12 +31,8 @@ export default function RecordsSection({
         <h2 id={id} className="text-xl font-semibold text-gray-900">{title}</h2>
         {description && <p className="mt-1 text-sm text-gray-500">{description}</p>}
       </div>
-      {state.loading && !state.records ? (
-        <div role="status" className="space-y-3 rounded-2xl border border-gray-200 bg-white p-6">
-          <p className="text-gray-600">Loading payment history…</p>
-          <div aria-hidden="true" className="h-12 rounded-xl bg-gray-100 motion-safe:animate-pulse" />
-        </div>
-      ) : state.error ? (
+      <TableLoading loading={state.loading && !state.records} initialHeight={280} label="Loading payment history">
+      {state.error ? (
         <section role="alert" className="space-y-4 rounded-xl border border-red-200 bg-red-50 p-6">
           <h3 className="text-lg font-semibold text-gray-900">History unavailable</h3>
           <p className="text-red-800">{state.error}</p>
@@ -43,7 +40,7 @@ export default function RecordsSection({
             Try again
           </Button>
         </section>
-      ) : !state.records.length ? (
+      ) : !state.records?.length ? (
         <p className="rounded-2xl border border-dashed border-gray-300 bg-white px-6 py-8 text-center text-sm text-gray-500">{emptyText}</p>
       ) : (
         <>
@@ -58,6 +55,7 @@ export default function RecordsSection({
           />
         </>
       )}
+      </TableLoading>
     </section>
   );
 }

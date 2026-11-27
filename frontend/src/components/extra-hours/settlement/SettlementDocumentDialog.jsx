@@ -1,3 +1,4 @@
+import TableLoading from '../../ui/TableLoading';
 // R94: a payment receipt or a deferred-payment confirmation, with a PDF download.
 // The two are rendered from the same content model as the PDF, so screen and file always agree.
 import { Download, FileText } from 'lucide-react';
@@ -49,12 +50,7 @@ export default function SettlementDocumentDialog({ state, onClose, onDownload, d
         </>
       )}
     >
-      {state.loading && (
-        <div role="status" className="space-y-3">
-          <p className="text-sm text-gray-600">Loading the document…</p>
-          <div aria-hidden="true" className="h-24 rounded-xl bg-gray-100 motion-safe:animate-pulse" />
-        </div>
-      )}
+      <TableLoading loading={state.loading} initialHeight={400} label="Loading settlement document">
       <Alert>{state.error}</Alert>
       <Alert>{downloadError}</Alert>
       {content && (
@@ -111,6 +107,7 @@ export default function SettlementDocumentDialog({ state, onClose, onDownload, d
           </section>
         </>
       )}
+      </TableLoading>
     </Dialog>
   );
 }

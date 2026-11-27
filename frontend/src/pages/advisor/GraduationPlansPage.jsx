@@ -1,3 +1,4 @@
+import TableLoading from '../../components/ui/TableLoading';
 // Req 106: the plans I created. Drafts are private to me. Opening one goes to the editor (Reqs 103-107).
 // Laid out like the course catalogue: serif title with the actions, the filter bar, then the table card.
 import { useEffect, useState } from 'react';
@@ -78,7 +79,7 @@ export default function GraduationPlansPage() {
       </p>
     );
   } else if (loading && !plans.length) {
-    content = <p role="status" className="text-muted">Loading graduation plans…</p>;
+    content = null;
   } else if (!visible.length) {
     content = (
       // Like the catalogue's "The catalogue is empty. Add the first course".
@@ -156,7 +157,7 @@ export default function GraduationPlansPage() {
         <SelectField appearance="filter" label="Plan status" value={status} onChange={changeStatus} options={STATUS_OPTIONS} placeholder="All plans" />
       </FilterBar>
 
-      {content}
+      <TableLoading loading={loading && !plans.length} initialHeight={400}>{content}</TableLoading>
     </div>
   );
 }

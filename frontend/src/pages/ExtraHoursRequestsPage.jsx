@@ -1,3 +1,4 @@
+import TableLoading from '../components/ui/TableLoading';
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { extraHoursApi } from '../api/extraHoursApi';
@@ -106,19 +107,15 @@ function RequestsContent({ requestId }) {
       backTo={requestId ? '/student/extra-hours' : null}
       backLabel="All approved requests"
     >
-      {state.loading ? (
-        <div role="status" className="space-y-4 rounded-2xl border border-gray-200 bg-white p-6">
-          <p className="text-gray-600">Loading approved extra-hours requests…</p>
-          <div aria-hidden="true" className="h-16 rounded-xl bg-gray-100 motion-safe:animate-pulse" />
-          <div aria-hidden="true" className="h-16 rounded-xl bg-gray-100 motion-safe:animate-pulse" />
-        </div>
-      ) : state.error ? (
+      <TableLoading loading={state.loading} initialHeight={350} label="Loading extra-hours requests">
+      {state.error ? (
         <section role="alert" className="space-y-4 rounded-xl border border-red-200 bg-red-50 p-6">
           <h2 className="text-lg font-semibold text-gray-900">{requestId ? 'Request unavailable' : 'Requests could not be loaded'}</h2>
           <p className="text-red-800">{state.error}</p>
           <Button variant="secondary" onClick={retry}>Try again</Button>
         </section>
       ) : requestId ? <RequestDetail request={state.data} /> : <RequestList requests={state.data} />}
+      </TableLoading>
     </PageShell>
   );
 }
