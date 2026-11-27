@@ -3,7 +3,8 @@
 //   Submit plan -> Req 103 / 104 strict check, then Req 107 submit    Request exit exam -> Req 108
 // New plan:      /advisor/graduation-plans/new/:studentId (opens the student's open plan instead, if any)
 // Existing plan: /advisor/graduation-plans/:planId (read-only once submitted)
-// Laid out like the request pages (components/requests/RequestReview.jsx): header, then one record sheet.
+// Laid out like the admin record pages: serif title with the actions, then one white sheet in parts
+// (Decision, Courses, Credit hours, Exit exam, Exit-exam requests), via the shared request-page components.
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { AlertCircle, Loader2, Trash2 } from 'lucide-react';
@@ -26,6 +27,9 @@ const BACK_LABEL = 'Back to graduation plans';
 // Delete is destructive: the text-link look in maroon.
 const deleteLinkClass = textLinkClass.replace('text-indigo-600', 'text-maroon');
 const noteClass = (tone) => `border-l-2 py-1 pl-4 text-ink ${tone === 'warning' ? 'border-amber-600' : tone === 'success' ? 'border-emerald-700' : 'border-indigo-600'}`;
+
+// A term's name and its hours on the tinted band with the navy rule, the same band as the admin tables.
+const termBand = 'flex flex-wrap items-baseline justify-between gap-2 border-b-2 border-indigo-600 bg-[#f3f4f9] px-3 py-2.5';
 
 export default function GraduationPlanEditorPage() {
   const { planId, studentId } = useParams();
@@ -208,7 +212,7 @@ function Editor({ planId, studentId }) {
         {readOnly && plan && !['accepted', 'draft'].includes(plan.status) && (
           <RecordRow label="Decision">
             <p className="max-w-prose text-ink">
-              This plan is {plan.status}{plan.submittedAt ? ` (submitted ${formatDate(plan.submittedAt)})` : ''} and read-only while it waits for the Coordinator.
+              {plan.submittedAt ? `Submitted ${formatDate(plan.submittedAt)}. ` : ''}Read-only while it waits for the Coordinator.
             </p>
           </RecordRow>
         )}
@@ -227,21 +231,21 @@ function Editor({ planId, studentId }) {
         )}
 
         <RecordRow label="Courses">
-          <h3 className="font-semibold text-ink">{readOnly ? 'Planned courses' : `Remaining courses (${toAssign.length})`}</h3>
+          <h3 className="font-semibold text-ink">{readOnly ? 'Planned courses' : `Courses to place (${toAssign.length})`}</h3>
           {readOnly ? (
             <>
               {!plan && <p className="text-muted">No graduation plan has been saved for this student.</p>}
               {plan?.terms.length > 0 && (
                 <ol className="space-y-6">
                   {plan.terms.map((t) => (
-                    <li key={t._id ?? termKey(t)} className="border-t-2 border-indigo-600">
-                      <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[#75818a] px-1 py-2.5">
+                    <li key={t._id ?? termKey(t)} className="border border-rule">
+                      <div className={termBand}>
                         <h4 className="font-semibold text-indigo-600">{termLabel(t)}</h4>
                         <p className="text-sm tabular-nums text-muted">{t.courses.reduce((n, c) => n + c.creditHours, 0)} of {t.creditHourLimit} credit hours</p>
                       </div>
-                      <ul className="divide-y divide-rule border-b border-rule">
+                      <ul className="divide-y divide-rule">
                         {t.courses.map((c) => (
-                          <li key={String(c.course ?? c.courseCode)} className="flex items-baseline justify-between gap-4 px-1 py-3 text-[15px]">
+                          <li key={String(c.course ?? c.courseCode)} className="flex items-baseline justify-between gap-4 px-3 py-3 text-[15px]">
                             <span className="min-w-0 font-semibold text-ink">{c.courseCode}</span>
                             <span className="shrink-0 tabular-nums text-muted">{c.creditHours} credit hours</span>
                           </li>
@@ -256,9 +260,9 @@ function Editor({ planId, studentId }) {
           ) : toAssign.length === 0 ? (
             <p className="text-muted">No remaining courses to place.</p>
           ) : (
-            <ul className="divide-y divide-rule border-y border-rule">
+            <ul className="divide-y divide-rule border border-rule">
               {toAssign.map((c) => (
-                <li key={c.courseId} className="grid gap-3 py-4 sm:grid-cols-[minmax(0,1fr)_15rem] sm:items-center sm:gap-6">
+                <li key={c.courseId} className="grid gap-3 px-3 py-4 sm:grid-cols-[minmax(0,1fr)_15rem] sm:items-center sm:gap-6">
                   <div className="min-w-0">
                     <p className="text-[15px] text-ink"><span className="font-semibold">{c.code}</span> {c.name}</p>
                     <p className="mt-0.5 text-sm text-muted">
@@ -288,11 +292,11 @@ function Editor({ planId, studentId }) {
 
         {!readOnly && (
           <RecordRow label="Credit hours">
-            <h3 className="font-semibold text-ink">Credit hours per term</h3>
+            <div className="max-w-xl space-y-3 border-t-2 border-indigo-600 bg-[#f3f4f9] px-4 py-3">
             {Object.keys(used).length === 0 ? (
               <p className="text-muted">Nothing is assigned yet.</p>
             ) : (
-              <ul className="max-w-xl divide-y divide-rule border-y border-rule">
+              <ul className="divide-y divide-rule">
                 {terms.filter((t) => used[termKey(t)]).map((t) => {
                   const over = used[termKey(t)] > t.standardCreditHourLimit;
                   return (
@@ -310,6 +314,7 @@ function Editor({ planId, studentId }) {
             <p className={unassigned.length ? 'font-semibold text-amber-800' : 'font-semibold text-emerald-800'}>
               {unassigned.length ? `${unassigned.length} not assigned yet: ${unassigned.map((c) => c.code).join(', ')}` : 'Every remaining course is assigned.'}
             </p>
+            </div>
           </RecordRow>
         )}
 
@@ -330,13 +335,14 @@ function Editor({ planId, studentId }) {
         ) : failed.length === 1 && (
           <RecordRow label="Exit exam">
             {pendingExit ? (
-              <p className="max-w-prose text-ink">
-                An exit exam for {failed[0].code} was requested on {formatDate(pendingExit.requestedAt)} and is waiting for the Coordinator's decision. Until then, the course still has to be placed in a term to submit the plan.
-              </p>
+              <div className="max-w-prose text-ink">
+                <p>Exit exam for {failed[0].code} requested {formatDate(pendingExit.requestedAt)} · waiting for the Coordinator</p>
+                <p>Until it is approved, place {failed[0].code} in a term to submit the plan.</p>
+              </div>
             ) : (
               <>
                 <p className="max-w-prose text-ink">
-                  {failed[0].code} is the only failed course. If it cannot be placed in a term before graduation, ask the Coordinator for an exit exam.
+                  {failed[0].code} is the only failed course. If it cannot be placed in a term before graduation, request an exit exam.
                 </p>
                 <div><button type="button" onClick={() => setDialog('exit')} disabled={Boolean(busy)} className={secondaryButtonClass}>Request exit exam</button></div>
               </>
@@ -346,9 +352,9 @@ function Editor({ planId, studentId }) {
 
         {exitRequests.length > 0 && (
           <RecordRow label="Exit-exam requests">
-            <ul className="max-w-3xl divide-y divide-rule border-y border-rule">
+            <ul className="max-w-3xl divide-y divide-rule border border-rule">
               {exitRequests.map((r) => (
-                <li key={r.id} className="space-y-1 py-3 text-[15px]">
+                <li key={r.id} className="space-y-1 px-3 py-3 text-[15px]">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <span className="font-semibold text-ink">{r.courseCode}</span>
                     <StatusText status={r.status} label={DECISION_LABELS[r.status] ?? r.status} />

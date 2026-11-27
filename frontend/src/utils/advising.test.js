@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  allowanceSteps, creditBudget, dateRangeError, formatCairoDate, formatCairoDateTime, mandatoryReason, pairCandidates,
+  allowanceSteps, creditBudget, dateRangeError, formatCairoDate, formatCairoDateTime, mandatoryAttemptDetail, mandatoryKindLabel,
+  mandatoryPriorityDetail, mandatoryReason, pairCandidates,
   removalListLink, updateListQuery,
 } from './advising.js';
 
@@ -21,6 +22,15 @@ test('mandatoryReason reads both the mandatory-list and the request-snapshot sha
   assert.equal(mandatoryReason({ result: 'unattended', attemptType: 'regular', season: 'winter', academicYear: '2025/2026' }), 'Unattended · regular exam, Winter 2025/2026');
   assert.equal(mandatoryReason({ result: 'failed' }), 'Failed');
   assert.equal(mandatoryReason(null), 'Not recorded');
+});
+
+test('mandatory rows show their kind, semester and latest attempt', () => {
+  const course = { kind: 'unattended', result: 'unattended', semester: 4, latestAttempt: { attemptType: 'regular', season: 'spring', academicYear: '2025/2026' } };
+  assert.equal(mandatoryKindLabel(course), 'Unattended');
+  assert.equal(mandatoryKindLabel({ result: 'failed' }), 'Failed');
+  assert.equal(mandatoryAttemptDetail(course), 'regular exam, Spring 2025/2026');
+  assert.equal(mandatoryPriorityDetail(course), 'Semester 4 · regular exam, Spring 2025/2026');
+  assert.equal(mandatoryPriorityDetail({ ...course, semester: null }), 'regular exam, Spring 2025/2026');
 });
 
 test('allowanceSteps shows the probation reduction and approved extra hours (Req 59)', () => {

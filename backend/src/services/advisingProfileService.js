@@ -62,6 +62,11 @@ export function assertIsAdvising(student) {
 }
 
 /** The student's curriculum (their major + common courses): no electives, no bachelor project. */
+/** Ids of every bachelor project course (Req 59, 60): used to tell whether the student already passed one. */
+export function bachelorProjectCourseIds(session = null) {
+  return Course.find({ isBachelorProject: true }).distinct('_id').session(session);
+}
+
 export function curriculumFor(major, session = null) {
   const majors = major === E.MAJORS.UNDECLARED ? ['ALL'] : ['ALL', major];
   return Course.find({
@@ -162,6 +167,7 @@ export async function getAdvisingProfile(user, studentId, termId) {
   const rules = { ...DEFAULT_BACHELOR_RULES, ...(ctx.program?.bachelorEligibility || {}) };
   const eligibility = bachelorEligibility({
     student, attempts: ctx.attempts, curriculumCourses: curriculum, rules, isProbation: ctx.isProbation, // Req 59, 60
+    bachelorProjectCourseIds: await bachelorProjectCourseIds(),
   });
   const projectItem = liveItems(schedule).find((i) => i.source === E.SCHEDULE_ITEM_SOURCES.BACHELOR_PROJECT);
   const mandatoryHours = ctx.mandatory.reduce((sum, c) => sum + (c.creditHours || 0), 0);
@@ -208,7 +214,9 @@ export async function getAdvisingProfile(user, studentId, termId) {
       count: ctx.mandatory.length,
       totalHours: mandatoryHours,
       courses: ctx.mandatory.map((c) => ({
+        // Priority order (Req 61, 63): by the course's semester, lowest first, failed and unattended mixed.
         courseId: c.courseId, code: c.courseCode, name: c.courseName, creditHours: c.creditHours, result: c.result,
+        kind: c.kind, semester: c.semester, priority: c.priority, latestAttempt: c.latestAttempt,
         offeredThisTerm: ctx.offeredCourseIds.has(c.courseId),
       })),
     },

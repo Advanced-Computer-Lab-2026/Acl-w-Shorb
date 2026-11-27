@@ -17,9 +17,9 @@ export default function ExtraHoursSummary({ request, compact = false, courseHead
         <h2 id="requested-courses" className={headingClass}>{compact ? courseHeading : 'Requested courses and cost'}</h2>
         {compact && <button type="button" className="min-h-11 text-sm font-semibold text-indigo-600 underline decoration-1 underline-offset-4 hover:decoration-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600" aria-expanded={pricingExpanded} aria-controls="course-cost-table" onClick={() => setPricingExpanded(!pricingExpanded)}>{pricingExpanded ? 'Hide pricing details' : 'Show pricing details'}</button>}
       </div>
-      <div className="overflow-x-auto border-b border-rule"><table id="course-cost-table" className="w-full border-t-2 border-indigo-600 text-left text-[15px]">
+      <div className="overflow-x-auto border-b border-rule"><table id="course-cost-table" className="w-full text-left text-[15px]">
         <caption className="sr-only">Itemized extra-hours request in {request.currency || 'EGP'}</caption>
-        <thead className="border-b border-[#75818a] text-sm font-semibold text-indigo-600"><tr>{['Course', ...(showCategory ? ['Pricing'] : []), 'Hours', ...(showPricing ? ['Per hour'] : []), 'Subtotal'].map((label) => <th key={label} scope="col" className={`px-4 py-3 ${['Course', 'Pricing'].includes(label) ? '' : 'text-right'}`}>{label}</th>)}</tr></thead>
+        <thead className="border-b-2 border-indigo-600 bg-[#f3f4f9] text-base font-semibold text-indigo-600"><tr>{['Course', ...(showCategory ? ['Pricing'] : []), 'Hours', ...(showPricing ? ['Per hour'] : []), 'Subtotal'].map((label) => <th key={label} scope="col" className={`px-4 py-3 ${['Course', 'Pricing'].includes(label) ? '' : 'text-right'}`}>{label}</th>)}</tr></thead>
         <tbody className="divide-y divide-rule">{request.courses.map((course) => <tr key={course.course ?? course.id}>
           <th scope="row" className="px-4 py-3 font-medium text-ink"><span className="block whitespace-nowrap">{course.courseCode}</span><span className="block min-w-40 font-normal text-muted">{course.courseName}</span></th>
           {showCategory && <td className="px-4 py-3">{typeof course.isRepeated !== 'boolean' ? 'Not recorded' : course.isRepeated ? 'Repeated course' : 'New course'}</td>}
@@ -27,7 +27,7 @@ export default function ExtraHoursSummary({ request, compact = false, courseHead
           {showPricing && <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">{money(course.pricePerHour, request.currency)}</td>}
           <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">{money(course.subtotal, request.currency)}</td>
         </tr>)}</tbody>
-        {!compact && <tfoot className="border-t border-[#75818a] font-semibold"><tr><th scope="row" colSpan={2} className="px-4 py-3">Total</th><td className="px-4 py-3 text-right tabular-nums">{request.requestedHours}</td><td /><td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">{money(request.totalCost, request.currency)}</td></tr></tfoot>}
+        {!compact && <tfoot className="border-t-2 border-indigo-600 bg-[#f3f4f9] font-semibold"><tr><th scope="row" colSpan={2} className="px-4 py-3">Total</th><td className="px-4 py-3 text-right tabular-nums">{request.requestedHours}</td><td /><td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">{money(request.totalCost, request.currency)}</td></tr></tfoot>}
       </table></div>
     </section>;
   const eligibility = request.eligibility && <section aria-labelledby="eligibility-checks" className="space-y-3">

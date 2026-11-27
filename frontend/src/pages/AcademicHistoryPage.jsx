@@ -12,6 +12,8 @@ const TABS = [
   { id: 'completed', label: 'Completed' },
   { id: 'in-progress', label: 'In progress' },
   { id: 'failed', label: 'Failed / to repeat' },
+  // Dropped or not attended (e.g. an advising student that term): not failed, not completed, no GPA effect.
+  { id: 'unattended', label: 'Unattended' },
   { id: 'not-taken', label: 'Not yet taken' },
 ];
 
@@ -19,6 +21,7 @@ const EMPTY_MESSAGES = {
   completed: 'No course attempts yet.',
   'in-progress': 'No courses in progress.',
   failed: 'No courses to repeat.',
+  unattended: 'No unattended courses.',
   'not-taken': 'No required courses remain unattempted.',
 };
 
@@ -39,6 +42,13 @@ const COURSE_COLUMNS = {
     { key: 'name', label: 'Course name' },
     { key: 'creditHours', label: 'Credits' },
     { key: 'term', label: 'Last attempted' },
+    { key: 'grade', label: 'Grade' },
+  ],
+  unattended: [
+    { key: 'code', label: 'Course code' },
+    { key: 'name', label: 'Course name' },
+    { key: 'creditHours', label: 'Credits' },
+    { key: 'term', label: 'Term' },
     { key: 'grade', label: 'Grade' },
   ],
   'not-taken': [
@@ -268,6 +278,7 @@ export default function AcademicHistoryPage({ studentId, embedded = false, regis
     completed: transcriptFor(history?.completed, shownYear),
     'in-progress': history?.inProgress || [],
     failed: history?.failed || [],
+    unattended: history?.unattended || [],
     'not-taken': history?.notTaken || [],
   };
 

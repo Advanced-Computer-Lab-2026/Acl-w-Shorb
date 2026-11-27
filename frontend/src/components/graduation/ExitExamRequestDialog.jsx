@@ -1,15 +1,38 @@
 // Req 108: the advisor asks for an exit exam for the student's only remaining failed course.
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import Dialog from '../ui/Dialog';
 import ProblemAlert from '../ui/ProblemAlert';
-import { SelectField, TextAreaField } from '../ui/FormFields';
-import { primaryButtonClass, secondaryButtonClass } from '../ui/oxford';
+import { SelectField } from '../ui/FormFields';
+import { controlClass, fieldLabelClass, primaryButtonClass, secondaryButtonClass } from '../ui/oxford';
 import { exitExamApi } from '../../api/exitExamApi';
 import { toProblem } from '../../utils/errorMessage';
 import { JUSTIFICATION_LABELS } from '../../constants/graduationPlans';
 
 const OPTIONS = Object.entries(JUSTIFICATION_LABELS).map(([value, label]) => ({ value, label }));
+
+// The explanation box, in the same square look as the portal-style select above it.
+function ExplanationField({ value, onChange, error, hint }) {
+  const id = useId();
+  const messageId = `${id}-message`;
+  const message = error || hint;
+  return (
+    <div className="space-y-1">
+      <label htmlFor={id} className={fieldLabelClass}>Explanation</label>
+      <textarea
+        id={id}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        rows={4}
+        maxLength={2000}
+        aria-invalid={Boolean(error)}
+        aria-describedby={message ? messageId : undefined}
+        className={`${controlClass(Boolean(error))} resize-y py-2.5`}
+      />
+      {message && <p id={messageId} className={`text-sm ${error ? 'text-maroon' : 'text-muted'}`}>{message}</p>}
+    </div>
+  );
+}
 
 export default function ExitExamRequestDialog({ open, studentId, courseCode, onClose, onSent }) {
   const [justification, setJustification] = useState('');
@@ -44,6 +67,7 @@ export default function ExitExamRequestDialog({ open, studentId, courseCode, onC
       title={`Request an exit exam for ${courseCode}`}
       description="Say why the course cannot be placed in the next Winter, Spring or Summer term."
       size="md"
+      appearance="record"
       busy={busy}
       onClose={onClose}
       onSubmit={submit}
@@ -57,8 +81,8 @@ export default function ExitExamRequestDialog({ open, studentId, courseCode, onC
       )}
     >
       <ProblemAlert problem={problem} />
-      <SelectField label="Reason" value={justification} onChange={setJustification} options={OPTIONS} placeholder="Choose a reason" error={errors.justification} />
-      <TextAreaField label="Explanation" value={explanation} onChange={setExplanation} maxLength={2000} error={errors.explanation} hint="The Coordinator reads this when deciding." />
+      <SelectField appearance="portal" label="Reason" value={justification} onChange={setJustification} options={OPTIONS} placeholder="Choose a reason" error={errors.justification} />
+      <ExplanationField value={explanation} onChange={setExplanation} error={errors.explanation} />
     </Dialog>
   );
 }

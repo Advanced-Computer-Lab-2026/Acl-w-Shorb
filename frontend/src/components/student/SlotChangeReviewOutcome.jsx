@@ -13,9 +13,9 @@ export default function SlotChangeReviewOutcome({ request }) {
   const response = request.response;
   const outcome = OUTCOMES[request.status] || { title: 'Review outcome', description: 'No outcome recorded.', tone: 'bg-gray-100 text-gray-800' };
   return (
-    <section aria-labelledby="review-outcome-title" className="overflow-hidden rounded-xl border border-gray-200 bg-white">
-      <div className={`space-y-2 px-5 py-5 sm:px-6 ${outcome.tone}`}>
-        <h2 id="review-outcome-title" className="text-lg font-semibold">{outcome.title}</h2>
+    <section aria-labelledby="review-outcome-title" className="overflow-hidden border border-rule bg-white">
+      <div className={`space-y-2 border-t-2 border-indigo-600 px-5 py-5 sm:px-6 ${outcome.tone}`}>
+        <h2 id="review-outcome-title" className="font-serif text-xl font-semibold">{outcome.title}</h2>
         <p className="text-sm leading-6">{outcome.description}</p>
       </div>
       <div className="space-y-3 px-5 py-5 text-sm sm:px-6">

@@ -389,9 +389,9 @@ export const advisingStudents = [
       { courseCode: 'MATH 501', semester: 5, attempts: [
         { attemptType: 'regular', result: 'failed', grade: { numeric: 5, letter: 'F' } },
       ] },
-      // Unattended has its own result and U grade display path.
+      // Unattended has its own result and U grade (no numeric grade, never counts in the GPA).
       { courseCode: 'CSEN 602', semester: 6, attempts: [
-        { attemptType: 'regular', result: 'unattended', grade: { numeric: 5, letter: 'U' } },
+        { attemptType: 'regular', result: 'unattended', grade: { letter: 'U' } },
       ] },
       // Summer result on the transcript (Req 55): failed in Spring, passed in that year's Summer.
       { courseCode: 'CSEN 403', semester: 4, attempts: [

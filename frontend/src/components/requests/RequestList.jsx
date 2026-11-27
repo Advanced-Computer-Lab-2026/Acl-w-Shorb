@@ -2,7 +2,8 @@
 // (and the Advisor's own lists) filter, read and page the same way:
 //   StatusFilter  2-5 statuses as one segmented row (the selection rule: few options -> segmented)
 //   FilterBar     search + Advisor, "More filters" for the rest (dates, settlement), chips for hidden filters
-//   RequestTable  Student · Request · Advisor · Submitted · Status; the whole row opens the request
+//   RequestTable  Student · Request · Advisor · Submitted · Status in a white card (the admin list look: count line,
+//                 navy-ruled header band); the whole row opens the request
 //   Pager         Previous / Next with "Page x of y"
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -10,6 +11,8 @@ import { ChevronDown, Loader2, Search, X } from 'lucide-react';
 import { textLinkClass } from '../ui/oxford';
 import SharedFilterBar from '../ui/FilterBar';
 import { SelectField, TextField } from '../ui/FormFields';
+import '../ui/RecordTable.css';
+import '../ui/DataCard.css';
 import './RequestList.css';
 
 export function StatusFilter({ label = 'Status', options, value, onChange }) {
@@ -69,23 +72,21 @@ export function FilterBar({ status, statusBelow = true, search, advisor, fields,
             placeholder={search.placeholder}
           />
         )}
-        // Clear filters is our own button, always laid out and only shown when something is set, so the box keeps
-        // one height. With "More filters" it shares that toggle's line; without it, it ends the filter row itself,
-        // so a box with only a few filters stays one row tall.
-        // stretch: Clear filters goes on that line too (always laid out), so the fields reach the box's right edge.
+        // Like the admin filter bars: "Clear filters" shows on its own line under the fields only when a filter is set,
+        // so an unfiltered box is just its fields. With "More filters" it shares that toggle's line.
         secondaryControls={more && !onlyMore ? <>
           <button type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)} className={textLinkClass}>
             {open ? 'Fewer filters' : `More filters${moreCount > 0 ? ` (${moreCount})` : ''}`}
             <ChevronDown aria-hidden="true" className={`h-4 w-4 transition-transform ${open ? 'rotate-180' : ''}`} />
           </button>
           {clearButton}
-        </> : stretch && clearButton}
+        </> : null}
+        onClear={(!more || onlyMore) && canClear ? onClear : undefined}
       >
         {advisor && <SelectField appearance="filter" label="Advisor" value={advisor.value} onChange={advisor.onChange} options={advisor.options} placeholder="All advisors" />}
         {fields}
         {/* The extra filters start their own row (see RequestList.css). */}
         {open && <div className="list-filters__more">{more}</div>}
-        {(!more || onlyMore) && !stretch && <div className="flex items-end justify-end self-end">{clearButton}</div>}
       </SharedFilterBar>
       {statusBelow && status}
       {dateError && <p role="alert" className="text-sm font-semibold text-maroon">{dateError}</p>}
@@ -116,7 +117,7 @@ export function FilterSelect({ label, value, placeholder = 'All', options, onCha
 // "12 requests" / "Loading requests…"; announced to screen readers.
 export function ResultLine({ loading, count, noun = 'request', plural = `${noun}s`, hidden }) {
   return (
-    <p aria-live="polite" className="flex min-h-6 items-center text-sm text-muted">
+    <p aria-live="polite" className="request-result-line flex min-h-6 items-center text-sm text-muted">
       {!hidden && (loading
         ? <><Loader2 aria-hidden="true" className="mr-1.5 h-4 w-4 motion-safe:animate-spin text-indigo-600" />Loading {plural}…</>
         : `${count} ${count === 1 ? noun : plural}`)}
@@ -153,58 +154,60 @@ export function StatusText({ status, label }) {
   );
 }
 
-const th = 'px-3 py-3 text-left text-sm font-semibold text-indigo-600 first:pl-1 last:pr-1';
-const td = 'px-3 py-4 align-top first:pl-1 last:pr-1';
-
 // rows: [{ id, to, state, student: { name, studentId }, request: { title, detail }, advisor, submitted, status: { value, label }, openLabel }]
-export function RequestTable({ caption, rows, loading, error, onRetry, empty, requestHeading = 'Request', showAdvisor = true }) {
+// count (optional): shows "N requests" (noun / plural) as the card's top line, like the admin lists. Pages that still
+// render <ResultLine> above the table get the same joined look from RequestList.css.
+export function RequestTable({ caption, rows, loading, error, onRetry, empty, requestHeading = 'Request', showAdvisor = true, count, noun = 'request', plural = `${noun}s` }) {
   if (error) {
     return (
-      <div role="alert" className="flex flex-wrap items-center gap-x-4 border-y border-rule py-4">
+      <div role="alert" className="flex flex-wrap items-center gap-x-4 border-y border-rule bg-white px-4 py-4">
         <p className="font-semibold text-maroon">{error}</p>
         {onRetry && <button type="button" onClick={onRetry} className={textLinkClass}>Try again</button>}
       </div>
     );
   }
   if (loading && !rows.length) {
-    return <div role="status" aria-label="Loading requests" className="space-y-px border-t-2 border-indigo-600">{[0, 1, 2].map((row) => <div key={row} className="h-16 border-b border-rule bg-white/60 motion-safe:animate-pulse" />)}</div>;
+    return <div role="status" aria-label="Loading requests" className="data-card request-card space-y-px">{[0, 1, 2].map((row) => <div key={row} className="h-16 border-b border-rule bg-gray-50 motion-safe:animate-pulse" />)}</div>;
   }
   return (
-    <div className={`overflow-x-auto transition-opacity ${loading ? 'opacity-60' : ''}`}>
-      <table aria-busy={loading} className="w-full min-w-[44rem] border-t-2 border-indigo-600 text-[15px]">
-        <caption className="sr-only">{caption}</caption>
-        <thead>
-          <tr className="border-b border-[#75818a]">
-            <th scope="col" className={th}>Student</th>
-            <th scope="col" className={th}>{requestHeading}</th>
-            {showAdvisor && <th scope="col" className={th}>Advisor</th>}
-            <th scope="col" className={th}>Submitted</th>
-            <th scope="col" className={th}>Status</th>
-          </tr>
-        </thead>
-        <tbody>
-          {!rows.length ? (
-            <tr className="border-b border-rule"><td colSpan={showAdvisor ? 5 : 4} className={`${td} text-muted`}>{empty}</td></tr>
-          ) : rows.map((row) => (
-            <tr key={row.id} className="relative border-b border-rule transition-colors hover:bg-white focus-within:bg-white">
-              <td className={`${td} min-w-[11rem]`}>
-                {/* The name link stretches over the whole row, so the row opens the request and keyboard users get one stop per row. */}
-                <Link to={row.to} state={row.state} className="font-semibold text-ink after:absolute after:inset-0 after:content-[''] hover:underline hover:decoration-1 hover:underline-offset-4 focus-visible:outline-none focus-visible:after:outline focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-indigo-600">
-                  {row.student.name}<span className="sr-only">: {row.openLabel || 'open the request'}</span>
-                </Link>
-                <span className="mt-0.5 block text-sm tabular-nums text-muted">{row.student.studentId || 'ID not recorded'}</span>
-              </td>
-              <td className={`${td} min-w-[12rem]`}>
-                <span className="block text-ink">{row.request.title}</span>
-                {row.request.detail && <span className="mt-0.5 block text-sm text-muted">{row.request.detail}</span>}
-              </td>
-              {showAdvisor && <td className={`${td} min-w-[10rem] text-ink`}>{row.advisor || <span className="text-muted">Not recorded</span>}</td>}
-              <td className={`${td} whitespace-nowrap tabular-nums text-ink`}>{row.submitted}</td>
-              <td className={td}><StatusText status={row.status.value} label={row.status.label} /></td>
+    <div className={`data-card record-table-surface request-card transition-opacity ${loading ? 'opacity-60' : ''}`}>
+      {count != null && <p aria-live="polite" className="mb-3 text-sm text-muted">{count} {count === 1 ? noun : plural}</p>}
+      <div className="relative overflow-x-auto" role="region" aria-label={caption} tabIndex={0}>
+        <table aria-busy={loading} className="record-table min-w-[44rem]">
+          <caption className="sr-only">{caption}</caption>
+          <thead>
+            <tr>
+              <th scope="col">Student</th>
+              <th scope="col">{requestHeading}</th>
+              {showAdvisor && <th scope="col">Advisor</th>}
+              <th scope="col">Submitted</th>
+              <th scope="col">Status</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {!rows.length ? (
+              <tr><td colSpan={showAdvisor ? 5 : 4} className="text-muted">{empty}</td></tr>
+            ) : rows.map((row) => (
+              <tr key={row.id} className="data-row-link relative">
+                <td className="min-w-[11rem]">
+                  {/* The name link stretches over the whole row, so the row opens the request and keyboard users get one stop per row. */}
+                  <Link to={row.to} state={row.state} className="font-semibold text-indigo-600 after:absolute after:inset-0 after:content-[''] hover:underline hover:decoration-1 hover:underline-offset-4 focus-visible:outline-none focus-visible:after:outline focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-indigo-600">
+                    {row.student.name}<span className="sr-only">: {row.openLabel || 'open the request'}</span>
+                  </Link>
+                  <span className="mt-0.5 block text-sm tabular-nums text-muted">{row.student.studentId || 'ID not recorded'}</span>
+                </td>
+                <td className="min-w-[12rem]">
+                  <span className="block text-ink">{row.request.title}</span>
+                  {row.request.detail && <span className="mt-0.5 block text-sm text-muted">{row.request.detail}</span>}
+                </td>
+                {showAdvisor && <td className="min-w-[10rem] text-ink">{row.advisor || <span className="text-muted">Not recorded</span>}</td>}
+                <td className="whitespace-nowrap tabular-nums text-ink">{row.submitted}</td>
+                <td><StatusText status={row.status.value} label={row.status.label} /></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
@@ -214,7 +217,7 @@ export function Pager({ page, totalPages, onPage, disabled, pageSize, onPageSize
   const paged = totalPages > 1;
   if (!paged && !onPageSize) return null;
   return (
-    <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+    <div className="request-pager flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
       {onPageSize ? (
         <label className="flex items-center gap-3 text-sm text-muted">
           Rows per page

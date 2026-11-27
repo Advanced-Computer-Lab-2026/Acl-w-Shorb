@@ -187,6 +187,7 @@ const SCHEDULE_ITEM_STATES = Object.freeze({
 // Req 79
 const VALIDATION_ISSUE_CODES = Object.freeze({
   MISSING_MANDATORY_COURSE: 'missing_mandatory_course',
+  EMPTY_SCHEDULE: 'empty_schedule', // Req 79: a draft with no courses is never ready
   MISSING_REQUIRED_SLOT: 'missing_required_slot',
   PREREQUISITE_NOT_MET: 'prerequisite_not_met',
   UNPUBLISHED_OFFERING: 'unpublished_offering',

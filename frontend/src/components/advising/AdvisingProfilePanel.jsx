@@ -9,7 +9,7 @@ import { allowanceSteps, formatCairoDate, formatCairoDateTime, hoursLabel } from
 import { BLOCKING_STEP_LABELS, labelFor } from '../../constants/student';
 import errorMessage from '../../utils/errorMessage';
 
-const SCHEDULE_STATE_LABELS = { draft: 'Draft', ready_for_review: 'Ready for Student Review', processed: 'Processed' };
+const SCHEDULE_STATE_LABELS = { draft: 'Draft', ready_for_review: 'Ready for student review', processed: 'Processed' };
 
 function Requirement({ met, children }) {
   const Icon = met ? Check : X;
@@ -40,8 +40,10 @@ function AllowanceLedger({ allowance, mandatoryCourses }) {
         </div>
       </dl>
       <p className="mt-2 text-sm text-muted">
-        {allowance.canReceiveExtraHours ? 'Extra hours can be requested on top of this.' : 'Probation students cannot receive extra hours.'}
-        {' '}Mandatory courses: {mandatoryCourses.count ? `${mandatoryCourses.count} (${hoursLabel(mandatoryCourses.totalHours)})` : 'none'}.
+        {allowance.canReceiveExtraHours ? 'Additional credit hours can be requested' : 'Probation students cannot receive extra hours'}
+      </p>
+      <p className="text-sm text-muted">
+        Mandatory courses: {mandatoryCourses.count ? `${mandatoryCourses.count} (${hoursLabel(mandatoryCourses.totalHours)})` : 'None'}
       </p>
     </div>
   );
@@ -119,11 +121,15 @@ export default function AdvisingProfilePanel({ studentId, schedulePath, navigati
         <AllowanceLedger allowance={creditAllowance} mandatoryCourses={mandatoryCourses} />
       </RecordRow>
       <RecordRow label="Bachelor project">
-        <p className="font-semibold text-ink">{bachelorProject.eligible ? 'Eligible' : 'Not eligible'}</p>
+        <p className="font-semibold text-ink">
+          {bachelorProject.alreadyPassed
+            ? `Already passed (${bachelorProject.passedProjectCode})`
+            : bachelorProject.eligible ? 'Eligible' : 'Not eligible'}
+        </p>
         <ul className="space-y-1.5 text-ink" aria-label="Bachelor-project requirements">
           {/* Req 59, 60 (TA): probation students are not eligible for the project. */}
           <Requirement met={!bachelorProject.onProbation}>
-            {bachelorProject.onProbation ? 'On probation: probation students are not eligible' : 'Not on probation'}
+            {bachelorProject.onProbation ? 'On probation (probation students are not eligible)' : 'Not on probation'}
           </Requirement>
           <Requirement met={bachelorProject.englishComplete}>
             All English courses, including RPW{bachelorProject.englishMissing.length ? `: missing ${bachelorProject.englishMissing.join(', ')}` : ''}

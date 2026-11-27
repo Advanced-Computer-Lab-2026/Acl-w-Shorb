@@ -127,32 +127,25 @@ export function classifyCourseHistory({
   const latestResults = new Map([...groupedAttempts]
     .map(([id, courseAttempts]) => [id, latestAttemptResult(courseAttempts)]));
 
-  const categories = { completed: [], inProgress: [], failed: [], notTaken: [] };
+  // completed:  the historical transcript, every PASSED or FAILED attempt with its term and grade.
+  //             Unattended attempts are not listed here: the course was not completed (Req 54, 55).
+  // inProgress: the latest attempt is in progress.
+  // failed:     latest concluded attempt FAILED, no later pass, no active repeat, no approved removal.
+  // unattended: latest concluded attempt UNATTENDED, same conditions. Shown with its term and grade U;
+  //             unattended attempts never count in the GPA.
+  const categories = { completed: [], inProgress: [], failed: [], unattended: [], notTaken: [] };
 
   groupedAttempts.forEach((courseAttempts, id) => {
     const ordered = [...courseAttempts].sort(compareAttempts);
     const active = ordered.filter((attempt) => attempt.result === E.ATTEMPT_RESULTS.IN_PROGRESS);
-    const passed = ordered.filter((attempt) => attempt.result === E.ATTEMPT_RESULTS.PASSED);
-    const failed = ordered.filter((attempt) => [
-      E.ATTEMPT_RESULTS.FAILED,
-      E.ATTEMPT_RESULTS.UNATTENDED,
-    ].includes(attempt.result));
+    const concluded = ordered.filter((attempt) => attempt.result !== E.ATTEMPT_RESULTS.IN_PROGRESS);
     const latestActive = active[active.length - 1];
-    const latestFailed = failed[failed.length - 1];
-    const successful = [...passed].sort(compareAttempts);
-    const latestSuccessful = successful[successful.length - 1];
+    const latestConcluded = concluded[concluded.length - 1];
     const latestResult = latestResults.get(id);
     const activeIsLatestOutcome = latestActive && latestResult === E.ATTEMPT_RESULTS.IN_PROGRESS;
-    const successFollowsFailure = latestSuccessful && latestResult === E.ATTEMPT_RESULTS.PASSED;
 
-    // The Completed tab is the historical transcript: preserve every concluded
-    // attempt (including failures) as its own term-and-grade row.
     ordered
-      .filter((attempt) => [
-        E.ATTEMPT_RESULTS.PASSED,
-        E.ATTEMPT_RESULTS.FAILED,
-        E.ATTEMPT_RESULTS.UNATTENDED,
-      ].includes(attempt.result))
+      .filter((attempt) => [E.ATTEMPT_RESULTS.PASSED, E.ATTEMPT_RESULTS.FAILED].includes(attempt.result))
       .forEach((attempt) => {
         categories.completed.push({
           id: attempt._id ? String(attempt._id) : undefined,
@@ -175,21 +168,25 @@ export function classifyCourseHistory({
         academicYear: attempt.academicYear,
         season: attempt.season,
       });
-    } else if (latestFailed && !successFollowsFailure && !approvedRemovals.has(id)) {
-      // An unattended attempt is F-equivalent until a later pass or active repeat.
-      // Approved removals affect the current repeat list, not the historical transcript above.
-      const attempt = latestFailed;
-      categories.failed.push({
-        ...describeAttempt(attempt),
-        term: termLabel(attempt),
-        grade: gradeLabel(attempt),
-        result: attempt.result,
-        attemptType: attempt.attemptType || E.ATTEMPT_TYPES.REGULAR,
-        academicYear: attempt.academicYear,
-        season: attempt.season,
-      });
+      return;
     }
-
+    // Approved removals affect the current repeat list, not the historical transcript above.
+    if (!latestConcluded || approvedRemovals.has(id)) return;
+    const category = {
+      [E.ATTEMPT_RESULTS.FAILED]: categories.failed,
+      [E.ATTEMPT_RESULTS.UNATTENDED]: categories.unattended,
+    }[latestConcluded.result];
+    if (!category) return; // the latest outcome is a pass
+    category.push({
+      id: latestConcluded._id ? String(latestConcluded._id) : undefined,
+      ...describeAttempt(latestConcluded),
+      term: termLabel(latestConcluded),
+      grade: gradeLabel(latestConcluded),
+      result: latestConcluded.result,
+      attemptType: latestConcluded.attemptType || E.ATTEMPT_TYPES.REGULAR,
+      academicYear: latestConcluded.academicYear,
+      season: latestConcluded.season,
+    });
   });
 
   curriculumCourses.forEach((course) => {
@@ -215,6 +212,7 @@ export function classifyCourseHistory({
   categories.completed.sort(compareCourseTerms);
   categories.inProgress.sort(compareCourseTerms);
   categories.failed.sort(compareCourseTerms);
+  categories.unattended.sort(compareCourseTerms);
   categories.notTaken.sort((a, b) => a.code.localeCompare(b.code));
 
   return { categories };
