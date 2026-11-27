@@ -1329,6 +1329,8 @@ export const slotChangeRequests = [
   { studentId: '59-4432', courseCode: 'CSEN 501', componentType: 'tutorial', preferenceNote: 'A Sunday tutorial would suit me better, if one has seats.', hoursAgo: 4 },
   { studentId: '59-6301', courseCode: 'CSEN 702', componentType: 'tutorial', preferenceNote: 'My CSEN 702 tutorial is right after a long lab; any later tutorial would help.', hoursAgo: 2 },
   { studentId: '59-6302', courseCode: 'CSEN 701', componentType: 'tutorial', preferenceNote: 'I commute from 6th of October; an afternoon tutorial would be easier to reach.', hoursAgo: 9 },
+  // Withdrawn by the student (withdrawnHoursAgo): Rawan asked to move her CSEN 703 tutorial, then kept it.
+  { studentId: '59-6301', courseCode: 'CSEN 703', componentType: 'tutorial', preferenceNote: 'Could I move to a morning CSEN 703 tutorial?', hoursAgo: 20, withdrawnHoursAgo: 16 },
 ];
 
 // ---- Mandatory-course removal requests (Req 64-69) for the current term -----

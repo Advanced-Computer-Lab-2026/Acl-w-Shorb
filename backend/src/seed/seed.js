@@ -928,9 +928,12 @@ async function buildDocuments() {
   const slotChangeProblems = [];
   const slotChangeHoursAgo = hoursBefore(term.advisingDeadline);
   const slotChanges = (data.slotChangeRequests || []).map(({
-    studentId, courseCode, componentType, preferenceNote, hoursAgo: h,
+    studentId, courseCode, componentType, preferenceNote, hoursAgo: h, withdrawnHoursAgo,
   }) => {
     const student = studentOf(studentId);
+    // withdrawnHoursAgo (optional): the student withdrew it, as slotChangeRequestService.withdrawalUpdate records.
+    const withdrawn = withdrawnHoursAgo != null;
+    if (withdrawn && withdrawnHoursAgo >= h) slotChangeProblems.push(`${studentId}: a request is withdrawn after it is submitted`);
     const schedule = advisingScheduleOf.get(studentId);
     const item = schedule?.items.find((i) => i.courseCode === courseOf(courseCode).code);
     // Same checks as slotChangeRequestService.createSlotChangeRequest (Req 40).
@@ -938,12 +941,17 @@ async function buildDocuments() {
     const windowProblem = outsideWindow(slotChangeHoursAgo(h), term, term.advisingDeadline, 'the request');
     if (windowProblem) slotChangeProblems.push(`${studentId}: ${windowProblem}`);
     if (!item?.sections?.[componentType]) slotChangeProblems.push(`${studentId}: ${courseCode} has no ${componentType} in the schedule`);
-    student.workflow = workflowFor(
-      E.WORKFLOW_STATUS.CHANGE_REQUEST_PENDING,
-      E.BLOCKING_STEPS.SLOT_CHANGE_DECISION,
-      slotChangeHoursAgo(h),
-      [E.PENDING_REQUEST_TYPES.SLOT_CHANGE],
-    );
+    // Only a pending request makes the student Change Request Pending (Req 6); a withdrawn one leaves the status as is.
+    if (!withdrawn) {
+      student.workflow = workflowFor(
+        E.WORKFLOW_STATUS.CHANGE_REQUEST_PENDING,
+        E.BLOCKING_STEPS.SLOT_CHANGE_DECISION,
+        slotChangeHoursAgo(h),
+        [E.PENDING_REQUEST_TYPES.SLOT_CHANGE],
+      );
+    }
+    const by = { ...personSnapshot(student), role: E.ROLES.STUDENT };
+    const withdrawnAt = withdrawn ? slotChangeHoursAgo(withdrawnHoursAgo) : null;
     return new SlotChangeRequest({
       term: term._id,
       schedule: schedule?._id,
@@ -956,8 +964,16 @@ async function buildDocuments() {
       componentType,
       currentSection: item?.sections?.[componentType],
       preferenceNote,
-      status: E.SLOT_CHANGE_STATUS.PENDING,
+      status: withdrawn ? E.SLOT_CHANGE_STATUS.WITHDRAWN : E.SLOT_CHANGE_STATUS.PENDING,
+      ...(withdrawn ? {
+        withdrawnAt,
+        history: [
+          { to: E.SLOT_CHANGE_STATUS.PENDING, by, at: slotChangeHoursAgo(h) },
+          { from: E.SLOT_CHANGE_STATUS.PENDING, to: E.SLOT_CHANGE_STATUS.WITHDRAWN, by, at: withdrawnAt },
+        ],
+      } : {}),
       createdAt: slotChangeHoursAgo(h),
+      updatedAt: withdrawnAt || slotChangeHoursAgo(h),
     });
   });
   assertNone(slotChangeProblems, 'slot-change requests');
