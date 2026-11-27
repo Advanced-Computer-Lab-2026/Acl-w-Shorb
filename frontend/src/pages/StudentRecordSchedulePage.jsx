@@ -201,7 +201,7 @@ export default function StudentRecordSchedulePage() {
       <button type="button" onClick={retryLoad} className={textLinkClass}>Try again</button>
     </p>
   ) : !schedule ? (
-    <p role="status" className="data-card text-muted sm:p-6">No schedule for the active term yet.{canEdit && !editing ? ' Press Edit schedule to add courses.' : ''}</p>
+    <p role="status" className="data-card text-muted sm:p-6">No schedule for the active term yet.{canEdit && !editing ? ' Press Create schedule to add courses.' : ''}</p>
   ) : (
     <div className="overflow-x-auto bg-white" role="region" aria-label={`${student.fullName}'s timetable`} tabIndex={0}><ScheduleGrid events={schedule.events || []} /></div>
   );
@@ -249,7 +249,7 @@ export default function StudentRecordSchedulePage() {
             {schedule?.groupNumber != null && <span className="text-sm text-muted">Group {schedule.groupNumber}</span>}
           </div>
           <div className="flex flex-wrap gap-3">
-            {canEdit && <Button variant="secondary" icon={Pencil} onClick={() => { setSuccess(''); setEditing(true); }}>Edit schedule</Button>}
+            {canEdit && <Button variant="secondary" icon={Pencil} onClick={() => { setSuccess(''); setEditing(true); }}>{schedule ? 'Edit schedule' : 'Create schedule'}</Button>}
             {canMarkReady && (
               <Button icon={Eye} disabled={checked && !rulesPass} title={checked && !rulesPass ? 'Fix the issues below first' : undefined} onClick={() => { setSuccess(''); setReadyDialog({ ...CLOSED_DIALOG, open: true }); }}>
                 Mark ready for student review

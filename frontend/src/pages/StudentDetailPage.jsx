@@ -3,7 +3,7 @@
 //   Overview          record sheet: advising (advisor, reasons), workflow, account
 //   Profile           record sheet: academic facts + the advising profile (Req 59)
 //   Schedule · Bachelor project (Req 60) · Academic history · Schedule history (what the user's role may see)
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useOutletContext, useParams } from 'react-router-dom';
 import { advisingApi } from '../api/advisingApi';
 import { userApi } from '../api/userApi';
@@ -29,6 +29,51 @@ const capitalised = (value) => { const text = readable(value); return text.charA
 export default function StudentDetailPage() {
   const { studentId } = useParams();
   return <StudentDetails key={studentId} studentId={studentId} />;
+}
+
+function StudentRecordTabs({ tabs, navigationState }) {
+  const navRef = useRef(null);
+  const indicatorRef = useRef(null);
+  const { pathname } = useLocation();
+
+  useLayoutEffect(() => {
+    const nav = navRef.current;
+    const indicator = indicatorRef.current;
+    const activeLink = nav.querySelector('[aria-current="page"]');
+    if (!activeLink) {
+      indicator.style.transform = 'scaleX(0)';
+      return;
+    }
+
+    const positionIndicator = () => {
+      indicator.style.transform = `translateX(${activeLink.offsetLeft}px) scaleX(${activeLink.offsetWidth})`;
+    };
+
+    positionIndicator();
+    const observer = new ResizeObserver(positionIndicator);
+    observer.observe(nav);
+    nav.querySelectorAll('a').forEach((link) => observer.observe(link));
+    return () => observer.disconnect();
+  }, [pathname, tabs]);
+
+  return (
+    <nav ref={navRef} aria-label="Student record" className="relative -mb-2 flex gap-8 overflow-x-auto overflow-y-hidden border-b border-rule">
+      {tabs.map((tab) => (
+        <NavLink
+          key={tab.to}
+          to={tab.to}
+          end={tab.end}
+          state={navigationState}
+          className={({ isActive }) => `shrink-0 whitespace-nowrap border-b-2 border-transparent px-1 pb-3 pt-1 text-base font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-600 ${
+            isActive ? 'text-indigo-700' : 'text-muted hover:border-muted hover:text-ink'
+          }`}
+        >
+          {tab.label}
+        </NavLink>
+      ))}
+      <span ref={indicatorRef} aria-hidden="true" className="pointer-events-none absolute bottom-0 left-0 h-0.5 w-px origin-left bg-indigo-600 [transform:scaleX(0)] transition-transform duration-[180ms] ease-out motion-reduce:transition-none" />
+    </nav>
+  );
 }
 
 function StudentDetails({ studentId }) {
@@ -119,21 +164,7 @@ function StudentDetails({ studentId }) {
         status={status ? { value: status, label: labelFor(WORKFLOW_STATUS_LABELS, status) } : null}
       />
 
-      <nav aria-label="Student record" className="-mb-2 flex gap-8 overflow-x-auto overflow-y-hidden border-b border-rule">
-        {tabs.map((tab) => (
-          <NavLink
-            key={tab.to}
-            to={tab.to}
-            end={tab.end}
-            state={navigationState}
-            className={({ isActive }) => `-mb-px shrink-0 border-b-2 px-1 pb-3 pt-1 text-base font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-600 ${
-              isActive ? 'border-indigo-600 text-indigo-700' : 'border-transparent text-muted hover:border-muted hover:text-ink'
-            }`}
-          >
-            {tab.label}
-          </NavLink>
-        ))}
-      </nav>
+      <StudentRecordTabs tabs={tabs} navigationState={navigationState} />
 
       {success && <p role="status" className="font-semibold text-emerald-800">{success}</p>}
       <Outlet context={{ student, basePath, navigationState, ...access, refreshStudent: refresh, setSuccess }} />
