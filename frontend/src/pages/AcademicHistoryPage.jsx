@@ -10,7 +10,6 @@ import './AcademicHistoryPage.css';
 
 const TABS = [
   { id: 'completed', label: 'Completed' },
-  { id: 'in-progress', label: 'In progress' },
   { id: 'failed', label: 'Failed / to repeat' },
   { id: 'not-taken', label: 'Not yet taken' },
 ];
