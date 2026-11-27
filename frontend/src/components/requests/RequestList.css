@@ -28,14 +28,28 @@
   }
 }
 
-/* "More filters": its fields join the same grid, but the first one starts a new row, so the extra filters sit
-   together under the main ones instead of filling the gap at the end of the first row. */
-.list-filters .list-filters__more {
-  display: contents;
+/* Extra filters keep the main grid's column widths while their row slides open. */
+.list-filters .list-filters__expansion {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  grid-template-rows: 0fr;
+  margin-top: -0.75rem;
 }
 
-.list-filters .list-filters__more > :first-child {
-  grid-column-start: 1;
+.list-filters .list-filters__expansion[data-open='true'] {
+  grid-template-rows: 1fr;
+  margin-top: 0;
+}
+
+.list-filters .list-filters__more {
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
+  min-height: 0;
+  overflow: hidden;
+  gap: 0.75rem;
+  align-items: end;
 }
 
 /* stretch (Financial records, Schedule activity): the fields share the box's whole width. Flex instead of the grid's
@@ -57,9 +71,20 @@
   flex: 2 1 20rem;
 }
 
-.list-filters--stretch .list-filters__more::before {
-  content: '';
-  flex-basis: 100%;
+.list-filters--stretch .list-filters__expansion {
+  flex: 0 0 100%;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.list-filters--stretch .list-filters__more {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .list-filters .list-filters__expansion {
+    transition: grid-template-rows 220ms ease, margin-top 220ms ease;
+  }
 }
 
 /* Request tables are white cards (DataCard.css). Pages that put <ResultLine> above the table and <Pager> under it get

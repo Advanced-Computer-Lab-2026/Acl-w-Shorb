@@ -69,14 +69,16 @@ export default function StudentSchedulePage() {
   )) : events;
 
   return (
-    <div className="student-schedule-view">
-      <div className="record-view">
-        <h1 className="record-title" ref={title} tabIndex={-1}>
+    <div className="student-schedule-view space-y-6">
+      <header>
+        <h1 className="font-serif text-[2rem] font-semibold leading-tight text-ink sm:text-[2.375rem]" ref={title} tabIndex={-1}>
           {error ? 'Couldn’t load your schedule' : schedule?.groupNumber != null
             ? `Group ${schedule.groupNumber}${schedule.tutorialNumber != null ? ` · Tutorial ${schedule.tutorialNumber}` : ''}`
             : 'My schedule'}
         </h1>
+      </header>
 
+      <div className="record-view">
         {loading ? (
           <p className="record-status record-muted" role="status">Loading your schedule…</p>
         ) : error ? (

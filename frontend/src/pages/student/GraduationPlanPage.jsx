@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { ArrowRight, ChevronDown, Loader2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import PageShell from '../../components/PageShell';
@@ -6,23 +6,27 @@ import Alert from '../../components/ui/Alert';
 import Button from '../../components/ui/Button';
 import { exitExamApi } from '../../api/exitExamApi';
 import { graduationPlanApi } from '../../api/graduationPlanApi';
-import { DECISION_LABELS, formatDate, termKey, termLabel } from '../../constants/graduationPlans';
+import { DECISION_LABELS, termKey, termLabel } from '../../constants/graduationPlans';
 import errorMessage from '../../utils/errorMessage';
+import './GraduationPlanPage.css';
 
 const INITIAL_STATE = { loading: true, plan: null, exam: null, error: '', examError: '' };
 
-function PlanTerms({ terms }) {
+function PlanTerm({ term, initiallyOpen }) {
+  const [expanded, setExpanded] = useState(initiallyOpen);
+  const panelId = useId();
+
   return (
-    <section aria-label="Courses by term" className="divide-y divide-rule rounded-sm border border-rule bg-white">
-      {terms.map((term, index) => (
-        <details key={termKey(term)} open={index === 0} className="group">
-          <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-5 py-4 hover:bg-indigo-50 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-600 sm:px-6 [&::-webkit-details-marker]:hidden">
-            <span>
-              <span className="block font-serif text-xl font-semibold text-ink sm:text-2xl">{termLabel(term)}</span>
-              <span className="mt-0.5 block text-sm text-muted">{term.courses.length} {term.courses.length === 1 ? 'course' : 'courses'}</span>
-            </span>
-            <ChevronDown aria-hidden="true" className="h-5 w-5 shrink-0 text-indigo-600 group-open:rotate-180" />
-          </summary>
+    <div>
+      <button type="button" aria-expanded={expanded} aria-controls={panelId} onClick={() => setExpanded((value) => !value)} className="flex w-full cursor-pointer items-center justify-between gap-4 px-5 py-4 text-left hover:bg-indigo-50 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-600 sm:px-6">
+        <span>
+          <span className="block font-serif text-xl font-semibold text-ink sm:text-2xl">{termLabel(term)}</span>
+          <span className="mt-0.5 block text-sm text-muted">{term.courses.length} {term.courses.length === 1 ? 'course' : 'courses'}</span>
+        </span>
+        <ChevronDown aria-hidden="true" className={`h-5 w-5 shrink-0 text-indigo-600 motion-safe:transition-transform ${expanded ? 'rotate-180' : ''}`} />
+      </button>
+      <div id={panelId} className="graduation-term-expansion" data-expanded={expanded} inert={!expanded}>
+        <div className="graduation-term-content">
           {term.courses.length ? (
             <ul className="divide-y divide-rule px-5 pb-3 sm:px-6">
               {term.courses.map((course) => (
@@ -42,44 +46,23 @@ function PlanTerms({ terms }) {
           ) : (
             <p className="px-5 pb-5 text-sm text-muted sm:px-6">No courses in this term.</p>
           )}
-        </details>
-      ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function PlanTerms({ terms }) {
+  return (
+    <section aria-label="Courses by term" className="divide-y divide-rule rounded-sm border border-rule bg-white">
+      {terms.map((term, index) => <PlanTerm key={termKey(term)} term={term} initiallyOpen={index === 0} />)}
     </section>
   );
 }
 
 function AcceptedPlan({ plan }) {
-  const courseCount = plan.terms.reduce((count, term) => count + term.courses.length, 0);
-  const finalTerm = plan.terms.findLast((term) => term.courses.length > 0);
-
   return (
-    <>
-      <section aria-label="Plan acceptance" className="rounded-sm border border-rule border-l-[3px] border-l-indigo-600 bg-white px-5 py-4 sm:px-6">
-        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-          <h2 className="text-sm font-semibold text-[#285b46]">Accepted by the Coordinator</h2>
-          {plan.decision?.decidedAt && <p className="text-sm text-muted">Accepted on <time dateTime={plan.decision.decidedAt}>{formatDate(plan.decision.decidedAt)}</time></p>}
-        </div>
-        {plan.decision?.note && <p className="mt-2 whitespace-pre-wrap break-words text-sm text-ink">{plan.decision.note}</p>}
-      </section>
-
-      <dl className="grid divide-y divide-rule rounded-sm border border-rule bg-white sm:grid-cols-3 sm:divide-x sm:divide-y-0">
-        <div className="px-5 py-4">
-          <dt className="text-sm text-muted">Remaining requirements</dt>
-          <dd className="mt-1 font-serif text-2xl font-semibold text-indigo-600">{courseCount + Number(Boolean(plan.exitExamCourse))}</dd>
-          <dd className="text-sm text-muted">{courseCount} {courseCount === 1 ? 'course' : 'courses'}{plan.exitExamCourse && ' + 1 exit exam'}</dd>
-        </div>
-        <div className="px-5 py-4">
-          <dt className="text-sm text-muted">Scheduled credit hours</dt>
-          <dd className="mt-1 font-serif text-2xl font-semibold text-indigo-600">{plan.totalHours}</dd>
-        </div>
-        <div className="px-5 py-4">
-          <dt className="text-sm text-muted">Final term with courses</dt>
-          <dd className="mt-1 font-serif text-2xl font-semibold text-indigo-600">{finalTerm ? termLabel(finalTerm) : '—'}</dd>
-        </div>
-      </dl>
-
-      {plan.terms.length > 0 && <PlanTerms terms={plan.terms} />}
-    </>
+    plan.terms.length > 0 && <PlanTerms terms={plan.terms} />
   );
 }
 
@@ -150,7 +133,7 @@ export default function MyGraduationPlanPage() {
 
   return (
     <div className="mx-auto max-w-5xl">
-      <PageShell title="Graduation plan" backTo="/student" backLabel="Back to student home">
+      <PageShell title="Graduation plan" backTo={null}>
         {loading && (
           <div className="flex justify-center py-16 text-indigo-600" role="status" aria-label="Loading graduation plan">
             <Loader2 aria-hidden="true" className="h-8 w-8 animate-spin" />

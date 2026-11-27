@@ -105,6 +105,7 @@ function StudentsNeedingAttention({ students }) {
         <Link className="record-action" to="/coordinator/requests">View all requests</Link>
       </header>
       <CaseFiles
+        animated
         files={REQUEST_FILES.map((file) => {
           const records = files.get(file.type);
           return { ...file, records, previewRecords: uniqueStudents(records) };

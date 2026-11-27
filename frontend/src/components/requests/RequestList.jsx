@@ -5,7 +5,7 @@
 //   RequestTable  Student · Request · Advisor · Submitted · Status in a white card (the admin list look: count line,
 //                 navy-ruled header band); the whole row opens the request
 //   Pager         numbered pages (← 1 2 3 … →), REQUEST_PAGE_SIZE requests a page
-import { useState } from 'react';
+import { useId, useState } from 'react';
 export { REQUEST_PAGE_SIZE } from '../../utils/requestStatus';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, ChevronDown, Loader2, Search, X } from 'lucide-react';
@@ -48,6 +48,7 @@ export function StatusFilter({ label = 'Status', options, value, onChange }) {
 // stretch: the fields share the whole width of the box (one row where they fit) instead of fixed-width columns.
 export function FilterBar({ status, statusBelow = true, search, advisor, fields, more, moreCount = 0, chips = [], canClear, onClear, dateError, label = 'Filters', stretch = false }) {
   const [toggled, setOpen] = useState(moreCount > 0);
+  const moreId = useId();
   // With nothing else in the box, the extra filters are the filters: show them, no "More filters" toggle.
   const onlyMore = Boolean(more) && !search && !advisor && !fields;
   const open = onlyMore || toggled;
@@ -76,9 +77,9 @@ export function FilterBar({ status, statusBelow = true, search, advisor, fields,
         // Like the admin filter bars: "Clear filters" shows on its own line under the fields only when a filter is set,
         // so an unfiltered box is just its fields. With "More filters" it shares that toggle's line.
         secondaryControls={more && !onlyMore ? <>
-          <button type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)} className={textLinkClass}>
+          <button type="button" aria-expanded={open} aria-controls={moreId} onClick={() => setOpen((value) => !value)} className={textLinkClass}>
             {open ? 'Fewer filters' : `More filters${moreCount > 0 ? ` (${moreCount})` : ''}`}
-            <ChevronDown aria-hidden="true" className={`h-4 w-4 transition-transform ${open ? 'rotate-180' : ''}`} />
+            <ChevronDown aria-hidden="true" className={`h-4 w-4 motion-safe:transition-transform ${open ? 'rotate-180' : ''}`} />
           </button>
           {clearButton}
         </> : null}
@@ -87,7 +88,9 @@ export function FilterBar({ status, statusBelow = true, search, advisor, fields,
         {advisor && <SelectField appearance="filter" label="Advisor" value={advisor.value} onChange={advisor.onChange} options={advisor.options} placeholder="All advisors" />}
         {fields}
         {/* The extra filters start their own row (see RequestList.css). */}
-        {open && <div className="list-filters__more">{more}</div>}
+        {more && <div id={moreId} className="list-filters__expansion" data-open={open} inert={!open}>
+          <div className="list-filters__more">{more}</div>
+        </div>}
       </SharedFilterBar>
       {statusBelow && status}
       {dateError && <p role="alert" className="text-sm font-semibold text-maroon">{dateError}</p>}

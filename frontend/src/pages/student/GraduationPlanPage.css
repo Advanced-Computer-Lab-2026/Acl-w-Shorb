@@ -1,0 +1,17 @@
+.graduation-term-expansion {
+  display: grid;
+  grid-template-rows: 0fr;
+}
+
+.graduation-term-expansion[data-expanded='true'] {
+  grid-template-rows: 1fr;
+}
+
+.graduation-term-content {
+  min-height: 0;
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .graduation-term-expansion { transition: grid-template-rows 220ms ease; }
+}
