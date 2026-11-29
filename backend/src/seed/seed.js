@@ -36,6 +36,8 @@ import {
 import { cohortName, placementName, templateLabel } from '../services/scheduleGroupService.js';
 import { mandatoryCandidates, removalReasonProblems } from '../services/advisingRules.js';
 import { nextTerms, validatePlan } from '../services/graduationPlanService.js';
+import { collectScheduleValidationIssues } from '../services/scheduleValidationService.js';
+import { effectiveDeadline } from '../utils/devDeadlines.js';
 
 const DRY_RUN = process.argv.includes('--dry-run');
 const PASSWORD = process.env.SEED_PASSWORD || 'Password123!';
@@ -720,6 +722,9 @@ async function buildDocuments() {
   /* ---------------------------------------------------------------- */
   const swapProblems = [];
   const swapHoursAgo = hoursBefore(term.swapDeadline);
+  // Open requests expire when swaps close: the deadline, or the term end with DEV_DEADLINES_OPEN=swap (as
+  // swapRequestService stores it), so a database seeded with swaps kept open still has open requests.
+  const swapClosesAt = effectiveDeadline(term, E.TERM_DEADLINES.SWAP);
   const swaps = [...(data.swapRequests || [])].sort((a, b) => b.hoursAgo - a.hoursAgo).map((spec) => {
     const requester = studentOf(spec.requester);
     const fail = (message) => swapProblems.push(`swap by ${spec.requester}: ${message}`);
@@ -750,11 +755,11 @@ async function buildDocuments() {
       desiredGroups: desired.filter(Boolean).map((g) => g._id),
       desiredTutorials: spec.desiredTutorials,
       courseSignature: signature,
-      status: spec.status === E.SWAP_STATUS.OPEN && now > term.swapDeadline ? E.SWAP_STATUS.EXPIRED : spec.status,
-      expiresAt: term.swapDeadline,
+      status: spec.status === E.SWAP_STATUS.OPEN && now > swapClosesAt ? E.SWAP_STATUS.EXPIRED : spec.status,
+      expiresAt: swapClosesAt,
       createdAt: swapHoursAgo(spec.hoursAgo),
     });
-    if (request.status === E.SWAP_STATUS.EXPIRED) request.expiredAt = term.swapDeadline;
+    if (request.status === E.SWAP_STATUS.EXPIRED) request.expiredAt = swapClosesAt;
     if (spec.status === E.SWAP_STATUS.WITHDRAWN) request.withdrawnAt = swapHoursAgo(spec.withdrawnHoursAgo);
     if (spec.status === E.SWAP_STATUS.COMPLETED) {
       // Req 37: the completer's tutorial must be one of the desired tutorials; then both students
@@ -810,8 +815,9 @@ async function buildDocuments() {
     reopened: { created: 60, ready: 50, processed: 45, reopened: 20 },
   };
   const advisingScheduleOf = new Map(); // studentId -> Schedule
+  const incompleteSchedules = new Set(); // drafts allowed to fail validation (data.js `incomplete`)
   (data.advisingSchedules || []).forEach(({
-    studentId, state, studyGroup, sectionsFrom = {}, courses: codes, reopenReason,
+    studentId, state, studyGroup, sectionsFrom = {}, courses: codes, reopenReason, slotsPending = [], incomplete = false,
   }) => {
     const student = studentOf(studentId);
     const advisor = advisors.find((a) => String(a._id) === String(student.assignedAdvisor));
@@ -821,6 +827,9 @@ async function buildDocuments() {
     const times = ADVISING_TIMES[state];
     if (!times) return fail(`schedule state must be one of ${Object.keys(ADVISING_TIMES).join(', ')}`);
     if (state === 'reopened' && !reopenReason) return fail('a reopened schedule needs a reason (Req 82)');
+    // Req 80: only a complete draft can be made Ready for Student Review (checked once validation runs, below).
+    if ((incomplete || slotsPending.length) && state !== 'draft') return fail('only a draft can be incomplete (Req 80)');
+    if (slotsPending.length && !incomplete) return fail('a course without its slots makes the draft incomplete: set incomplete');
     // The group's lecture and the tutorial's Tut N / Lab N of that course (only the components it has).
     const picksFor = (course) => {
       const g = sectionsFrom[course.code] || studyGroup;
@@ -836,7 +845,8 @@ async function buildDocuments() {
     const mandatory = mandatoryCodes(student);
     const items = codes.map((code) => {
       const course = courseOf(code);
-      const picks = picksFor(course);
+      // slotsPending: added to the draft, slots not chosen yet (Req 75-78).
+      const picks = slotsPending.includes(code) ? {} : picksFor(course);
       if (!isPublished(course.code) || !picks) {
         fail(`${code} has no published offering in the chosen study group (Req 27)`);
         return null;
@@ -859,8 +869,12 @@ async function buildDocuments() {
         addedAt: hoursAgo(times.created),
       };
     }).filter(Boolean);
-    // Req 63, 79: mandatory courses offered this term must be in the schedule.
-    mandatory.filter((code) => isPublished(courseOf(code).code) && !items.some((i) => i.courseCode.toUpperCase() === code))
+    // Req 63, 79: mandatory courses offered this term must be in the schedule, unless their removal was approved (Req 69).
+    const removed = (data.mandatoryRemovalRequests || [])
+      .filter((r) => r.studentId === studentId && r.decision?.status === E.DECISION_STATUS.APPROVED)
+      .map((r) => courseOf(r.courseCode).code.toUpperCase());
+    mandatory.filter((code) => !removed.includes(code))
+      .filter((code) => isPublished(courseOf(code).code) && !items.some((i) => i.courseCode.toUpperCase() === code))
       .forEach((code) => fail(`mandatory course ${code} is offered this term but missing`));
     const allowance = creditAllowance(student);
     const hours = items.reduce((sum, i) => sum + i.creditHours, 0);
@@ -880,6 +894,7 @@ async function buildDocuments() {
       state: reopened ? E.SCHEDULE_STATES.DRAFT : state,
       revision: reopened ? 2 : 1,
       credit: { standardAllowance: allowance, approvedExtraHours: 0 },
+      // Filled in with scheduleValidationService's own rules once seats are counted (below).
       validation: { checkedAt: at('ready') || at('created'), isComplete: true, issues: [] },
       createdBy: advisorSnapshot,
       ...(times.ready ? { readyForReviewAt: at('ready'), readyForReviewBy: advisorSnapshot } : {}),
@@ -888,6 +903,7 @@ async function buildDocuments() {
     });
     schedules.push(schedule);
     advisingScheduleOf.set(studentId, schedule);
+    if (incomplete) incompleteSchedules.add(schedule);
     const activity = (action, step, actor = advisorSnapshot, revision = 1, extra = {}) => new ScheduleActivity({
       student: student._id,
       studentId,
@@ -925,12 +941,16 @@ async function buildDocuments() {
   const slotChangeProblems = [];
   const slotChangeHoursAgo = hoursBefore(term.advisingDeadline);
   const slotChanges = (data.slotChangeRequests || []).map(({
-    studentId, courseCode, componentType, preferenceNote, hoursAgo: h, withdrawnHoursAgo,
+    studentId, courseCode, componentType, preferenceNote, hoursAgo: h, withdrawnHoursAgo, decision,
   }) => {
     const student = studentOf(studentId);
     // withdrawnHoursAgo (optional): the student withdrew it, as slotChangeRequestService.withdrawalUpdate records.
     const withdrawn = withdrawnHoursAgo != null;
     if (withdrawn && withdrawnHoursAgo >= h) slotChangeProblems.push(`${studentId}: a request is withdrawn after it is submitted`);
+    if (decision && (withdrawn || ![E.SLOT_CHANGE_STATUS.APPROVED, E.SLOT_CHANGE_STATUS.REJECTED].includes(decision.status)
+      || !(decision.hoursAgo < h) || !decision.note)) {
+      slotChangeProblems.push(`${studentId}: a decision is approved or rejected, with a note, after the request`);
+    }
     const schedule = advisingScheduleOf.get(studentId);
     const item = schedule?.items.find((i) => i.courseCode === courseOf(courseCode).code);
     // Same checks as slotChangeRequestService.createSlotChangeRequest (Req 40).
@@ -938,8 +958,8 @@ async function buildDocuments() {
     const windowProblem = outsideWindow(slotChangeHoursAgo(h), term, term.advisingDeadline, 'the request');
     if (windowProblem) slotChangeProblems.push(`${studentId}: ${windowProblem}`);
     if (!item?.sections?.[componentType]) slotChangeProblems.push(`${studentId}: ${courseCode} has no ${componentType} in the schedule`);
-    // Only a pending request makes the student Change Request Pending (Req 6); a withdrawn one leaves the status as is.
-    if (!withdrawn) {
+    // Only a pending request makes the student Change Request Pending (Req 6); a withdrawn or decided one leaves the status as is.
+    if (!withdrawn && !decision) {
       student.workflow = workflowFor(
         E.WORKFLOW_STATUS.CHANGE_REQUEST_PENDING,
         E.BLOCKING_STEPS.SLOT_CHANGE_DECISION,
@@ -949,7 +969,67 @@ async function buildDocuments() {
     }
     const by = { ...personSnapshot(student), role: E.ROLES.STUDENT };
     const withdrawnAt = withdrawn ? slotChangeHoursAgo(withdrawnHoursAgo) : null;
-    return new SlotChangeRequest({
+    const currentSection = item?.sections?.[componentType];
+
+    // Req 48, as slotChangeDecisionService records it: decided by the student's Advisor. Approval moves the
+    // item to the replacement slot of the same course and type (seats and clashes are checked with the
+    // other schedules below) and logs a slot_change_applied activity; the student is notified either way.
+    let decided = {};
+    if (decision && item && currentSection) {
+      const reviewer = personSnapshot(advisors.find((a) => String(a._id) === String(student.assignedAdvisor)));
+      const reviewedAt = slotChangeHoursAgo(decision.hoursAgo);
+      const approved = decision.status === E.SLOT_CHANGE_STATUS.APPROVED;
+      const from = sectionById.get(String(currentSection));
+      const to = approved ? sectionOf(item.courseCode, componentType, decision.toNumber, { major: from.major, semester: from.semester }) : null;
+      if (approved && (!to || String(to._id) === String(currentSection))) {
+        slotChangeProblems.push(`${studentId}: ${courseCode} needs another ${componentType} numbered ${decision.toNumber}`);
+      }
+      decided = {
+        status: decision.status,
+        approvedSection: to?._id ?? null,
+        reviewedBy: reviewer,
+        reviewedAt,
+        responseNote: decision.note,
+        history: [
+          { to: E.SLOT_CHANGE_STATUS.PENDING, by, at: slotChangeHoursAgo(h) },
+          { from: E.SLOT_CHANGE_STATUS.PENDING, to: decision.status, by: reviewer, at: reviewedAt, note: decision.note },
+        ],
+        updatedAt: reviewedAt,
+      };
+      if (to) {
+        item.sections[componentType] = to._id;
+        activities.push(new ScheduleActivity({
+          student: student._id,
+          studentId,
+          studentName: student.fullName,
+          schedule: schedule._id,
+          term: term._id,
+          scheduleRevision: schedule.revision,
+          action: E.SCHEDULE_ACTIVITY_ACTIONS.SLOT_CHANGE_APPLIED,
+          actor: reviewer,
+          details: {
+            courseCode: item.courseCode,
+            componentType,
+            fromSection: from._id,
+            from: sectionLabel(from, item.courseCode),
+            toSection: to._id,
+            to: sectionLabel(to, item.courseCode),
+          },
+          at: reviewedAt,
+        }));
+      }
+      notifications.push(new Notification({
+        recipient: student._id,
+        type: E.NOTIFICATION_TYPES.SLOT_CHANGE_DECIDED,
+        title: `Slot change ${approved ? 'approved' : 'rejected'}: ${item.courseCode}`,
+        message: `${approved
+          ? `Your ${componentType} change for ${item.courseCode} was approved. Your new slot is ${sectionLabel(to || from, item.courseCode)}.`
+          : `Your ${componentType} change request for ${item.courseCode} was rejected.`} Note: ${decision.note}`,
+        entity: { kind: 'SlotChangeRequest' },
+        createdAt: reviewedAt,
+      }));
+    }
+    const request = new SlotChangeRequest({
       term: term._id,
       schedule: schedule?._id,
       scheduleItem: item?._id,
@@ -959,7 +1039,7 @@ async function buildDocuments() {
       course: item?.course,
       courseCode: item?.courseCode,
       componentType,
-      currentSection: item?.sections?.[componentType],
+      currentSection, // the slot when the student asked (an approval has already moved the item)
       preferenceNote,
       status: withdrawn ? E.SLOT_CHANGE_STATUS.WITHDRAWN : E.SLOT_CHANGE_STATUS.PENDING,
       ...(withdrawn ? {
@@ -971,7 +1051,15 @@ async function buildDocuments() {
       } : {}),
       createdAt: slotChangeHoursAgo(h),
       updatedAt: withdrawnAt || slotChangeHoursAgo(h),
+      ...decided,
     });
+    if (decision) {
+      activities.filter((a) => a.action === E.SCHEDULE_ACTIVITY_ACTIONS.SLOT_CHANGE_APPLIED && !a.details.slotChangeRequest
+        && String(a.schedule) === String(schedule._id)).forEach((a) => { a.details = { ...a.details, slotChangeRequest: request._id }; });
+      const notice = notifications.at(-1);
+      notice.entity = { kind: 'SlotChangeRequest', id: request._id };
+    }
+    return request;
   });
   assertNone(slotChangeProblems, 'slot-change requests');
 
@@ -1112,8 +1200,14 @@ async function buildDocuments() {
     if (resultingTotalHours <= standardAllowance) fail('the schedule stays within the allowance, so these are not extra hours');
     if (resultingTotalHours > maxTotalHours) fail(`${resultingTotalHours} hours is over the ${maxTotalHours}-hour limit (Req 83)`);
     const requestedAt = hoursAgo(spec.requestedHoursAgo);
-    const approvedAt = spec.pending ? null : hoursAgo(spec.approvedHoursAgo);
-    if (!spec.pending && (approvedAt <= requestedAt || !spec.note)) fail('the approval needs a note and must come after the request (Req 87)');
+    // status (optional): rejected by the Coordinator or withdrawn by the Advisor, never settled (Req 86, 87).
+    const closed = [E.DECISION_STATUS.REJECTED, E.DECISION_STATUS.WITHDRAWN].includes(spec.status);
+    if (spec.status && !closed) fail('status must be rejected or withdrawn (approved and pending have their own fields)');
+    if (closed && (spec.pending || spec.gatewayAttempt || !spec.note || !(spec.decidedHoursAgo < spec.requestedHoursAgo))) {
+      fail('a rejected or withdrawn request needs a note, comes after the request and has no payment');
+    }
+    const approvedAt = spec.pending || closed ? null : hoursAgo(spec.approvedHoursAgo);
+    if (!spec.pending && !closed && (approvedAt <= requestedAt || !spec.note)) fail('the approval needs a note and must come after the request (Req 87)');
     if (spec.pending && (spec.approvedHoursAgo !== undefined || spec.note || spec.gatewayAttempt)) fail('a pending request has no approval, note or payment yet');
     const isRepeated = history.some((a) => a.courseCode === course.code);
     const pricePerHour = setting(isRepeated ? 'pricing.repeatedCoursePerHour' : 'pricing.newCoursePerHour');
@@ -1144,7 +1238,7 @@ async function buildDocuments() {
           { rule: 'plus_3_rule', passed: true, message: `${resultingTotalHours} of at most ${maxTotalHours} hours` },
         ],
       },
-      ...(spec.pending ? {
+      ...(spec.pending || closed ? {
         // Waiting for the Coordinator (Req 86-87): nothing is settled or active yet.
         decision: { status: E.DECISION_STATUS.PENDING },
         settlement: { status: E.SETTLEMENT_STATUS.NOT_APPLICABLE },
@@ -1160,8 +1254,30 @@ async function buildDocuments() {
       }),
       createdAt: requestedAt,
     });
-    if (spec.pending) {
-      // Submitting a request does not change the workflow (extraHoursService); the student stays on their draft.
+    if (closed) {
+      // As extraHoursService.decideRequest / withdrawRequest record it; the settlement stays not applicable.
+      const decidedAt = hoursAgo(spec.decidedHoursAgo);
+      const rejected = spec.status === E.DECISION_STATUS.REJECTED;
+      const by = rejected ? coordinatorSnap : advisorSnap;
+      request.decision = rejected
+        ? { status: spec.status, note: spec.note, decidedAt, decidedBy: coordinatorSnap }
+        : { status: spec.status };
+      request.history.push({ from: E.DECISION_STATUS.PENDING, to: spec.status, by, at: decidedAt, note: spec.note });
+      if (rejected) {
+        notifications.push(new Notification({
+          recipient: student._id,
+          type: E.NOTIFICATION_TYPES.EXTRA_HOURS_DECIDED,
+          title: 'Extra-hours request rejected',
+          message: `Your extra-hours request was rejected. ${spec.note}`,
+          entity: { kind: 'ExtraHoursRequest', id: request._id },
+          link: '/extra-hours',
+          createdAt: decidedAt,
+          readAt: decidedAt,
+        }));
+      }
+    }
+    if (spec.pending || closed) {
+      // Submitting (or closing) a request does not change the workflow (extraHoursService); the student stays on their draft.
       extraHoursRequests.push(request);
       return;
     }
@@ -1224,6 +1340,47 @@ async function buildDocuments() {
   });
   current.sections.filter((s) => s.assignedCount > s.capacity)
     .forEach((s) => scheduleProblems.push(`${courses.find((c) => String(c._id) === String(s.course)).code} ${s.label} has ${s.assignedCount} students for ${s.capacity} seats`));
+  // Full slots (Req 22, 25): capacity lowered to the seats taken, the lowest value Req 25 allows.
+  (data.fullSections || []).forEach(({ courseCode, type, groupNumber, major, semester }) => {
+    const section = sectionOf(courseOf(courseCode).code, type, groupNumber, { major, semester });
+    if (!section?.assignedCount) scheduleProblems.push(`full section ${courseCode} ${type} ${groupNumber} (${major} ${semester}) must exist and have students`);
+    else section.capacity = section.assignedCount;
+  });
+
+  // Req 70, 79: each advising schedule stores what scheduleValidationService reports for it now. Only drafts
+  // marked `incomplete` in data.js may have issues; anything Ready for Review or Processed passed Req 80 / 81.
+  const approvedRemovalsOf = (student) => (data.mandatoryRemovalRequests || [])
+    .filter((r) => r.studentId === student.studentId && r.decision?.status === E.DECISION_STATUS.APPROVED)
+    .map((r) => String(courseOf(r.courseCode)._id));
+  const offeringById = new Map(current.offerings.map((o) => [String(o._id), o]));
+  schedules.filter((s) => s.kind === E.SCHEDULE_KINDS.ADVISING).forEach((schedule) => {
+    const student = studentOf(schedule.studentId);
+    const history = attemptsByStudent.get(String(student._id)) || [];
+    const mandatory = mandatoryCandidates(history, approvedRemovalsOf(student));
+    const populated = {
+      term: schedule.term,
+      credit: schedule.credit,
+      items: schedule.items.map((i) => ({
+        ...i.toObject(),
+        course: { ...courses.find((c) => String(c._id) === String(i.course)).toObject(),
+          prerequisites: courses.find((c) => String(c._id) === String(i.course)).prerequisites
+            .map((p) => courses.find((c) => String(c._id) === String(p))) },
+        offering: offeringById.get(String(i.offering)),
+        sections: Object.fromEntries(COMPONENTS.map((t) => [t, i.sections[t] ? sectionById.get(String(i.sections[t])) : null])),
+      })),
+    };
+    const issues = collectScheduleValidationIssues({
+      schedule: populated,
+      attempts: history,
+      mandatory,
+      publishedMandatoryCourseIds: mandatory.filter((m) => isPublished(courseOf(m.courseCode).code)).map((m) => m.courseId),
+    });
+    if (issues.length && !incompleteSchedules.has(schedule)) {
+      scheduleProblems.push(`${schedule.studentId}: ${issues.map((i) => i.message).join(' ')}`);
+    }
+    if (!issues.length && incompleteSchedules.has(schedule)) scheduleProblems.push(`${schedule.studentId}: marked incomplete but has no issues`);
+    schedule.validation = { checkedAt: schedule.validation.checkedAt, isComplete: !issues.length, issues };
+  });
   // A standard schedule is always a copy of its tutorial's timetable (Req 30, 37).
   standardScheduleOf.forEach((schedule) => {
     const group = groupById.get(String(schedule.standardGroup));
@@ -1333,9 +1490,13 @@ async function buildDocuments() {
     const at = hoursAgo(spec.hoursAgo);
     const exitStatus = spec.status || E.DECISION_STATUS.PENDING;
     const approved = exitStatus === E.DECISION_STATUS.APPROVED;
-    if (![E.DECISION_STATUS.PENDING, E.DECISION_STATUS.APPROVED].includes(exitStatus)) fail('unsupported exit-exam status');
-    const decidedAt = approved ? hoursAgo(spec.decidedHoursAgo) : null;
-    if (approved && decidedAt <= at) fail('approval must follow the request');
+    // Req 109: decided = approved or rejected, with the Coordinator's note.
+    const decided = exitStatus !== E.DECISION_STATUS.PENDING;
+    if (![E.DECISION_STATUS.PENDING, E.DECISION_STATUS.APPROVED, E.DECISION_STATUS.REJECTED].includes(exitStatus)) fail('unsupported exit-exam status');
+    const decidedAt = decided ? hoursAgo(spec.decidedHoursAgo) : null;
+    if (decided && decidedAt <= at) fail('the decision must follow the request');
+    const note = spec.note || (approved ? 'Exit exam approved for the graduation plan.' : null);
+    if (decided && !note) fail('a decision needs a note (Req 109)');
     const decidedBy = personSnapshot(coordinator);
     exitExamRequests.push(new ExitExamRequest({
       student: student._id,
@@ -1345,10 +1506,10 @@ async function buildDocuments() {
       justification: spec.justification,
       explanation,
       requestedBy: by,
-      decision: { status: exitStatus, ...(approved ? { decidedAt, decidedBy, note: 'Exit exam approved for the graduation plan.' } : {}) },
+      decision: { status: exitStatus, ...(decided ? { decidedAt, decidedBy, note } : {}) },
       history: [
         { to: E.DECISION_STATUS.PENDING, by, at, note: 'Exit exam requested' },
-        ...(approved ? [{ from: E.DECISION_STATUS.PENDING, to: exitStatus, by: decidedBy, at: decidedAt, note: 'Exit exam approved for the graduation plan.' }] : []),
+        ...(decided ? [{ from: E.DECISION_STATUS.PENDING, to: exitStatus, by: decidedBy, at: decidedAt, note }] : []),
       ],
       createdAt: at,
     }));
@@ -1370,7 +1531,12 @@ async function buildDocuments() {
     const advisor = advisorOf(student);
     const fail = (message) => planProblems.push(`${spec.studentId}: ${message}`);
     if (student.studentType !== E.STUDENT_TYPES.ADVISING || !advisor) { fail('needs an advising student with an assigned Advisor (Req 103)'); return; }
-    if (![E.GRADUATION_PLAN_STATUS.SUBMITTED, E.GRADUATION_PLAN_STATUS.ACCEPTED].includes(spec.status)) fail('unknown plan status');
+    if (![E.GRADUATION_PLAN_STATUS.DRAFT, E.GRADUATION_PLAN_STATUS.SUBMITTED, E.GRADUATION_PLAN_STATUS.ACCEPTED].includes(spec.status)) fail('unknown plan status');
+    // A draft was either never submitted, or submitted and rejected (Req 113: back to a draft, decision kept).
+    const isDraft = spec.status === E.GRADUATION_PLAN_STATUS.DRAFT;
+    const rejected = isDraft && spec.rejectedHoursAgo != null;
+    if (isDraft && (spec.submittedHoursAgo != null) !== rejected) fail('a draft is submitted only if it was then rejected');
+    if (rejected && !spec.rejectionNote) fail('a rejection needs a note (Req 113)');
     const ctx = planContext(student);
     const exitRequest = spec.exitExamCourse ? exitExamRequests.find((request) =>
       String(request.student) === String(student._id) && request.courseCode === spec.exitExamCourse
@@ -1385,14 +1551,17 @@ async function buildDocuments() {
       allowedTerms: planTerms,
       policy: planPolicy,
     });
-    issues.forEach((issue) => fail(issue.message));
+    // A never-submitted draft may still have unplaced courses (saveDraft allows 'unassigned'); a submitted plan may not.
+    issues.filter((issue) => !(isDraft && !rejected && issue.code === 'unassigned')).forEach((issue) => fail(issue.message));
     const by = personSnapshot(advisor);
     const createdAt = hoursAgo(spec.createdHoursAgo);
-    const submittedAt = hoursAgo(spec.submittedHoursAgo);
-    if (submittedAt <= createdAt) fail('the plan must be submitted after it was created');
+    const submitted = spec.submittedHoursAgo != null;
+    const submittedAt = submitted ? hoursAgo(spec.submittedHoursAgo) : undefined;
+    if (submitted && submittedAt <= createdAt) fail('the plan must be submitted after it was created');
+    if (!isDraft && !submitted) fail('a submitted or accepted plan needs submittedHoursAgo');
     const accepted = spec.status === E.GRADUATION_PLAN_STATUS.ACCEPTED;
-    const decidedAt = accepted ? hoursAgo(spec.decidedHoursAgo) : null;
-    if (accepted && decidedAt <= submittedAt) fail('the plan must be accepted after it was submitted');
+    const decidedAt = accepted ? hoursAgo(spec.decidedHoursAgo) : (rejected ? hoursAgo(spec.rejectedHoursAgo) : null);
+    if ((accepted || rejected) && decidedAt <= submittedAt) fail('the decision must come after the plan was submitted');
     const coordinatorSnapshot = personSnapshot(coordinator);
     if (accepted) student.graduatingWithinOneYear = true;
     graduationPlans.push(new GraduationPlan({
@@ -1408,12 +1577,15 @@ async function buildDocuments() {
         creditHourLimit: t.creditHourLimit,
         courses: t.courses.map((c) => ({ course: c.id, courseCode: c.code, creditHours: c.creditHours })),
       })),
-      submittedAt,
+      ...(submitted ? { submittedAt } : {}),
       ...(accepted ? { decision: { status: E.DECISION_STATUS.APPROVED, decidedBy: coordinatorSnapshot, decidedAt, note: 'Plan accepted' } } : {}),
+      ...(rejected ? { decision: { status: E.DECISION_STATUS.REJECTED, decidedBy: coordinatorSnapshot, decidedAt, note: spec.rejectionNote } } : {}),
       history: [
         { to: E.GRADUATION_PLAN_STATUS.DRAFT, by, at: createdAt },
-        { from: E.GRADUATION_PLAN_STATUS.DRAFT, to: E.GRADUATION_PLAN_STATUS.SUBMITTED, by, at: submittedAt, note: 'Plan submitted' },
+        ...(submitted ? [{ from: E.GRADUATION_PLAN_STATUS.DRAFT, to: E.GRADUATION_PLAN_STATUS.SUBMITTED, by, at: submittedAt, note: 'Plan submitted' }] : []),
         ...(accepted ? [{ from: E.GRADUATION_PLAN_STATUS.SUBMITTED, to: E.GRADUATION_PLAN_STATUS.ACCEPTED, by: coordinatorSnapshot, at: decidedAt, note: 'Plan accepted' }] : []),
+        // As graduationPlanReviewService records a rejection: history says rejected, the plan is a draft again.
+        ...(rejected ? [{ from: E.GRADUATION_PLAN_STATUS.SUBMITTED, to: E.GRADUATION_PLAN_STATUS.REJECTED, by: coordinatorSnapshot, at: decidedAt, note: spec.rejectionNote }] : []),
       ],
       createdAt,
     }));

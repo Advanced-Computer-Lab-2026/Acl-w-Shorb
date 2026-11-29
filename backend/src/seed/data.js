@@ -295,6 +295,10 @@ export const advisingStudents = [
   { studentId: '59-10877', fullName: 'Farida Ashraf', major: 'DMET', currentSemester: 5, targetGpa: 2.45, advisingReasons: ['transfer'], advisor: 3, transfer: { fromMajor: 'Engineering', fromUniversity: 'Cairo University' } },
   { studentId: '60-3321', fullName: 'Omar Hesham', major: 'UNDECLARED', currentSemester: 3, targetGpa: 2.1, advisingReasons: ['undeclared_major'], advisor: 4 },
   { studentId: '60-5566', fullName: 'Laila Sherif', major: 'CS', currentSemester: 3, targetGpa: 4.1, advisingReasons: ['probation'], advisor: 0 },
+  // Probation warning email (Req 118), team account with a real inbox: same case as Laila Sherif, so his last two
+  // semesters are his first two on probation and the backend's probation check emails him once it starts. The email
+  // is only sent when SMTP_* is set and the address is in NOTIFICATION_EMAIL_ALLOWLIST (or the mode is all).
+  { studentId: '60-5570', fullName: 'Mohamed Elewainy', email: 'mohamed.elewainy@student.guc.edu.eg', major: 'CS', currentSemester: 3, targetGpa: 4.1, advisingReasons: ['probation'], advisor: 0 },
   { studentId: '61-7788', fullName: 'Hassan Walid', major: 'DMET', currentSemester: 2, targetGpa: 3.2, advisingReasons: ['unattended_courses'], advisor: 2 },
   { studentId: '61-12345', fullName: 'Nada Mahmoud', major: 'CS', currentSemester: 1, targetGpa: 1.8, advisingReasons: ['transfer'], advisor: null, transfer: { fromMajor: 'Pharmacy', fromUniversity: 'GUC' } },
   { studentId: '57-0593', fullName: 'Seif Amr', major: 'CS', currentSemester: 9, targetGpa: 3.85, advisingReasons: ['probation', 'more_than_two_failed_in_season'], advisor: 1 },
@@ -581,6 +585,8 @@ export const advisingStudents = [
   ...[
     ['57-4201', 'Mai Ashraf', 0],
     ['57-4202', 'Khaled Samy', 4],
+    ['57-4203', 'Nourhan Said', 1],
+    ['57-4204', 'Hazem Lotfy', 0],
   ].map(([studentId, fullName, advisor]) => ({
     studentId, fullName, major: 'CS', currentSemester: 9, targetGpa: 2.2, advisingReasons: ['transfer'],
     transfer: { fromMajor: 'DMET', fromUniversity: 'GUC' }, advisor,
@@ -732,6 +738,16 @@ export const currentExtraHoursRequests = [
   { studentId: '58-6614', course: 'CSEN 704', requestedHoursAgo: 6, pending: true },
   { studentId: '58-6615', course: 'CSEN 704', requestedHoursAgo: 3, pending: true },
   { studentId: '58-6616', course: 'CSEN 704', requestedHoursAgo: 14, pending: true },
+  // Resolved without settlement (status + decidedHoursAgo + note): Hana's first request was rejected and Karim's
+  // first one withdrawn by his Advisor, before their current pending requests (Req 86, 87).
+  {
+    studentId: '58-6615', course: 'CSEN 704', requestedHoursAgo: 60, status: 'rejected', decidedHoursAgo: 50,
+    note: 'Rejected: the request was sent before her mandatory CSEN 501 was in the schedule. Submit it again once it is added.',
+  },
+  {
+    studentId: '58-6616', course: 'CSEN 704', requestedHoursAgo: 40, status: 'withdrawn', decidedHoursAgo: 36,
+    note: 'Withdrawn by the requesting Advisor before approval.',
+  },
 ];
 
 // ---- Exit-exam requests (Req 108-109) ----------------------------------------
@@ -754,6 +770,12 @@ export const exitExamRequests = [
   {
     studentId: '57-4103', courseCode: 'CSEN 602', justification: 'not_offered', hoursAgo: 50,
     explanation: 'CSEN 602 is his only failed course. It is taught in Spring only, and his final term is a Winter term, so it is not offered before he graduates.',
+  },
+  // Rejected earlier (Req 109): the Advisor then asked again with a better justification (the pending one above).
+  {
+    studentId: '57-4103', courseCode: 'CSEN 602', justification: 'other', hoursAgo: 120,
+    status: 'rejected', decidedHoursAgo: 100, note: 'Rejected: "other" needs a concrete reason. Explain why CSEN 602 cannot be placed in a term.',
+    explanation: 'He would prefer to sit an exam for CSEN 602 instead of attending it again.',
   },
 ];
 
@@ -782,6 +804,21 @@ export const graduationPlans = [
       { term: 2, courses: ['DMET 901', 'CSEN 901', 'CSEN 903'] },
     ],
   })),
+  // Drafts (Req 103-106), private to their Advisor. Nourhan's was never submitted and still has courses to
+  // place (a draft may be incomplete, like graduationPlanService's saveDraft). Hazem's was complete, submitted
+  // and rejected (Req 113: back to a draft, the decision kept), so the Advisor can change it and submit it again.
+  {
+    studentId: '57-4203', status: 'draft', createdHoursAgo: 8,
+    terms: [{ term: 0, courses: ['CSEN 1001', 'CSEN 1002', 'CSEN 1003', 'HUMA 1001'] }],
+  },
+  {
+    studentId: '57-4204', status: 'draft', createdHoursAgo: 70, submittedHoursAgo: 60, rejectedHoursAgo: 40,
+    rejectionNote: 'Rejected: the student asked to take CSEN 901 and CSEN 903 in Spring if possible. Discuss it with him and submit again.',
+    terms: [
+      { term: 0, courses: ['CSEN 1001', 'CSEN 1002', 'CSEN 1003', 'HUMA 1001'] },
+      { term: 2, courses: ['DMET 901', 'CSEN 901', 'CSEN 903'] },
+    ],
+  },
 ];
 
 /* ------------------------------------------------------------------ */
@@ -1248,11 +1285,16 @@ export const groupAssignments = {
 // tutorials of the requester's cohort, in any study group; fromTutorial = the requester's tutorial
 // when they asked. A completed swap exchanges both students' group, tutorial and slots (Req 37).
 // Swap activity is dated before the swap deadline (Req 16). Once the deadline has passed, the app blocks
-// swaps and an open request expires, so seed.js stores the open example as Expired; it is Open (and
-// completable) only when seeding before the deadline.
+// swaps and an open request expires, so seed.js stores the open examples as Expired; they are Open (and
+// completable) only when seeding before the deadline, or with DEV_DEADLINES_OPEN=swap (or all) set when
+// seeding and when running the API (open requests then expire at the term end, like swapRequestService).
 export const swapRequests = [
   // Before the swap deadline, Jana Wagdy (CS 9 Tut 1) sees this request and can complete it (Req 36, 37).
   { requester: '60-1106', fromTutorial: 3, desiredTutorials: [1, 2], status: 'open', hoursAgo: 6 },
+  // Matching and non-matching schedules: Omar Fekry (CS 5 Tut 2) asks for Tut 4 or 5, so Mariam Adel (Tut 4) and
+  // Mohamed Wissam (Tut 5) can complete it, while Karim Mostafa (CS 5 Tut 1, same courses but not a desired
+  // tutorial) and every other cohort (different courses, Req 34) cannot.
+  { requester: '62-1103', fromTutorial: 2, desiredTutorials: [4, 5], status: 'open', hoursAgo: 3 },
   // Across groups: Adham moved to DMET 5 Group 1 Tut 1 and Nour to Group 2 Tut 3.
   { requester: '62-2102', fromTutorial: 3, desiredTutorials: [1], status: 'completed', completedBy: '62-2101', hoursAgo: 50, completedHoursAgo: 26 },
   { requester: '61-1103', fromTutorial: 3, desiredTutorials: [4], status: 'withdrawn', hoursAgo: 72, withdrawnHoursAgo: 40 },
@@ -1386,6 +1428,37 @@ export const advisingSchedules = [
     studyGroup: { major: 'CS', semester: 7, group: 2, tutorial: 3 },
     courses: ['CSEN 701', 'CSEN 702', 'CSEN 703', 'CSEN 704', 'DMET 502'],
   },
+  // Incomplete drafts (Req 70, 79): incomplete: true lets a draft fail validation; seed.js stores the same
+  // issues scheduleValidationService reports, and every other schedule must be complete.
+  // Nadine Kamal: her removal of MATH 501 was rejected, so her Advisor added it (mandatory first, Req 63, 71)
+  // but has not chosen its lecture / tutorial yet (slotsPending): "needs a slot" issues (Req 75-78).
+  {
+    studentId: '59-6203',
+    state: 'draft',
+    incomplete: true,
+    studyGroup: { major: 'CS', semester: 7, group: 1, tutorial: 1 },
+    slotsPending: ['MATH 501'],
+    courses: ['MATH 501'],
+  },
+  // Sherif Magdy: draft just created, no course added yet (his only mandatory course was removed): "empty schedule".
+  {
+    studentId: '59-6204',
+    state: 'draft',
+    incomplete: true,
+    studyGroup: { major: 'CS', semester: 7, group: 1, tutorial: 1 },
+    courses: [],
+  },
+];
+
+// ---- Full slots (Req 22, 25, 76) ---------------------------------------------
+// seed.js sets each section's capacity to the seats its schedules take, so it has no seat left: the
+// Administrator sees 0 remaining, and an Advisor (slot assignment, slot-change approval) or a Coordinator
+// (assigning a student to that tutorial) is refused. Each must already have students in it.
+export const fullSections = [
+  // CS 5 Tut 1: Karim Mostafa's standard schedule plus the CSEN 501 repeaters (Omar Ragab, Nour Fathy, ...).
+  { courseCode: 'CSEN 501', type: 'tutorial', major: 'CS', semester: 5, groupNumber: 1 },
+  // CS 7 Tut 4: the extra-hours students' tutorial; Adham Nasser's pending CSEN 701 change cannot move him there.
+  { courseCode: 'CSEN 701', type: 'tutorial', major: 'CS', semester: 7, groupNumber: 4 },
 ];
 
 // ---- Slot-change requests (Req 40-48) ---------------------------------------
@@ -1396,6 +1469,16 @@ export const slotChangeRequests = [
   { studentId: '59-6302', courseCode: 'CSEN 701', componentType: 'tutorial', preferenceNote: 'I commute from 6th of October; an afternoon tutorial would be easier to reach.', hoursAgo: 9 },
   // Withdrawn by the student (withdrawnHoursAgo): Rawan asked to move her CSEN 703 tutorial, then kept it.
   { studentId: '59-6301', courseCode: 'CSEN 703', componentType: 'tutorial', preferenceNote: 'Could I move to a morning CSEN 703 tutorial?', hoursAgo: 20, withdrawnHoursAgo: 16 },
+  // Decided by the student's Advisor (Req 48). decision.toNumber = the replacement Tut / Lab number in the
+  // student's cohort; approval moves the slot (and its seat) like slotChangeDecisionService.approveSlotChange.
+  {
+    studentId: '59-6301', courseCode: 'CSEN 704', componentType: 'lab', preferenceNote: 'I would like a later CSEN 704 lab, closer to my other classes.', hoursAgo: 40,
+    decision: { status: 'approved', toNumber: 2, hoursAgo: 36, note: 'Moved to Lab 2; it has seats and does not clash with your other classes.' },
+  },
+  {
+    studentId: '59-6302', courseCode: 'CSEN 703', componentType: 'tutorial', preferenceNote: 'Can I join a CSEN 703 tutorial with my project team?', hoursAgo: 30,
+    decision: { status: 'rejected', hoursAgo: 26, note: 'Tutorials are not changed to join a project team; you keep your current CSEN 703 tutorial.' },
+  },
 ];
 
 // ---- Mandatory-course removal requests (Req 64-69) for the current term -----
