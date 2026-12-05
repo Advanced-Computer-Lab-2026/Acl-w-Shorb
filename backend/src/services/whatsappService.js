@@ -3,9 +3,14 @@ import { ROLES } from '../constants/index.js';
 import { User, WhatsAppConnection } from '../models/index.js';
 import httpError from '../utils/httpError.js';
 import { buildEvents, loadProcessedSchedule, ymdIn, zonedToUtc } from './calendarService.js';
+import { canRunCompassTool, chatWithCompassTools } from './whatsappChat.js';
+import { CAMPUS_ZONE, campusClock, lookupCompassSummary } from './whatsappData.js';
 
 const LINK_DURATION = 10 * 60 * 1000;
-const WEEK = 7 * 24 * 60 * 60 * 1000;
+const DAY = 24 * 60 * 60 * 1000;
+const WEEK = 7 * DAY;
+const UPCOMING_DAYS = 7;
+const TIMETABLE_TOOLS = new Set(['get_next_class', 'get_schedule', 'get_upcoming_classes']);
 const LINKED_REPLY = 'Connected to Compass. Send a message to try the chat.';
 const LINK_REQUIRED = 'Open the WhatsApp page in Compass and choose Connect WhatsApp to link your account.';
 const hashCode = (code) => createHash('sha256').update(code).digest('hex');
@@ -68,7 +73,7 @@ async function finishConnection(code, senderId, messageId) {
 }
 
 export function nextClass(schedule, term, now = new Date()) {
-  const timeZone = term.timezone || 'Africa/Cairo';
+  const timeZone = term.timezone || CAMPUS_ZONE;
   const today = Date.parse(`${ymdIn(now, timeZone)}T00:00:00Z`);
   const lastDay = ymdIn(term.teachingEnd, timeZone);
   let next = null;
@@ -91,7 +96,41 @@ export function nextClass(schedule, term, now = new Date()) {
   return next;
 }
 
-async function nextClassReply(studentId) {
+export function classesForDay(schedule, term, dayOffset, now = new Date()) {
+  const timeZone = term.timezone || CAMPUS_ZONE;
+  const day = Date.parse(`${ymdIn(now, timeZone)}T00:00:00Z`) + dayOffset * DAY;
+  return dayOccurrences(buildEvents(schedule, term), day, ymdIn(term.teachingEnd, timeZone), timeZone);
+}
+
+function dayOccurrences(events, day, lastDay, timeZone) {
+  const date = new Date(day).toISOString().slice(0, 10);
+  if (date > lastDay) return [];
+  return events.flatMap(({ body }) => {
+    const [firstDay, time] = body.start.dateTime.split('T');
+    const elapsed = day - Date.parse(`${firstDay}T00:00:00Z`);
+    if (elapsed < 0 || elapsed % WEEK !== 0) return [];
+    return [{ start: zonedToUtc(date, time, timeZone), summary: body.summary, room: body.location, timeZone }];
+  }).sort((a, b) => a.start - b.start);
+}
+
+export function upcomingClasses(schedule, term, now = new Date()) {
+  const timeZone = term.timezone || CAMPUS_ZONE;
+  const today = Date.parse(`${ymdIn(now, timeZone)}T00:00:00Z`);
+  const lastDay = ymdIn(term.teachingEnd, timeZone);
+  const events = buildEvents(schedule, term);
+  return Array.from({ length: UPCOMING_DAYS }, (_, index) => dayOccurrences(events, today + index * DAY, lastDay, timeZone))
+    .flat().filter(({ start }) => start >= now).slice(0, 3);
+}
+
+function classLines(classes, includeDate = false) {
+  const time = new Intl.DateTimeFormat('en-GB', {
+    timeZone: classes[0].timeZone, hour: 'numeric', minute: '2-digit', hour12: true,
+    ...(includeDate && { weekday: 'short', month: 'short', day: 'numeric' }),
+  });
+  return classes.map(({ start, summary, room }) => `${time.format(start)} · ${summary}${room ? ` · ${room}` : ''}`);
+}
+
+async function timetableReply(studentId, name, args, now) {
   let data;
   try {
     data = await loadProcessedSchedule(studentId);
@@ -100,31 +139,113 @@ async function nextClassReply(studentId) {
     return 'You don’t have a processed timetable for the active term yet.';
   }
 
-  const next = nextClass(data.schedule, data.term);
-  if (!next) return 'There are no more upcoming classes in your active term.';
+  if (name === 'get_upcoming_classes') {
+    const classes = upcomingClasses(data.schedule, data.term, now);
+    if (!classes.length) return 'You have no upcoming classes in the next seven campus days.';
+    return ['Your upcoming classes:', ...classLines(classes, true)].join('\n');
+  }
+  if (name === 'get_schedule') {
+    const classes = classesForDay(data.schedule, data.term, args.day === 'tomorrow' ? 1 : 0, now);
+    if (!classes.length) return `You have no scheduled classes ${args.day}.`;
+    return [`Your schedule ${args.day}:`, ...classLines(classes)].join('\n');
+  }
 
-  const when = new Intl.DateTimeFormat('en-GB', {
-    timeZone: next.timeZone, weekday: 'long', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true,
-  }).format(next.start);
-  return `Your next class is ${next.summary} on ${when}${next.room ? ` in ${next.room}` : ''}.`;
+  const next = nextClass(data.schedule, data.term, now);
+  if (!next) return 'You don’t have any more classes this term.';
+
+  const timeZone = next.timeZone;
+  const time = new Intl.DateTimeFormat('en-GB', { timeZone, hour: 'numeric', minute: '2-digit', hour12: true }).format(next.start);
+  const date = ymdIn(next.start, timeZone);
+  const today = ymdIn(now, timeZone);
+  const day = date === today ? 'today' : `on ${new Intl.DateTimeFormat('en-GB', {
+    timeZone, weekday: 'long', month: 'short', day: 'numeric',
+  }).format(next.start)}`;
+  return `Your next class is ${next.summary}. It starts at ${time} ${day}${next.room ? ` in ${next.room}` : ''}.`;
 }
 
-export async function replyToWhatsApp(message) {
+function directCompassCall(text) {
+  const prompt = text.replace(/[?!.]+$/, '').replace(/^please\s+|,?\s+please$/gi, '')
+    .replace(/^(?:(?:can|could|would) you\s+)?(?:just\s+)?(?:who is|who['’]s|what is|what['’]s|show me|give me|tell me|say)\s+/i, '');
+  if (/^my (?:academic )?advisor(?:['’]s (?:name(?: and email)?|email(?: address)?)| contact(?: details)?)?$/i.test(prompt)) {
+    return { name: 'get_my_advisor', args: {} };
+  }
+  if (/^(?:my (?:Compass )?(?:profile(?: and advisor)?|student details)|what do you know about me)$/i.test(prompt)) {
+    return { name: 'get_my_profile', args: { field: 'summary' } };
+  }
+  if (/^who am i$/i.test(prompt)) return { name: 'get_my_profile', args: { field: 'name' } };
+  const profileField = /^my (name|(?:student )?id|(?:university )?email|major|faculty|(?:current )?semester|student type)$/i.exec(prompt);
+  if (profileField) {
+    const field = profileField[1].toLowerCase().replace(/^(?:university |current )/, '').replace(/^id$/, 'student id').replaceAll(' ', '_');
+    return { name: 'get_my_profile', args: { field } };
+  }
+  const nextClassQuestion = prompt.replace(/^(?:when and where is|where and when is|when is|when['’]s|where is|where['’]s|when does|where does|where do i go for)\s+/i, '');
+  if (/^(?:my )?next (?:class|lesson)(?: (?:start|take place))?(?:,? and (?:where (?:is it|do i go)|when (?:is it|does it start)|what room is it in))?$/i.test(nextClassQuestion)) {
+    return { name: 'get_next_class', args: {} };
+  }
+  if (/^(?:can you tell me )?(?:(?:what are|what|show me|list) )?(?:(?:my|the) )?(?:upcoming|next few) classes(?: are)?[?!.]*$/i.test(text)) {
+    return { name: 'get_upcoming_classes', args: {} };
+  }
+  const schedule = /^(?:my )?(?:(today|tomorrow)['’]s (?:schedule|timetable)|(?:schedule|timetable) (today|tomorrow))[?!.]*$/i.exec(text);
+  const question = /^(?:do i have (?:any )?classes|what (?:classes )?do i have) (today|tomorrow)[?!.]*$/i.exec(text);
+  const day = schedule?.[1] ?? schedule?.[2] ?? question?.[1];
+  if (day) return { name: 'get_schedule', args: { day: day.toLowerCase() } };
+
+  const request = /^(?:what happened to|what(?: is|['’]s) the status of|status of) my (?:latest )?(swap|slot[- ]change|exit[- ]exam) request[?!.]*$/i.exec(text);
+  if (request) return { name: 'get_latest_request', args: { type: request[1].toLowerCase().replace(/[- ]/g, '_') } };
+  if (/^(?:how many unread (?:Compass )?notifications do i have|(?:my )?unread notification count)[?!.]*$/i.test(text)) {
+    return { name: 'get_unread_count', args: {} };
+  }
+  if (/^(?:(?:show me|what are) )?(?:the )?current (?:academic )?term dates[?!.]*$/i.test(text)) return { name: 'get_current_term', args: {} };
+  if (/^how many (?:students are assigned to me(?: and how many slot changes are pending)?|slot changes (?:are pending|need my attention))[?!.]*$/i.test(text)) {
+    return { name: 'get_advisor_summary', args: {} };
+  }
+  if (/^(?:how many requests are waiting for the coordinator|what(?: is|['’]s) waiting for coordinator review)[?!.]*$/i.test(text)) {
+    return { name: 'get_coordinator_queue', args: {} };
+  }
+  if (/^(?:how many (?:course )?offerings are (?:still )?drafts|(?:current[- ]term )?(?:course )?offering counts)[?!.]*$/i.test(text)) {
+    return { name: 'get_offering_counts', args: {} };
+  }
+  if (/^(?:account (?:totals|counts)|how many (?:user )?accounts do we have)[?!.]*$/i.test(text)) return { name: 'get_account_counts', args: {} };
+  return null;
+}
+
+async function linkedAccount(senderId) {
+  const connection = await WhatsAppConnection.findOne({ senderId }).lean();
+  if (!connection) return null;
+  const user = await User.findById(connection._id).select('accountStatus role studentType');
+  return user?.isActive ? user : null;
+}
+
+export async function replyToWhatsApp(message, now = new Date()) {
   const text = message.text.body.trim();
   const senderId = message.from_user_id ? `user:${message.from_user_id}` : `phone:${message.from}`;
   const code = /^connect\s+compass\s+([a-f0-9]{24})$/i.exec(text);
   if (code) return finishConnection(code[1].toUpperCase(), senderId, message.id);
   if (/^connect\s+compass\b/i.test(text)) return LINK_REQUIRED;
 
-  if (!/\bnext\s+(class|lesson)\b/i.test(text)) {
-    return `You send: ${message.text.body}`;
+  if (!text) return 'Send me a message and I’ll help if I can.';
+  const greeting = /^(?:say )?(hey|hi|hello)[.!?]*$/i.exec(text);
+  if (greeting) return `${greeting[1][0].toUpperCase()}${greeting[1].slice(1).toLowerCase()}!`;
+  if (/^(?:(?:what is|what['’]s) (?:the (?:current )?(?:date(?: and time)?|time)|today['’]s date)|what (?:time|day) is it|current (?:date(?: and time)?|time))(?: in Cairo)?(?: now)?[?!.]*$/i.test(text)) {
+    return campusClock(now);
   }
 
-  const connection = await WhatsAppConnection.findOne({ senderId }).lean();
-  if (!connection) return LINK_REQUIRED;
+  const direct = directCompassCall(text);
+  const account = direct ? null : await linkedAccount(senderId);
+  const runTool = async (name, args) => {
+    const user = await linkedAccount(senderId);
+    if (!user || (!direct && String(user._id) !== String(account?._id))) return { allowed: false, content: LINK_REQUIRED };
+    if (!canRunCompassTool(user.role, name)) {
+      return { allowed: false, content: TIMETABLE_TOOLS.has(name)
+        ? 'Timetable lookup is available for student accounts.' : 'That Compass lookup is unavailable for your role.' };
+    }
+    const content = TIMETABLE_TOOLS.has(name)
+      ? await timetableReply(user._id, name, args, now) : await lookupCompassSummary(name, args, user, now);
+    return { allowed: true, content };
+  };
 
-  const user = await User.findById(connection._id).select('accountStatus role');
-  if (!user?.isActive) return LINK_REQUIRED;
-  if (user.role !== ROLES.STUDENT) return 'The next-class lookup is available for student accounts. Send “Hello” to try the chat.';
-  return nextClassReply(user._id);
+  if (direct) return (await runTool(direct.name, direct.args)).content;
+
+  const reply = await chatWithCompassTools(text.slice(0, 3000).toWellFormed(), { now, role: account?.role, runTool });
+  return reply ?? 'The Compass assistant is temporarily unavailable. You can still ask for “Current date and time”, “Next class”, “Upcoming classes”, “Today’s schedule”, or “Tomorrow’s schedule”.';
 }
