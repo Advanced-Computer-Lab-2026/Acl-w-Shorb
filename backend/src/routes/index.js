@@ -24,6 +24,7 @@ import graduationPlanRoutes from './graduationPlanRoutes.js';
 import exitExamRequestRoutes from './exitExamRequestRoutes.js';
 import mandatoryRemovalRoutes from './mandatoryRemovalRoutes.js';
 import scheduleActivityRoutes from './scheduleActivityRoutes.js';
+import whatsappRoutes from './whatsappRoutes.js';
 const router = Router();
 
 const DB_STATES = ['disconnected', 'connected', 'connecting', 'disconnecting'];
@@ -54,6 +55,7 @@ router.use('/extra-hours-requests', extraHoursRequestRoutes);
 router.use('/extra-hours-requests', extraHoursRoutes);
 router.use('/financial-records', financialRecordRoutes);
 router.use('/calendar', calendarRoutes);
+router.use('/whatsapp', whatsappRoutes);
 router.use('/graduation-plans', graduationPlanRoutes);
 router.use('/exit-exam-requests', exitExamRequestRoutes);
 router.use('/mandatory-course-removal-requests', mandatoryRemovalRoutes);
