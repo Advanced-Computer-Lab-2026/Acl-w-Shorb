@@ -306,7 +306,7 @@ const NOTIFICATION_TYPES = Object.freeze({
   PAYMENT_SUCCEEDED: 'payment_succeeded',
   PAYMENT_FAILED: 'payment_failed',
   DEFERRED_CHARGE_CREATED: 'deferred_charge_created',
-  DEFERRED_CHARGE_CANCELLED: 'deferred_charge_cancelled',
+  DEFERRED_CHARGED_CANCELLED: 'deferred_charge_cancelled',
   REFUND_ISSUED: 'refund_issued',
   FINANCIAL_REVERSAL_REQUESTED: 'financial_reversal_requested',
   GRADUATION_PLAN_SUBMITTED: 'graduation_plan_submitted',
@@ -317,19 +317,25 @@ const NOTIFICATION_TYPES = Object.freeze({
   PROBATION_WARNING: 'probation_warning',
   PASSWORD_RESET: 'password_reset',
   SYSTEM: 'system',
-  // Sprint 3 bachelor topics (Bachleor.md B8): in-app only.
-  BACHELOR_PROPOSAL_SUBMITTED: 'bachelor_proposal_submitted',
-  BACHELOR_PROPOSAL_DECIDED: 'bachelor_proposal_decided',
-  BACHELOR_TOPIC_CHANGED: 'bachelor_topic_changed',
-  BACHELOR_RELEASE_DELAYED: 'bachelor_release_delayed',
-  BACHELOR_TOPIC_ASSIGNED: 'bachelor_topic_assigned',
-  BACHELOR_NOT_ASSIGNED: 'bachelor_not_assigned',
-  BACHELOR_ASSIGNMENT_SUMMARY: 'bachelor_assignment_summary',
-  BACHELOR_ASSIGNMENT_CHANGED: 'bachelor_assignment_changed',
-  BACHELOR_ELIGIBILITY_LOST: 'bachelor_eligibility_lost',
-  BACHELOR_CYCLE_OPENED: 'bachelor_cycle_opened',
-  BACHELOR_CYCLE_DATES_CHANGED: 'bachelor_cycle_dates_changed',
-  BACHELOR_RANKING_REMINDER: 'bachelor_ranking_reminder',
+	  // Sprint 3 bachelor topics (Bachleor.md B8): in-app only.
+	  BACHELOR_PROPOSAL_SUBMITTED: 'bachelor_proposal_submitted',
+	  BACHELOR_PROPOSAL_DECIDED: 'bachelor_proposal_decided',
+	  BACHELOR_TOPIC_CHANGED: 'bachelor_topic_changed',
+	  BACHELOR_RELEASE_DELAYED: 'bachelor_release_delayed',
+	  BACHELOR_TOPIC_ASSIGNED: 'bachelor_topic_assigned',
+	  BACHELOR_NOT_ASSIGNED: 'bachelor_not_assigned',
+	  BACHELOR_ASSIGNMENT_SUMMARY: 'bachelor_assignment_summary',
+	  BACHELOR_ASSIGNMENT_CHANGED: 'bachelor_assignment_changed',
+	  BACHELOR_ELIGIBILITY_LOST: 'bachelor_eligibility_lost',
+	  BACHELOR_CYCLE_OPENED: 'bachelor_cycle_opened',
+	  BACHELOR_CYCLE_DATES_CHANGED: 'bachelor_cycle_dates_changed',
+	  BACHELOR_RANKING_REMINDER: 'bachelor_ranking_reminder',
+	  // Advising Desk
+	  APPOINTMENT_BOOKED: 'appointment_booked',
+	  APPOINTMENT_REMINDER: 'appointment_reminder',
+	  APPOINTMENT_CANCELLED: 'appointment_cancelled',
+	  APPOINTMENT_NO_SHOW: 'appointment_no_show',
+	  NOW_SERVING: 'now_serving',
 });
 
 // Req 123
@@ -351,6 +357,22 @@ const SCHEDULE_ACTIVITY_ACTIONS = Object.freeze({
 const CALENDAR_PROVIDERS = Object.freeze({ GOOGLE: 'google', MICROSOFT: 'microsoft' });
 
 const OTP_PURPOSES = Object.freeze({ PASSWORD_RESET: 'password_reset' });
+
+// Advising Desk — Office hours, appointments, QR check-in, live queue
+const APPOINTMENT_STATUS = Object.freeze({
+  BOOKED: 'booked',
+  CHECKED_IN: 'checked_in',
+  SERVING: 'serving',
+  COMPLETED: 'completed',
+  NO_SHOW: 'no_show',
+  CANCELLED: 'cancelled',
+});
+
+const APPOINTMENT_SLOT_STATUS = Object.freeze({
+  DRAFT: 'draft',
+  PUBLISHED: 'published',
+  CANCELLED: 'cancelled',
+});
 
 // Req 16/17: each value is the AcademicTerm date field that closes that group of actions.
 // Use with termService.assertBeforeDeadline(term, E.TERM_DEADLINES.SWAP).
@@ -403,6 +425,7 @@ export {
   WALLET_TX_REASONS, GRADUATION_PLAN_STATUS, EXIT_EXAM_JUSTIFICATIONS, ATTEMPT_TYPES,
   ATTEMPT_RESULTS, NOTIFICATION_TYPES, SCHEDULE_ACTIVITY_ACTIONS, CALENDAR_PROVIDERS,
   OTP_PURPOSES, EMAIL_DOMAINS, TERM_DEADLINES,
+  APPOINTMENT_STATUS, APPOINTMENT_SLOT_STATUS,
   values, disciplineForCode, SLOT_CHANGE_LIMITS,
   BACHELOR_CYCLE_STAGES, BACHELOR_TOPIC_STATUS, BACHELOR_TOPIC_SOURCES, BACHELOR_TOPIC_TYPES, BACHELOR_TOPIC_LOCATIONS,
   BACHELOR_MAJORS, BACHELOR_PROPOSAL_STATUS, BACHELOR_MATCH_TYPES, BACHELOR_LIMITS,
