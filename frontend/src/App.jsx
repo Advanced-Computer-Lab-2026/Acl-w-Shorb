@@ -97,6 +97,8 @@ import ExtraHoursDetailPage from './pages/extra-hours/ExtraHoursDetailPage';
 import ExtraHoursWorkspace from './pages/extra-hours/ExtraHoursWorkspace';
 
 // Advising Desk (Appointments)
+const OfficeHoursManagementPage = lazy(() => import('./pages/advisor/OfficeHoursManagementPage'));
+const NowServingPage = lazy(() => import('./pages/advisor/NowServingPage'));
 const AvailableSlotsPage = lazy(() => import('./pages/student/AvailableSlotsPage'));
 const QRCheckInPage = lazy(() => import('./pages/student/QRCheckInPage'));
 const MyAppointmentsPage = lazy(() => import('./pages/student/MyAppointmentsPage'));
@@ -186,6 +188,8 @@ function App() {
             </Route>
             <Route path="/student/*" element={<ProtectedRoute roles={[ROLES.STUDENT]}><Navigate to="/student" replace /></ProtectedRoute>} />
             <Route path="/advisor" element={<ProtectedRoute roles={[ROLES.ADVISOR]}><AdvisorDashboard /></ProtectedRoute>} />
+            <Route path="/advisor/office-hours" element={<ProtectedRoute roles={[ROLES.ADVISOR]}><OfficeHoursManagementPage /></ProtectedRoute>} />
+            <Route path="/advisor/now-serving" element={<ProtectedRoute roles={[ROLES.ADVISOR]}><NowServingPage /></ProtectedRoute>} />
             <Route path="/advisor/*" element={<ProtectedRoute roles={[ROLES.ADVISOR]}><Navigate to="/advisor" replace /></ProtectedRoute>} />
             <Route path="/coordinator/templates" element={<ProtectedRoute roles={[ROLES.COORDINATOR]}><Outlet /></ProtectedRoute>}>
               <Route index element={<ScheduleTemplatesPage />} />
