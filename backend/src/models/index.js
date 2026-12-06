@@ -28,6 +28,7 @@ import SwapRequest from './SwapRequest.js';
 import { User, Student, Staff } from './User.js';
 import WalletTransaction from './WalletTransaction.js';
 import WhatsAppConnection from './WhatsAppConnection.js';
+import WhatsAppReminder from './WhatsAppReminder.js';
 
 const models = {
   AcademicTerm,
@@ -58,6 +59,7 @@ const models = {
   User,
   WalletTransaction,
   WhatsAppConnection,
+  WhatsAppReminder,
 };
 
 /**
@@ -103,6 +105,7 @@ export {
   User,
   WalletTransaction,
   WhatsAppConnection,
+  WhatsAppReminder,
   DEFAULT_SETTINGS,
   syncAllIndexes,
 };

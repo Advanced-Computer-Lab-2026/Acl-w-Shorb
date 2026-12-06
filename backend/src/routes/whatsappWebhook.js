@@ -1,9 +1,10 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import express from 'express';
 import { replyToWhatsApp } from '../services/whatsappService.js';
+import { sendWhatsAppText } from '../services/whatsappDelivery.js';
+import { recordReminderWindow } from '../services/whatsappReminders.js';
 
 const router = express.Router();
-const MAX_TEXT_LENGTH = 4096;
 
 router.get('/', (req, res) => {
   const { WHATSAPP_WEBHOOK_VERIFY_TOKEN: verifyToken } = process.env;
@@ -28,7 +29,6 @@ router.post('/', express.raw({ type: 'application/json' }), async (req, res) => 
     WHATSAPP_APP_SECRET: appSecret,
     WHATSAPP_PHONE_NUMBER_ID: phoneNumberId,
     WHATSAPP_ACCESS_TOKEN: accessToken,
-    WHATSAPP_API_VERSION: apiVersion = 'v25.0',
   } = process.env;
 
   if (!appSecret || !phoneNumberId || !accessToken) return res.sendStatus(503);
@@ -54,21 +54,17 @@ router.post('/', express.raw({ type: 'application/json' }), async (req, res) => 
       if (message.type !== 'text' || typeof text !== 'string' || (!message.from && !message.from_user_id)) continue;
 
       const destination = message.from ? { to: message.from } : { recipient: message.from_user_id };
-      const reply = await replyToWhatsApp(message);
-      const body = reply.length > MAX_TEXT_LENGTH
-        ? `${reply.slice(0, MAX_TEXT_LENGTH - 1).toWellFormed()}…`
-        : reply;
-      const response = await fetch(`https://graph.facebook.com/${apiVersion}/${phoneNumberId}/messages`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ messaging_product: 'whatsapp', ...destination, type: 'text', text: { body } }),
-        signal: AbortSignal.timeout(5000),
-      });
-      await response.body?.cancel();
-      if (!response.ok) {
-        console.error(`WhatsApp rejected the reply (HTTP ${response.status}).`);
+      const now = new Date();
+      await recordReminderWindow(message, now);
+      const onDelivered = [];
+      const reply = await replyToWhatsApp(message, now, (callback) => onDelivered.push(callback));
+      const status = await sendWhatsAppText(destination, reply);
+      if (status < 200 || status >= 300) {
+        console.error(`WhatsApp rejected the reply (HTTP ${status}).`);
         return res.sendStatus(502);
       }
+      const results = await Promise.allSettled(onDelivered.map((callback) => Promise.resolve().then(callback)));
+      if (results.some(({ status }) => status === 'rejected')) console.error('Could not update the WhatsApp change-summary cursor.');
     }
   } catch {
     console.error('Could not process the WhatsApp webhook or send its reply.');

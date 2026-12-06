@@ -99,6 +99,13 @@ function notificationView(notification) {
   };
 }
 
+export async function latestUnreadAction(user) {
+  const notices = await Notification.find({ recipient: user._id, readAt: null })
+    .sort({ createdAt: -1, _id: -1 }).limit(30).select('recipient type title entity').lean();
+  const pending = await pendingNotificationIds(notices, await notificationAccess(notices, user));
+  return notices.find(({ _id }) => pending.has(String(_id)))?.title ?? null;
+}
+
 function readLimit(value) {
   if (value == null || value === '') return DEFAULT_LIMIT;
   const limit = Number(value);

@@ -43,6 +43,7 @@ const sectionSchema = new Schema(
       type: [meetingSchema],
       validate: { validator: (v) => Array.isArray(v) && v.length > 0, message: 'A section needs at least one meeting' },
     },
+    meetingChanges: { type: [{ _id: false, at: Date, from: [String], to: [String] }], default: undefined, select: false },
     // One of the offering's instructors (Req 25): a doctor for lectures, a TA for tutorials and labs.
     instructor: {
       instructorId: { type: ObjectId, ref: 'Instructor' },

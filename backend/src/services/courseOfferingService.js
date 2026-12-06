@@ -16,6 +16,7 @@ import {
 } from '../models/index.js';
 import httpError from '../utils/httpError.js';
 import { minutesToHHmm } from '../models/_shared.js';
+import { describeMeetings } from '../utils/timetable.js';
 import {
   parseMeetings, parseCapacity, parseSectionType, parseGroupNumber, normalizeEligibleGroups,
   missingComponents, nextGroupNumbers, findResourceConflicts, findTimetableClashes,
@@ -1112,11 +1113,20 @@ export async function updateSection(offeringId, sectionId, body, user) {
   const update = {};
   if (Object.keys(set).length) update.$set = set;
   if (Object.keys(unset).length) update.$unset = unset;
+  if (set.meetings) {
+    const from = describeMeetings(section.meetings);
+    const to = describeMeetings(set.meetings);
+    filter.updatedAt = section.updatedAt;
+    if (JSON.stringify(from.toSorted()) !== JSON.stringify(to.toSorted())) {
+      update.$push = { meetingChanges: { $each: [{ at: new Date(), from, to }], $slice: -10 } };
+    }
+  }
   const updated = await Section.findOneAndUpdate(filter, update, { returnDocument: 'after', runValidators: true })
     .catch(rethrowGroupTaken(offering.courseCode, { type: section.type, groupNumber: set.groupNumber }));
   if (!updated) {
     const now = await Section.findById(section._id).select('assignedCount');
     if (!now) throw httpError(404, 'Slot not found in this course offering');
+    if (set.meetings && (capacity === undefined || now.assignedCount <= capacity)) throw httpError(409, 'This slot changed while you were editing it. Reload it and try again.');
     throw httpError(409, `Capacity cannot be lower than the ${now.assignedCount} students already assigned`);
   }
   await CourseOffering.updateOne({ _id: offering._id }, { $set: { updatedBy: user._id } });
