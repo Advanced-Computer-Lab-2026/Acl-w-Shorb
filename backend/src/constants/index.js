@@ -306,7 +306,7 @@ const NOTIFICATION_TYPES = Object.freeze({
   PAYMENT_SUCCEEDED: 'payment_succeeded',
   PAYMENT_FAILED: 'payment_failed',
   DEFERRED_CHARGE_CREATED: 'deferred_charge_created',
-  DEFERRED_CHARGED_CANCELLED: 'deferred_charge_cancelled',
+  DEFERRED_CHARGE_CANCELLED: 'deferred_charge_cancelled',
   REFUND_ISSUED: 'refund_issued',
   FINANCIAL_REVERSAL_REQUESTED: 'financial_reversal_requested',
   GRADUATION_PLAN_SUBMITTED: 'graduation_plan_submitted',
