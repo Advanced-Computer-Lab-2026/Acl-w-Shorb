@@ -5,15 +5,53 @@ import { request } from 'node:http';
 import { test } from 'node:test';
 import express from 'express';
 import { AcademicTerm, Notification, Schedule, Student, User, WhatsAppConnection, WhatsAppReminder } from '../models/index.js';
+import WhatsAppInboundMessage from '../models/WhatsAppInboundMessage.js';
 import webhook from '../routes/whatsappWebhook.js';
-import { deliverWhatsAppReminders } from './whatsappReminders.js';
+import { enqueueWhatsAppMessage, processNextWhatsAppMessage } from './whatsappInbox.js';
+import { deliverWhatsAppNotificationAlerts, deliverWhatsAppReminders } from './whatsappReminders.js';
 
 function cursorQuery(records) {
   return {
     select() { return this; },
+    sort() { return this; },
     lean() { return this; },
     async *cursor() { yield* records; },
   };
+}
+
+function mockInbox(t) {
+  const records = new Map();
+  function matches(record, filter) {
+    return record && Object.entries(filter).every(([field, expected]) => {
+      const value = record[field];
+      if (expected?.$in) return expected.$in.includes(value);
+      if (expected?.$gt) return value > expected.$gt;
+      if (expected?.$lte) return value <= expected.$lte;
+      if (expected?.$lt !== undefined) return value < expected.$lt;
+      return value === expected;
+    });
+  }
+  function update(record, update) {
+    Object.assign(record, update.$set);
+    for (const key of Object.keys(update.$unset ?? {})) delete record[key];
+    for (const [key, amount] of Object.entries(update.$inc ?? {})) record[key] += amount;
+  }
+  t.mock.method(WhatsAppInboundMessage, 'updateOne', async (filter, changes) => {
+    const record = records.get(filter._id);
+    if (changes.$setOnInsert && !record) records.set(filter._id, { _id: filter._id, ...structuredClone(changes.$setOnInsert) });
+    if (!matches(record, filter)) return { matchedCount: 0 };
+    update(record, changes);
+    return { matchedCount: 1 };
+  });
+  t.mock.method(WhatsAppInboundMessage, 'findOneAndUpdate', (filter, changes) => ({
+    lean: async () => {
+      const record = [...records.values()].sort((a, b) => a.readyAt - b.readyAt).find((candidate) => matches(candidate, filter));
+      if (!record) return null;
+      update(record, changes);
+      return structuredClone(record);
+    },
+  }));
+  return records;
 }
 
 test('the worker sends opted-in class and decision reminders once and only in the open window', async (t) => {
@@ -60,7 +98,53 @@ test('the worker sends opted-in class and decision reminders once and only in th
   assert.equal(send.mock.callCount(), 2);
 });
 
+test('notification alerts send new inbox items only once and respect the chat window and opt-out', async (t) => {
+  let now = new Date('2026-12-06T08:00:00Z');
+  const optedAt = new Date(now - 20_000);
+  const connection = { _id: 'advisor', senderId: 'phone:123', linkedAt: optedAt, lastInboundAt: optedAt,
+    notificationAlertsSince: optedAt, reminderRecipient: '123', reminderRecipientType: 'to' };
+  let current = connection;
+  const records = [
+    { _id: 'old', title: 'Earlier notice', createdAt: new Date(now - 30_000) },
+    { _id: 'decided', title: 'Slot change decided', type: 'slot_change_decided', createdAt: new Date(now - 5_000) },
+    { _id: 'arrival', title: 'Schedule updated', message: 'Room H2', createdAt: now, readAt: now },
+  ];
+  const keys = new Set(['advisor:decisions:decided']);
+  t.mock.method(WhatsAppConnection, 'find', () => cursorQuery([connection]));
+  const lookup = t.mock.method(WhatsAppConnection, 'findOne', () => ({ lean: async () => current }));
+  const user = t.mock.method(User, 'exists', async () => true);
+  const notifications = t.mock.method(Notification, 'find', (filter) => cursorQuery(records.filter(
+    ({ createdAt }) => createdAt >= filter.createdAt.$gte && createdAt <= filter.createdAt.$lte,
+  )));
+  t.mock.method(WhatsAppReminder, 'create', async ({ _id }) => {
+    if (keys.has(_id)) throw Object.assign(new Error('Already reserved'), { code: 11000 });
+    keys.add(_id);
+  });
+  t.mock.method(WhatsAppReminder, 'deleteOne', async ({ _id }) => { keys.delete(_id); });
+  const send = t.mock.fn(async () => 200);
+  const run = () => deliverWhatsAppNotificationAlerts({ clock: () => now, send });
+
+  await Promise.all([run(), run()]);
+  assert.deepEqual(send.mock.calls.map(({ arguments: args }) => args), [[{ to: '123' }, 'Schedule updated\nRoom H2']]);
+  assert.deepEqual(user.mock.calls[0].arguments[0], { _id: 'advisor', accountStatus: 'active' });
+  assert.deepEqual(notifications.mock.calls[0].arguments[0], { recipient: 'advisor', createdAt: { $gte: optedAt, $lte: now } });
+  assert.equal(lookup.mock.calls[0].arguments[0].notificationAlertsSince, optedAt);
+
+  current = null;
+  records.push({ _id: 'stopped', title: 'New notification', createdAt: now });
+  await run();
+  assert.equal(send.mock.callCount(), 1);
+  assert.ok(!keys.has('advisor:notifications:stopped'));
+
+  current = connection;
+  now = new Date(+optedAt + 24 * 60 * 60_000);
+  records.push({ _id: 'closed', title: 'New notification outside window', createdAt: now });
+  await run();
+  assert.equal(send.mock.callCount(), 1);
+});
+
 test('a signed WhatsApp webhook processes reminder opt-in and opt-out through the delivery route', async (t) => {
+  const inbox = mockInbox(t);
   const env = { WHATSAPP_APP_SECRET: 'synthetic-app-secret', WHATSAPP_PHONE_NUMBER_ID: 'test-sender', WHATSAPP_ACCESS_TOKEN: 'synthetic-token' };
   const previousEnv = Object.fromEntries(Object.keys(env).map((key) => [key, process.env[key]]));
   Object.assign(process.env, env);
@@ -73,7 +157,8 @@ test('a signed WhatsApp webhook processes reminder opt-in and opt-out through th
 
   const connection = { _id: 'student', senderId: 'phone:123', linkedAt: new Date(Date.now() - 60_000) };
   t.mock.method(WhatsAppConnection, 'findOne', () => ({ lean: async () => connection }));
-  t.mock.method(User, 'findById', () => ({ select: async () => ({ _id: connection._id, role: 'student', isActive: true }) }));
+  let role = 'student';
+  t.mock.method(User, 'findById', () => ({ select: async () => ({ _id: connection._id, role, isActive: true }) }));
   const update = t.mock.method(WhatsAppConnection, 'updateOne', async () => ({ matchedCount: 1 }));
   const graph = t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 200 }));
 
@@ -87,7 +172,7 @@ test('a signed WhatsApp webhook processes reminder opt-in and opt-out through th
   const post = (text, { signed = true, time = timestamp } = {}) => {
     const body = JSON.stringify({ object: 'whatsapp_business_account', entry: [{ changes: [{ field: 'messages', value: {
       metadata: { phone_number_id: env.WHATSAPP_PHONE_NUMBER_ID },
-      messages: [{ from: '123', type: 'text', timestamp: String(time), text: { body: text } }],
+      messages: [{ id: text, from: '123', type: 'text', timestamp: String(time), text: { body: text } }],
     } }] }] });
     const signature = createHmac('sha256', signed ? env.WHATSAPP_APP_SECRET : 'wrong-key').update(body).digest('hex');
     return new Promise((resolve, reject) => {
@@ -102,8 +187,16 @@ test('a signed WhatsApp webhook processes reminder opt-in and opt-out through th
   assert.equal(await post('Turn on reminders', { signed: false }), 403);
   assert.equal(update.mock.callCount(), 0);
   assert.equal(graph.mock.callCount(), 0);
+  assert.equal(inbox.size, 0);
   assert.equal(await post('Remind me before class', { time: timestamp - 1 }), 200);
+  assert.equal(await post('Remind me before class', { time: timestamp - 1 }), 200);
+  assert.equal(graph.mock.callCount(), 0);
+  assert.equal(inbox.size, 1);
+  await processNextWhatsAppMessage();
   assert.equal(await post('Stop reminders'), 200);
+  await processNextWhatsAppMessage();
+  assert.equal(await post('Stop reminders'), 200);
+  assert.equal(await processNextWhatsAppMessage(), false);
   const payloads = graph.mock.calls.map(({ arguments: [, { body }] }) => JSON.parse(body));
   assert.deepEqual(payloads.map(({ to }) => to), ['123', '123']);
   assert.match(payloads[0].text.body, /class reminders 30 minutes before class/);
@@ -114,4 +207,104 @@ test('a signed WhatsApp webhook processes reminder opt-in and opt-out through th
   assert.ok(onUpdate[0].$set.classRemindersSince.$ifNull);
   assert.equal(offScope.$or[0].classRemindersChangedAt.$lt.getTime(), timestamp * 1000);
   assert.deepEqual(offUpdate.$unset, { classRemindersSince: 1 });
+  role = 'advisor';
+  assert.equal(await post('Turn on notification alerts'), 200);
+  await processNextWhatsAppMessage();
+  assert.match(JSON.parse(graph.mock.calls.at(-1).arguments[1].body).text.body, /Notification alerts are on/);
+  assert.ok(update.mock.calls.some(({ arguments: [, write] }) => write?.[0]?.$set.notificationAlertsSince));
+  assert.equal(await post('Stop notification alerts'), 200);
+  await processNextWhatsAppMessage();
+  assert.match(JSON.parse(graph.mock.calls.at(-1).arguments[1].body).text.body, /Notification alerts are off/);
+  assert.deepEqual(update.mock.calls.at(-1).arguments[1].$unset, { notificationAlertsSince: 1 });
+});
+
+test('one inbox claim wins while generating and sending, while a distinct ID still gets a reply', async (t) => {
+  const inbox = mockInbox(t);
+  const now = new Date('2026-12-06T08:00:00Z');
+  const message = { id: 'one', from: '123', text: { body: 'Hello' } };
+  let started;
+  let finishReply;
+  const generating = new Promise((resolve) => { started = resolve; });
+  const waitForReply = new Promise((resolve) => { finishReply = resolve; });
+  const reply = t.mock.fn(async () => {
+    started();
+    await waitForReply;
+    return 'Compass chat is temporarily unavailable.';
+  });
+  let entered;
+  let release;
+  const enteredSend = new Promise((resolve) => { entered = resolve; });
+  const waitForSend = new Promise((resolve) => { release = resolve; });
+  const send = t.mock.fn(async () => { entered(); await waitForSend; return 200; });
+  const dependencies = { clock: () => now, reply, send, recordWindow: async () => {} };
+  await enqueueWhatsAppMessage(message, now);
+  const pending = processNextWhatsAppMessage(dependencies);
+  await generating;
+  await enqueueWhatsAppMessage(message, now);
+  assert.equal(await processNextWhatsAppMessage(dependencies), false);
+  finishReply();
+  await enteredSend;
+  await enqueueWhatsAppMessage(message, now);
+  assert.equal(await processNextWhatsAppMessage(dependencies), false);
+  release();
+  await pending;
+  await enqueueWhatsAppMessage(message, now);
+  assert.equal(await processNextWhatsAppMessage(dependencies), false);
+  assert.equal(inbox.get('one').state, 'sent');
+  assert.equal(inbox.get('one').message, undefined);
+  assert.equal(reply.mock.callCount(), 1);
+  assert.equal(send.mock.callCount(), 1);
+  await enqueueWhatsAppMessage({ ...message, id: 'two' }, now);
+  await processNextWhatsAppMessage(dependencies);
+  assert.equal(send.mock.callCount(), 2);
+});
+
+test('an expired processing claim can restart but its old worker cannot send', async (t) => {
+  const inbox = mockInbox(t);
+  let now = new Date('2026-12-06T08:00:00Z');
+  let started;
+  let unblock;
+  const firstStarted = new Promise((resolve) => { started = resolve; });
+  const lateReply = new Promise((resolve) => { unblock = resolve; });
+  const send = t.mock.fn(async () => 200);
+  const dependencies = { clock: () => now, send, recordWindow: async () => {} };
+  await enqueueWhatsAppMessage({ id: 'crashed', from: '123', text: { body: 'Hello' } }, now);
+  const original = processNextWhatsAppMessage({ ...dependencies, reply: async () => {
+    started();
+    await lateReply;
+    return 'Late greeting';
+  } });
+  await firstStarted;
+  now = new Date(+now + 121_000);
+  await processNextWhatsAppMessage({ ...dependencies, reply: async () => 'Recovered greeting' });
+  unblock();
+  await original;
+  assert.deepEqual(send.mock.calls.map(({ arguments: args }) => args), [[{ to: '123' }, 'Recovered greeting']]);
+  assert.equal(inbox.get('crashed').state, 'sent');
+});
+
+test('inbox retries pre-send failures and explicit rejections but never retries an ambiguous send', async (t) => {
+  const inbox = mockInbox(t);
+  let now = new Date('2026-12-06T08:00:00Z');
+  let attempts = 0;
+  let transmissions = 0;
+  const dependencies = {
+    clock: () => now, recordWindow: async () => {},
+    reply: async () => { if (++attempts === 1) throw new Error('Transient database error'); return 'Hello'; },
+    send: async () => { if (++transmissions === 1) return 429; throw new Error('Connection interrupted'); },
+  };
+  await enqueueWhatsAppMessage({ id: 'retry', from: '123', text: { body: 'Hello' } }, now);
+  await processNextWhatsAppMessage(dependencies);
+  assert.equal(inbox.get('retry').state, 'queued');
+  assert.equal(transmissions, 0);
+  now = new Date(+now + 5000);
+  await processNextWhatsAppMessage(dependencies);
+  assert.equal(inbox.get('retry').state, 'queued');
+  now = new Date(+now + 10_000);
+  await processNextWhatsAppMessage(dependencies);
+  assert.equal(inbox.get('retry').state, 'uncertain');
+  assert.equal(inbox.get('retry').message, undefined);
+  now = new Date(+now + 60_000);
+  assert.equal(await processNextWhatsAppMessage(dependencies), false);
+  assert.equal(transmissions, 2);
 });

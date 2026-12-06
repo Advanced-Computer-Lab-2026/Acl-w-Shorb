@@ -9,7 +9,6 @@ const connectionSchema = new Schema({
   senderId: String,
   linkedAt: Date,
   linkMessageId: String,
-  changesCheckedAt: Date,
   lastInboundAt: Date,
   reminderRecipient: String,
   reminderRecipientType: { type: String, enum: ['to', 'recipient'] },
@@ -17,6 +16,8 @@ const connectionSchema = new Schema({
   classRemindersChangedAt: Date,
   decisionRemindersSince: Date,
   decisionRemindersChangedAt: Date,
+  notificationAlertsSince: Date,
+  notificationAlertsChangedAt: Date,
 });
 
 connectionSchema.index({ codeHash: 1 }, { unique: true, sparse: true });

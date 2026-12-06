@@ -28,6 +28,7 @@ import SwapRequest from './SwapRequest.js';
 import { User, Student, Staff } from './User.js';
 import WalletTransaction from './WalletTransaction.js';
 import WhatsAppConnection from './WhatsAppConnection.js';
+import WhatsAppInboundMessage from './WhatsAppInboundMessage.js';
 import WhatsAppReminder from './WhatsAppReminder.js';
 
 const models = {
@@ -59,6 +60,7 @@ const models = {
   User,
   WalletTransaction,
   WhatsAppConnection,
+  WhatsAppInboundMessage,
   WhatsAppReminder,
 };
 
@@ -105,6 +107,7 @@ export {
   User,
   WalletTransaction,
   WhatsAppConnection,
+  WhatsAppInboundMessage,
   WhatsAppReminder,
   DEFAULT_SETTINGS,
   syncAllIndexes,

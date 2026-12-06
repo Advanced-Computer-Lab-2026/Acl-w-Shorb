@@ -13,7 +13,6 @@ import {
   Layers,
   LayoutDashboard,
   LayoutTemplate,
-  MessageCircle,
   ReceiptText,
   SlidersHorizontal,
   UserRound,
@@ -74,6 +73,5 @@ export const navLinksFor = (user) => {
 
   return [
     ...links.filter((link) => !link.studentType || link.studentType === user.studentType),
-    { to: '/whatsapp', label: 'WhatsApp', icon: MessageCircle, group: 'Overview', end: true },
   ];
 };

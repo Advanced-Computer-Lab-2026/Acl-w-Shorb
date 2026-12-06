@@ -11,6 +11,7 @@ export async function sendWhatsAppText(destination, reply) {
     body: JSON.stringify({ messaging_product: 'whatsapp', ...destination, type: 'text', text: { body } }),
     signal: AbortSignal.timeout(5000),
   });
-  await response.body?.cancel();
+  // Headers establish acceptance or rejection even if closing the response body fails.
+  await response.body?.cancel().catch(() => {});
   return response.status;
 }

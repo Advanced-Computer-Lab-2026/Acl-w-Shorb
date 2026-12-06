@@ -7,15 +7,22 @@ import { sendWhatsAppText } from './whatsappDelivery.js';
 const MINUTE = 60_000;
 const WINDOW = 24 * 60 * MINUTE;
 const LEAD = 30 * MINUTE;
-const reminderFields = { classes: 'classRemindersSince', decisions: 'decisionRemindersSince' };
+const ALERT_INTERVAL = 5_000;
+const ALERT_LOOKBACK = 2 * MINUTE;
+const reminderFields = { classes: 'classRemindersSince', decisions: 'decisionRemindersSince', notifications: 'notificationAlertsSince' };
+const reminderLabels = { classes: 'Class reminders', decisions: 'Request decision reminders', notifications: 'Notification alerts' };
+const studentReminders = ['classes', 'decisions'];
 
 export function reminderCommand(text) {
   const phrase = text.toLowerCase().replace(/[?!.,]+$/, '');
+  if (/^(?:my )?notification alert settings$/.test(phrase)) return { action: 'status', kinds: ['notifications'] };
+  if (/^(?:turn on|enable) (?:whatsapp )?notification alerts$/.test(phrase)) return { action: 'on', kinds: ['notifications'] };
+  if (/^(?:turn off|stop|disable) (?:whatsapp )?notification alerts$/.test(phrase)) return { action: 'off', kinds: ['notifications'] };
   if (/^(?:my )?reminder settings$/.test(phrase)) return { action: 'status' };
   if (/^(?:remind me (?:30 minutes )?before (?:each )?class|(?:turn on|enable) class reminders)$/.test(phrase)) return { action: 'on', kinds: ['classes'] };
   if (/^(?:remind me when (?:a|my) request is decided|(?:turn on|enable) (?:request|decision) reminders)$/.test(phrase)) return { action: 'on', kinds: ['decisions'] };
-  if (/^(?:turn on|enable) (?:all )?reminders$/.test(phrase)) return { action: 'on', kinds: ['classes', 'decisions'] };
-  if (/^(?:stop|(?:turn off|stop|disable) (?:all )?reminders)$/.test(phrase)) return { action: 'off', kinds: ['classes', 'decisions'] };
+  if (/^(?:turn on|enable) (?:all )?reminders$/.test(phrase)) return { action: 'on', kinds: studentReminders };
+  if (/^(?:stop|(?:turn off|stop|disable) (?:all )?reminders)$/.test(phrase)) return { action: 'off', kinds: [...studentReminders, 'notifications'] };
   const kind = /^(?:turn off|stop|disable) (class|request|decision) reminders$/.exec(phrase)?.[1];
   return kind ? { action: 'off', kinds: [kind === 'class' ? 'classes' : 'decisions'] } : null;
 }
@@ -40,9 +47,11 @@ export async function recordReminderWindow(message, now) {
   const delivery = incomingDelivery(message, now);
   if (!delivery) return;
   const senderId = message.from_user_id ? `user:${message.from_user_id}` : `phone:${message.from}`;
-  await WhatsAppConnection.updateOne({ senderId, linkedAt: { $lte: new Date(delivery.lastInboundAt.getTime() + 999) }, $or: [
-    { classRemindersSince: { $exists: true } }, { decisionRemindersSince: { $exists: true } },
-  ], $and: [{ $or: [{ lastInboundAt: { $lte: delivery.lastInboundAt } }, { lastInboundAt: { $exists: false } }] }] }, { $set: delivery });
+  await WhatsAppConnection.updateOne({
+    senderId, linkedAt: { $lte: new Date(delivery.lastInboundAt.getTime() + 999) },
+    $or: Object.values(reminderFields).map((field) => ({ [field]: { $exists: true } })),
+    $and: [{ $or: [{ lastInboundAt: { $lte: delivery.lastInboundAt } }, { lastInboundAt: { $exists: false } }] }],
+  }, { $set: delivery });
 }
 
 const connectionScope = (connection) => ({ _id: connection._id, senderId: connection.senderId, linkedAt: connection.linkedAt });
@@ -50,7 +59,9 @@ const connectionScope = (connection) => ({ _id: connection._id, senderId: connec
 export async function updateReminderPreferences(connection, { action, kinds }, message, now) {
   const scope = connectionScope(connection);
   if (action === 'status') {
-    return `Class reminders: ${connection.classRemindersSince ? 'on (30 minutes before class)' : 'off'}. Request decision reminders: ${connection.decisionRemindersSince ? 'on' : 'off'}.`;
+    return (kinds ?? Object.keys(reminderFields)).map((kind) => (
+      `${reminderLabels[kind]}: ${connection[reminderFields[kind]] ? 'on' : 'off'}.`
+    )).join(' ');
   }
   const commandAt = inboundTimestamp(message, now) ?? now;
   for (const kind of kinds) {
@@ -63,9 +74,12 @@ export async function updateReminderPreferences(connection, { action, kinds }, m
       : [{ $set: { [changedAt]: commandAt, [field]: { $ifNull: [`$${field}`, now] } } }];
     await WhatsAppConnection.updateOne(newerCommand, update, { updatePipeline: action === 'on' });
   }
-  if (action === 'off') return kinds.length === 2 ? 'All WhatsApp reminders are off.' : `${kinds[0] === 'classes' ? 'Class' : 'Request decision'} reminders are off.`;
+  if (action === 'off') return kinds.length > 1 ? 'All WhatsApp reminders are off.' : `${reminderLabels[kinds[0]]} are off.`;
 
   await recordReminderWindow(message, now);
+  if (kinds.includes('notifications')) {
+    return 'Notification alerts are on. I’ll send new Compass notifications while your WhatsApp chat window is open. Send “Stop notification alerts” to turn them off.';
+  }
   const labels = kinds.map((kind) => kind === 'classes' ? 'class reminders 30 minutes before class' : 'request decision reminders');
   return `I’ll send ${labels.join(' and ')} while your WhatsApp chat window is open. Send “Stop reminders” to turn them off.`;
 }
@@ -74,10 +88,10 @@ function windowOpen(connection, now) {
   return connection.lastInboundAt instanceof Date && now - connection.lastInboundAt >= 0 && now - connection.lastInboundAt < WINDOW;
 }
 
-async function sendOnce(connection, kind, id, text, now, send, clock) {
+async function sendOnce(connection, kind, id, text, now, send, clock, ledgerKind = kind) {
   const scope = { ...connectionScope(connection), [reminderFields[kind]]: connection[reminderFields[kind]] };
   if (!windowOpen(connection, clock())) return;
-  const key = `${connection._id}:${kind}:${id}`;
+  const key = `${connection._id}:${ledgerKind}:${id}`;
   try {
     await WhatsAppReminder.create({ _id: key, expiresAt: new Date(now.getTime() + 8 * WINDOW) });
   } catch (error) {
@@ -87,7 +101,7 @@ async function sendOnce(connection, kind, id, text, now, send, clock) {
 
   const [current, user] = await Promise.all([
     WhatsAppConnection.findOne(scope).lean(),
-    User.exists({ _id: connection._id, accountStatus: ACCOUNT_STATUS.ACTIVE, role: ROLES.STUDENT }),
+    User.exists({ _id: connection._id, accountStatus: ACCOUNT_STATUS.ACTIVE, ...(kind === 'notifications' ? {} : { role: ROLES.STUDENT }) }),
   ]);
   if (!user || !current?.reminderRecipient || !current.reminderRecipientType || !windowOpen(current, clock())) {
     await WhatsAppReminder.deleteOne({ _id: key });
@@ -98,6 +112,30 @@ async function sendOnce(connection, kind, id, text, now, send, clock) {
   const status = await send({ [current.reminderRecipientType]: current.reminderRecipient }, text);
   if (status === 429) await WhatsAppReminder.deleteOne({ _id: key });
   if (status < 200 || status >= 300) console.error(`WhatsApp reminder delivery rejected (HTTP ${status}).`);
+}
+
+export async function deliverWhatsAppNotificationAlerts({ clock = () => new Date(), send = sendWhatsAppText } = {}) {
+  const now = clock();
+  const connections = WhatsAppConnection.find({
+    lastInboundAt: { $gt: new Date(now - WINDOW), $lte: now }, notificationAlertsSince: { $exists: true },
+  }).lean().cursor();
+  for await (const connection of connections) {
+    if (!windowOpen(connection, now)) continue;
+    try {
+      // Each notification source writes to the same collection, including insertions in transactions.
+      const after = new Date(Math.max(+connection.notificationAlertsSince, now - ALERT_LOOKBACK));
+      const notices = Notification.find({ recipient: connection._id, createdAt: { $gte: after, $lte: now } })
+        .sort({ createdAt: 1, _id: 1 }).select('title message type').lean().cursor();
+      for await (const notice of notices) {
+        const text = [notice.title, notice.message === notice.title ? '' : notice.message].filter(Boolean).join('\n');
+        // Decision reminders already use this key, so each occurrence reaches WhatsApp once across both jobs.
+        const ledgerKind = DECISION_NOTICES.includes(notice.type) ? 'decisions' : 'notifications';
+        await sendOnce(connection, 'notifications', notice._id, text, now, send, clock, ledgerKind);
+      }
+    } catch (error) {
+      console.error(`Could not deliver WhatsApp notification alerts (${error.name}).`);
+    }
+  }
 }
 
 async function dueClassReminders(connection, now, classesForDay) {
@@ -143,13 +181,18 @@ export async function deliverWhatsAppReminders(classesForDay, { clock = () => ne
 
 export function startWhatsAppReminderJobs(classesForDay) {
   if (!process.env.WHATSAPP_PHONE_NUMBER_ID || !process.env.WHATSAPP_ACCESS_TOKEN) return;
+  startJob(() => deliverWhatsAppReminders(classesForDay), MINUTE);
+  startJob(deliverWhatsAppNotificationAlerts, ALERT_INTERVAL);
+}
+
+function startJob(deliver, interval) {
   let running = false;
   async function tick() {
     if (running) return;
     running = true;
     try {
       await WhatsAppReminder.init();
-      await deliverWhatsAppReminders(classesForDay);
+      await deliver();
     } catch (error) {
       console.error(`Could not run WhatsApp reminder jobs (${error.name}).`);
     } finally {
@@ -157,5 +200,5 @@ export function startWhatsAppReminderJobs(classesForDay) {
     }
   }
   void tick();
-  setInterval(tick, MINUTE).unref();
+  setInterval(tick, interval).unref();
 }

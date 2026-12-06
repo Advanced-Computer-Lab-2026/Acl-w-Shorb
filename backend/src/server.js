@@ -5,8 +5,10 @@ import connectDB from './config/db.js';
 import { syncCurrentTerm } from './services/termService.js';
 import { startNotificationJobs } from './services/notificationJobs.js';
 import { startWhatsAppReminderJobs } from './services/whatsappReminders.js';
+import { startWhatsAppInbox } from './services/whatsappInbox.js';
 import { classesForDay } from './services/whatsappService.js';
 import Notification from './models/Notification.js';
+import WhatsAppInboundMessage from './models/WhatsAppInboundMessage.js';
 import { removeLegacySwapRequestIndex } from './models/SwapRequest.js';
 import { warnDevDeadlines } from './utils/devDeadlines.js';
 
@@ -20,8 +22,10 @@ try {
   // The current academic term follows the calendar (Req 16, 17): check now and every 5 minutes.
   await syncCurrentTerm();
   await Notification.init();
+  if (process.env.WHATSAPP_PHONE_NUMBER_ID && process.env.WHATSAPP_ACCESS_TOKEN) await WhatsAppInboundMessage.init();
   startNotificationJobs();
   startWhatsAppReminderJobs(classesForDay);
+  startWhatsAppInbox();
   setInterval(() => syncCurrentTerm().catch((err) => console.error(`Current term check failed: ${err.message}`)), 5 * 60 * 1000).unref();
   app.listen(PORT, () => console.log(`Server running on http://localhost:${PORT}`));
   warnDevDeadlines();

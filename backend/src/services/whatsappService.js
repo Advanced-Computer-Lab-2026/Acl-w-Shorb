@@ -3,7 +3,7 @@ import { ROLES, SCHEDULE_STATES } from '../constants/index.js';
 import { AcademicTerm, Schedule, User, WhatsAppConnection } from '../models/index.js';
 import httpError from '../utils/httpError.js';
 import { buildEvents, ymdIn, zonedToUtc } from './calendarService.js';
-import { chatWithCompassTools } from './whatsappChat.js';
+import { chatWithCompassTools, personalizeCompassReply } from './whatsappChat.js';
 import { briefingItems, CAMPUS_ZONE, lookupCompassSummary, recentChanges, recentNotifications } from './whatsappData.js';
 import { reminderCommand, updateReminderPreferences } from './whatsappReminders.js';
 
@@ -14,8 +14,6 @@ const LINK_DURATION = 10 * 60 * 1000;
 const DAY = 24 * 60 * 60 * 1000;
 const WEEK = 7 * DAY;
 const UPCOMING_DAYS = 7;
-const CHAT_WINDOW = 15 * 60 * 1000;
-const conversations = new Map();
 const LINKED_REPLY = 'Connected to Compass. Send a message to try the chat.';
 const LINK_REQUIRED = 'Open the WhatsApp page in Compass and choose Connect WhatsApp to link your account.';
 const hashCode = (code) => createHash('sha256').update(code).digest('hex');
@@ -29,10 +27,8 @@ function chatUrl() {
 
 export async function connectionStatus(userId) {
   const url = chatUrl();
-  if (!url) return { available: false, connected: false };
-
   const connection = await WhatsAppConnection.findById(userId).select('linkedAt').lean();
-  return { available: true, connected: Boolean(connection?.linkedAt), chatUrl: url };
+  return { available: Boolean(url), connected: Boolean(connection?.linkedAt), ...(url && { chatUrl: url }) };
 }
 
 export async function startConnection(userId) {
@@ -57,9 +53,6 @@ export async function startConnection(userId) {
 
 export async function disconnectWhatsApp(userId) {
   await WhatsAppConnection.deleteOne({ _id: userId });
-  for (const [sender, entry] of conversations) {
-    if (entry.userId === String(userId)) clearConversation(sender);
-  }
 }
 
 async function finishConnection(code, senderId, messageId) {
@@ -183,66 +176,39 @@ function linkKey(account) {
   return `${connection._id}:${connection.linkMessageId ?? connection.linkedAt ?? ''}:${user.role}:${user.studentType ?? ''}`;
 }
 
-function clearConversation(senderId) {
-  clearTimeout(conversations.get(senderId)?.timer);
-  conversations.delete(senderId);
-}
-
-function rememberExchange(senderId, account, userText, assistantText, lastLookup, now) {
-  const key = linkKey(account);
-  const entry = conversations.get(senderId);
-  const exchanges = entry?.key === key && now - entry.at < CHAT_WINDOW ? entry.exchanges : [];
-  clearConversation(senderId);
-  const timer = setTimeout(() => clearConversation(senderId), CHAT_WINDOW);
-  timer.unref();
-  conversations.set(senderId, { key, userId: account && String(account.user._id), at: now, timer, lastLookup,
-    exchanges: [...exchanges, [{ role: 'user', content: userText.slice(0, 1000).toWellFormed() },
-      { role: 'assistant', content: assistantText.slice(0, 1000).toWellFormed() }]].slice(-4) });
-  if (conversations.size > 500) clearConversation(conversations.keys().next().value);
-}
-
 function serviceNotice() {
   return process.env.WHATSAPP_CHAT_UNAVAILABLE_MESSAGE?.trim() || 'Compass chat is temporarily unavailable.';
 }
 
-export async function replyToWhatsApp(message, now = new Date(), onDelivered = () => {}) {
+export async function replyToWhatsApp(message, now = new Date()) {
   const text = message.text.body.trim().slice(0, 3000).toWellFormed();
   const senderId = message.from_user_id ? `user:${message.from_user_id}` : `phone:${message.from}`;
   const code = /^connect\s+compass\s+([a-f0-9]{24})$/i.exec(text);
-  if (code) {
-    clearConversation(senderId);
-    return finishConnection(code[1].toUpperCase(), senderId, message.id);
-  }
+  if (code) return finishConnection(code[1].toUpperCase(), senderId, message.id);
   if (/^connect\s+compass\b/i.test(text)) return LINK_REQUIRED;
 
   const account = await linkedAccount(senderId);
-  const reminders = reminderCommand(text);
+  if (account?.connection.linkedAt > now) return LINK_REQUIRED;
+  let reminders = reminderCommand(text);
   if (reminders) {
     if (!account) return LINK_REQUIRED;
-    if (account.user.role !== ROLES.STUDENT) return 'Reminders are available for linked student accounts.';
+    if (account.user.role !== ROLES.STUDENT) {
+      if (!reminders.kinds) reminders = { ...reminders, kinds: ['notifications'] };
+      if (reminders.action === 'off' && reminders.kinds.includes('notifications')) reminders = { ...reminders, kinds: ['notifications'] };
+      if (reminders.kinds.some((kind) => kind !== 'notifications')) return 'Class and request reminders are available for linked student accounts.';
+    }
     return updateReminderPreferences(account.connection, reminders, message, now);
   }
 
   const key = linkKey(account);
-  const previous = conversations.get(senderId);
-  if (previous && (previous.key !== key || now - previous.at >= CHAT_WINDOW)) clearConversation(senderId);
-  const conversation = conversations.get(senderId);
-  const history = conversation?.exchanges.flat();
-  let checkedChanges = false;
   let accessedRecords = false;
-  let lastLookup;
   const runTool = async (name, args) => {
     const linked = await linkedAccount(senderId);
     if (!linked || linkKey(linked) !== key) return { status: 'account_unavailable' };
-    const { user, connection } = linked;
+    const { user } = linked;
     accessedRecords = true;
-    lastLookup = name;
     try {
-      if (name === 'get_recent_changes') {
-        const changes = await recentChanges(user, connection, now);
-        checkedChanges = true;
-        return changes;
-      }
+      if (name === 'get_recent_changes') return await recentChanges(user, now);
       if (name === 'get_timetable') return await timetable(user, args, now);
       if (name === 'get_recap') {
         const [nextClass, notifications, daily] = await Promise.all([
@@ -258,22 +224,22 @@ export async function replyToWhatsApp(message, now = new Date(), onDelivered = (
       return { status: 'lookup_unavailable' };
     }
   };
-  const answer = await chatWithCompassTools(text, { now, role: account?.user.role, history, lastLookup: conversation?.lastLookup, runTool });
-  if (!answer) return serviceNotice();
+  const draft = await chatWithCompassTools(text, { now, role: account?.user.role, runTool });
+  if (!draft) return serviceNotice();
 
-  if ((accessedRecords || (account && history?.length)) && linkKey(await linkedAccount(senderId)) !== key) {
-    clearConversation(senderId);
+  let answer = draft;
+  let usedNotes = false;
+  if (account) {
+    const record = await User.findById(account.user._id).select('whatsappSettings.notes -_id');
+    const notes = record?.whatsappSettings?.notes?.trim();
+    if (notes && linkKey(await linkedAccount(senderId)) === key) {
+      usedNotes = true;
+      answer = await personalizeCompassReply({ reply: draft, notes });
+    }
+  }
+
+  if ((accessedRecords || usedNotes) && linkKey(await linkedAccount(senderId)) !== key) {
     return serviceNotice();
   }
-  onDelivered(async () => {
-    // The link can change while WhatsApp accepts the reply.
-    if (linkKey(await linkedAccount(senderId)) !== key) return;
-    rememberExchange(senderId, account, text, answer, lastLookup, now);
-    if (checkedChanges) {
-      await WhatsAppConnection.updateOne({ _id: account.user._id, senderId, linkedAt: account.connection.linkedAt }, {
-        $max: { changesCheckedAt: now },
-      });
-    }
-  });
   return answer;
 }

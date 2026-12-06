@@ -1,8 +1,6 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import express from 'express';
-import { replyToWhatsApp } from '../services/whatsappService.js';
-import { sendWhatsAppText } from '../services/whatsappDelivery.js';
-import { recordReminderWindow } from '../services/whatsappReminders.js';
+import { enqueueWhatsAppMessage } from '../services/whatsappInbox.js';
 
 const router = express.Router();
 
@@ -49,25 +47,15 @@ router.post('/', express.raw({ type: 'application/json' }), async (req, res) => 
     .flatMap(({ value }) => value.messages ?? []);
 
   try {
+    const receivedAt = new Date();
     for (const message of messages) {
-      const text = message.text?.body;
-      if (message.type !== 'text' || typeof text !== 'string' || (!message.from && !message.from_user_id)) continue;
-
-      const destination = message.from ? { to: message.from } : { recipient: message.from_user_id };
-      const now = new Date();
-      await recordReminderWindow(message, now);
-      const onDelivered = [];
-      const reply = await replyToWhatsApp(message, now, (callback) => onDelivered.push(callback));
-      const status = await sendWhatsAppText(destination, reply);
-      if (status < 200 || status >= 300) {
-        console.error(`WhatsApp rejected the reply (HTTP ${status}).`);
-        return res.sendStatus(502);
-      }
-      const results = await Promise.allSettled(onDelivered.map((callback) => Promise.resolve().then(callback)));
-      if (results.some(({ status }) => status === 'rejected')) console.error('Could not update WhatsApp state after delivery.');
+      if (message?.type !== 'text' || typeof message.text?.body !== 'string'
+        || typeof message.id !== 'string' || !message.id || message.id.length > 256
+        || ![message.from, message.from_user_id].some((id) => typeof id === 'string' && id.length > 0)) continue;
+      await enqueueWhatsAppMessage(message, receivedAt);
     }
   } catch {
-    console.error('Could not process the WhatsApp webhook or send its reply.');
+    console.error('Could not save WhatsApp messages for delivery.');
     return res.sendStatus(502);
   }
 

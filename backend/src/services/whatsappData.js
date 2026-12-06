@@ -24,14 +24,15 @@ export const DECISION_NOTICES = [
   notificationTypes.EXTRA_HOURS_DECIDED, notificationTypes.SWAP_COMPLETED,
 ];
 
-export async function recentNotifications(user, { status = 'unread', latest = false, titlesOnly = false } = {}) {
+export async function recentNotifications(user, { period, status = period === 'today' ? 'all' : 'unread', latest = false, titlesOnly = false } = {}, now = new Date()) {
   const filter = { recipient: user._id };
+  if (period === 'today') filter.createdAt = { $gte: zonedToUtc(ymdIn(now, CAMPUS_ZONE), '00:00:00', CAMPUS_ZONE), $lte: now };
   if (status === 'unread') filter.readAt = null;
   if (status === 'read') filter.readAt = { $type: 'date' };
   const notifications = await Notification.find(filter)
     .sort({ createdAt: -1, _id: -1 }).limit(latest ? 1 : 10)
     .select(titlesOnly ? 'title createdAt -_id' : 'title message createdAt readAt -_id').lean();
-  return { status, notifications: notifications.map(({ title, message, readAt, createdAt }) => ({
+  return { status, ...(period === 'today' && { period }), notifications: notifications.map(({ title, message, readAt, createdAt }) => ({
     title: title?.slice(0, 150).toWellFormed(), date: dateOnly(createdAt),
     ...(titlesOnly ? {} : { read: Boolean(readAt), preview: message?.slice(0, 240).toWellFormed() }),
   })) };
@@ -110,8 +111,8 @@ async function changedClassMeetings(user, interval) {
     .map(({ at, from, to }) => ({ at, text: `${courses.get(String(_id))} moved from ${from.join(', ')} to ${to.join(', ')}.` })));
 }
 
-export async function recentChanges(user, connection, now) {
-  const since = connection.changesCheckedAt ?? new Date(now.getTime() - 7 * DAY);
+export async function recentChanges(user, now) {
+  const since = new Date(now.getTime() - 7 * DAY);
   const interval = { $gt: since, $lte: now };
   const isStudent = user.role === E.ROLES.STUDENT;
   const [notices, moves, editedMeetings] = await Promise.all([
@@ -318,7 +319,7 @@ export async function lookupCompassSummary(name, args, user, now) {
   if (name === 'get_staff_attention') return staffAttention(user);
   if (name === 'get_my_profile') return readProfile(user, args.fields);
   if (name === 'get_my_advisor') return advisorContact(user);
-  if (name === 'get_notifications') return recentNotifications(user, args);
+  if (name === 'get_notifications') return recentNotifications(user, args, now);
   if (name === 'get_academic_dates') return upcomingAcademicDates(args, now);
   if (name === 'get_unread_count') {
     const count = await Notification.countDocuments({ recipient: user._id, readAt: null });
