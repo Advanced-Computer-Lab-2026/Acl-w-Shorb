@@ -64,7 +64,7 @@ router.post('/', express.raw({ type: 'application/json' }), async (req, res) => 
         return res.sendStatus(502);
       }
       const results = await Promise.allSettled(onDelivered.map((callback) => Promise.resolve().then(callback)));
-      if (results.some(({ status }) => status === 'rejected')) console.error('Could not update the WhatsApp change-summary cursor.');
+      if (results.some(({ status }) => status === 'rejected')) console.error('Could not update WhatsApp state after delivery.');
     }
   } catch {
     console.error('Could not process the WhatsApp webhook or send its reply.');
