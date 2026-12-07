@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Plus, Calendar, Edit, Trash2, Eye, Send, X, Loader2 } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { Plus, Edit, Eye, Send, X, Loader2 } from 'lucide-react';
 import { appointmentApi } from '../../api/appointmentApi';
 import useAcademicTerms from '../../hooks/useAcademicTerms';
-import useAuth from '../../context/useAuth';
 import errorMessage from '../../utils/errorMessage';
 import Button from '../../components/ui/Button';
 import Dialog from '../../components/ui/Dialog';
@@ -79,27 +79,13 @@ function SlotRow({ slot, onEdit, onPublish, onCancel, onView, publishing, cancel
 }
 
 function SlotFormDialog({ open, onClose, onSubmit, slot, term, loading }) {
-  const [formData, setFormData] = useState({
-    day: 'MON',
-    startTime: '10:00',
-    endTime: '12:00',
-    location: '',
-    capacity: 1,
-  });
-
-  useEffect(() => {
-    if (slot) {
-      setFormData({
+  const [formData, setFormData] = useState(() => (slot ? {
         day: slot.day,
         startTime: formatTime(slot.startMinute),
         endTime: formatTime(slot.endMinute),
         location: slot.location || '',
         capacity: slot.capacity,
-      });
-    } else {
-      setFormData({ day: 'MON', startTime: '10:00', endTime: '12:00', location: '', capacity: 1 });
-    }
-  }, [slot, open]);
+      } : { day: 'MON', startTime: '10:00', endTime: '12:00', location: '', capacity: 1 }));
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -207,12 +193,14 @@ function SlotFormDialog({ open, onClose, onSubmit, slot, term, loading }) {
 }
 
 export default function OfficeHoursManagementPage() {
-  const { user } = useAuth();
+  const navigate = useNavigate();
   const { terms, loading: termsLoading } = useAcademicTerms();
   const currentTerm = terms.find(t => t.isCurrent);
-  const [selectedTermId, setSelectedTermId] = useState(currentTerm?._id || '');
+  const [selectedTermId, setSelectedTermId] = useState('');
+  const termId = selectedTermId || currentTerm?._id || '';
   const [slots, setSlots] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [loadedTermId, setLoadedTermId] = useState('');
+  const loading = Boolean(termId) && loadedTermId !== termId;
   const [error, setError] = useState('');
   const [formOpen, setFormOpen] = useState(false);
   const [editingSlot, setEditingSlot] = useState(null);
@@ -222,14 +210,23 @@ export default function OfficeHoursManagementPage() {
 
   // Load slots when term changes
   useEffect(() => {
-    if (!selectedTermId) return;
-    setLoading(true);
-    setError('');
-    appointmentApi.getMySlots({ termId: selectedTermId })
-      .then(res => setSlots(res.data))
-      .catch(err => setError(errorMessage(err, 'Failed to load office hour slots')))
-      .finally(() => setLoading(false));
-  }, [selectedTermId]);
+    if (!termId) return undefined;
+    let active = true;
+    appointmentApi.getMySlots({ termId })
+      .then(res => {
+        if (active) {
+          setSlots(res.data);
+          setError('');
+        }
+      })
+      .catch(err => {
+        if (active) setError(errorMessage(err, 'Failed to load office hour slots'));
+      })
+      .finally(() => {
+        if (active) setLoadedTermId(termId);
+      });
+    return () => { active = false; };
+  }, [termId]);
 
   const handleCreate = () => {
     setEditingSlot(null);
@@ -247,12 +244,12 @@ export default function OfficeHoursManagementPage() {
       if (editingSlot) {
         await appointmentApi.updateSlot(editingSlot._id, data);
       } else {
-        await appointmentApi.createSlot({ ...data, term: selectedTermId });
+        await appointmentApi.createSlot({ ...data, term: termId });
       }
       setFormOpen(false);
       setEditingSlot(null);
       // Reload
-      const res = await appointmentApi.getMySlots({ termId: selectedTermId });
+      const res = await appointmentApi.getMySlots({ termId });
       setSlots(res.data);
     } catch (err) {
       setError(errorMessage(err, 'Failed to save slot'));
@@ -265,7 +262,7 @@ export default function OfficeHoursManagementPage() {
     setPublishingId(slotId);
     try {
       await appointmentApi.publishSlot(slotId);
-      const res = await appointmentApi.getMySlots({ termId: selectedTermId });
+      const res = await appointmentApi.getMySlots({ termId });
       setSlots(res.data);
     } catch (err) {
       setError(errorMessage(err, 'Failed to publish slot'));
@@ -279,7 +276,7 @@ export default function OfficeHoursManagementPage() {
     setCancellingId(slotId);
     try {
       await appointmentApi.cancelSlot(slotId);
-      const res = await appointmentApi.getMySlots({ termId: selectedTermId });
+      const res = await appointmentApi.getMySlots({ termId });
       setSlots(res.data);
     } catch (err) {
       setError(errorMessage(err, 'Failed to cancel slot'));
@@ -289,8 +286,7 @@ export default function OfficeHoursManagementPage() {
   };
 
   const handleView = (slot) => {
-    // Navigate to Now Serving page for this slot
-    window.location.href = `/advisor/now-serving?slotId=${slot._id}&termId=${selectedTermId}`;
+    navigate(`/advisor/now-serving?slotId=${slot._id}&termId=${termId}`);
   };
 
   const termOptions = terms.map(t => (
@@ -305,8 +301,8 @@ export default function OfficeHoursManagementPage() {
           <label htmlFor="term-select" className="text-sm font-medium text-gray-700">Term:</label>
           <select
             id="term-select"
-            value={selectedTermId}
-            onChange={e => setSelectedTermId(e.target.value)}
+            value={termId}
+            onChange={e => { setError(''); setSelectedTermId(e.target.value); }}
             disabled={termsLoading}
             className="rounded-sm border border-gray-300 px-3 py-2 text-sm focus:border-indigo-600 focus:ring-1 focus:ring-indigo-600 min-w-[280px]"
           >
@@ -326,7 +322,7 @@ export default function OfficeHoursManagementPage() {
         <section className="rounded-xl border border-gray-200 bg-white overflow-hidden">
           <div className="flex items-center justify-between p-4 border-b border-gray-200">
             <h2 className="text-lg font-semibold text-gray-900">Your Office Hour Slots</h2>
-            <Button variant="primary" onClick={handleCreate} disabled={!selectedTermId}>
+            <Button variant="primary" onClick={handleCreate} disabled={!termId}>
               <Plus className="h-4 w-4" aria-hidden="true" />
               Add Slot
             </Button>
@@ -338,7 +334,7 @@ export default function OfficeHoursManagementPage() {
             <EmptyState
               title="No office hour slots yet"
               description="Create your first slot to let advising students book appointments with you."
-              action={<Button variant="primary" onClick={handleCreate} disabled={!selectedTermId}>Create Slot</Button>}
+              action={<Button variant="primary" onClick={handleCreate} disabled={!termId}>Create Slot</Button>}
             />
           ) : (
             <div className="overflow-x-auto">
@@ -373,14 +369,16 @@ export default function OfficeHoursManagementPage() {
         </section>
       </div>
 
-      <SlotFormDialog
-        open={formOpen}
-        onClose={() => { setFormOpen(false); setEditingSlot(null); }}
-        onSubmit={handleSubmit}
-        slot={editingSlot}
-        term={terms.find(t => t._id === selectedTermId)}
-        loading={submitting}
-      />
+      {formOpen && (
+        <SlotFormDialog
+          open={formOpen}
+          onClose={() => { setFormOpen(false); setEditingSlot(null); }}
+          onSubmit={handleSubmit}
+          slot={editingSlot}
+          term={terms.find(t => t._id === termId)}
+          loading={submitting}
+        />
+      )}
     </PageShell>
   );
 }

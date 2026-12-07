@@ -1,12 +1,14 @@
 import { useEffect, useState, useCallback } from 'react';
-import { useSearchParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, UserCheck, X, Clock, AlertCircle, CheckCircle, User, Loader2, RefreshCw } from 'lucide-react';
+import { Link, useSearchParams, useNavigate } from 'react-router-dom';
+import { UserCheck, X, Clock, CheckCircle, Loader2, RefreshCw } from 'lucide-react';
 import { appointmentApi } from '../../api/appointmentApi';
-import useAuth from '../../context/useAuth';
 import errorMessage from '../../utils/errorMessage';
 import Button from '../../components/ui/Button';
 import PageShell from '../../components/PageShell';
 import EmptyState from '../../components/ui/EmptyState';
+import AdvisingProfilePanel from '../../components/advising/AdvisingProfilePanel';
+import { RecordSheet } from '../../components/requests/RequestReview';
+import { getSocket, SOCKET_EVENTS } from '../../utils/socket';
 import './NowServingPage.css';
 
 function formatTime(minutes) {
@@ -30,7 +32,9 @@ function QueueEntryRow({ entry, onCallNext, onNoShow, onComplete, callingNext, n
             {student?.fullName?.charAt(0) || '?'}
           </div>
           <div>
-            <p className="font-medium text-gray-900">{student?.fullName || 'Unknown'}</p>
+            {student?._id
+              ? <Link to={`/students/${encodeURIComponent(student._id)}`} className="font-medium text-indigo-700 hover:underline">{student.fullName}</Link>
+              : <p className="font-medium text-gray-900">{student?.fullName || 'Unknown'}</p>}
             <p className="text-sm text-gray-500">{student?.studentId || ''}</p>
           </div>
         </div>
@@ -101,10 +105,8 @@ function QueueEntryRow({ entry, onCallNext, onNoShow, onComplete, callingNext, n
 }
 
 export default function NowServingPage() {
-  const { user } = useAuth();
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const advisorId = user.id ?? user._id;
 
   const slotId = searchParams.get('slotId');
   const termId = searchParams.get('termId');
@@ -112,7 +114,9 @@ export default function NowServingPage() {
 
   const [slot, setSlot] = useState(null);
   const [queue, setQueue] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [loadedRequest, setLoadedRequest] = useState('');
+  const requestKey = `${slotId || ''}:${dateParam}`;
+  const loading = Boolean(slotId) && loadedRequest !== requestKey;
   const [error, setError] = useState('');
   const [callingNext, setCallingNext] = useState(null);
   const [noShowId, setNoShowId] = useState(null);
@@ -123,6 +127,7 @@ export default function NowServingPage() {
     try {
       const res = await appointmentApi.getQueue({ slotId, date: dateParam });
       setQueue(res.data);
+      setError('');
     } catch (err) {
       setError(errorMessage(err, 'Failed to load queue'));
     }
@@ -142,11 +147,30 @@ export default function NowServingPage() {
   }, [slotId, termId, dateParam]);
 
   useEffect(() => {
-    if (slotId) {
-      setLoading(true);
-      setError('');
-      Promise.all([loadQueue(), loadSlot()]).finally(() => setLoading(false));
-    }
+    if (!slotId) return undefined;
+    let active = true;
+    Promise.resolve()
+      .then(() => Promise.all([loadQueue(), loadSlot()]))
+      .finally(() => {
+        if (active) setLoadedRequest(requestKey);
+      });
+    return () => { active = false; };
+  }, [slotId, dateParam, loadQueue, loadSlot, requestKey]);
+
+  useEffect(() => {
+    if (!slotId) return undefined;
+    const socket = getSocket();
+    const refresh = (data = {}) => {
+      if (data.slotId && String(data.slotId) !== String(slotId)) return;
+      if (data.date && data.date !== dateParam) return;
+      void Promise.all([loadQueue(), loadSlot()]);
+    };
+    socket.on(SOCKET_EVENTS.QUEUE_UPDATED, refresh);
+    const interval = setInterval(refresh, 10000);
+    return () => {
+      clearInterval(interval);
+      socket.off(SOCKET_EVENTS.QUEUE_UPDATED, refresh);
+    };
   }, [slotId, dateParam, loadQueue, loadSlot]);
 
   const handleCallNext = async (appointmentId) => {
@@ -193,6 +217,9 @@ export default function NowServingPage() {
     navigate('/advisor/office-hours');
   };
 
+  const servingEntry = queue.find((entry) => entry.status === 'serving');
+  const servingStudent = servingEntry?.appointment?.student;
+
   if (!slotId) {
     return (
       <PageShell title="Now Serving" backTo="/advisor/office-hours" backLabel="Office Hours">
@@ -220,35 +247,54 @@ export default function NowServingPage() {
 
       <div className="rounded-xl border border-gray-200 bg-white overflow-hidden">
         {/* Current Serving Banner */}
-        {queue.find(e => e.status === 'serving') && (
+        {servingEntry && (
           <div className="bg-indigo-600 text-white p-6">
             <div className="flex items-center justify-between flex-wrap gap-4">
               <div className="flex items-center gap-4">
                 <div className="h-16 w-16 rounded-full bg-white/20 flex items-center justify-center text-2xl font-bold">
-                  {queue.find(e => e.status === 'serving')?.appointment?.student?.fullName?.charAt(0) || '?'}
+                  {servingStudent?.fullName?.charAt(0) || '?'}
                 </div>
                 <div>
                   <p className="text-lg font-semibold">Now Serving</p>
                   <p className="text-indigo-100">
-                    {queue.find(e => e.status === 'serving')?.appointment?.student?.fullName || 'Student'}
-                    {queue.find(e => e.status === 'serving')?.appointment?.student?.studentId && (
-                      <span className="ml-2 px-2 py-0.5 bg-white/20 rounded text-xs">{queue.find(e => e.status === 'serving').appointment.student.studentId}</span>
+                    {servingStudent?._id
+                      ? <Link
+                          to={`/students/${encodeURIComponent(servingStudent._id)}`}
+                          className="text-white underline decoration-white/60 hover:decoration-white"
+                        >
+                          {servingStudent.fullName || 'Student'}
+                        </Link>
+                      : servingStudent?.fullName || 'Student'}
+                    {servingStudent?.studentId && (
+                      <span className="ml-2 px-2 py-0.5 bg-white/20 rounded text-xs">{servingStudent.studentId}</span>
                     )}
                   </p>
                 </div>
               </div>
               <div className="flex gap-3">
-                <Button variant="secondary" onClick={() => handleComplete(queue.find(e => e.status === 'serving').appointment._id)} loading={completingId === queue.find(e => e.status === 'serving').appointment._id}>
+                <Button variant="secondary" onClick={() => handleComplete(servingEntry.appointment._id)} loading={completingId === servingEntry.appointment._id}>
                   <CheckCircle className="h-4 w-4 mr-1" aria-hidden="true" />
                   Complete
                 </Button>
-                <Button variant="danger" onClick={() => handleNoShow(queue.find(e => e.status === 'serving').appointment._id)} loading={noShowId === queue.find(e => e.status === 'serving').appointment._id}>
+                <Button variant="danger" onClick={() => handleNoShow(servingEntry.appointment._id)} loading={noShowId === servingEntry.appointment._id}>
                   <X className="h-4 w-4 mr-1" aria-hidden="true" />
                   No Show
                 </Button>
               </div>
             </div>
           </div>
+        )}
+
+        {servingStudent?._id && (
+          <section aria-label="Currently serving student's advising details" className="space-y-3 border-b border-gray-200 p-4 sm:p-6">
+            <h2 className="text-lg font-semibold text-gray-900">Student Advising Details</h2>
+            <RecordSheet>
+              <AdvisingProfilePanel
+                studentId={servingStudent._id}
+                schedulePath={`/students/${encodeURIComponent(servingStudent._id)}/schedule`}
+              />
+            </RecordSheet>
+          </section>
         )}
 
         {/* Queue Table */}
