@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { useSearchParams, useNavigate } from 'react-router-dom';
-import { Calendar, Clock, MapPin, Users, CheckCircle, AlertCircle, Loader2, ArrowLeft } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
+import { Clock, MapPin, Users, CheckCircle, Loader2 } from 'lucide-react';
 import { appointmentApi } from '../../api/appointmentApi';
 import useAcademicTerms from '../../hooks/useAcademicTerms';
 import useAuth from '../../context/useAuth';
@@ -74,15 +74,13 @@ function SlotCard({ slot, isBooked, onBook, booking }) {
   );
 }
 
-function BookConfirmDialog({ open, onClose, onConfirm, slot, loading }) {
-  const [note, setNote] = useState('');
-
+function BookConfirmDialog({ open, onClose, onConfirm, slot, loading, note, onNoteChange }) {
   return (
     <Dialog
       open={open}
       onClose={onClose}
       title="Confirm Booking"
-      description={`Book appointment with ${slot.advisor?.fullName} on ${DAY_LABELS[slot.day]} at ${formatTime(slot.startMinute)}–${formatTime(slot.endMinute)}`}
+      description={`Book appointment with ${slot?.advisor?.fullName || 'the advisor'} on ${DAY_LABELS[slot?.day]} at ${formatTime(slot?.startMinute)}–${formatTime(slot?.endMinute)}`}
       size="md"
       busy={loading}
       onSubmit={onConfirm}
@@ -102,7 +100,7 @@ function BookConfirmDialog({ open, onClose, onConfirm, slot, loading }) {
           <textarea
             id="note"
             value={note}
-            onChange={e => setNote(e.target.value)}
+            onChange={e => onNoteChange(e.target.value)}
             rows={3}
             placeholder="e.g., Discuss graduation plan, course selection for next term..."
             className="w-full rounded-sm border border-gray-300 px-3 py-2 text-sm focus:border-indigo-600 focus:ring-1 focus:ring-indigo-600"
@@ -117,39 +115,52 @@ function BookConfirmDialog({ open, onClose, onConfirm, slot, loading }) {
 export default function AvailableSlotsPage() {
   const { user } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
-  const navigate = useNavigate();
   const { terms, loading: termsLoading } = useAcademicTerms();
   const currentTerm = terms.find(t => t.isCurrent);
-  const [selectedTermId, setSelectedTermId] = useState(searchParams.get('termId') || currentTerm?._id || '');
+  const [selectedTermId, setSelectedTermId] = useState(searchParams.get('termId') || '');
+  const termId = selectedTermId || currentTerm?._id || '';
   const [slots, setSlots] = useState([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
   const [dayFilter, setDayFilter] = useState(searchParams.get('day') || '');
+  const [loadedQuery, setLoadedQuery] = useState('');
+  const queryKey = `${termId}:${dayFilter}`;
+  const loading = Boolean(termId) && loadedQuery !== queryKey;
+  const [error, setError] = useState('');
   const [booking, setBooking] = useState(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [selectedSlot, setSelectedSlot] = useState(null);
+  const [studentNote, setStudentNote] = useState('');
 
   // Load slots when term or day filter changes
   useEffect(() => {
-    if (!selectedTermId) return;
-    setLoading(true);
-    setError('');
-    appointmentApi.getAvailableSlots({ termId: selectedTermId, day: dayFilter || undefined, studentId: user._id })
-      .then(res => setSlots(res.data))
-      .catch(err => setError(errorMessage(err, 'Failed to load available slots')))
-      .finally(() => setLoading(false));
-  }, [selectedTermId, dayFilter, user._id]);
+    if (!termId) return undefined;
+    let active = true;
+    appointmentApi.getAvailableSlots({ termId, day: dayFilter || undefined, studentId: user._id })
+      .then(res => {
+        if (active) {
+          setSlots(res.data);
+          setError('');
+        }
+      })
+      .catch(err => {
+        if (active) setError(errorMessage(err, 'Failed to load available slots'));
+      })
+      .finally(() => {
+        if (active) setLoadedQuery(queryKey);
+      });
+    return () => { active = false; };
+  }, [termId, dayFilter, user._id, queryKey]);
 
   // Update URL when filters change
   useEffect(() => {
     const params = new URLSearchParams();
-    if (selectedTermId) params.set('termId', selectedTermId);
+    if (termId) params.set('termId', termId);
     if (dayFilter) params.set('day', dayFilter);
     setSearchParams(params, { replace: true });
-  }, [selectedTermId, dayFilter, setSearchParams]);
+  }, [termId, dayFilter, setSearchParams]);
 
   const handleBook = (slot) => {
     setSelectedSlot(slot);
+    setStudentNote('');
     setConfirmOpen(true);
   };
 
@@ -158,9 +169,9 @@ export default function AvailableSlotsPage() {
     setBooking(selectedSlot._id);
     setConfirmOpen(false);
     try {
-      await appointmentApi.bookAppointment({ slotId: selectedSlot._id, studentNote: '' });
+      await appointmentApi.bookAppointment({ slotId: selectedSlot._id, studentNote });
       // Reload slots
-      const res = await appointmentApi.getAvailableSlots({ termId: selectedTermId, day: dayFilter || undefined, studentId: user._id });
+      const res = await appointmentApi.getAvailableSlots({ termId, day: dayFilter || undefined, studentId: user._id });
       setSlots(res.data);
     } catch (err) {
       setError(errorMessage(err, 'Failed to book appointment'));
@@ -188,8 +199,8 @@ export default function AvailableSlotsPage() {
             <label htmlFor="term-filter" className="text-sm font-medium text-gray-700">Term:</label>
             <select
               id="term-filter"
-              value={selectedTermId}
-              onChange={e => setSelectedTermId(e.target.value)}
+              value={termId}
+              onChange={e => { setError(''); setSelectedTermId(e.target.value); }}
               disabled={termsLoading}
               className="rounded-sm border border-gray-300 px-3 py-2 text-sm focus:border-indigo-600 focus:ring-1 focus:ring-indigo-600 min-w-[280px]"
             >
@@ -202,7 +213,7 @@ export default function AvailableSlotsPage() {
             <select
               id="day-filter"
               value={dayFilter}
-              onChange={e => setDayFilter(e.target.value)}
+              onChange={e => { setError(''); setDayFilter(e.target.value); }}
               className="rounded-sm border border-gray-300 px-3 py-2 text-sm focus:border-indigo-600 focus:ring-1 focus:ring-indigo-600"
             >
               {dayOptions.map(opt => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
@@ -255,13 +266,17 @@ export default function AvailableSlotsPage() {
         </section>
       </div>
 
-      <BookConfirmDialog
-        open={confirmOpen}
-        onClose={() => { setConfirmOpen(false); setSelectedSlot(null); }}
-        onConfirm={handleConfirmBooking}
-        slot={selectedSlot}
-        loading={booking === selectedSlot?._id}
-      />
+      {selectedSlot && (
+        <BookConfirmDialog
+          open={confirmOpen}
+          onClose={() => { setConfirmOpen(false); setSelectedSlot(null); }}
+          onConfirm={handleConfirmBooking}
+          slot={selectedSlot}
+          loading={booking === selectedSlot._id}
+          note={studentNote}
+          onNoteChange={setStudentNote}
+        />
+      )}
     </PageShell>
   );
 }

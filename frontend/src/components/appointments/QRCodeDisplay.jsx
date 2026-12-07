@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { Download, RefreshCw } from 'lucide-react';
 import Button from '../ui/Button';
@@ -8,18 +8,18 @@ import Button from '../ui/Button';
  * Generates a QR code containing the appointment check-in URL.
  */
 export default function QRCodeDisplay({ qrCode, appointmentId, size = 200, className = '' }) {
-  const canvasRef = useRef(null);
-  const [dataUrl, setDataUrl] = useState(null);
-  const [error, setError] = useState(null);
-  const [generating, setGenerating] = useState(true);
+  const [generation, setGeneration] = useState(0);
+  const [result, setResult] = useState(null);
+  const [failure, setFailure] = useState(null);
 
-  // The check-in URL that gets encoded in the QR code
-  const checkInUrl = `${window.location.origin}/student/appointments/check-in?code=${qrCode}&id=${appointmentId}`;
+  const checkInUrl = `${window.location.origin}/student/appointments/qr-checkin?code=${encodeURIComponent(qrCode)}&id=${encodeURIComponent(appointmentId)}`;
+  const generationKey = `${qrCode}:${appointmentId}:${size}:${generation}`;
+  const dataUrl = result?.key === generationKey ? result.dataUrl : null;
+  const error = failure?.key === generationKey ? failure.message : null;
+  const generating = !dataUrl && !error;
 
   useEffect(() => {
     let cancelled = false;
-    setGenerating(true);
-    setError(null);
 
     QRCode.toDataURL(checkInUrl, {
       width: size,
@@ -31,17 +31,14 @@ export default function QRCodeDisplay({ qrCode, appointmentId, size = 200, class
       errorCorrectionLevel: 'M',
     })
       .then((url) => {
-        if (!cancelled) setDataUrl(url);
+        if (!cancelled) setResult({ key: generationKey, dataUrl: url });
       })
       .catch((err) => {
-        if (!cancelled) setError(err.message);
-      })
-      .finally(() => {
-        if (!cancelled) setGenerating(false);
+        if (!cancelled) setFailure({ key: generationKey, message: err.message });
       });
 
     return () => { cancelled = true; };
-  }, [qrCode, appointmentId, size, checkInUrl]);
+  }, [checkInUrl, generationKey, size]);
 
   const handleDownload = () => {
     if (!dataUrl) return;
@@ -52,17 +49,7 @@ export default function QRCodeDisplay({ qrCode, appointmentId, size = 200, class
   };
 
   const handleRegenerate = () => {
-    setGenerating(true);
-    setError(null);
-    QRCode.toDataURL(checkInUrl, {
-      width: size,
-      margin: 2,
-      color: { dark: '#1e3a5f', light: '#ffffff' },
-      errorCorrectionLevel: 'M',
-    })
-      .then((url) => setDataUrl(url))
-      .catch((err) => setError(err.message))
-      .finally(() => setGenerating(false));
+    setGeneration((current) => current + 1);
   };
 
   if (error) {
@@ -86,7 +73,6 @@ export default function QRCodeDisplay({ qrCode, appointmentId, size = 200, class
       ) : (
         <div className="bg-white p-4 rounded-lg border border-gray-200 shadow-sm">
           <img
-            ref={canvasRef}
             src={dataUrl}
             alt={`QR code for appointment ${appointmentId}`}
             className="block"

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AlertCircle, CheckCircle, Clock, UserCheck } from 'lucide-react';
 import { appointmentApi } from '../../api/appointmentApi';
+import { getSocket, SOCKET_EVENTS } from '../../utils/socket';
 
 const STATUS_ICONS = {
   booked: Clock,
@@ -41,21 +42,39 @@ export default function QueuePosition({ appointmentId, initialStatus, initialQue
   useEffect(() => {
     if (!appointmentId) return;
 
-    // We'll use a simple polling fallback since socket setup is more involved
-    // In a real implementation, this would use socket.io-client
+    let active = true;
+    const socket = getSocket();
+    const updateStatus = (data) => {
+      if (String(data.appointmentId) !== String(appointmentId)) return;
+      if (data.status) setStatus(data.status);
+      if (data.queuePosition !== undefined) setQueuePosition(data.queuePosition);
+    };
+    const onConnect = () => setConnected(true);
+    const onDisconnect = () => setConnected(false);
+    socket.on(SOCKET_EVENTS.APPOINTMENT_STATUS, updateStatus);
+    socket.on('connect', onConnect);
+    socket.on('disconnect', onDisconnect);
+
     const pollInterval = setInterval(async () => {
       try {
         const response = await appointmentApi.getAppointmentDetails(appointmentId);
         const data = response.data;
-        if (data.status !== status) setStatus(data.status);
-        if (data.queuePosition !== queuePosition) setQueuePosition(data.queuePosition);
+        if (!active) return;
+        setStatus(data.status);
+        setQueuePosition(data.queuePosition);
       } catch (err) {
         console.warn('Queue position poll failed:', err.message);
       }
     }, 10000); // Poll every 10 seconds
 
-    return () => clearInterval(pollInterval);
-  }, [appointmentId, status, queuePosition]);
+    return () => {
+      active = false;
+      clearInterval(pollInterval);
+      socket.off(SOCKET_EVENTS.APPOINTMENT_STATUS, updateStatus);
+      socket.off('connect', onConnect);
+      socket.off('disconnect', onDisconnect);
+    };
+  }, [appointmentId]);
 
   const Icon = STATUS_ICONS[status] || Clock;
   const statusColor = STATUS_COLORS[status] || STATUS_COLORS.booked;

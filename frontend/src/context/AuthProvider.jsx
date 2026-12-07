@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import AuthContext from './authContext';
 import * as authApi from '../api/authApi';
 import { resetSession, setSessionLostHandler } from '../api/axios';
+import { disconnectSocket } from '../utils/socket';
 
 export default function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
@@ -23,6 +24,7 @@ export default function AuthProvider({ children }) {
       if (!window.location.pathname.startsWith('/login')) setReturnTo((previous) => previous ?? here);
       setSessionExpired(true);
       setUser(null);
+      disconnectSocket();
     });
     return () => setSessionLostHandler(() => {});
   }, []);
@@ -38,6 +40,7 @@ export default function AuthProvider({ children }) {
   }, []);
 
   const login = useCallback(async (email, password) => {
+    disconnectSocket();
     const loggedIn = await authApi.login({ email, password });
     resetSession();
     setSessionExpired(false);
@@ -53,6 +56,7 @@ export default function AuthProvider({ children }) {
     } catch {
       // Ignore the error so logout() never throws. The finally block still logs the user out here.
     } finally {
+      disconnectSocket();
       setLoggedOut(true); // stops route guards showing "Please log in to access this page"
       setSessionExpired(false);
       setReturnTo(null);

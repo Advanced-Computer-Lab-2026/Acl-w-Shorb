@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
-import { CheckCircle, AlertCircle, Clock, Loader2, ArrowLeft, QrCode, UserCheck, X } from 'lucide-react';
+import { CheckCircle, AlertCircle, Clock, Loader2, ArrowLeft, QrCode, UserCheck } from 'lucide-react';
 import { appointmentApi } from '../../api/appointmentApi';
-import useAuth from '../../context/useAuth';
 import errorMessage from '../../utils/errorMessage';
 import Button from '../../components/ui/Button';
 import PageShell from '../../components/PageShell';
@@ -11,45 +10,50 @@ import QueuePosition from '../../components/appointments/QueuePosition';
 import './QRCheckInPage.css';
 
 export default function QRCheckInPage() {
-  const { user } = useAuth();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
 
   const qrCode = searchParams.get('code');
   const appointmentId = searchParams.get('id');
 
-  const [status, setStatus] = useState('loading'); // loading, success, error, already_checked_in
-  const [error, setError] = useState('');
-  const [appointment, setAppointment] = useState(null);
+  const [result, setResult] = useState({ status: 'loading', error: '', appointment: null });
+  const validLink = Boolean(qrCode && appointmentId);
+  const status = validLink ? result.status : 'error';
+  const error = validLink ? result.error : 'Invalid check-in link. Missing QR code or appointment ID.';
+  const appointment = result.appointment;
 
   useEffect(() => {
-    if (!qrCode || !appointmentId) {
-      setStatus('error');
-      setError('Invalid check-in link. Missing QR code or appointment ID.');
-      return;
-    }
+    if (!qrCode || !appointmentId) return undefined;
+    let active = true;
 
     const checkIn = async () => {
       try {
         const res = await appointmentApi.checkIn(qrCode);
-        setAppointment(res.data.appointment);
-        setStatus('success');
+        if (active) setResult({ status: 'success', error: '', appointment: res.data.appointment });
       } catch (err) {
         if (err.response?.status === 400 && err.response.data?.message?.includes('already')) {
-          setStatus('already_checked_in');
-          // Try to fetch appointment details
+          let details = null;
           try {
             const res = await appointmentApi.getAppointmentDetails(appointmentId);
-            setAppointment(res.data);
-          } catch {}
+            details = res.data;
+          } catch (detailsError) {
+            console.warn('Could not reload checked-in appointment:', detailsError.message);
+          }
+          if (active) setResult({ status: 'already_checked_in', error: '', appointment: details });
         } else {
-          setStatus('error');
-          setError(errorMessage(err, 'Check-in failed. Please try again.'));
+          if (active) {
+            setResult({
+              status: 'error',
+              error: errorMessage(err, 'Check-in failed. Please try again.'),
+              appointment: null,
+            });
+          }
         }
       }
     };
 
-    checkIn();
+    void checkIn();
+    return () => { active = false; };
   }, [qrCode, appointmentId]);
 
   const handleGoToAppointments = () => {

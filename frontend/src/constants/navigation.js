@@ -42,6 +42,8 @@ export const NAV_LINKS = Object.freeze({
     { to: '/student', label: 'Dashboard', icon: LayoutDashboard, group: 'Overview', end: true },
     { to: '/student/schedule', label: 'My Schedule', icon: CalendarDays, group: 'Overview', end: true },
     { to: '/student/bachelor', label: 'Bachelor Topics', icon: Lightbulb, group: 'Overview', end: false },
+    { to: '/student/appointments/available', label: 'Book Advising Appointment', icon: CalendarDays, group: 'Advising', end: true, studentType: STUDENT_TYPES.ADVISING },
+    { to: '/student/appointments', label: 'My Appointments', icon: CalendarDays, group: 'Advising', end: true, studentType: STUDENT_TYPES.ADVISING },
     { to: '/student/scheduling-preferences', label: 'Scheduling Preferences', icon: SlidersHorizontal, group: 'Advising', end: true, studentType: STUDENT_TYPES.ADVISING },
     { to: '/student/slot-changes/new', label: 'Slot-change Requests', icon: ArrowLeftRight, group: 'Advising', end: true, studentType: STUDENT_TYPES.ADVISING },
     { to: '/student/schedule/swap', label: 'Schedule Swap', icon: ArrowLeftRight, group: 'Scheduling', end: true, studentType: STUDENT_TYPES.NORMAL },
@@ -54,6 +56,7 @@ export const NAV_LINKS = Object.freeze({
   ],
   [ROLES.ADVISOR]: [
     { to: '/advisor', label: 'Dashboard', icon: LayoutDashboard, group: 'Overview', end: true },
+    { to: '/advisor/office-hours', label: 'Office Hours', icon: CalendarDays, group: 'Advising', end: true },
     { to: '/students', label: 'Advising Students', icon: UsersRound, group: 'Advising', end: false },
     { to: '/slot-change-requests', label: 'Slot-change Requests', icon: ArrowLeftRight, group: 'Requests and plans', end: false },
     { to: '/extra-hours', label: 'Extra-hours Requests', icon: ReceiptText, group: 'Requests and plans', end: false },

@@ -1,6 +1,7 @@
 import { io } from 'socket.io-client';
 
-const SOCKET_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
+const apiUrl = new URL(import.meta.env.VITE_API_URL || 'http://localhost:5000', window.location.origin);
+const SOCKET_URL = `${apiUrl.protocol}//${apiUrl.host}`;
 
 let socket = null;
 
