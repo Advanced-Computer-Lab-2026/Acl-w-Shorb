@@ -346,14 +346,16 @@ export function buildEvents(schedule, term) {
 }
 
 /** The student's processed schedule in their active term (same activeTermFor rule as My Schedule). */
-export async function loadProcessedSchedule(userId) {
+export async function loadProcessedSchedule(userId, { kind } = {}) {
   const student = await Student.findById(userId).select('workflow').lean();
   if (!student) throw httpError(404, 'Student not found.');
   const term = await AcademicTerm.findById(await activeTermFor(student)).lean();
   if (!term) throw httpError(404, 'Academic term not found.');
 
   // Advising students may have several versions in a term; use the latest processed one.
-  const schedule = await Schedule.findOne({ student: userId, term: term._id, state: E.SCHEDULE_STATES.PROCESSED })
+  const schedule = await Schedule.findOne({
+    student: userId, term: term._id, state: E.SCHEDULE_STATES.PROCESSED, ...(kind && { kind }),
+  })
     .sort({ processedAt: -1, updatedAt: -1 })
     .populate({ path: 'items.course', select: 'name' })
     .populate({

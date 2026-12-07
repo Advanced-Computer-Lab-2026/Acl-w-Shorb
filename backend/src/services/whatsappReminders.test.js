@@ -9,6 +9,7 @@ import WhatsAppInboundMessage from '../models/WhatsAppInboundMessage.js';
 import webhook from '../routes/whatsappWebhook.js';
 import { enqueueWhatsAppMessage, processNextWhatsAppMessage } from './whatsappInbox.js';
 import { deliverWhatsAppNotificationAlerts, deliverWhatsAppReminders } from './whatsappReminders.js';
+import { sendWhatsAppText } from './whatsappDelivery.js';
 
 function cursorQuery(records) {
   return {
@@ -58,16 +59,22 @@ test('the worker sends opted-in class and decision reminders once and only in th
   let now = new Date('2026-12-06T08:00:00Z');
   const optedAt = new Date('2026-12-06T07:00:00Z');
   const connection = { _id: 'student', senderId: 'phone:123', linkedAt: optedAt, lastInboundAt: optedAt,
-    classRemindersSince: optedAt, decisionRemindersSince: optedAt, reminderRecipient: '123', reminderRecipientType: 'to' };
+    notificationAlertsChangedAt: optedAt, decisionRemindersSince: optedAt, reminderRecipient: '123', reminderRecipientType: 'to' };
+  const account = { _id: 'student', role: 'student', studentType: 'normal', whatsappSettings: { reminders: { nextClass: true } } };
   const upcoming = { summary: 'CSEN 101 Lecture', room: 'H1', timeZone: 'Africa/Cairo', meetingId: 'meeting', start: new Date('2026-12-06T08:30:00Z') };
   let notice = { _id: 'approved', title: 'Slot change approved' };
   let current = connection;
   t.mock.method(WhatsAppConnection, 'find', () => cursorQuery([connection]));
   t.mock.method(WhatsAppConnection, 'findOne', () => ({ lean: async () => current }));
-  t.mock.method(User, 'exists', async () => true);
+  t.mock.method(User, 'findOne', () => ({ select: () => ({ lean: async () => account }) }));
+  const access = t.mock.method(User, 'exists', async scope => scope['whatsappSettings.reminders.nextClass'] !== true
+    || account.whatsappSettings.reminders.nextClass);
   t.mock.method(Student, 'findById', () => ({ select: () => ({ lean: async () => ({ workflow: { term: 'term' } }) }) }));
   t.mock.method(AcademicTerm, 'findById', () => ({ lean: async () => ({ _id: 'term' }) }));
-  t.mock.method(Schedule, 'findOne', () => ({ sort() { return this; }, populate() { return this; }, then(resolve) { resolve({}); } }));
+  t.mock.method(Schedule, 'findOne', scope => {
+    assert.deepEqual(scope, { student: 'student', term: 'term', state: 'processed', kind: 'standard' });
+    return { sort() { return this; }, populate() { return this; }, then(resolve) { resolve({}); } };
+  });
   const notifications = t.mock.method(Notification, 'find', () => cursorQuery([notice]));
   const keys = new Set();
   t.mock.method(WhatsAppReminder, 'create', async ({ _id }) => {
@@ -85,6 +92,12 @@ test('the worker sends opted-in class and decision reminders once and only in th
   assert.ok(messages.includes('Compass update: Slot change approved.'));
   assert.equal(notifications.mock.calls[0].arguments[0].recipient, 'student');
   assert.equal(notifications.mock.calls[0].arguments[0].createdAt.$gte.getTime(), optedAt.getTime());
+  assert.ok(access.mock.calls.some(({ arguments: [scope] }) => scope['whatsappSettings.reminders.nextClass'] === true));
+
+  account.whatsappSettings.reminders.nextClass = false;
+  upcoming.meetingId = 'disabled';
+  await run();
+  assert.equal(send.mock.callCount(), 2);
 
   notice = { _id: 'new', title: 'Exit exam approved' };
   current = null;
@@ -102,7 +115,7 @@ test('notification alerts send new inbox items only once and respect the chat wi
   let now = new Date('2026-12-06T08:00:00Z');
   const optedAt = new Date(now - 20_000);
   const connection = { _id: 'advisor', senderId: 'phone:123', linkedAt: optedAt, lastInboundAt: optedAt,
-    notificationAlertsSince: optedAt, reminderRecipient: '123', reminderRecipientType: 'to' };
+    reminderRecipient: '123', reminderRecipientType: 'to' };
   let current = connection;
   const records = [
     { _id: 'old', title: 'Earlier notice', createdAt: new Date(now - 30_000) },
@@ -128,9 +141,9 @@ test('notification alerts send new inbox items only once and respect the chat wi
   assert.deepEqual(send.mock.calls.map(({ arguments: args }) => args), [[{ to: '123' }, 'Schedule updated\nRoom H2']]);
   assert.deepEqual(user.mock.calls[0].arguments[0], { _id: 'advisor', accountStatus: 'active' });
   assert.deepEqual(notifications.mock.calls[0].arguments[0], { recipient: 'advisor', createdAt: { $gte: optedAt, $lte: now } });
-  assert.equal(lookup.mock.calls[0].arguments[0].notificationAlertsSince, optedAt);
+  assert.equal(lookup.mock.calls[0].arguments[0].linkedAt, optedAt);
 
-  current = null;
+  current = { ...connection, notificationAlertsChangedAt: now };
   records.push({ _id: 'stopped', title: 'New notification', createdAt: now });
   await run();
   assert.equal(send.mock.callCount(), 1);
@@ -141,6 +154,29 @@ test('notification alerts send new inbox items only once and respect the chat wi
   records.push({ _id: 'closed', title: 'New notification outside window', createdAt: now });
   await run();
   assert.equal(send.mock.callCount(), 1);
+});
+
+test('an approved template forwards a new notification after the text window closes', async (t) => {
+  const now = new Date('2026-12-06T08:00:00Z');
+  const link = { _id: 'student', senderId: 'phone:123', linkedAt: new Date('2026-12-01T08:00:00Z') };
+  t.mock.method(WhatsAppConnection, 'find', filter => {
+    assert.equal(filter.lastInboundAt, undefined);
+    return cursorQuery([link]);
+  });
+  t.mock.method(WhatsAppConnection, 'findOne', () => ({ lean: async () => link }));
+  t.mock.method(User, 'exists', async () => true);
+  t.mock.method(Notification, 'find', () => cursorQuery([{ _id: 'notice', title: 'Updated timetable', message: 'Lab moved to H2.' }]));
+  t.mock.method(WhatsAppReminder, 'create', async () => {});
+  const post = t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 200 }));
+  const template = { name: 'compass_update', language: { code: 'en_US' } };
+
+  await deliverWhatsAppNotificationAlerts({ clock: () => now, template, send: sendWhatsAppText });
+  const payload = JSON.parse(post.mock.calls[0].arguments[1].body);
+  assert.equal(payload.to, '123');
+  assert.equal(payload.type, 'template');
+  assert.deepEqual(payload.template, { ...template, components: [
+    { type: 'body', parameters: [{ type: 'text', text: 'Updated timetable Lab moved to H2.' }] },
+  ] });
 });
 
 test('a signed WhatsApp webhook processes reminder opt-in and opt-out through the delivery route', async (t) => {
@@ -160,6 +196,7 @@ test('a signed WhatsApp webhook processes reminder opt-in and opt-out through th
   let role = 'student';
   t.mock.method(User, 'findById', () => ({ select: async () => ({ _id: connection._id, role, isActive: true }) }));
   const update = t.mock.method(WhatsAppConnection, 'updateOne', async () => ({ matchedCount: 1 }));
+  const settings = t.mock.method(User, 'updateOne', async () => ({ matchedCount: 1 }));
   const graph = t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 200 }));
 
   const app = express();
@@ -207,6 +244,10 @@ test('a signed WhatsApp webhook processes reminder opt-in and opt-out through th
   assert.ok(onUpdate[0].$set.classRemindersSince.$ifNull);
   assert.equal(offScope.$or[0].classRemindersChangedAt.$lt.getTime(), timestamp * 1000);
   assert.deepEqual(offUpdate.$unset, { classRemindersSince: 1 });
+  assert.deepEqual(settings.mock.calls.map(({ arguments: [, change] }) => change.$set), [
+    { 'whatsappSettings.reminders.nextClass': true },
+    { 'whatsappSettings.reminders.nextClass': false, 'whatsappSettings.reminders.closingDeadlines': false },
+  ]);
   role = 'advisor';
   assert.equal(await post('Turn on notification alerts'), 200);
   await processNextWhatsAppMessage();
@@ -259,10 +300,11 @@ test('one inbox claim wins while generating and sending, while a distinct ID sti
   assert.equal(send.mock.callCount(), 2);
 });
 
-test('ordinary chat messages update the reminder window without sending a reply', async (t) => {
+test('duplicate messages from an unlinked sender get one linking notice', async (t) => {
   const inbox = mockInbox(t);
   const now = new Date('2026-12-06T08:00:00Z');
   const message = { id: 'chat-disabled', from: '123', text: { body: 'Hello' } };
+  t.mock.method(WhatsAppConnection, 'findOne', () => ({ lean: async () => null }));
   const recordWindow = t.mock.fn(async () => {});
   const send = t.mock.fn(async () => 200);
   const dependencies = { clock: () => now, send, recordWindow };
@@ -272,8 +314,9 @@ test('ordinary chat messages update the reminder window without sending a reply'
   await enqueueWhatsAppMessage(message, now);
   assert.equal(await processNextWhatsAppMessage(dependencies), false);
   assert.equal(recordWindow.mock.callCount(), 1);
-  assert.equal(send.mock.callCount(), 0);
-  assert.equal(inbox.get(message.id).state, 'ignored');
+  assert.equal(send.mock.callCount(), 1);
+  assert.match(send.mock.calls[0].arguments[1], /Link an active Compass account/);
+  assert.equal(inbox.get(message.id).state, 'sent');
   assert.equal(inbox.get(message.id).message, undefined);
 });
 

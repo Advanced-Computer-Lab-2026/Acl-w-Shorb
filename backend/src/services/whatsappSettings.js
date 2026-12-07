@@ -5,18 +5,18 @@ import httpError from '../utils/httpError.js';
 const staffOptions = {
   [ROLES.ADVISOR]: [
     ['pendingSlotChanges', 'Slot changes waiting for review', 'When an assigned student’s request has been pending for a day'],
-    ['unfinishedSchedules', 'Schedules needing attention', 'Before the advising deadline if assigned students still have unfinished schedules'],
+    ['unfinishedSchedules', 'Schedules needing attention', '24 hours before the advising deadline if assigned students still have unfinished schedules'],
   ],
   [ROLES.COORDINATOR]: [
-    ['pendingReviews', 'Reviews waiting for a decision', 'Daily summary of exit exams, extra hours, mandatory course removals, graduation plans, and slot changes, with the oldest item'],
+    ['pendingReviews', 'Reviews waiting for a decision', 'Daily at 9 AM Cairo time, with the count and oldest request in each review queue'],
   ],
   [ROLES.ADMINISTRATOR]: [
-    ['draftOfferings', 'Draft offerings still unpublished', 'A short summary before the term starts'],
+    ['draftOfferings', 'Draft offerings still unpublished', 'A short summary 24 hours before the term starts'],
   ],
 };
 const NOTES_LIMIT = 4000;
 
-function reminderOptions(user) {
+export function reminderOptions(user) {
   const cutoff = user.studentType === STUDENT_TYPES.ADVISING ? 'advising' : 'schedule swap';
   const rows = user.role === ROLES.STUDENT ? [
     ['nextClass', 'Next class', '30 minutes before class starts'],

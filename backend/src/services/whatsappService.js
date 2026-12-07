@@ -3,7 +3,8 @@ import { ROLES } from '../constants/index.js';
 import { User, WhatsAppConnection } from '../models/index.js';
 import httpError from '../utils/httpError.js';
 import { buildEvents, ymdIn, zonedToUtc } from './calendarService.js';
-import { reminderCommand, updateReminderPreferences } from './whatsappReminders.js';
+import { incomingDelivery, reminderCommand, updateReminderPreferences } from './whatsappReminders.js';
+import { chatReply } from './whatsappAssistant.js';
 
 const LINK_DURATION = 10 * 60 * 1000;
 const DAY = 24 * 60 * 60 * 1000;
@@ -50,11 +51,13 @@ export async function disconnectWhatsApp(userId) {
   await WhatsAppConnection.deleteOne({ _id: userId });
 }
 
-async function finishConnection(code, senderId, messageId) {
-  const filter = { codeHash: hashCode(code), expiresAt: { $gt: new Date() } };
+async function finishConnection(code, senderId, message) {
+  const now = new Date();
+  const { id: messageId } = message;
+  const filter = { codeHash: hashCode(code), expiresAt: { $gt: now } };
   try {
     const connection = await WhatsAppConnection.findOneAndUpdate(filter, {
-      $set: { senderId, linkedAt: new Date(), linkMessageId: messageId },
+      $set: { senderId, linkedAt: now, linkMessageId: messageId, ...incomingDelivery(message, now) },
       $unset: { codeHash: 1, expiresAt: 1 },
     });
     if (connection) return LINKED_REPLY;
@@ -88,7 +91,7 @@ function dayOccurrences(events, day, lastDay, timeZone) {
 async function linkedAccount(senderId) {
   const connection = await WhatsAppConnection.findOne({ senderId }).lean();
   if (!connection) return null;
-  const user = await User.findById(connection._id).select('accountStatus role');
+  const user = await User.findById(connection._id).select('accountStatus role whatsappSettings.reminders.nextClass');
   return user?.isActive ? { user, connection } : null;
 }
 
@@ -96,11 +99,12 @@ export async function replyToWhatsApp(message, now = new Date()) {
   const text = message.text.body.trim().slice(0, 3000).toWellFormed();
   const senderId = message.from_user_id ? `user:${message.from_user_id}` : `phone:${message.from}`;
   const code = /^connect\s+compass\s+([a-f0-9]{24})$/i.exec(text);
-  if (code) return finishConnection(code[1].toUpperCase(), senderId, message.id);
+  if (code) return finishConnection(code[1].toUpperCase(), senderId, message);
   if (/^connect\s+compass\b/i.test(text)) return LINK_REQUIRED;
 
   let reminders = reminderCommand(text);
-  if (!reminders) return null;
+  if (!reminders) return chatReply(senderId, now, text);
+  if (reminders.action === 'off' && reminders.kinds.length > 1) reminders.all = true;
 
   const account = await linkedAccount(senderId);
   if (!account || account.connection.linkedAt > now) return LINK_REQUIRED;
@@ -109,5 +113,5 @@ export async function replyToWhatsApp(message, now = new Date()) {
     if (reminders.action === 'off' && reminders.kinds.includes('notifications')) reminders = { ...reminders, kinds: ['notifications'] };
     if (reminders.kinds.some((kind) => kind !== 'notifications')) return 'Class and request reminders are available for linked student accounts.';
   }
-  return updateReminderPreferences(account.connection, reminders, message, now);
+  return updateReminderPreferences(account.connection, reminders, message, now, account.user);
 }
