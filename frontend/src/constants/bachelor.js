@@ -41,3 +41,20 @@ export const LOCATION_OPTIONS = Object.freeze([
   { value: 'guc_cairo', label: 'GUC Cairo' }, { value: 'guc_berlin', label: 'GUC Berlin' }, { value: 'company', label: 'Company' },
 ]);
 export const optionLabel = (options, value) => options.find((o) => o.value === value)?.label || value;
+
+export const SORT_OPTIONS = Object.freeze([
+  { value: 'title', label: 'Title (A–Z)' }, { value: 'popular', label: 'Most popular first' }, { value: 'least_popular', label: 'Least popular first' },
+]);
+
+// B4: the student's result in a recommended course.
+export const standingText = (standing) => ({
+  passed: standing.letter ? `Passed (${standing.letter})` : 'Passed',
+  in_progress: 'Taking it now',
+  failed: standing.letter ? `Not passed (${standing.letter})` : 'Not passed',
+  not_taken: 'Not taken',
+}[standing.status] || '—');
+
+// The same, short, for one line of a topic card: "B+", "in progress", "not passed", "not taken".
+export const shortStanding = (standing) => ({
+  passed: standing.letter || 'passed', in_progress: 'in progress', failed: 'not passed', not_taken: 'not taken',
+}[standing.status] || '');

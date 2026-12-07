@@ -215,3 +215,47 @@ export function topicChangeProblems(permissions, topic, changes, { assignedCount
   }
   return problems;
 }
+
+/* ------------------------------------------------------------------ */
+/* B4: what students see                                                */
+/* ------------------------------------------------------------------ */
+
+/** Students see topics from the opening date on (B1); before it, only the cycle's dates. */
+export const studentTopicsVisible = (stage) => [S.OPEN, S.RANKING_ONLY, S.CLOSED, S.RELEASED].includes(stage);
+
+/**
+ * B4: a student sees the open topics of their own major. An accepted proposal's topic is hidden from every other
+ * student (decision 14) and shown to its author.
+ */
+export function studentCanSeeTopic(topic, student) {
+  if (topic.status !== E.BACHELOR_TOPIC_STATUS.OPEN) return false;
+  if (!(topic.majors || []).includes(student.major)) return false;
+  if (topic.source === E.BACHELOR_TOPIC_SOURCES.PROPOSAL) return String(topic.reservedFor) === String(student._id);
+  return true;
+}
+
+const ATTEMPT_ORDER = (a) => `${a.academicYear}-${['winter', 'spring', 'summer'].indexOf(a.season)}-${a.attemptType === 'regular' ? 0 : 1}`;
+
+/**
+ * B4: the student's result in one recommended course, from all their attempts of it:
+ *   passed       best passed grade (lowest numeric on the GUC scale)
+ *   in_progress  taking it now
+ *   failed       latest concluded attempt failed / unattended and never passed
+ *   not_taken    no attempt
+ */
+export function courseStanding(attempts = []) {
+  const passed = attempts.filter((a) => a.result === E.ATTEMPT_RESULTS.PASSED);
+  if (passed.length) {
+    const best = passed.reduce((b, a) => ((a.grade?.numeric ?? 9) < (b.grade?.numeric ?? 9) ? a : b));
+    return { status: 'passed', letter: best.grade?.letter || null, numeric: best.grade?.numeric ?? null };
+  }
+  if (attempts.some((a) => a.result === E.ATTEMPT_RESULTS.IN_PROGRESS)) return { status: 'in_progress', letter: null, numeric: null };
+  if (attempts.length) {
+    const latest = [...attempts].sort((a, b) => ATTEMPT_ORDER(a).localeCompare(ATTEMPT_ORDER(b))).at(-1);
+    return { status: 'failed', letter: latest.grade?.letter || null, numeric: null };
+  }
+  return { status: 'not_taken', letter: null, numeric: null };
+}
+
+/** The id of a cycle's term, whether `term` is an id or a populated term document. */
+export const cycleTermId = (cycle) => cycle?.term?._id ?? cycle?.term ?? null;

@@ -7,6 +7,7 @@
  */
 import * as E from '../constants/index.js';
 import { AcademicTerm, Schedule, Student } from '../models/index.js';
+import { cycleTermId } from './bachelorRules.js';
 
 export const NORMAL_BACHELOR_SEMESTER = 7;
 
@@ -46,20 +47,22 @@ const advisingFilter = (termId, scheduledIds) => ({
 
 /** Every eligible student of the cycle: { normal: [...], advising: [...] } (lean, sorted by student ID). */
 export async function eligibleStudents(cycle, { select = STUDENT_FIELDS } = {}) {
-  const scheduled = await projectScheduleStudents(cycle.term);
+  const termId = cycleTermId(cycle);
+  const scheduled = await projectScheduleStudents(termId);
   const [normal, advising] = await Promise.all([
     Student.find(normalFilter()).select(select).sort({ studentId: 1 }).lean(),
-    Student.find(advisingFilter(cycle.term, scheduled)).select(select).sort({ studentId: 1 }).lean(),
+    Student.find(advisingFilter(termId, scheduled)).select(select).sort({ studentId: 1 }).lean(),
   ]);
   return { normal, advising };
 }
 
 /** How many students take part: { normal, advising, total }. */
 export async function eligibleCounts(cycle) {
-  const scheduled = await projectScheduleStudents(cycle.term);
+  const termId = cycleTermId(cycle);
+  const scheduled = await projectScheduleStudents(termId);
   const [normal, advising] = await Promise.all([
     Student.countDocuments(normalFilter()),
-    Student.countDocuments(advisingFilter(cycle.term, scheduled)),
+    Student.countDocuments(advisingFilter(termId, scheduled)),
   ]);
   return { normal, advising, total: normal + advising };
 }
@@ -80,9 +83,11 @@ export async function studentEligibility(student, cycle) {
       ? { eligible: true, reason: null }
       : { eligible: false, reason: `Bachelor topics are chosen in semester ${NORMAL_BACHELOR_SEMESTER}, for the bachelor project in semester 8.` };
   }
-  const registered = student.bachelorProjectRegistration && String(student.bachelorProjectRegistration.term) === String(cycle.term);
+  // The cycle's term may be populated (student routes) or an id: always compare ids.
+  const termId = cycleTermId(cycle);
+  const registered = student.bachelorProjectRegistration && String(student.bachelorProjectRegistration.term) === String(termId);
   if (registered) return { eligible: true, reason: null };
-  const scheduled = await projectScheduleStudents(cycle.term);
+  const scheduled = await projectScheduleStudents(termId);
   return scheduled.some((id) => String(id) === String(student._id))
     ? { eligible: true, reason: null }
     : { eligible: false, reason: 'Your Advisor has not added the bachelor project to your plan for this term yet.' };

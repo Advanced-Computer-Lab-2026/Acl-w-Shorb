@@ -76,6 +76,9 @@ const BachelorCyclePage = lazy(() => import('./pages/bachelor/BachelorCyclePage'
 const BachelorCycleFormPage = lazy(() => import('./pages/bachelor/BachelorCycleFormPage'));
 const BachelorTopicPage = lazy(() => import('./pages/bachelor/BachelorTopicPage'));
 const BachelorTopicFormPage = lazy(() => import('./pages/bachelor/BachelorTopicFormPage'));
+const StudentBachelorPage = lazy(() => import('./pages/student/BachelorPage'));
+const StudentBachelorTopicsPage = lazy(() => import('./pages/student/BachelorTopicsPage'));
+const StudentBachelorTopicPage = lazy(() => import('./pages/student/BachelorTopicPage'));
 
 import { PROFILE_ROLES, ROLES } from './constants/roles';
 import { STUDENT_TYPES } from './constants/student';
@@ -157,6 +160,12 @@ function App() {
             </Route>
             <Route path="/coordinator/exit-exams" element={<ProtectedRoute roles={[ROLES.COORDINATOR]}><CoordinatorRequestsRedirect type="exit-exams" /></ProtectedRoute>} />
             <Route path="/coordinator/exit-exams/:id" element={<ProtectedRoute roles={[ROLES.COORDINATOR]}><ExitExamRequestDetailPage /></ProtectedRoute>} />
+            {/* Sprint 3 bachelor topics, student side (Bachleor.md B1, B4). Eligibility is decided by the backend. */}
+            <Route path="/student/bachelor" element={<ProtectedRoute roles={[ROLES.STUDENT]}><Outlet /></ProtectedRoute>}>
+              <Route index element={<StudentBachelorPage />} />
+              <Route path="topics" element={<StudentBachelorTopicsPage />} />
+              <Route path="topics/:id" element={<StudentBachelorTopicPage />} />
+            </Route>
             <Route path="/student/*" element={<ProtectedRoute roles={[ROLES.STUDENT]}><Navigate to="/student" replace /></ProtectedRoute>} />
             <Route path="/advisor" element={<ProtectedRoute roles={[ROLES.ADVISOR]}><AdvisorDashboard /></ProtectedRoute>} />
             <Route path="/advisor/*" element={<ProtectedRoute roles={[ROLES.ADVISOR]}><Navigate to="/advisor" replace /></ProtectedRoute>} />

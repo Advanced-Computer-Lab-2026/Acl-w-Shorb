@@ -20,13 +20,14 @@ import {
   TOPIC_LOCATION_LABELS, TOPIC_TYPE_LABELS, assertId, loadCycle, serializeCycle,
 } from './bachelorCycleService.js';
 import { escapeRegex } from './studentDirectory.js';
+import { exportFileName, topicsWorkbook } from './bachelorExport.js';
 
 const T = E.BACHELOR_TOPIC_STATUS;
 
 const person = (p) => (p ? { id: p._id, fullName: p.fullName, email: p.email, isActive: p.isActive !== false } : null);
 
 /** Demand per topic: how many current rankings hold it first, and anywhere. */
-async function demandFor(cycleId) {
+export async function demandFor(cycleId) {
   const rows = await BachelorRanking.aggregate([
     { $match: { cycle: new mongoose.Types.ObjectId(String(cycleId)) } },
     { $unwind: { path: '$topics', includeArrayIndex: 'position' } },
@@ -71,7 +72,7 @@ export function serializeTopic(topic, { stage, demand = { firstChoice: 0, anywhe
   };
 }
 
-const POPULATE = [
+export const POPULATE = [
   { path: 'supervisor', select: 'fullName email isActive kind' },
   { path: 'coSupervisor', select: 'fullName email isActive kind' },
   { path: 'recommendedCourses', select: 'code name' },
@@ -392,4 +393,10 @@ export async function deleteTopic(topicId) {
   const removed = await BachelorTopic.deleteOne({ _id: topic._id, status: T.DRAFT });
   if (removed.deletedCount !== 1) throw httpError(409, 'This topic changed in the meantime. Reload it and try again.');
   return { deleted: true, title: topic.title, cycleId: topic.cycle };
+}
+
+/** GET /api/bachelor/cycles/:id/topics/export (Coordinator, Admin): the cycle's topics with the list's filters, as .xlsx (B4). */
+export async function exportTopics(cycleId, query = {}) {
+  const { cycle, topics } = await listTopics(cycleId, query);
+  return { buffer: await topicsWorkbook(topics, { staff: true }), fileName: exportFileName(cycle.term.name) };
 }

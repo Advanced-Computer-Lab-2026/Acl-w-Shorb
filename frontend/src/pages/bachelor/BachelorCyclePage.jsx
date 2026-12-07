@@ -3,7 +3,7 @@
 // Coordinator and Administrator add and manage topics. Actions follow the permissions the backend sends.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Plus, Send, Trash2 } from 'lucide-react';
+import { Download, Plus, Send, Trash2 } from 'lucide-react';
 import {
   Fact, Facts, RecordRow, RecordSheet, ReviewHeader, ReviewLoading, ReviewUnavailable,
 } from '../../components/requests/RequestReview';
@@ -23,6 +23,7 @@ import {
 } from '../../constants/bachelor';
 import { formatDeadline } from '../../constants/terms';
 import errorMessage from '../../utils/errorMessage';
+import { blobErrorMessage, saveBlobResponse } from '../../utils/downloadFile';
 
 const FILTERS = ['search', 'status', 'major', 'type', 'location', 'supervisor'];
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -54,6 +55,8 @@ export default function BachelorCyclePage() {
   const [confirm, setConfirm] = useState(null); // 'publish' | 'delete'
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState('');
+  const [exporting, setExporting] = useState(false);
+  const [exportMessage, setExportMessage] = useState({ ok: '', error: '' });
 
   const filters = Object.fromEntries(FILTERS.map((key) => [key, params.get(key) || '']));
   const setFilter = (key) => (value) => setParams((p) => {
@@ -105,6 +108,21 @@ export default function BachelorCyclePage() {
       setActionError(errorMessage(err, `Could not ${action} the cycle.`));
     } finally {
       setBusy(false);
+    }
+  };
+
+  // B4: the table's filters go to the server, so the file holds exactly the rows shown.
+  const exportTopics = async () => {
+    setExporting(true);
+    setExportMessage({ ok: '', error: '' });
+    try {
+      const query = Object.fromEntries(FILTERS.filter((key) => filters[key]).map((key) => [key, filters[key]]));
+      const name = saveBlobResponse(await bachelorApi.exportTopics(cycle.id, query), 'bachelor-topics.xlsx');
+      setExportMessage({ ok: `Downloaded ${shown.length} ${shown.length === 1 ? 'topic' : 'topics'} as ${name}.`, error: '' });
+    } catch (err) {
+      setExportMessage({ ok: '', error: await blobErrorMessage(err, 'Could not export the topics.') });
+    } finally {
+      setExporting(false);
     }
   };
 
@@ -165,10 +183,19 @@ export default function BachelorCyclePage() {
       <section aria-labelledby="topics-title" className="space-y-4">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <h2 id="topics-title" className="font-serif text-2xl font-semibold text-ink">Topics</h2>
-          {p.canAddTopics && (
-            <button type="button" onClick={() => navigate(`/bachelor/cycles/${cycle.id}/topics/new`)} className={primaryButtonClass}><Plus aria-hidden="true" className="h-4 w-4" />New topic</button>
-          )}
+          <div className="flex flex-wrap gap-3">
+            {topics.length > 0 && (
+              <button type="button" onClick={exportTopics} disabled={exporting || !shown.length} className={secondaryButtonClass}>
+                <Download aria-hidden="true" className="h-4 w-4" />{exporting ? 'Preparing…' : 'Export to Excel'}
+              </button>
+            )}
+            {p.canAddTopics && (
+              <button type="button" onClick={() => navigate(`/bachelor/cycles/${cycle.id}/topics/new`)} className={primaryButtonClass}><Plus aria-hidden="true" className="h-4 w-4" />New topic</button>
+            )}
+          </div>
         </div>
+        {exportMessage.ok && <p role="status" className="font-semibold text-emerald-800">{exportMessage.ok}</p>}
+        {exportMessage.error && <Alert>{exportMessage.error}</Alert>}
         {topics.length > 0 && (
           <FilterBar
             label="Topic filters"

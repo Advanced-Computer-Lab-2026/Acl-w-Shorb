@@ -78,4 +78,34 @@ export const bachelorApi = {
     const { data } = await api.delete(`/bachelor/topics/${id}`);
     return data;
   },
+
+  /** B4: the cycle's topics as .xlsx with the list's filters (staff). Returns the axios response (blob). */
+  exportTopics(cycleId, params = {}) {
+    return api.get(`/bachelor/cycles/${cycleId}/topics/export`, { params, responseType: 'blob' });
+  },
+
+  /* ---- Student (B1, B4) ---- */
+
+  /** { cycle, eligibility: { eligible, reason }, topicsVisible, topicCount } (cycle null when none is published) */
+  async studentCycle() {
+    const { data } = await api.get('/bachelor/student/cycle');
+    return data;
+  },
+
+  /** params: { search, type, location, supervisor, sort }. Returns { cycle, topics, total, supervisorOptions }. */
+  async studentTopics(params = {}) {
+    const { data } = await api.get('/bachelor/student/topics', { params });
+    return data;
+  },
+
+  /** { cycle, topic } */
+  async studentTopic(id) {
+    const { data } = await api.get(`/bachelor/student/topics/${id}`);
+    return data;
+  },
+
+  /** What the student sees, with the same filters, as .xlsx. Returns the axios response (blob). */
+  exportStudentTopics(params = {}) {
+    return api.get('/bachelor/student/topics/export', { params, responseType: 'blob' });
+  },
 };

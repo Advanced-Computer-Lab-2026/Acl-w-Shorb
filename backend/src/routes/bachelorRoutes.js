@@ -3,7 +3,7 @@ import { Router } from 'express';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { ROLES } from '../constants/index.js';
 import {
-  getCycleById, getCycleTopics, getCycles, getOptions, getTopicById, patchCycle, patchTopic, postCycle, postPublishCycle,
+  getCycleById, getCycleTopics, getCycleTopicsExport, getStudentCycle, getStudentTopicById, getStudentTopics, getStudentTopicsExport, getCycles, getOptions, getTopicById, patchCycle, patchTopic, postCycle, postPublishCycle,
   postRestoreTopic, postTopic, postWithdrawTopic, removeCycle, removeTopic,
 } from '../controllers/bachelorController.js';
 
@@ -49,6 +49,7 @@ router.delete('/cycles/:id', requireRole(ROLES.COORDINATOR), removeCycle);
  * @access  Coordinator, Administrator
  */
 router.get('/cycles/:id/topics', requireRole(...STAFF), getCycleTopics);
+router.get('/cycles/:id/topics/export', requireRole(...STAFF), getCycleTopicsExport); // B4 .xlsx with the same filters
 router.post('/cycles/:id/topics', requireRole(...STAFF), postTopic);
 
 /**
@@ -61,5 +62,16 @@ router.patch('/topics/:id', requireRole(...STAFF), patchTopic);
 router.delete('/topics/:id', requireRole(...STAFF), removeTopic);
 router.post('/topics/:id/withdraw', requireRole(...STAFF), postWithdrawTopic);
 router.post('/topics/:id/restore', requireRole(...STAFF), postRestoreTopic);
+
+/**
+ * @route   GET /api/bachelor/student/cycle | /student/topics | /student/topics/export | /student/topics/:id
+ * @desc    B1, B4: the student's cycle and eligibility; the open topics of their major (from the opening date),
+ *          one topic with their grades in its recommended courses, and an .xlsx of what they see
+ * @access  Student (eligible: normal CS/DMET semester 7, or advising with the project added for that term)
+ */
+router.get('/student/cycle', requireRole(ROLES.STUDENT), getStudentCycle);
+router.get('/student/topics', requireRole(ROLES.STUDENT), getStudentTopics);
+router.get('/student/topics/export', requireRole(ROLES.STUDENT), getStudentTopicsExport);
+router.get('/student/topics/:id', requireRole(ROLES.STUDENT), getStudentTopicById);
 
 export default router;

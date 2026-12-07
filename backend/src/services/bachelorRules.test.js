@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import * as E from '../constants/index.js';
 import {
   cycleStage, cycleDateProblems, cycleSettingProblems, titleKey, topicFieldProblems, cleanTopicValues,
-  topicPermissions, topicChangeProblems, beforeRankingDeadline,
+  topicPermissions, topicChangeProblems, beforeRankingDeadline, studentCanSeeTopic, studentTopicsVisible, courseStanding, cycleTermId,
 } from './bachelorRules.js';
 
 const S = E.BACHELOR_CYCLE_STAGES;
@@ -136,4 +136,35 @@ test('B2 withdrawn topics are read-only', () => {
   const p = topicPermissions({ stage: S.OPEN, topic: topic({ status: T.WITHDRAWN }) });
   assert.deepEqual(p.editable, []);
   assert.ok(!p.canWithdraw);
+});
+
+test('B4 students see open topics of their major; a proposal topic only by its author', () => {
+  const student = { _id: 's1', major: 'CS' };
+  const t = (over) => ({ status: 'open', majors: ['CS'], source: 'catalog', ...over });
+  assert.ok(studentCanSeeTopic(t(), student));
+  assert.ok(!studentCanSeeTopic(t({ status: 'draft' }), student));
+  assert.ok(!studentCanSeeTopic(t({ status: 'withdrawn' }), student));
+  assert.ok(!studentCanSeeTopic(t({ majors: ['DMET'] }), student));
+  assert.ok(studentCanSeeTopic(t({ majors: ['CS', 'DMET'] }), student));
+  assert.ok(!studentCanSeeTopic(t({ source: 'proposal', reservedFor: 's2' }), student), 'someone else\'s proposal is hidden');
+  assert.ok(studentCanSeeTopic(t({ source: 'proposal', reservedFor: 's1' }), student), 'the author sees their own');
+  assert.ok(!studentTopicsVisible(S.UPCOMING) && !studentTopicsVisible(S.DRAFT) && studentTopicsVisible(S.OPEN) && studentTopicsVisible(S.CLOSED));
+});
+
+test('B4 the student\'s grade in a recommended course', () => {
+  const a = (result, numeric, letter, academicYear = '2024/2025', season = 'winter', attemptType = 'regular') => ({
+    result, grade: { numeric, letter }, academicYear, season, attemptType,
+  });
+  assert.deepEqual(courseStanding([]), { status: 'not_taken', letter: null, numeric: null });
+  assert.equal(courseStanding([a('failed', 5, 'F'), a('passed', 3.3, 'C-', '2024/2025', 'winter', 'first_makeup')]).letter, 'C-');
+  assert.equal(courseStanding([a('passed', 2.3, 'B-'), a('passed', 1.3, 'A-', '2025/2026')]).letter, 'A-', 'best grade wins');
+  assert.equal(courseStanding([a('in_progress')]).status, 'in_progress');
+  const failed = courseStanding([a('failed', 5, 'F'), a('unattended', undefined, 'U', '2025/2026')]);
+  assert.deepEqual([failed.status, failed.letter], ['failed', 'U'], 'latest concluded attempt');
+});
+
+test('B1 the term id of a cycle, populated or not (regression: eligibility compared an id with a populated term)', () => {
+  assert.equal(cycleTermId({ term: 't1' }), 't1');
+  assert.equal(cycleTermId({ term: { _id: 't1', name: 'Spring 2026/2027' } }), 't1');
+  assert.equal(cycleTermId(null), null);
 });
