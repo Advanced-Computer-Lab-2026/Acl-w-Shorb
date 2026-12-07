@@ -11,7 +11,7 @@ const schema = new Schema({
       text: { body: String },
     }, { _id: false }),
   },
-  state: { type: String, enum: ['queued', 'processing', 'sending', 'sent', 'failed', 'uncertain'], required: true },
+  state: { type: String, enum: ['queued', 'processing', 'sending', 'sent', 'ignored', 'failed', 'uncertain'], required: true },
   receivedAt: { type: Date, required: true },
   replyBy: Date,
   readyAt: Date,

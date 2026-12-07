@@ -1,7 +1,6 @@
-import { ACCOUNT_STATUS, ROLES } from '../constants/index.js';
+import { ACCOUNT_STATUS, NOTIFICATION_TYPES, ROLES } from '../constants/index.js';
 import { Notification, User, WhatsAppConnection, WhatsAppReminder } from '../models/index.js';
 import { loadProcessedSchedule } from './calendarService.js';
-import { DECISION_NOTICES } from './whatsappData.js';
 import { sendWhatsAppText } from './whatsappDelivery.js';
 
 const MINUTE = 60_000;
@@ -9,6 +8,11 @@ const WINDOW = 24 * 60 * MINUTE;
 const LEAD = 30 * MINUTE;
 const ALERT_INTERVAL = 5_000;
 const ALERT_LOOKBACK = 2 * MINUTE;
+const DECISION_NOTICES = [
+  NOTIFICATION_TYPES.SLOT_CHANGE_DECIDED, NOTIFICATION_TYPES.EXIT_EXAM_DECIDED,
+  NOTIFICATION_TYPES.GRADUATION_PLAN_DECIDED, NOTIFICATION_TYPES.MANDATORY_REMOVAL_DECIDED,
+  NOTIFICATION_TYPES.EXTRA_HOURS_DECIDED, NOTIFICATION_TYPES.SWAP_COMPLETED,
+];
 const reminderFields = { classes: 'classRemindersSince', decisions: 'decisionRemindersSince', notifications: 'notificationAlertsSince' };
 const reminderLabels = { classes: 'Class reminders', decisions: 'Request decision reminders', notifications: 'Notification alerts' };
 const studentReminders = ['classes', 'decisions'];

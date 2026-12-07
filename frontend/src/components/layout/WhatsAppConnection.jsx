@@ -76,7 +76,7 @@ export default function WhatsAppConnection() {
     }
   }
 
-  let description = 'Link your Compass account to chat on WhatsApp.';
+  let description = 'Link your Compass account to WhatsApp.';
   if (statusError) description = statusError;
   else if (!status) description = 'Checking your WhatsApp connection…';
   else if (status.connected) description = '';

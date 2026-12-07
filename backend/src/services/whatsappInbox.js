@@ -68,6 +68,11 @@ export async function processNextWhatsAppMessage({
     return true;
   }
 
+  if (answer === null) {
+    await WhatsAppInboundMessage.updateOne(processing, finished('ignored'), durable);
+    return true;
+  }
+
   const sendAt = clock();
   if (job.replyBy <= sendAt) {
     await WhatsAppInboundMessage.updateOne(processing, finished('failed'), durable);
@@ -114,7 +119,6 @@ export function startWhatsAppInbox() {
         }, finished('failed'), durable);
         cleanupAt = +now + 60_000;
       }
-      // Keep this worker serial to avoid overlapping local model generations.
       await processNextWhatsAppMessage();
     } catch (error) {
       console.error(`WhatsApp inbox worker failed (${error.name}).`);

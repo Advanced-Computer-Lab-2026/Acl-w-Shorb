@@ -1,20 +1,15 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { ROLES, SCHEDULE_STATES } from '../constants/index.js';
-import { AcademicTerm, Schedule, User, WhatsAppConnection } from '../models/index.js';
+import { ROLES } from '../constants/index.js';
+import { User, WhatsAppConnection } from '../models/index.js';
 import httpError from '../utils/httpError.js';
 import { buildEvents, ymdIn, zonedToUtc } from './calendarService.js';
-import { chatWithCompassTools, personalizeCompassReply } from './whatsappChat.js';
-import { briefingItems, CAMPUS_ZONE, lookupCompassSummary, recentChanges, recentNotifications } from './whatsappData.js';
 import { reminderCommand, updateReminderPreferences } from './whatsappReminders.js';
-
-import { activeTermFor } from './scheduleService.js';
-import { studentScheduleVisibility } from './studentScheduleVisibility.js';
 
 const LINK_DURATION = 10 * 60 * 1000;
 const DAY = 24 * 60 * 60 * 1000;
 const WEEK = 7 * DAY;
-const UPCOMING_DAYS = 7;
-const LINKED_REPLY = 'Connected to Compass. Send a message to try the chat.';
+const CAMPUS_ZONE = 'Africa/Cairo';
+const LINKED_REPLY = 'Connected to Compass.';
 const LINK_REQUIRED = 'Open the WhatsApp page in Compass and choose Connect WhatsApp to link your account.';
 const hashCode = (code) => createHash('sha256').update(code).digest('hex');
 
@@ -73,30 +68,6 @@ async function finishConnection(code, senderId, messageId) {
   return 'That connection code has expired or was already used. Start again from the WhatsApp page in Compass.';
 }
 
-export function nextClass(schedule, term, now = new Date()) {
-  const timeZone = term.timezone || CAMPUS_ZONE;
-  const today = Date.parse(`${ymdIn(now, timeZone)}T00:00:00Z`);
-  const lastDay = ymdIn(term.teachingEnd, timeZone);
-  let next = null;
-
-  for (const { body } of buildEvents(schedule, term)) {
-    const [firstDay, time] = body.start.dateTime.split('T');
-    const first = Date.parse(`${firstDay}T00:00:00Z`);
-    let day = first + Math.max(0, Math.floor((today - first) / WEEK)) * WEEK;
-    let date = new Date(day).toISOString().slice(0, 10);
-    let start = zonedToUtc(date, time, timeZone);
-    if (start < now) {
-      day += WEEK;
-      date = new Date(day).toISOString().slice(0, 10);
-      start = zonedToUtc(date, time, timeZone);
-    }
-    if (date > lastDay || (next && start >= next.start)) continue;
-    next = { start, summary: body.summary, room: body.location, timeZone };
-  }
-
-  return next;
-}
-
 export function classesForDay(schedule, term, dayOffset, now = new Date()) {
   const timeZone = term.timezone || CAMPUS_ZONE;
   const day = Date.parse(`${ymdIn(now, timeZone)}T00:00:00Z`) + dayOffset * DAY;
@@ -114,70 +85,11 @@ function dayOccurrences(events, day, lastDay, timeZone) {
   }).sort((a, b) => a.start - b.start);
 }
 
-export function upcomingClasses(schedule, term, now = new Date()) {
-  const timeZone = term.timezone || CAMPUS_ZONE;
-  const today = Date.parse(`${ymdIn(now, timeZone)}T00:00:00Z`);
-  const lastDay = ymdIn(term.teachingEnd, timeZone);
-  const events = buildEvents(schedule, term);
-  return Array.from({ length: UPCOMING_DAYS }, (_, index) => dayOccurrences(events, today + index * DAY, lastDay, timeZone))
-    .flat().filter(({ start }) => start >= now).slice(0, 3);
-}
-
-async function timetable(user, { view, date, detail }, now) {
-  const termId = await activeTermFor(user).catch((error) => {
-    if (error.status === 404) return null;
-    throw error;
-  });
-  if (!termId) return { status: 'no_active_term' };
-  const [term, schedule] = await Promise.all([
-    AcademicTerm.findById(termId).lean(),
-    Schedule.findOne({ student: user._id, term: termId, ...studentScheduleVisibility(user) })
-      .sort({ processedAt: -1, readyForReviewAt: -1 })
-      .populate('items.course', 'name')
-      .populate('items.sections.lecture items.sections.tutorial items.sections.lab', 'type groupNumber label meetings'),
-  ]);
-  if (!schedule || !term) return { status: 'no_visible_schedule' };
-  const timeZone = term.timezone || CAMPUS_ZONE;
-  const today = ymdIn(now, timeZone);
-  let classes;
-  let selectedDate;
-  if (['day', 'today', 'tomorrow'].includes(view)) {
-    const offset = view === 'day' ? (Date.parse(date) - Date.parse(today)) / DAY : Number(view === 'tomorrow');
-    selectedDate = new Date(Date.parse(today) + offset * DAY).toISOString().slice(0, 10);
-    classes = classesForDay(schedule, term, offset, now);
-  } else if (view === 'upcoming') {
-    classes = upcomingClasses(schedule, term, now);
-  } else {
-    const next = nextClass(schedule, term, now);
-    classes = next ? [next] : [];
-  }
-  const clock = new Intl.DateTimeFormat('en-GB', { timeZone, hour: 'numeric', minute: '2-digit', hour12: true });
-  return {
-    scheduleStatus: schedule.state, provisional: schedule.state === SCHEDULE_STATES.READY_FOR_REVIEW, timeZone,
-    ...(selectedDate && { date: selectedDate }),
-    classes: classes.slice(0, 24).map(({ start, summary, room }) => ({
-      subject: summary,
-      ...(detail !== 'room' && { date: ymdIn(start, timeZone), time: clock.format(start) }),
-      ...(detail !== 'time' && { room: room || null }),
-    })),
-  };
-}
-
 async function linkedAccount(senderId) {
   const connection = await WhatsAppConnection.findOne({ senderId }).lean();
   if (!connection) return null;
-  const user = await User.findById(connection._id).select('accountStatus role studentType workflow.term');
+  const user = await User.findById(connection._id).select('accountStatus role');
   return user?.isActive ? { user, connection } : null;
-}
-
-function linkKey(account) {
-  if (!account) return 'unlinked';
-  const { user, connection } = account;
-  return `${connection._id}:${connection.linkMessageId ?? connection.linkedAt ?? ''}:${user.role}:${user.studentType ?? ''}`;
-}
-
-function serviceNotice() {
-  return process.env.WHATSAPP_CHAT_UNAVAILABLE_MESSAGE?.trim() || 'Compass chat is temporarily unavailable.';
 }
 
 export async function replyToWhatsApp(message, now = new Date()) {
@@ -187,59 +99,15 @@ export async function replyToWhatsApp(message, now = new Date()) {
   if (code) return finishConnection(code[1].toUpperCase(), senderId, message.id);
   if (/^connect\s+compass\b/i.test(text)) return LINK_REQUIRED;
 
-  const account = await linkedAccount(senderId);
-  if (account?.connection.linkedAt > now) return LINK_REQUIRED;
   let reminders = reminderCommand(text);
-  if (reminders) {
-    if (!account) return LINK_REQUIRED;
-    if (account.user.role !== ROLES.STUDENT) {
-      if (!reminders.kinds) reminders = { ...reminders, kinds: ['notifications'] };
-      if (reminders.action === 'off' && reminders.kinds.includes('notifications')) reminders = { ...reminders, kinds: ['notifications'] };
-      if (reminders.kinds.some((kind) => kind !== 'notifications')) return 'Class and request reminders are available for linked student accounts.';
-    }
-    return updateReminderPreferences(account.connection, reminders, message, now);
-  }
+  if (!reminders) return null;
 
-  const key = linkKey(account);
-  let accessedRecords = false;
-  const runTool = async (name, args) => {
-    const linked = await linkedAccount(senderId);
-    if (!linked || linkKey(linked) !== key) return { status: 'account_unavailable' };
-    const { user } = linked;
-    accessedRecords = true;
-    try {
-      if (name === 'get_recent_changes') return await recentChanges(user, now);
-      if (name === 'get_timetable') return await timetable(user, args, now);
-      if (name === 'get_recap') {
-        const [nextClass, notifications, daily] = await Promise.all([
-          user.role === ROLES.STUDENT ? timetable(user, { view: 'next' }, now) : null,
-          recentNotifications(user, { titlesOnly: true }),
-          args.daily ? briefingItems(user, now) : null,
-        ]);
-        return { nextClass, ...notifications, daily };
-      }
-      return await lookupCompassSummary(name, args, user, now);
-    } catch {
-      console.error('Compass WhatsApp lookup failed:', name);
-      return { status: 'lookup_unavailable' };
-    }
-  };
-  const draft = await chatWithCompassTools(text, { now, role: account?.user.role, runTool });
-  if (!draft) return serviceNotice();
-
-  let answer = draft;
-  let usedNotes = false;
-  if (account) {
-    const record = await User.findById(account.user._id).select('whatsappSettings.notes -_id');
-    const notes = record?.whatsappSettings?.notes?.trim();
-    if (notes && linkKey(await linkedAccount(senderId)) === key) {
-      usedNotes = true;
-      answer = await personalizeCompassReply({ reply: draft, notes });
-    }
+  const account = await linkedAccount(senderId);
+  if (!account || account.connection.linkedAt > now) return LINK_REQUIRED;
+  if (account.user.role !== ROLES.STUDENT) {
+    if (!reminders.kinds) reminders = { ...reminders, kinds: ['notifications'] };
+    if (reminders.action === 'off' && reminders.kinds.includes('notifications')) reminders = { ...reminders, kinds: ['notifications'] };
+    if (reminders.kinds.some((kind) => kind !== 'notifications')) return 'Class and request reminders are available for linked student accounts.';
   }
-
-  if ((accessedRecords || usedNotes) && linkKey(await linkedAccount(senderId)) !== key) {
-    return serviceNotice();
-  }
-  return answer;
+  return updateReminderPreferences(account.connection, reminders, message, now);
 }

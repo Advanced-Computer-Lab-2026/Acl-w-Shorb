@@ -229,7 +229,7 @@ test('one inbox claim wins while generating and sending, while a distinct ID sti
   const reply = t.mock.fn(async () => {
     started();
     await waitForReply;
-    return 'Compass chat is temporarily unavailable.';
+    return 'Reminder settings saved.';
   });
   let entered;
   let release;
@@ -257,6 +257,24 @@ test('one inbox claim wins while generating and sending, while a distinct ID sti
   await enqueueWhatsAppMessage({ ...message, id: 'two' }, now);
   await processNextWhatsAppMessage(dependencies);
   assert.equal(send.mock.callCount(), 2);
+});
+
+test('ordinary chat messages update the reminder window without sending a reply', async (t) => {
+  const inbox = mockInbox(t);
+  const now = new Date('2026-12-06T08:00:00Z');
+  const message = { id: 'chat-disabled', from: '123', text: { body: 'Hello' } };
+  const recordWindow = t.mock.fn(async () => {});
+  const send = t.mock.fn(async () => 200);
+  const dependencies = { clock: () => now, send, recordWindow };
+
+  await enqueueWhatsAppMessage(message, now);
+  assert.equal(await processNextWhatsAppMessage(dependencies), true);
+  await enqueueWhatsAppMessage(message, now);
+  assert.equal(await processNextWhatsAppMessage(dependencies), false);
+  assert.equal(recordWindow.mock.callCount(), 1);
+  assert.equal(send.mock.callCount(), 0);
+  assert.equal(inbox.get(message.id).state, 'ignored');
+  assert.equal(inbox.get(message.id).message, undefined);
 });
 
 test('an expired processing claim can restart but its old worker cannot send', async (t) => {
