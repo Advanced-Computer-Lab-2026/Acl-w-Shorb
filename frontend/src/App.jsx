@@ -70,6 +70,12 @@ const MandatoryRemovalRequestDetailPage = lazy(() => import('./pages/coordinator
 const GraduationPlanReviewDetailPage = lazy(() => import('./pages/coordinator/GraduationPlanReviewDetailPage'));
 const ExitExamRequestDetailPage = lazy(() => import('./pages/coordinator/ExitExamRequestDetailPage'));
 const MyGraduationPlanPage = lazy(() => import('./pages/student/GraduationPlanPage'));
+// Sprint 3 bachelor topic selection (Bachleor.md, B1-B2)
+const BachelorCyclesPage = lazy(() => import('./pages/bachelor/BachelorCyclesPage'));
+const BachelorCyclePage = lazy(() => import('./pages/bachelor/BachelorCyclePage'));
+const BachelorCycleFormPage = lazy(() => import('./pages/bachelor/BachelorCycleFormPage'));
+const BachelorTopicPage = lazy(() => import('./pages/bachelor/BachelorTopicPage'));
+const BachelorTopicFormPage = lazy(() => import('./pages/bachelor/BachelorTopicFormPage'));
 
 import { PROFILE_ROLES, ROLES } from './constants/roles';
 import { STUDENT_TYPES } from './constants/student';
@@ -173,6 +179,18 @@ function App() {
               <Route path="graduation-plans" element={<CoordinatorRequestsRedirect type="graduation-plans" />} />
               <Route path="graduation-plans/:id" element={<GraduationPlanReviewDetailPage />} />
               <Route path="*" element={<PlaceholderHome />} />
+            </Route>
+            {/* Sprint 3 bachelor topics (Bachleor.md): cycles (B1, Admin read-only) and the topic catalogue (B2). */}
+            <Route path="/bachelor" element={<ProtectedRoute roles={[ROLES.COORDINATOR, ROLES.ADMINISTRATOR]}><Outlet /></ProtectedRoute>}>
+              <Route index element={<Navigate to="cycles" replace />} />
+              <Route path="cycles" element={<BachelorCyclesPage />} />
+              <Route path="cycles/new" element={<ProtectedRoute roles={[ROLES.COORDINATOR]}><BachelorCycleFormPage /></ProtectedRoute>} />
+              <Route path="cycles/:id" element={<BachelorCyclePage />} />
+              <Route path="cycles/:id/edit" element={<ProtectedRoute roles={[ROLES.COORDINATOR]}><BachelorCycleFormPage /></ProtectedRoute>} />
+              <Route path="cycles/:id/topics/new" element={<BachelorTopicFormPage mode="new" />} />
+              <Route path="topics/:id" element={<BachelorTopicPage />} />
+              <Route path="topics/:id/edit" element={<BachelorTopicFormPage mode="edit" />} />
+              <Route path="*" element={<Navigate to="/bachelor/cycles" replace />} />
             </Route>
             <Route path="/courses/:termId/:courseId" element={<ProtectedRoute roles={[ROLES.STUDENT]}><CourseDetails /></ProtectedRoute>} />
             <Route path="/admin" element={<ProtectedRoute roles={[ROLES.ADMINISTRATOR]}><Outlet /></ProtectedRoute>}>

@@ -1,0 +1,217 @@
+/**
+ * Sprint 3, bachelor topic selection (Bachleor.md). Pure rules, no database: cycle stages and dates (B1),
+ * topic fields and what may change in each stage (B2). The services load the data and call these.
+ */
+import * as E from '../constants/index.js';
+
+const S = E.BACHELOR_CYCLE_STAGES;
+const L = E.BACHELOR_LIMITS;
+
+export const CYCLE_STAGE_LABELS = Object.freeze({
+  [S.DRAFT]: 'Draft',
+  [S.UPCOMING]: 'Upcoming',
+  [S.OPEN]: 'Open',
+  [S.RANKING_ONLY]: 'Ranking only',
+  [S.CLOSED]: 'Closed',
+  [S.RELEASED]: 'Released',
+});
+
+export const CYCLE_DATE_FIELDS = Object.freeze(['opensAt', 'proposalDeadline', 'rankingDeadline', 'releaseAt']);
+export const CYCLE_DATE_LABELS = Object.freeze({
+  opensAt: 'Opens',
+  proposalDeadline: 'Proposal deadline',
+  rankingDeadline: 'Ranking deadline',
+  releaseAt: 'Release date',
+});
+
+/**
+ * B1: the stage follows the dates and the two manual steps (publish, release). Stored nowhere.
+ * The stage stays Closed after releaseAt until the release has actually run (B7).
+ */
+export function cycleStage(cycle, now = new Date()) {
+  if (cycle.release?.releasedAt) return S.RELEASED;
+  if (!cycle.publishedAt) return S.DRAFT;
+  if (now < new Date(cycle.opensAt)) return S.UPCOMING;
+  if (now <= new Date(cycle.proposalDeadline)) return S.OPEN;
+  if (now <= new Date(cycle.rankingDeadline)) return S.RANKING_ONLY;
+  return S.CLOSED;
+}
+
+/** True before the ranking deadline (topics may still change freely and rankings are not frozen). */
+export const beforeRankingDeadline = (stage) => [S.DRAFT, S.UPCOMING, S.OPEN, S.RANKING_ONLY].includes(stage);
+
+const validDate = (value) => value instanceof Date && !Number.isNaN(value.getTime());
+
+/**
+ * B1 date rules: opensAt < proposalDeadline <= rankingDeadline < releaseAt, and the release comes before the
+ * bachelor term starts (topics must be known before the term). Returns [{ field, message }].
+ */
+export function cycleDateProblems(dates, { termStart } = {}) {
+  const problems = [];
+  CYCLE_DATE_FIELDS.forEach((field) => {
+    if (!validDate(dates[field])) problems.push({ field, message: `${CYCLE_DATE_LABELS[field]} must be a valid date and time` });
+  });
+  if (problems.length) return problems;
+  const { opensAt, proposalDeadline, rankingDeadline, releaseAt } = dates;
+  if (proposalDeadline <= opensAt) problems.push({ field: 'proposalDeadline', message: 'The proposal deadline must be after the opening date' });
+  if (rankingDeadline < proposalDeadline) problems.push({ field: 'rankingDeadline', message: 'The ranking deadline must be on or after the proposal deadline, so a rejected proposal still leaves time to rank' });
+  if (releaseAt <= rankingDeadline) problems.push({ field: 'releaseAt', message: 'The release date must be after the ranking deadline' });
+  if (termStart && releaseAt >= new Date(termStart)) problems.push({ field: 'releaseAt', message: 'The release date must be before the bachelor term starts' });
+  return problems;
+}
+
+/** B1 settings: rankCount (default 10) and the optional supervisor limit (null = no limit). */
+export function cycleSettingProblems({ rankCount, maxStudentsPerSupervisor }) {
+  const problems = [];
+  if (!Number.isInteger(rankCount) || rankCount < 1 || rankCount > L.MAX_RANK_COUNT) {
+    problems.push({ field: 'rankCount', message: `Topics to rank must be a whole number from 1 to ${L.MAX_RANK_COUNT}` });
+  }
+  if (maxStudentsPerSupervisor != null
+    && (!Number.isInteger(maxStudentsPerSupervisor) || maxStudentsPerSupervisor < 1 || maxStudentsPerSupervisor > L.MAX_SUPERVISOR_LOAD)) {
+    problems.push({ field: 'maxStudentsPerSupervisor', message: `The supervisor limit must be a whole number from 1 to ${L.MAX_SUPERVISOR_LOAD}, or empty for no limit` });
+  }
+  return problems;
+}
+
+/** Duplicate check key for titles: case and spacing do not make a title different. */
+export const titleKey = (title) => String(title ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+
+export const TOPIC_FIELDS = Object.freeze([
+  'title', 'description', 'majors', 'supervisor', 'coSupervisor', 'capacity', 'type', 'location', 'partner', 'skills', 'recommendedCourses',
+]);
+export const TOPIC_FIELD_LABELS = Object.freeze({
+  title: 'Title', description: 'Description', majors: 'Majors', supervisor: 'Supervisor', coSupervisor: 'Co-supervisor',
+  capacity: 'Capacity', type: 'Type', location: 'Location', partner: 'Partner', skills: 'Skills',
+  recommendedCourses: 'Recommended courses', status: 'Status',
+});
+// B2: between the ranking deadline and release (and after release) only changes that can't hurt a submitted
+// ranking are allowed. Title, supervisor, majors, type and location are what a student ranked.
+const LIMITED_FIELDS = Object.freeze(['description', 'coSupervisor', 'partner', 'skills', 'recommendedCourses', 'capacity']);
+// An accepted proposal's topic (B5) always belongs to one student of one major.
+const PROPOSAL_LOCKED_FIELDS = Object.freeze(['majors', 'capacity']);
+
+const cleanText = (value) => (typeof value === 'string' ? value.trim().replace(/[ \t]+/g, ' ') : value);
+const cleanList = (value) => [...new Set((Array.isArray(value) ? value : String(value ?? '').split(','))
+  .map((item) => String(item ?? '').trim().replace(/\s+/g, ' ')).filter(Boolean))];
+
+/**
+ * B2 field rules for a topic, on already-shaped values (ids are checked against the database by the service).
+ * `fields` limits the check to the fields being saved (a PATCH); omit it to check a whole topic.
+ * Returns [{ field, message }].
+ */
+export function topicFieldProblems(topic, fields = TOPIC_FIELDS) {
+  const problems = [];
+  const add = (field, message) => problems.push({ field, message });
+  const has = (field) => fields.includes(field);
+
+  if (has('title')) {
+    const title = cleanText(topic.title) || '';
+    if (title.length < L.TITLE_MIN || title.length > L.TITLE_MAX) add('title', `Title must be ${L.TITLE_MIN}–${L.TITLE_MAX} characters`);
+  }
+  if (has('description')) {
+    const description = typeof topic.description === 'string' ? topic.description.trim() : '';
+    if (description.length < L.DESCRIPTION_MIN || description.length > L.DESCRIPTION_MAX) {
+      add('description', `Description must be ${L.DESCRIPTION_MIN}–${L.DESCRIPTION_MAX} characters`);
+    }
+  }
+  if (has('majors')) {
+    const majors = topic.majors || [];
+    if (!majors.length) add('majors', 'Choose at least one major');
+    else if (majors.some((m) => !E.BACHELOR_MAJORS.includes(m))) add('majors', `Majors must be ${E.BACHELOR_MAJORS.join(' or ')}`);
+  }
+  if (has('supervisor') && !topic.supervisor) add('supervisor', 'Choose a supervisor');
+  if (has('capacity') && (!Number.isInteger(topic.capacity) || topic.capacity < 1 || topic.capacity > L.MAX_CAPACITY)) {
+    add('capacity', `Capacity must be a whole number from 1 to ${L.MAX_CAPACITY}`);
+  }
+  if (has('type') && !E.values(E.BACHELOR_TOPIC_TYPES).includes(topic.type)) add('type', 'Choose research, development or industry');
+  if (has('location') && !E.values(E.BACHELOR_TOPIC_LOCATIONS).includes(topic.location)) add('location', 'Choose GUC Cairo, GUC Berlin or Company');
+  // The partner is checked whenever the type, location or partner is saved, since any of them can make it required.
+  if (has('partner') || has('type') || has('location')) {
+    const partner = cleanText(topic.partner) || '';
+    const needsPartner = topic.type === E.BACHELOR_TOPIC_TYPES.INDUSTRY || topic.location === E.BACHELOR_TOPIC_LOCATIONS.COMPANY;
+    if (needsPartner && !partner) add('partner', 'Name the partner company for an industry or company topic');
+    if (partner.length > L.PARTNER_MAX) add('partner', `Partner must be ${L.PARTNER_MAX} characters or fewer`);
+  }
+  if (has('skills')) {
+    const skills = topic.skills || [];
+    if (skills.length > L.MAX_SKILLS) add('skills', `At most ${L.MAX_SKILLS} skills`);
+    if (skills.some((s) => s.length > L.SKILL_MAX)) add('skills', `Each skill must be ${L.SKILL_MAX} characters or fewer`);
+  }
+  if (has('recommendedCourses') && (topic.recommendedCourses || []).length > L.MAX_RECOMMENDED_COURSES) {
+    add('recommendedCourses', `At most ${L.MAX_RECOMMENDED_COURSES} recommended courses`);
+  }
+  return problems;
+}
+
+/** Trims text and de-duplicates lists the way they are stored. */
+export function cleanTopicValues(input) {
+  const out = { ...input };
+  ['title', 'partner'].forEach((f) => { if (f in out) out[f] = cleanText(out[f]) || (f === 'partner' ? '' : out[f]); });
+  if ('description' in out && typeof out.description === 'string') out.description = out.description.trim();
+  if ('skills' in out) out.skills = cleanList(out.skills);
+  // Sorted, so ['DMET', 'CS'] and ['CS', 'DMET'] are the same value (no false "changed").
+  if ('majors' in out) out.majors = cleanList(cleanList(out.majors).map((m) => m.toUpperCase())).sort();
+  return out;
+}
+
+/**
+ * B2: what a Coordinator / Admin may do with a topic in the cycle's current stage.
+ *   editable    fields that may change
+ *   capacity    'any' | 'raise' (closed window) | 'not_below_assigned' (after release)
+ *   statuses    status changes allowed: draft -> open (publish), open -> draft (unpublish)
+ *   canWithdraw / canRestore / canDelete
+ * `ranked` = how many current rankings hold the topic; `assignedCount` = students assigned to it.
+ */
+export function topicPermissions({ stage, topic, ranked = 0, assignedCount = 0, supervisorInactive = false }) {
+  const released = stage === S.RELEASED;
+  const open = beforeRankingDeadline(stage);
+  const withdrawn = topic.status === E.BACHELOR_TOPIC_STATUS.WITHDRAWN;
+  const proposal = topic.source === E.BACHELOR_TOPIC_SOURCES.PROPOSAL;
+
+  let editable = withdrawn ? [] : [...(open ? TOPIC_FIELDS : LIMITED_FIELDS)];
+  if (proposal) editable = editable.filter((f) => !PROPOSAL_LOCKED_FIELDS.includes(f));
+  // Exception to the lock (B9): an inactive supervisor can always be replaced.
+  if (!withdrawn && supervisorInactive && !editable.includes('supervisor')) editable.push('supervisor');
+
+  const statuses = [];
+  if (!withdrawn && topic.status === E.BACHELOR_TOPIC_STATUS.DRAFT) statuses.push(E.BACHELOR_TOPIC_STATUS.OPEN);
+  // Unpublishing a topic someone ranked would silently empty their choice: withdraw it instead (notifies them).
+  if (open && topic.status === E.BACHELOR_TOPIC_STATUS.OPEN && !ranked && !proposal) statuses.push(E.BACHELOR_TOPIC_STATUS.DRAFT);
+
+  return {
+    editable,
+    capacity: open ? 'any' : (released ? 'not_below_assigned' : 'raise'),
+    statuses,
+    // Proposal topics leave through revoke (B5), never through withdraw.
+    canWithdraw: !withdrawn && !proposal && (open || (released && assignedCount === 0)),
+    canRestore: withdrawn && !proposal && open,
+    canDelete: topic.status === E.BACHELOR_TOPIC_STATUS.DRAFT && !proposal && !ranked && assignedCount === 0 && !released,
+  };
+}
+
+/** Why a set of changes is not allowed by `topicPermissions` (empty = allowed). */
+export function topicChangeProblems(permissions, topic, changes, { assignedCount = 0 } = {}) {
+  const problems = [];
+  Object.keys(changes).filter((f) => TOPIC_FIELDS.includes(f)).forEach((field) => {
+    if (!permissions.editable.includes(field)) {
+      problems.push({ field, message: `${TOPIC_FIELD_LABELS[field]} can no longer be changed` });
+    }
+  });
+  if ('capacity' in changes && permissions.editable.includes('capacity')) {
+    if (permissions.capacity === 'raise' && changes.capacity < topic.capacity) {
+      problems.push({ field: 'capacity', message: `Capacity can only be raised after the ranking deadline (now ${topic.capacity})` });
+    }
+    if (permissions.capacity === 'not_below_assigned' && changes.capacity < assignedCount) {
+      problems.push({ field: 'capacity', message: `${assignedCount} student${assignedCount === 1 ? ' is' : 's are'} assigned, so capacity can't go below ${assignedCount}` });
+    }
+  }
+  if ('status' in changes && changes.status !== topic.status && !permissions.statuses.includes(changes.status)) {
+    problems.push({
+      field: 'status',
+      message: changes.status === E.BACHELOR_TOPIC_STATUS.DRAFT
+        ? 'This topic is in students\' rankings or the ranking deadline has passed: withdraw it instead of moving it back to draft'
+        : 'This topic\'s status can\'t be changed now',
+    });
+  }
+  return problems;
+}

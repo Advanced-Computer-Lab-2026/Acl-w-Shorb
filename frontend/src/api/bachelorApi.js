@@ -1,0 +1,81 @@
+// Sprint 3 bachelor topic selection (Bachleor.md): B1 cycles and B2 topic catalogue.
+// Coordinator and Administrator; the backend enforces who may do what (the Admin reads cycles, manages topics).
+import api from './axios';
+
+export const bachelorApi = {
+  /** { nextTerm, doctors, tas, courses, majors, types, locations, limits } for the cycle and topic forms. */
+  async options() {
+    const { data } = await api.get('/bachelor/options');
+    return data;
+  },
+
+  async listCycles() {
+    const { data } = await api.get('/bachelor/cycles');
+    return data.cycles;
+  },
+
+  async getCycle(id) {
+    const { data } = await api.get(`/bachelor/cycles/${id}`);
+    return data.cycle;
+  },
+
+  /** body: { opensAt, proposalDeadline, rankingDeadline, releaseAt (ISO), rankCount, maxStudentsPerSupervisor } */
+  async createCycle(body) {
+    const { data } = await api.post('/bachelor/cycles', body);
+    return data;
+  },
+
+  /** Send only the fields that change. */
+  async updateCycle(id, body) {
+    const { data } = await api.patch(`/bachelor/cycles/${id}`, body);
+    return data;
+  },
+
+  async publishCycle(id) {
+    const { data } = await api.post(`/bachelor/cycles/${id}/publish`);
+    return data;
+  },
+
+  async deleteCycle(id) {
+    const { data } = await api.delete(`/bachelor/cycles/${id}`);
+    return data;
+  },
+
+  /** { cycle, topics, total } */
+  async listTopics(cycleId) {
+    const { data } = await api.get(`/bachelor/cycles/${cycleId}/topics`);
+    return data;
+  },
+
+  async getTopic(id) {
+    const { data } = await api.get(`/bachelor/topics/${id}`);
+    return data.topic;
+  },
+
+  /** body: { title, description, majors, supervisorId, coSupervisorId, capacity, type, location, partner, skills, recommendedCourseIds, status } */
+  async createTopic(cycleId, body) {
+    const { data } = await api.post(`/bachelor/cycles/${cycleId}/topics`, body);
+    return data;
+  },
+
+  /** Send only the fields that change (status: 'open' publishes, 'draft' unpublishes). */
+  async updateTopic(id, body) {
+    const { data } = await api.patch(`/bachelor/topics/${id}`, body);
+    return data;
+  },
+
+  async withdrawTopic(id, note) {
+    const { data } = await api.post(`/bachelor/topics/${id}/withdraw`, { note });
+    return data;
+  },
+
+  async restoreTopic(id) {
+    const { data } = await api.post(`/bachelor/topics/${id}/restore`);
+    return data;
+  },
+
+  async deleteTopic(id) {
+    const { data } = await api.delete(`/bachelor/topics/${id}`);
+    return data;
+  },
+};
