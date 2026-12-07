@@ -8,6 +8,7 @@ import { syncCurrentTerm } from './services/termService.js';
 import { startNotificationJobs } from './services/notificationJobs.js';
 import { startBachelorJobs } from './services/bachelorReleaseService.js';
 import Notification from './models/Notification.js';
+import { Appointment, OfficeHourSlot } from './models/index.js';
 import { removeLegacySwapRequestIndex } from './models/SwapRequest.js';
 import { warnDevDeadlines } from './utils/devDeadlines.js';
 import * as E from './constants/index.js';
@@ -54,13 +55,29 @@ io.on('connection', (socket) => {
 
   // Advisor joins their queue rooms
   if (socket.userRole === E.ROLES.ADVISOR) {
-    socket.on('join:queue', ({ slotId, date }) => {
-      const room = `queue:${slotId}:${date}`;
-      socket.join(room);
-      console.log(`Advisor ${socket.userId} joined queue room: ${room}`);
+    socket.on('join:queue', async ({ slotId, date } = {}, acknowledge) => {
+      if (!slotId || !/^\d{4}-\d{2}-\d{2}$/.test(date || '')) {
+        if (typeof acknowledge === 'function') acknowledge({ error: 'A valid slotId and date are required' });
+        return;
+      }
+
+      try {
+        const ownsSlot = await OfficeHourSlot.exists({ _id: slotId, advisor: socket.userId });
+        if (!ownsSlot) {
+          if (typeof acknowledge === 'function') acknowledge({ error: 'Not authorized to join this queue' });
+          return;
+        }
+        const room = `queue:${slotId}:${date}`;
+        await socket.join(room);
+        if (typeof acknowledge === 'function') acknowledge({ success: true });
+      } catch (error) {
+        console.error(`Socket queue subscription failed: ${error.message}`);
+        if (typeof acknowledge === 'function') acknowledge({ error: 'Could not join this queue' });
+      }
     });
 
-    socket.on('leave:queue', ({ slotId, date }) => {
+    socket.on('leave:queue', ({ slotId, date } = {}) => {
+      if (!slotId || !/^\d{4}-\d{2}-\d{2}$/.test(date || '')) return;
       const room = `queue:${slotId}:${date}`;
       socket.leave(room);
     });
@@ -68,9 +85,24 @@ io.on('connection', (socket) => {
 
   // Student joins their appointment room
   if (socket.userRole === E.ROLES.STUDENT) {
-    socket.on('join:appointment', ({ appointmentId }) => {
-      const room = `appointment:${appointmentId}`;
-      socket.join(room);
+    socket.on('join:appointment', async ({ appointmentId } = {}, acknowledge) => {
+      if (!appointmentId) {
+        if (typeof acknowledge === 'function') acknowledge({ error: 'An appointmentId is required' });
+        return;
+      }
+
+      try {
+        const ownsAppointment = await Appointment.exists({ _id: appointmentId, student: socket.userId });
+        if (!ownsAppointment) {
+          if (typeof acknowledge === 'function') acknowledge({ error: 'Not authorized to join this appointment' });
+          return;
+        }
+        await socket.join(`appointment:${appointmentId}`);
+        if (typeof acknowledge === 'function') acknowledge({ success: true });
+      } catch (error) {
+        console.error(`Socket appointment subscription failed: ${error.message}`);
+        if (typeof acknowledge === 'function') acknowledge({ error: 'Could not join this appointment' });
+      }
     });
   }
 

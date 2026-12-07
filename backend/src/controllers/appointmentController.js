@@ -1,6 +1,7 @@
 /**
  * Advising Desk Controller — REST endpoints for office hours, appointments, QR check-in, live queue.
  */
+import mongoose from 'mongoose';
 import httpError from '../utils/httpError.js';
 import * as E from '../constants/index.js';
 import {
@@ -20,11 +21,7 @@ import {
   markNoShow,
   getAppointmentById,
 } from '../services/appointmentService.js';
-import { OfficeHourSlot, Appointment } from '../models/index.js';
-import { startNotificationJobs } from '../services/notificationJobs.js';
-
-// Note: The actual server.js will integrate socket.io. Here we prepare the event names.
-// Socket events: 'queue:update', 'appointment:status', 'now-serving'
+import { OfficeHourSlot, Appointment, QueueEntry } from '../models/index.js';
 
 /* ------------------------------------------------------------------ */
 /* Advisor: Office Hour Slots                                         */
@@ -158,6 +155,9 @@ export async function getQueueController(req, res, next) {
   try {
     const { slotId, date } = req.query;
     if (!slotId || !date) throw httpError(400, 'slotId and date are required');
+    if (!mongoose.isValidObjectId(slotId)) throw httpError(400, 'Invalid slotId');
+    const ownsSlot = await OfficeHourSlot.exists({ _id: slotId, advisor: req.user._id });
+    if (!ownsSlot) throw httpError(403, 'Not authorized to view this queue');
     const queue = await getLiveQueue(slotId, date);
     res.json(queue);
   } catch (err) { next(err); }
@@ -186,9 +186,11 @@ export async function completeCurrentController(req, res, next) {
     const { slotId, date } = req.body;
     if (!slotId || !date) throw httpError(400, 'slotId and date are required');
     // This is same as callNext but without calling the next student
-    const dayStart = new Date(date);
+    const appointmentDay = new Date(date);
+    if (Number.isNaN(appointmentDay.getTime())) throw httpError(400, 'date must be valid');
+    const dayStart = new Date(appointmentDay);
     dayStart.setHours(0, 0, 0, 0);
-    const dayEnd = new Date(date);
+    const dayEnd = new Date(appointmentDay);
     dayEnd.setHours(23, 59, 59, 999);
 
     const slot = await OfficeHourSlot.findOne({ _id: slotId, advisor: req.user._id });
@@ -210,7 +212,21 @@ export async function completeCurrentController(req, res, next) {
         apt.status = E.APPOINTMENT_STATUS.COMPLETED;
         apt.completedAt = new Date();
         await apt.save();
+
+        req.app.get('io')?.to(`student:${apt.student}`).emit('appointment:status', {
+          appointmentId: apt._id,
+          status: E.APPOINTMENT_STATUS.COMPLETED,
+        });
       }
+
+      const event = {
+        type: 'appointment_completed',
+        slotId,
+        date: appointmentDay.toISOString().slice(0, 10),
+        appointmentId: currentlyServing.appointment,
+      };
+      req.app.get('io')?.to(`advisor:${req.user._id}`).emit('queue:updated', event);
+      req.app.get('io')?.to(`queue:${slotId}:${event.date}`).emit('queue:updated', event);
     }
 
     res.json({ message: 'Current appointment completed', served: currentlyServing?.appointment || null });

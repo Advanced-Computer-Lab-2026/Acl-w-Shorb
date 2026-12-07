@@ -379,7 +379,7 @@ export async function cancelAppointment(appointmentId, userId, reason, { session
     title: 'Appointment cancelled',
     message: `${isStudent ? 'The student' : 'Your advisor'} cancelled your appointment for ${formatInTimeZone(appointment.appointmentDate, CAIRO_TZ, 'EEEE, MMMM d, yyyy')}.`,
     entity: { kind: 'Appointment', id: appointmentId },
-    link: isStudent ? `/advisor/appointments` : `/student/appointments`,
+    link: isStudent ? '/advisor/office-hours' : '/student/appointments',
     dedupeKey: `appointment-cancelled:${appointmentId}:${otherPartyId}`,
   }, { session });
 
@@ -684,6 +684,7 @@ export async function markNoShow(slotId, date, advisorId, appointmentId, { sessi
   if (appointment.status !== E.APPOINTMENT_STATUS.CHECKED_IN && appointment.status !== E.APPOINTMENT_STATUS.SERVING) {
     throw new Error('Can only mark no-show for checked-in or serving appointments');
   }
+  const wasServing = appointment.status === E.APPOINTMENT_STATUS.SERVING;
 
   // Remove from queue
   await QueueEntry.findOneAndDelete({ appointment: appointmentId }).session(session);
@@ -724,6 +725,8 @@ export async function markNoShow(slotId, date, advisorId, appointmentId, { sessi
     status: E.APPOINTMENT_STATUS.NO_SHOW,
   });
 
+  if (wasServing) await callNextStudent(slotId, date, advisorId, { session });
+
   return appointment;
 }
 
@@ -746,6 +749,11 @@ async function recalculateQueue(slotId, date, { session = null } = {}) {
       if (apt) {
         apt.queuePosition = i + 1;
         await apt.save({ session });
+        emitToStudent(apt.student, 'appointment:status', {
+          appointmentId: apt._id,
+          status: E.APPOINTMENT_STATUS.CHECKED_IN,
+          queuePosition: i + 1,
+        });
       }
     }
   }
