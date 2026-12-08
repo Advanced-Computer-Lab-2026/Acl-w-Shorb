@@ -283,12 +283,10 @@ export default function AdvisingDraftTools({
   if (autoScheduleMode) {
     return (
       <AutoSchedulePanel
-        key={`${student._id}-${autoScheduleMode}`}
+        key={student._id}
         student={student}
         termId={termId}
         scheduleId={scheduleId}
-        hasDraftCourses={items.length > 0}
-        initialMode={autoScheduleMode}
         onClose={() => setAutoScheduleMode(null)}
         onApplied={(response) => {
           setAutoScheduleMode(null);
@@ -322,7 +320,7 @@ export default function AdvisingDraftTools({
           <RecordRow label="Credit hours">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <CreditLine budget={budget} />
-              {canEdit && current <= 2 && (
+              {canEdit && !isDraft && current <= 2 && (
                 <Button size="sm" variant="secondary" icon={CalendarRange} disabled={Boolean(busy)} onClick={() => setAutoScheduleMode('auto_fill')}>
                   Auto-build draft
                 </Button>
@@ -455,8 +453,8 @@ export default function AdvisingDraftTools({
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <p className="text-muted">Add courses first; their slots are chosen here.</p>
                 {canEdit && (
-                  <Button size="sm" variant="secondary" icon={CalendarRange} disabled={Boolean(busy)} onClick={() => setAutoScheduleMode('auto_fill')}>
-                    Auto-build draft
+                  <Button size="sm" variant="secondary" icon={CalendarRange} disabled={Boolean(busy)} onClick={() => setAutoScheduleMode(isDraft ? 'draft' : 'auto_fill')}>
+                    {isDraft ? 'Auto-generate timetable' : 'Auto-build draft'}
                   </Button>
                 )}
               </div>

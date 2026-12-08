@@ -223,6 +223,7 @@ export async function previewAutoSchedule(studentId, rawOptions = {}, staff) {
   assertEditable(ctx, rawOptions?.scheduleId);
 
   const existingItems = liveItems(ctx.schedule);
+  const shouldSolve = rawOptions?.solve !== false;
   const mode = rawOptions?.courseMode ? String(rawOptions.courseMode) : (existingItems.length ? 'draft' : 'auto_fill');
   if (!COURSE_MODES.includes(mode)) throw httpError(400, `Course mode must be one of: ${COURSE_MODES.join(', ')}.`);
   const maxAlternatives = rawOptions?.maxAlternatives != null ? Number(rawOptions.maxAlternatives) : 3;
@@ -230,7 +231,31 @@ export async function previewAutoSchedule(studentId, rawOptions = {}, staff) {
     throw httpError(400, 'maxAlternatives must be a whole number from 1 to 5.');
   }
 
-  const lockedSlots = normalizeLocks(rawOptions?.lockedSlots, ctx.schedule, Boolean(rawOptions?.lockAssigned));
+  // Optional non-mandatory eligible draft courses unchecked for removal on Apply.
+  const rawRemoveIds = Array.isArray(rawOptions?.removeCourseIds) ? rawOptions.removeCourseIds.map(String) : [];
+  if (rawRemoveIds.some((id) => !isValidId(id))) throw httpError(400, 'Invalid course ID in removeCourseIds.');
+  const removeSet = new Set(rawRemoveIds);
+  const coursesToRemove = [];
+  if (removeSet.size) {
+    const existingByCourse = new Map(existingItems.map((i) => [idOf(i.course), i]));
+    removeSet.forEach((cid) => {
+      const item = existingByCourse.get(cid);
+      if (!item) return;
+      if (item.isMandatory || item.source !== E.SCHEDULE_ITEM_SOURCES.ELIGIBLE) {
+        throw httpError(409, `${item.courseCode} cannot be removed here; only non-mandatory regular courses can be removed.`);
+      }
+      coursesToRemove.push({
+        itemId: idOf(item._id),
+        courseId: cid,
+        courseCode: item.courseCode,
+        creditHours: Number(item.creditHours || 0),
+      });
+    });
+  }
+  const keptExistingItems = existingItems.filter((i) => !removeSet.has(idOf(i.course)));
+
+  const lockedSlots = normalizeLocks(rawOptions?.lockedSlots, ctx.schedule, Boolean(rawOptions?.lockAssigned))
+    .filter((l) => !removeSet.has(l.courseId));
   const prefDoc = await SchedulingPreference.findOne({ student: ctx.student._id, term: ctx.term._id })
     .populate('items.course', 'code name').lean();
   const prefs = [...(prefDoc?.items || [])].sort((a, b) => (a.priority || 999) - (b.priority || 999));
@@ -242,30 +267,32 @@ export async function previewAutoSchedule(studentId, rawOptions = {}, staff) {
 
   let coursesToAdd = [];
   let skippedCourses = [];
-  if (mode === 'draft') {
-    if (!existingItems.length) throw httpError(400, 'This draft has no courses yet. Add courses first or use auto-fill mode.');
-  } else if (mode === 'auto_fill') {
-    const hasProject = hasBachelorProjectItem(ctx.schedule);
-    ({ coursesToAdd, skippedCourses } = selectCoursesForAutoFill({
-      mandatory: ctx.mandatory,
-      eligible: eligibleList,
-      existingItems,
-      offeredCourseIds: ctx.offeredCourseIds,
-      allowance: ctx.allowance.allowance,
-      approvedExtraHours: approvedExtra,
-      isProbation: ctx.isProbation,
-      hasBachelorProject: hasProject,
-      existingCompanionCourses: hasProject ? await companionCourses(ctx.schedule) : [],
-      companionLimits: ctx.policy.companionLimits,
-      preferences: prefs,
-      targetCredits: rawOptions?.targetCredits ?? null,
-      maxCourses: rawOptions?.maxCourses ?? null,
-    }));
-  } else {
-    coursesToAdd = await resolveSelectedCourses(ctx, rawOptions?.courseIds, existingItems, eligibleList, allowedHours);
+  if (shouldSolve) {
+    if (mode === 'draft') {
+      if (!keptExistingItems.length) throw httpError(400, 'Select at least one course to generate a timetable.');
+    } else if (mode === 'auto_fill') {
+      const hasProject = hasBachelorProjectItem(ctx.schedule);
+      ({ coursesToAdd, skippedCourses } = selectCoursesForAutoFill({
+        mandatory: ctx.mandatory,
+        eligible: eligibleList,
+        existingItems: keptExistingItems,
+        offeredCourseIds: ctx.offeredCourseIds,
+        allowance: ctx.allowance.allowance,
+        approvedExtraHours: approvedExtra,
+        isProbation: ctx.isProbation,
+        hasBachelorProject: hasProject,
+        existingCompanionCourses: hasProject ? await companionCourses(ctx.schedule) : [],
+        companionLimits: ctx.policy.companionLimits,
+        preferences: prefs,
+        targetCredits: rawOptions?.targetCredits ?? null,
+        maxCourses: rawOptions?.maxCourses ?? null,
+      }));
+    } else {
+      coursesToAdd = await resolveSelectedCourses(ctx, rawOptions?.courseIds, keptExistingItems, eligibleList, allowedHours);
+    }
   }
 
-  const targetIds = [...existingItems.map((i) => idOf(i.course)), ...coursesToAdd.map((c) => c.courseId)];
+  const targetIds = [...keptExistingItems.map((i) => idOf(i.course)), ...coursesToAdd.map((c) => c.courseId)];
   const baseEnvelope = {
     student: { id: idOf(ctx.student), fullName: ctx.student.fullName, studentId: ctx.student.studentId },
     term: { id: idOf(ctx.term), name: ctx.term.name },
@@ -273,6 +300,7 @@ export async function previewAutoSchedule(studentId, rawOptions = {}, staff) {
     draftVersion: computeDraftFingerprint(ctx.schedule),
     courseMode: mode,
     coursesToAdd,
+    coursesToRemove,
     skippedCourses,
     availableCourses: {
       mandatory: ctx.mandatory.filter((c) => ctx.offeredCourseIds.has(c.courseId) && !inDraft.has(c.courseId))
@@ -282,6 +310,54 @@ export async function previewAutoSchedule(studentId, rawOptions = {}, staff) {
     },
     preferencesUsed: prefs.map((p, idx) => ({ id: idOf(p._id) || `pref-${idx + 1}`, kind: p.kind, priority: p.priority, label: describePreference(p) })),
   };
+
+  if (!shouldSolve) {
+    const existingIds = existingItems.map((i) => idOf(i.course));
+    const heldIds = [...heldSectionIdsOf(ctx.schedule)];
+    const [existingCourseDocs, heldSectionDocs] = await Promise.all([
+      existingIds.length ? Course.find({ _id: { $in: existingIds } }).select('code name creditHours').lean() : [],
+      heldIds.length ? Section.find({ _id: { $in: heldIds } }).select(SLOT_FIELDS).lean() : [],
+    ]);
+    const docById = new Map(existingCourseDocs.map((c) => [idOf(c), c]));
+    const secById = new Map(heldSectionDocs.map(withMeetingTimes).map((s) => [idOf(s), s]));
+    const used = sumHours(existingItems);
+    return {
+      ...baseEnvelope,
+      generated: false,
+      draftCourses: existingItems.map((i) => {
+        const cid = idOf(i.course);
+        const doc = docById.get(cid);
+        return {
+          itemId: idOf(i._id),
+          courseId: cid,
+          code: i.courseCode,
+          name: doc?.name || '',
+          creditHours: Number(i.creditHours ?? doc?.creditHours ?? 0),
+          source: i.source,
+          isMandatory: Boolean(i.isMandatory),
+          removable: !i.isMandatory && i.source === E.SCHEDULE_ITEM_SOURCES.ELIGIBLE,
+        };
+      }),
+      credit: {
+        standardAllowance: ctx.allowance.allowance, approvedExtraHours: approvedExtra, allowedHours,
+        currentSelectedHours: used, projectedSelectedHours: used, remainingHours: allowedHours - used,
+      },
+      currentAssignedSlots: existingItems.flatMap((item) => COMPONENTS.flatMap((type) => {
+        const secId = idOf(item.sections?.[type]);
+        if (!secId) return [];
+        const sec = secById.get(secId);
+        return [{
+          itemId: idOf(item._id), courseId: idOf(item.course), courseCode: item.courseCode, type, sectionId: secId,
+          displayLabel: sec ? sectionLabel(sec) : `${type} slot`,
+          meetings: (sec?.meetings || []).map(({ day, startTime, endTime, room }) => ({ day, startTime, endTime, room })),
+        }];
+      })),
+      completeFound: false,
+      searchIncomplete: false,
+      diagnostics: [],
+      alternatives: [],
+    };
+  }
 
   if (!targetIds.length) {
     const used = sumHours(existingItems);
@@ -296,8 +372,9 @@ export async function previewAutoSchedule(studentId, rawOptions = {}, staff) {
     };
   }
 
+  const allCourseIds = [...new Set([...existingItems.map((i) => idOf(i.course)), ...targetIds])];
   const [courseDocs, offeringDocs] = await Promise.all([
-    Course.find({ _id: { $in: targetIds } }).select('code name creditHours contactHours courseType discipline').lean(),
+    Course.find({ _id: { $in: allCourseIds } }).select('code name creditHours contactHours courseType discipline').lean(),
     CourseOffering.find({ term: ctx.term._id, course: { $in: targetIds }, status: E.PUBLICATION_STATUS.PUBLISHED })
       .select('_id course instructors status term').lean(),
   ]);
@@ -315,7 +392,7 @@ export async function previewAutoSchedule(studentId, rawOptions = {}, staff) {
   });
 
   const solverCourses = [
-    ...existingItems.map((i) => {
+    ...keptExistingItems.map((i) => {
       const cid = idOf(i.course);
       const doc = courseById.get(cid);
       return {
@@ -359,6 +436,21 @@ export async function previewAutoSchedule(studentId, rawOptions = {}, staff) {
 
   return {
     ...baseEnvelope,
+    generated: true,
+    draftCourses: existingItems.map((i) => {
+      const cid = idOf(i.course);
+      const doc = courseById.get(cid);
+      return {
+        itemId: idOf(i._id),
+        courseId: cid,
+        code: i.courseCode,
+        name: doc?.name || '',
+        creditHours: Number(i.creditHours ?? doc?.creditHours ?? 0),
+        source: i.source,
+        isMandatory: Boolean(i.isMandatory),
+        removable: !i.isMandatory && i.source === E.SCHEDULE_ITEM_SOURCES.ELIGIBLE,
+      };
+    }),
     credit: {
       standardAllowance: ctx.allowance.allowance, approvedExtraHours: approvedExtra, allowedHours,
       currentSelectedHours: sumHours(existingItems), projectedSelectedHours: projected, remainingHours: allowedHours - projected,
@@ -592,6 +684,23 @@ export async function applyAutoSchedule(studentId, rawPayload = {}, staff) {
       const draft = prepareDraft(ctx, staff);
       const created = draft.isNew;
       const registeredAdded = created ? await applyRegisteredProject(ctx, draft, staff, session) : false;
+
+      // Remove any unchecked non-mandatory eligible draft courses first (frees hours & seats atomically).
+      const removedCourses = [];
+      if (Array.isArray(rawPayload?.coursesToRemove) && rawPayload.coursesToRemove.length) {
+        const removeIds = rawPayload.coursesToRemove.map((e) => String(e?.courseId || e || ''));
+        if (removeIds.some((id) => !isValidId(id))) throw httpError(400, 'Invalid course ID in coursesToRemove.');
+        removeIds.forEach((cid) => {
+          const item = liveItems(draft).find((i) => idOf(i.course) === cid);
+          if (!item) return;
+          if (item.isMandatory || item.source !== E.SCHEDULE_ITEM_SOURCES.ELIGIBLE) {
+            throw httpError(409, `${item.courseCode} cannot be removed here; only non-mandatory regular courses can be removed.`);
+          }
+          removedCourses.push(item.courseCode);
+          draft.items.pull({ _id: item._id });
+        });
+      }
+
       const addedCourses = Array.isArray(rawPayload?.coursesToAdd) && rawPayload.coursesToAdd.length
         ? await addCoursesInTx(ctx, draft, rawPayload.coursesToAdd, staff, session)
         : [];
@@ -625,6 +734,7 @@ export async function applyAutoSchedule(studentId, rawPayload = {}, staff) {
       const unassignedCount = Math.max(0, requiredCount - assignedCount);
       const parts = [
         addedCourses.length && `added ${addedCourses.length} course${addedCourses.length === 1 ? '' : 's'}`,
+        removedCourses.length && `removed ${removedCourses.length} course${removedCourses.length === 1 ? '' : 's'}`,
         requiredCount > 0 && `assigned ${assignedCount} of ${requiredCount} slot${requiredCount === 1 ? '' : 's'}`,
       ].filter(Boolean);
       const note = unassignedCount > 0 ? ` ${unassignedCount} slot${unassignedCount === 1 ? '' : 's'} remain unassigned for manual review.` : '';
@@ -634,6 +744,7 @@ export async function applyAutoSchedule(studentId, rawPayload = {}, staff) {
         scheduleId: draft._id,
         studentId: ctx.student._id,
         addedCourses,
+        removedCourses,
         assignedCount,
         requiredCount,
         unassignedCount,
@@ -648,6 +759,7 @@ export async function applyAutoSchedule(studentId, rawPayload = {}, staff) {
     message: outcome.message,
     scheduleId: outcome.scheduleId,
     addedCourses: outcome.addedCourses,
+    removedCourses: outcome.removedCourses,
     assignedCount: outcome.assignedCount,
     requiredCount: outcome.requiredCount,
     unassignedCount: outcome.unassignedCount,
