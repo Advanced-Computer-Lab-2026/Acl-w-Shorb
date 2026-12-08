@@ -47,6 +47,9 @@ const officeHourSlotSchema = new Schema(
       reason: { type: String, trim: true, maxlength: 500 },
     }],
 
+    // Optional: end date for recurring pattern (slot stops recurring after this date)
+    recurrenceEndDate: { type: Date },
+
     // Metadata
     createdBy: { type: ObjectId, ref: 'User' },
     updatedBy: { type: ObjectId, ref: 'User' },
@@ -151,6 +154,7 @@ const queueEntrySchema = new Schema(
     },
     joinedAt: { type: Date, default: Date.now },
     servedAt: { type: Date },
+    advisorNote: { type: String, trim: true, maxlength: 1000 },
   },
   { ...baseOptions, timestamps: false },
 );

@@ -56,10 +56,20 @@ function timeToMinutes(timeStr) {
 }
 
 export function getSlotOccurrences(slot, termStart, termEnd) {
-  /** Generate all dates this slot occurs within the term. */
+  /** Generate all dates this slot occurs within the term, respecting exceptions and recurrenceEndDate. */
   const occurrences = [];
   const dayMap = { SUN: 0, MON: 1, TUE: 2, WED: 3, THU: 4, FRI: 5, SAT: 6 };
   const targetDay = dayMap[slot.day];
+
+  // Determine the effective end date (recurrenceEndDate or termEnd, whichever is earlier)
+  const effectiveEnd = slot.recurrenceEndDate && new Date(slot.recurrenceEndDate) < termEnd
+    ? startOfDay(new Date(slot.recurrenceEndDate))
+    : termEnd;
+
+  // Build a set of exception dates (normalized to date-only strings for comparison)
+  const exceptionDates = new Set(
+    (slot.exceptions || []).map(ex => startOfDay(new Date(ex.date)).toISOString().split('T')[0])
+  );
 
   let current = new Date(termStart);
   current = startOfDay(current);
@@ -69,8 +79,11 @@ export function getSlotOccurrences(slot, termStart, termEnd) {
     current.setDate(current.getDate() + 1);
   }
 
-  while (current <= termEnd) {
-    occurrences.push(new Date(current));
+  while (current <= effectiveEnd) {
+    const dateKey = current.toISOString().split('T')[0];
+    if (!exceptionDates.has(dateKey)) {
+      occurrences.push(new Date(current));
+    }
     current.setDate(current.getDate() + 7);
   }
 
@@ -86,7 +99,7 @@ function generateQRCode() {
 /* ------------------------------------------------------------------ */
 
 export async function createOfficeHourSlot(advisorId, data, { session = null } = {}) {
-  const { term: termId, day, startTime, endTime, location, capacity } = data;
+  const { term: termId, day, startTime, endTime, location, capacity, recurrenceEndDate, exceptions } = data;
 
   const term = await AcademicTerm.findById(termId).session(session);
   if (!term) throw new Error('Academic term not found');
@@ -115,7 +128,7 @@ export async function createOfficeHourSlot(advisorId, data, { session = null } =
 
   if (overlapping) throw new Error('You already have a published slot overlapping this time');
 
-  const slot = await OfficeHourSlot.create([{
+  const slotData = {
     advisor: advisorId,
     term: termId,
     day,
@@ -125,7 +138,12 @@ export async function createOfficeHourSlot(advisorId, data, { session = null } =
     capacity: Math.min(Math.max(capacity || 1, 1), 20),
     status: E.APPOINTMENT_SLOT_STATUS.DRAFT,
     createdBy: advisorId,
-  }], { session });
+  };
+
+  if (recurrenceEndDate) slotData.recurrenceEndDate = new Date(recurrenceEndDate);
+  if (exceptions && Array.isArray(exceptions)) slotData.exceptions = exceptions;
+
+  const slot = await OfficeHourSlot.create([slotData], { session });
 
   return slot[0];
 }
@@ -138,13 +156,15 @@ export async function updateOfficeHourSlot(slotId, advisorId, data, { session = 
     throw new Error('Cannot modify a published slot. Cancel and create a new one.');
   }
 
-  const { day, startTime, endTime, location, capacity } = data;
+  const { day, startTime, endTime, location, capacity, recurrenceEndDate, exceptions } = data;
 
   if (day) slot.day = day;
   if (startTime) slot.startMinute = timeToMinutes(startTime);
   if (endTime) slot.endMinute = timeToMinutes(endTime);
   if (location !== undefined) slot.location = location.trim();
   if (capacity) slot.capacity = Math.min(Math.max(capacity, 1), 20);
+  if (recurrenceEndDate !== undefined) slot.recurrenceEndDate = recurrenceEndDate ? new Date(recurrenceEndDate) : null;
+  if (exceptions !== undefined && Array.isArray(exceptions)) slot.exceptions = exceptions;
   slot.updatedBy = advisorId;
 
   if (slot.startMinute >= slot.endMinute) throw new Error('Start time must be before end time');

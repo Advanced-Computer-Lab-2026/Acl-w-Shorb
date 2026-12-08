@@ -16,6 +16,7 @@ import {
   cancelMyAppointmentController,
   // QR Check-in
   checkInController,
+  checkInByQRCodeParam,
   // Advisor: queue & serving
   getAdvisorAppointmentsController,
   getQueueController,
@@ -53,6 +54,7 @@ router.patch('/:appointmentId/cancel', requireRole(E.ROLES.STUDENT), cancelMyApp
 /* QR Check-in (Student)                                              */
 /* ------------------------------------------------------------------ */
 router.post('/check-in', requireRole(E.ROLES.STUDENT), checkInController);
+router.get('/check-in/:qrCode', requireRole(E.ROLES.STUDENT), checkInByQRCodeParam);
 
 /* ------------------------------------------------------------------ */
 /* Advisor: Live Queue & Now Serving                                  */

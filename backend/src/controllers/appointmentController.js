@@ -100,13 +100,21 @@ export async function getAvailableSlotsController(req, res, next) {
 }
 
 export async function bookAppointmentController(req, res, next) {
+  const session = await mongoose.startSession();
+  session.startTransaction();
   try {
     const { slotId, studentNote } = req.body;
     if (!slotId) throw httpError(400, 'slotId is required');
-    const appointment = await bookAppointment(req.user._id, slotId, studentNote);
+    const appointment = await bookAppointment(req.user._id, slotId, studentNote, { session });
     const populated = await getAppointmentById(appointment._id);
+    await session.commitTransaction();
     res.status(201).json(populated);
-  } catch (err) { next(err); }
+  } catch (err) {
+    await session.abortTransaction();
+    next(err);
+  } finally {
+    await session.endSession();
+  }
 }
 
 export async function getMyAppointmentsController(req, res, next) {
@@ -136,6 +144,29 @@ export async function checkInController(req, res, next) {
     if (!qrCode) throw httpError(400, 'qrCode is required');
     const result = await checkInByQR(qrCode, req.user._id);
     res.json(result);
+  } catch (err) { next(err); }
+}
+
+export async function checkInByQRCodeParam(req, res, next) {
+  try {
+    const { qrCode } = req.params;
+    if (!qrCode) throw httpError(400, 'qrCode is required');
+
+    const appointment = await getAppointmentById(
+      (await Appointment.findOne({ qrCode }).select('_id').lean())?._id
+    );
+
+    if (!appointment) {
+      throw httpError(404, 'Invalid QR code');
+    }
+
+    // Return appointment details so frontend can redirect to check-in page
+    res.json({
+      qrCode: appointment.qrCode,
+      appointmentId: appointment._id,
+      slotId: appointment.slot?._id,
+      appointmentDate: appointment.appointmentDate,
+    });
   } catch (err) { next(err); }
 }
 
@@ -183,7 +214,7 @@ export async function markNoShowController(req, res, next) {
 
 export async function completeCurrentController(req, res, next) {
   try {
-    const { slotId, date } = req.body;
+    const { slotId, date, advisorNote } = req.body;
     if (!slotId || !date) throw httpError(400, 'slotId and date are required');
     // This is same as callNext but without calling the next student
     const appointmentDay = new Date(date);
@@ -205,12 +236,14 @@ export async function completeCurrentController(req, res, next) {
     if (currentlyServing) {
       currentlyServing.status = 'completed';
       currentlyServing.servedAt = new Date();
+      if (advisorNote) currentlyServing.advisorNote = advisorNote;
       await currentlyServing.save();
 
       const apt = await Appointment.findById(currentlyServing.appointment);
       if (apt) {
         apt.status = E.APPOINTMENT_STATUS.COMPLETED;
         apt.completedAt = new Date();
+        if (advisorNote) apt.advisorNote = advisorNote;
         await apt.save();
 
         req.app.get('io')?.to(`student:${apt.student}`).emit('appointment:status', {
