@@ -317,6 +317,12 @@ const NOTIFICATION_TYPES = Object.freeze({
   PROBATION_WARNING: 'probation_warning',
   PASSWORD_RESET: 'password_reset',
   SYSTEM: 'system',
+  // Appointment notifications
+  APPOINTMENT_BOOKED: 'appointment_booked',
+  APPOINTMENT_REMINDER: 'appointment_reminder',
+  NOW_SERVING: 'now_serving',
+  APPOINTMENT_NO_SHOW: 'appointment_no_show',
+  APPOINTMENT_CANCELLED: 'appointment_cancelled',
   // Sprint 3 bachelor topics (Bachleor.md B8): in-app only.
   BACHELOR_PROPOSAL_SUBMITTED: 'bachelor_proposal_submitted',
   BACHELOR_PROPOSAL_DECIDED: 'bachelor_proposal_decided',

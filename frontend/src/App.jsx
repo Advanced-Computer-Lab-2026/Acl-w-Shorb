@@ -97,6 +97,11 @@ import ExtraHoursNewPage from './pages/extra-hours/ExtraHoursNewPage';
 import ExtraHoursDetailPage from './pages/extra-hours/ExtraHoursDetailPage';
 import ExtraHoursWorkspace from './pages/extra-hours/ExtraHoursWorkspace';
 
+// Advising Desk (Appointments)
+const AvailableSlotsPage = lazy(() => import('./pages/student/AvailableSlotsPage'));
+const QRCheckInPage = lazy(() => import('./pages/student/QRCheckInPage'));
+const MyAppointmentsPage = lazy(() => import('./pages/student/MyAppointmentsPage'));
+
 // The Coordinator's request lists now live as tabs of /coordinator/requests. Old links and the detail pages'
 // back links still point at the old list pages, so a Coordinator is sent to the matching tab (filters kept);
 // Advisors and students keep their own list pages.
@@ -160,6 +165,9 @@ function App() {
             <Route path="/student" element={<ProtectedRoute roles={[ROLES.STUDENT]}><StudentLandingPage /></ProtectedRoute>} />
             <Route path="/student/exit-exams" element={<ProtectedRoute roles={[ROLES.STUDENT]}><StudentTypeRoute type={STUDENT_TYPES.ADVISING}><MyExitExamRequestsPage /></StudentTypeRoute></ProtectedRoute>} />
             <Route path="/student/graduation-plan" element={<ProtectedRoute roles={[ROLES.STUDENT]}><StudentTypeRoute type={STUDENT_TYPES.ADVISING}><MyGraduationPlanPage /></StudentTypeRoute></ProtectedRoute>} />{/* Req 114 */}
+            <Route path="/student/appointments/available" element={<ProtectedRoute roles={[ROLES.STUDENT]}><StudentTypeRoute type={STUDENT_TYPES.ADVISING}><AvailableSlotsPage /></StudentTypeRoute></ProtectedRoute>} />
+            <Route path="/student/appointments/qr-checkin" element={<ProtectedRoute roles={[ROLES.STUDENT]}><StudentTypeRoute type={STUDENT_TYPES.ADVISING}><QRCheckInPage /></StudentTypeRoute></ProtectedRoute>} />
+            <Route path="/student/appointments" element={<ProtectedRoute roles={[ROLES.STUDENT]}><StudentTypeRoute type={STUDENT_TYPES.ADVISING}><MyAppointmentsPage /></StudentTypeRoute></ProtectedRoute>} />
             <Route path="/advisor/graduation-plans" element={<ProtectedRoute roles={[ROLES.ADVISOR]}><Outlet /></ProtectedRoute>}>
               <Route index element={<GraduationPlansPage />} />
               <Route path="new" element={<GraduationPlanEditorPage />} />{/* choose the student first */}
