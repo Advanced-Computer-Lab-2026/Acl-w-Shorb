@@ -72,6 +72,16 @@ export const scheduleApi = {
     return response.data;
   },
 
+  async previewAutoSchedule(studentId, payload = {}, config = {}) {
+    const response = await api.post(`/schedule/${studentId}/auto-schedule/preview`, payload, config);
+    return response.data;
+  },
+
+  async applyAutoSchedule(studentId, payload = {}) {
+    const response = await api.post(`/schedule/${studentId}/auto-schedule/apply`, payload);
+    return response.data;
+  },
+
   async getStudentCourseSchedule(studentId, courseId) {
     const response = await api.get(`/schedule/${studentId}/course/${courseId}`);
     return response.data;

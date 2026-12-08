@@ -5,10 +5,25 @@ import {
   markScheduleReadyForReview, processSchedule, reopenAdvisingSchedule,
 } from '../controllers/scheduleController.js';
 import { deleteItemSlot, getItemSlots, putItemSlot } from '../controllers/advisingSlotController.js';
+import { postAutoScheduleApply, postAutoSchedulePreview } from '../controllers/advisingAutoScheduleController.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { ROLES } from '../constants/index.js';
 
 const router = express.Router();
+
+router.post(
+  '/:studentId/auto-schedule/preview',
+  requireAuth,
+  requireRole(ROLES.ADVISOR, ROLES.COORDINATOR),
+  postAutoSchedulePreview,
+);
+
+router.post(
+  '/:studentId/auto-schedule/apply',
+  requireAuth,
+  requireRole(ROLES.ADVISOR, ROLES.COORDINATOR),
+  postAutoScheduleApply,
+);
 
 router.post(
   '/:studentId/drafts',
