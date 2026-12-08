@@ -10,7 +10,7 @@
 // the page's timetable under steps 3 and 4. The bachelor project (Req 60) has its own tab. Shows why nothing can be
 // changed (deadline passed, schedule not a draft, Advisor outside the advising system) before the user tries.
 import { useEffect, useState } from 'react';
-import { Check, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
+import { CalendarRange, Check, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import useAuth from '../../context/useAuth';
 import { ROLES } from '../../constants/roles';
 import useAdvisingDraft from '../../hooks/useAdvisingDraft';
@@ -20,6 +20,7 @@ import Button from '../ui/OxfordButton';
 import { textLinkClass } from '../ui/oxford';
 import { RecordRow, RecordSheet, RecordWideRow } from '../requests/RequestReview';
 import RemovalRequestDialog from './RemovalRequestDialog';
+import AutoSchedulePanel from './AutoSchedulePanel';
 import CourseSlots from '../slots/CourseSlots';
 import {
   canWorkInAdvising, creditBudget, formatCairoDate, hoursLabel, mandatoryKindLabel, mandatoryPriorityDetail,
@@ -181,6 +182,7 @@ export default function AdvisingDraftTools({
   const [busy, setBusy] = useState('');
   const [message, setMessage] = useState({ success: '', error: '' });
   const [removalCourse, setRemovalCourse] = useState(null);
+  const [autoScheduleMode, setAutoScheduleMode] = useState(null);
   const [openItem, setOpenItem] = useState(null); // the course whose slots are open in step 3
   const [advanceFrom, setAdvanceFrom] = useState(null); // a course just given a slot: open the next one once it is complete
 
@@ -278,6 +280,23 @@ export default function AdvisingDraftTools({
       {detail && <span className="block text-sm text-muted">{detail}</span>}
     </th>
   );
+  if (autoScheduleMode) {
+    return (
+      <AutoSchedulePanel
+        key={student._id}
+        student={student}
+        termId={termId}
+        scheduleId={scheduleId}
+        onClose={() => setAutoScheduleMode(null)}
+        onApplied={(response) => {
+          setAutoScheduleMode(null);
+          changed(response.message);
+          onStep?.(response.unassignedCount > 0 ? 3 : 4);
+        }}
+      />
+    );
+  }
+
   const removeButton = (item) => (
     <button type="button" className={`${rowLink} !font-normal !text-muted hover:!text-ink`} disabled={Boolean(busy)} onClick={() => run(item.id, () => advisingApi.removeEligibleCourse(student._id, scheduleId, item.id), 'The course could not be removed from the draft.')}>
       {busy === item.id ? 'Removing…' : 'Remove'}<span className="sr-only"> {item.courseCode}</span>
@@ -297,7 +316,18 @@ export default function AdvisingDraftTools({
       )}
 
       <RecordSheet>
-        {budget && <RecordRow label="Credit hours"><CreditLine budget={budget} /></RecordRow>}
+        {budget && (
+          <RecordRow label="Credit hours">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <CreditLine budget={budget} />
+              {canEdit && !isDraft && current <= 2 && (
+                <Button size="sm" variant="secondary" icon={CalendarRange} disabled={Boolean(busy)} onClick={() => setAutoScheduleMode('auto_fill')}>
+                  Auto-build draft
+                </Button>
+              )}
+            </div>
+          </RecordRow>
+        )}
         {/* The student's preferences matter while choosing courses and slots. */}
         {(current === 2 || current === 3) && leadingRows}
 
@@ -419,9 +449,25 @@ export default function AdvisingDraftTools({
 
         {current === 3 && (
           <RecordWideRow label="Slots">
-            {!items.length ? <p className="text-muted">Add courses first; their slots are chosen here.</p> : (
+            {!items.length ? (
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <p className="text-muted">Add courses first; their slots are chosen here.</p>
+                {canEdit && (
+                  <Button size="sm" variant="secondary" icon={CalendarRange} disabled={Boolean(busy)} onClick={() => setAutoScheduleMode(isDraft ? 'draft' : 'auto_fill')}>
+                    {isDraft ? 'Auto-generate timetable' : 'Auto-build draft'}
+                  </Button>
+                )}
+              </div>
+            ) : (
               <>
-                <p className="text-ink" aria-live="polite"><span className="font-semibold tabular-nums">{withSlots} of {items.length}</span> courses have all their slots</p>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <p className="text-ink" aria-live="polite"><span className="font-semibold tabular-nums">{withSlots} of {items.length}</span> courses have all their slots</p>
+                  {canEdit && (
+                    <Button size="sm" variant="secondary" icon={CalendarRange} disabled={Boolean(busy)} onClick={() => setAutoScheduleMode('draft')}>
+                      Auto-generate timetable
+                    </Button>
+                  )}
+                </div>
                 <ul className="divide-y divide-rule border-y border-rule">
                   {items.map((item) => {
                     const isOpen = openItem === item.id;

@@ -11,7 +11,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   Link, useLocation, useNavigate, useParams, useSearchParams,
 } from 'react-router-dom';
-import { Save, Send } from 'lucide-react';
+import { CalendarRange, Save, Send } from 'lucide-react';
 import Button from '../../components/ui/OxfordButton';
 import BackLink from '../../components/ui/BackLink';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
@@ -185,6 +185,7 @@ export default function TemplateBuilderPage() {
     || (preview.loading && preview.stale?.groupNumber === groupNumber && preview.stale?.major === (data?.major) ? preview.stale : null);
 
   const [saving, setSaving] = useState(null); // 'save' | 'publish'
+  const [autoPicking, setAutoPicking] = useState(false);
   const [problem, setProblem] = useState(null);
   const [confirm, setConfirm] = useState(null); // 'publish' | 'updatePublished'
 
@@ -219,6 +220,21 @@ export default function TemplateBuilderPage() {
 
   const backTo = editing ? `${LIST}/${id}` : `${LIST}${from ?? (termParam ? `?term=${termParam}` : '')}`;
   const autoLabel = groupNumber ? autoTemplateLabel(data?.major ?? major, data?.semester ?? semester, groupNumber) : '';
+
+  const autoPickLectures = async () => {
+    setAutoPicking(true);
+    setProblem(null);
+    try {
+      const res = await scheduleGroupApi.autoCreatePreview(editing
+        ? { templateId: id }
+        : { term: termParam || undefined, major, semester: Number(semester), groupNumber });
+      if (res?.lectures) setLectures(res.lectures);
+    } catch (err) {
+      setProblem(toProblem(err, 'Could not auto-pick lectures for this study group.'));
+    } finally {
+      setAutoPicking(false);
+    }
+  };
 
   const save = async (andPublish) => {
     setConfirm(null);
@@ -332,9 +348,16 @@ export default function TemplateBuilderPage() {
   } else if (step === 'courses') {
     body = (
       <>
-        <StepTitle ref={headingRef} title="Courses and lectures">
-          Every student in study group {groupNumber} attends these lectures; tutorials and labs follow their tutorial number.
-        </StepTitle>
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <StepTitle ref={headingRef} title="Courses and lectures">
+            Every student in study group {groupNumber} attends these lectures; tutorials and labs follow their tutorial number.
+          </StepTitle>
+          {shown?.courses?.some((c) => c.lectureOptions.length > 1) && (
+            <Button size="sm" variant="secondary" icon={CalendarRange} loading={autoPicking} loadingText="Picking…" disabled={Boolean(saving) || preview.loading} onClick={autoPickLectures}>
+              Auto-pick lectures
+            </Button>
+          )}
+        </div>
         {previewStatus || (
           <TemplateCoursesTable
             caption="The group's courses and their lectures"

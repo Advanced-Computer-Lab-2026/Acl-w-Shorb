@@ -7,6 +7,7 @@ import { startNotificationJobs } from './services/notificationJobs.js';
 import { startWhatsAppReminderJobs } from './services/whatsappReminders.js';
 import { startWhatsAppInbox } from './services/whatsappInbox.js';
 import { classesForDay } from './services/whatsappService.js';
+import { startBachelorJobs } from './services/bachelorReleaseService.js';
 import Notification from './models/Notification.js';
 import WhatsAppInboundMessage from './models/WhatsAppInboundMessage.js';
 import { removeLegacySwapRequestIndex } from './models/SwapRequest.js';
@@ -26,6 +27,7 @@ try {
   startNotificationJobs();
   startWhatsAppReminderJobs(classesForDay);
   startWhatsAppInbox();
+  startBachelorJobs(); // Sprint 3 B7: releases bachelor topics on their release date (every minute)
   setInterval(() => syncCurrentTerm().catch((err) => console.error(`Current term check failed: ${err.message}`)), 5 * 60 * 1000).unref();
   app.listen(PORT, () => console.log(`Server running on http://localhost:${PORT}`));
   warnDevDeadlines();

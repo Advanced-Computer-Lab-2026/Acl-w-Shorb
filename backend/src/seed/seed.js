@@ -25,6 +25,7 @@ import { buildCourseSignature } from '../models/_shared.js';
 import * as E from '../constants/index.js';
 import * as data from './data.js';
 import { buildHistory } from './history.js';
+import { buildBachelorSeed } from './bachelor.js';
 import { passwordProblems } from '../utils/password.js';
 import personSnapshot from '../utils/personSnapshot.js';
 import { findClashes } from '../utils/timetable.js';
@@ -170,9 +171,10 @@ async function buildDocuments() {
   };
   const studentProblems = [];
 
-  const students = await Promise.all(data.advisingStudents.map(async (spec) => {
+  const advisingSpecs = [...data.advisingStudents, ...(data.bachelorAdvisingStudents || [])];
+  const students = await Promise.all(advisingSpecs.map(async (spec) => {
     const {
-      advisor, previousAdvisor, fullName, targetGpa, password, email, historyCases, uniformGrades, ...s
+      advisor, previousAdvisor, fullName, targetGpa, password, email, historyCases, uniformGrades, bachelorRegistration, ...s
     } = spec;
     const advisorId = advisor == null ? null : advisors[advisor]._id;
     const [first, last] = fullName.toLowerCase().split(' ');
@@ -220,7 +222,7 @@ async function buildDocuments() {
 
   // Normal students: no advisor, no wallet. A transcript is generated only when targetGpa is given.
   // Workflow stays empty until they are placed in a schedule group (Req 30, below).
-  const normalSpecs = [...data.normalStudents, ...(data.testNormalStudents || [])];
+  const normalSpecs = [...data.normalStudents, ...(data.testNormalStudents || []), ...(data.bachelorNormalStudents || [])];
   const normalStudents = await Promise.all(normalSpecs.map(async (spec) => {
     const {
       password, targetGpa, uniformGrades, historyCases, advisor, advisingReasons, walletBalance, ...s
@@ -1597,19 +1599,25 @@ async function buildDocuments() {
   // of this seed, because their CS 7 courses would join every CS 7 template. Add them with
   // `node src/seed/slotChangeEdgeCases.js` (see slotChangeEdgeCases.md).
 
+  // Sprint 3 bachelor topic selection (Bachleor.md): the next term's cycle, its topics, R60 registrations.
+  const bachelor = buildBachelorSeed({
+    now, currentTerm: term, terms: [term, ...testTerms], students: allStudents, advisors, coordinator, instructors, courses, attemptsByStudent, probationThreshold,
+  });
+  assertNone(bachelor.problems, 'bachelor topics');
+
   return {
     Setting: settings,
     Program: programs,
     AcademicTerm: [term, ...testTerms],
     Course: courses,
-    Instructor: instructors,
+    Instructor: [...instructors, ...bachelor.instructors],
     User: users,
     CourseAttempt: attempts,
     TermStanding: standings,
     ExtraHoursRequest: extraHoursRequests,
     FinancialRecord: financialRecords,
     WalletTransaction: walletTransactions,
-    Notification: notifications,
+    Notification: [...notifications, ...bachelor.notifications],
     CourseOffering: [...current.offerings, ...past.flatMap((p) => p.offerings)],
     Section: [...current.sections, ...past.flatMap((p) => p.sections)],
     ScheduleGroup: scheduleGroups,
@@ -1621,6 +1629,10 @@ async function buildDocuments() {
     ExitExamRequest: exitExamRequests,
     GraduationPlan: graduationPlans,
     SchedulingPreference: preferences,
+    BachelorCycle: bachelor.cycles,
+    BachelorTopic: bachelor.topics,
+    BachelorProposal: bachelor.proposals,
+    BachelorRanking: bachelor.rankings,
   };
 }
 

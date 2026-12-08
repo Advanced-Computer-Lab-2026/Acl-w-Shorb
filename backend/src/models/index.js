@@ -5,6 +5,11 @@
  */
 import { CourseAttempt, TermStanding } from './AcademicRecord.js';
 import AcademicTerm from './AcademicTerm.js';
+import BachelorAssignment from './BachelorAssignment.js';
+import BachelorCycle from './BachelorCycle.js';
+import BachelorProposal from './BachelorProposal.js';
+import BachelorRanking from './BachelorRanking.js';
+import BachelorTopic from './BachelorTopic.js';
 import CalendarConnection from './CalendarConnection.js';
 import Course from './Course.js';
 import CourseOffering from './CourseOffering.js';
@@ -33,6 +38,11 @@ import WhatsAppReminder from './WhatsAppReminder.js';
 
 const models = {
   AcademicTerm,
+  BachelorAssignment,
+  BachelorCycle,
+  BachelorProposal,
+  BachelorRanking,
+  BachelorTopic,
   CalendarConnection,
   Course,
   CourseAttempt,
@@ -80,6 +90,11 @@ async function syncAllIndexes() {
 
 export {
   AcademicTerm,
+  BachelorAssignment,
+  BachelorCycle,
+  BachelorProposal,
+  BachelorRanking,
+  BachelorTopic,
   CalendarConnection,
   Course,
   CourseAttempt,

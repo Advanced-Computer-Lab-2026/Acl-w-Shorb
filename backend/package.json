@@ -13,7 +13,8 @@
     "seed:notification-email": "node src/seed/notificationEmail.js",
     "seed:notifications-ui": "node src/seed/notificationsUi.js",
     "seed:advising-schedule-ui": "node src/seed/advisingScheduleUi.js",
-    "seed:open-advising": "node src/seed/openAdvising.js"
+    "seed:open-advising": "node src/seed/openAdvising.js",
+    "seed:auto-schedule": "node src/seed/autoScheduleDemo.js"
   },
   "keywords": [],
   "author": "",
@@ -25,6 +26,7 @@
     "cors": "^2.8.6",
     "csv-parse": "^7.0.3",
     "dotenv": "^18.0.4",
+    "exceljs": "^4.4.0",
     "express": "^5.2.1",
     "jsonwebtoken": "^9.0.3",
     "mongoose": "^9.10.3",

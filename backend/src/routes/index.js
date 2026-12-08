@@ -25,6 +25,7 @@ import exitExamRequestRoutes from './exitExamRequestRoutes.js';
 import mandatoryRemovalRoutes from './mandatoryRemovalRoutes.js';
 import scheduleActivityRoutes from './scheduleActivityRoutes.js';
 import whatsappRoutes from './whatsappRoutes.js';
+import bachelorRoutes from './bachelorRoutes.js';
 const router = Router();
 
 const DB_STATES = ['disconnected', 'connected', 'connecting', 'disconnecting'];
@@ -59,4 +60,5 @@ router.use('/whatsapp', whatsappRoutes);
 router.use('/graduation-plans', graduationPlanRoutes);
 router.use('/exit-exam-requests', exitExamRequestRoutes);
 router.use('/mandatory-course-removal-requests', mandatoryRemovalRoutes);
+router.use('/bachelor', bachelorRoutes); // Sprint 3 bachelor topics (Bachleor.md)
 export default router;

@@ -39,6 +39,18 @@ export const scheduleGroupApi = {
     return data;
   },
 
+  /** Auto-pick lectures for one group or discover missing study groups in a term/cohort. */
+  async autoCreatePreview(body, config = {}) {
+    const { data } = await api.post(`${base}/auto-create/preview`, body, config);
+    return data;
+  },
+
+  /** Batch-create auto-generated ScheduleGroup templates (drafts by default, optional autoPublish). */
+  async autoCreateApply(body) {
+    const { data } = await api.post(`${base}/auto-create/apply`, body);
+    return data;
+  },
+
   /** body: { term, major, semester, groupNumber, label?, lectures?: { courseId: lectureId } } */
   async create(body) {
     const { data } = await api.post(base, body);

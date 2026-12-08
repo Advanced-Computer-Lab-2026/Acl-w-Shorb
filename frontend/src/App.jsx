@@ -59,6 +59,7 @@ const UserAccountsPage = lazy(() => import('./pages/admin/UserAccountsPage'));
 const AdvisorManagementPage = lazy(() => import('./pages/AdvisorManagementPage'));
 const ScheduleTemplatesPage = lazy(() => import('./pages/coordinator/ScheduleTemplatesPage'));
 const TemplateBuilderPage = lazy(() => import('./pages/coordinator/TemplateBuilderPage'));
+const AutoCreateTemplatesPage = lazy(() => import('./pages/coordinator/AutoCreateTemplatesPage'));
 const TemplateDetailPage = lazy(() => import('./pages/coordinator/TemplateDetailPage'));
 const WorkflowDashboardPage = lazy(() => import('./pages/coordinator/WorkflowDashboardPage'));
 const CoordinatorDashboardPage = lazy(() => import('./pages/coordinator/CoordinatorDashboardPage'));
@@ -71,6 +72,22 @@ const MandatoryRemovalRequestDetailPage = lazy(() => import('./pages/coordinator
 const GraduationPlanReviewDetailPage = lazy(() => import('./pages/coordinator/GraduationPlanReviewDetailPage'));
 const ExitExamRequestDetailPage = lazy(() => import('./pages/coordinator/ExitExamRequestDetailPage'));
 const MyGraduationPlanPage = lazy(() => import('./pages/student/GraduationPlanPage'));
+// Sprint 3 bachelor topic selection (Bachleor.md, B1-B2)
+const BachelorCyclesPage = lazy(() => import('./pages/bachelor/BachelorCyclesPage'));
+const BachelorCyclePage = lazy(() => import('./pages/bachelor/BachelorCyclePage'));
+const BachelorCycleFormPage = lazy(() => import('./pages/bachelor/BachelorCycleFormPage'));
+const BachelorTopicPage = lazy(() => import('./pages/bachelor/BachelorTopicPage'));
+const BachelorTopicFormPage = lazy(() => import('./pages/bachelor/BachelorTopicFormPage'));
+const StudentBachelorPage = lazy(() => import('./pages/student/BachelorPage'));
+const StudentBachelorTopicsPage = lazy(() => import('./pages/student/BachelorTopicsPage'));
+const StudentBachelorTopicPage = lazy(() => import('./pages/student/BachelorTopicPage'));
+const StudentBachelorProposalPage = lazy(() => import('./pages/student/BachelorProposalPage'));
+const StudentBachelorRankingPage = lazy(() => import('./pages/student/BachelorRankingPage'));
+const BachelorProposalsPage = lazy(() => import('./pages/bachelor/BachelorProposalsPage'));
+const BachelorProposalReviewPage = lazy(() => import('./pages/bachelor/BachelorProposalReviewPage'));
+const BachelorPreviewPage = lazy(() => import('./pages/bachelor/BachelorPreviewPage'));
+const BachelorResultsPage = lazy(() => import('./pages/bachelor/BachelorResultsPage'));
+const StudentBachelorMyTopicPage = lazy(() => import('./pages/student/BachelorMyTopicPage'));
 
 import { PROFILE_ROLES, ROLES } from './constants/roles';
 import { STUDENT_TYPES } from './constants/student';
@@ -80,6 +97,11 @@ import ExtraHoursListPage from './pages/extra-hours/ExtraHoursListPage';
 import ExtraHoursNewPage from './pages/extra-hours/ExtraHoursNewPage';
 import ExtraHoursDetailPage from './pages/extra-hours/ExtraHoursDetailPage';
 import ExtraHoursWorkspace from './pages/extra-hours/ExtraHoursWorkspace';
+
+// Advising Desk (Appointments)
+const AvailableSlotsPage = lazy(() => import('./pages/student/AvailableSlotsPage'));
+const QRCheckInPage = lazy(() => import('./pages/student/QRCheckInPage'));
+const MyAppointmentsPage = lazy(() => import('./pages/student/MyAppointmentsPage'));
 
 // The Coordinator's request lists now live as tabs of /coordinator/requests. Old links and the detail pages'
 // back links still point at the old list pages, so a Coordinator is sent to the matching tab (filters kept);
@@ -145,6 +167,9 @@ function App() {
             <Route path="/student" element={<ProtectedRoute roles={[ROLES.STUDENT]}><StudentLandingPage /></ProtectedRoute>} />
             <Route path="/student/exit-exams" element={<ProtectedRoute roles={[ROLES.STUDENT]}><StudentTypeRoute type={STUDENT_TYPES.ADVISING}><MyExitExamRequestsPage /></StudentTypeRoute></ProtectedRoute>} />
             <Route path="/student/graduation-plan" element={<ProtectedRoute roles={[ROLES.STUDENT]}><StudentTypeRoute type={STUDENT_TYPES.ADVISING}><MyGraduationPlanPage /></StudentTypeRoute></ProtectedRoute>} />{/* Req 114 */}
+            <Route path="/student/appointments/available" element={<ProtectedRoute roles={[ROLES.STUDENT]}><StudentTypeRoute type={STUDENT_TYPES.ADVISING}><AvailableSlotsPage /></StudentTypeRoute></ProtectedRoute>} />
+            <Route path="/student/appointments/qr-checkin" element={<ProtectedRoute roles={[ROLES.STUDENT]}><StudentTypeRoute type={STUDENT_TYPES.ADVISING}><QRCheckInPage /></StudentTypeRoute></ProtectedRoute>} />
+            <Route path="/student/appointments" element={<ProtectedRoute roles={[ROLES.STUDENT]}><StudentTypeRoute type={STUDENT_TYPES.ADVISING}><MyAppointmentsPage /></StudentTypeRoute></ProtectedRoute>} />
             <Route path="/advisor/graduation-plans" element={<ProtectedRoute roles={[ROLES.ADVISOR]}><Outlet /></ProtectedRoute>}>
               <Route index element={<GraduationPlansPage />} />
               <Route path="new" element={<GraduationPlanEditorPage />} />{/* choose the student first */}
@@ -153,12 +178,22 @@ function App() {
             </Route>
             <Route path="/coordinator/exit-exams" element={<ProtectedRoute roles={[ROLES.COORDINATOR]}><CoordinatorRequestsRedirect type="exit-exams" /></ProtectedRoute>} />
             <Route path="/coordinator/exit-exams/:id" element={<ProtectedRoute roles={[ROLES.COORDINATOR]}><ExitExamRequestDetailPage /></ProtectedRoute>} />
+            {/* Sprint 3 bachelor topics, student side (Bachleor.md B1, B4). Eligibility is decided by the backend. */}
+            <Route path="/student/bachelor" element={<ProtectedRoute roles={[ROLES.STUDENT]}><Outlet /></ProtectedRoute>}>
+              <Route index element={<StudentBachelorPage />} />
+              <Route path="topics" element={<StudentBachelorTopicsPage />} />
+              <Route path="topics/:id" element={<StudentBachelorTopicPage />} />
+              <Route path="proposal" element={<StudentBachelorProposalPage />} />
+              <Route path="ranking" element={<StudentBachelorRankingPage />} />
+              <Route path="my-topic" element={<StudentBachelorMyTopicPage />} />
+            </Route>
             <Route path="/student/*" element={<ProtectedRoute roles={[ROLES.STUDENT]}><Navigate to="/student" replace /></ProtectedRoute>} />
             <Route path="/advisor" element={<ProtectedRoute roles={[ROLES.ADVISOR]}><AdvisorDashboard /></ProtectedRoute>} />
             <Route path="/advisor/*" element={<ProtectedRoute roles={[ROLES.ADVISOR]}><Navigate to="/advisor" replace /></ProtectedRoute>} />
             <Route path="/coordinator/templates" element={<ProtectedRoute roles={[ROLES.COORDINATOR]}><Outlet /></ProtectedRoute>}>
               <Route index element={<ScheduleTemplatesPage />} />
               <Route path="new" element={<TemplateBuilderPage />} />
+              <Route path="auto-create" element={<AutoCreateTemplatesPage />} />
               <Route path=":id" element={<TemplateDetailPage />} />
               <Route path=":id/edit" element={<TemplateBuilderPage />} />
             </Route>
@@ -175,6 +210,24 @@ function App() {
               <Route path="graduation-plans" element={<CoordinatorRequestsRedirect type="graduation-plans" />} />
               <Route path="graduation-plans/:id" element={<GraduationPlanReviewDetailPage />} />
               <Route path="*" element={<PlaceholderHome />} />
+            </Route>
+            {/* Sprint 3 bachelor topics (Bachleor.md): cycles (B1, Admin read-only) and the topic catalogue (B2). */}
+            <Route path="/bachelor" element={<ProtectedRoute roles={[ROLES.COORDINATOR, ROLES.ADMINISTRATOR]}><Outlet /></ProtectedRoute>}>
+              <Route index element={<Navigate to="cycles" replace />} />
+              <Route path="cycles" element={<BachelorCyclesPage />} />
+              <Route path="cycles/new" element={<ProtectedRoute roles={[ROLES.COORDINATOR]}><BachelorCycleFormPage /></ProtectedRoute>} />
+              <Route path="cycles/:id" element={<BachelorCyclePage />} />
+              <Route path="cycles/:id/edit" element={<ProtectedRoute roles={[ROLES.COORDINATOR]}><BachelorCycleFormPage /></ProtectedRoute>} />
+              <Route path="cycles/:id/topics/new" element={<BachelorTopicFormPage mode="new" />} />
+              <Route path="topics/:id" element={<BachelorTopicPage />} />
+              <Route path="topics/:id/edit" element={<BachelorTopicFormPage mode="edit" />} />
+              {/* B5: proposal review is the Coordinator's */}
+              <Route path="cycles/:id/proposals" element={<ProtectedRoute roles={[ROLES.COORDINATOR]}><BachelorProposalsPage /></ProtectedRoute>} />
+              <Route path="proposals/:id" element={<ProtectedRoute roles={[ROLES.COORDINATOR]}><BachelorProposalReviewPage /></ProtectedRoute>} />
+              {/* B7: preview / release and the results are the Coordinator's */}
+              <Route path="cycles/:id/preview" element={<ProtectedRoute roles={[ROLES.COORDINATOR]}><BachelorPreviewPage /></ProtectedRoute>} />
+              <Route path="cycles/:id/results" element={<ProtectedRoute roles={[ROLES.COORDINATOR]}><BachelorResultsPage /></ProtectedRoute>} />
+              <Route path="*" element={<Navigate to="/bachelor/cycles" replace />} />
             </Route>
             <Route path="/courses/:termId/:courseId" element={<ProtectedRoute roles={[ROLES.STUDENT]}><CourseDetails /></ProtectedRoute>} />
             <Route path="/admin" element={<ProtectedRoute roles={[ROLES.ADMINISTRATOR]}><Outlet /></ProtectedRoute>}>
