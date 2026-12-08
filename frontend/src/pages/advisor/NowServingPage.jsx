@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
 import { Link, useSearchParams, useNavigate } from 'react-router-dom';
-import { UserCheck, X, Clock, CheckCircle, Loader2, RefreshCw } from 'lucide-react';
+import { UserCheck, X, Clock, CheckCircle, Loader2, RefreshCw, MessageSquare } from 'lucide-react';
 import { appointmentApi } from '../../api/appointmentApi';
 import errorMessage from '../../utils/errorMessage';
 import Button from '../../components/ui/Button';
@@ -121,6 +121,7 @@ export default function NowServingPage() {
   const [callingNext, setCallingNext] = useState(null);
   const [noShowId, setNoShowId] = useState(null);
   const [completingId, setCompletingId] = useState(null);
+  const [completionDialog, setCompletionDialog] = useState({ open: false, appointmentId: null, advisorNote: '' });
 
   const loadQueue = useCallback(async () => {
     if (!slotId) return;
@@ -200,17 +201,28 @@ export default function NowServingPage() {
     }
   };
 
-  const handleComplete = async (appointmentId) => {
+  const handleComplete = (appointmentId) => {
+    if (!appointmentId) return;
+    setCompletionDialog({ open: true, appointmentId, advisorNote: '' });
+  };
+
+  const handleConfirmComplete = async () => {
+    const { appointmentId, advisorNote } = completionDialog;
     if (!appointmentId) return;
     setCompletingId(appointmentId);
     try {
-      await appointmentApi.completeCurrent({ slotId, date: dateParam });
+      await appointmentApi.completeCurrent({ slotId, date: dateParam, advisorNote });
       await loadQueue();
+      setCompletionDialog({ open: false, appointmentId: null, advisorNote: '' });
     } catch (err) {
       setError(errorMessage(err, 'Failed to complete appointment'));
     } finally {
       setCompletingId(null);
     }
+  };
+
+  const handleCancelComplete = () => {
+    setCompletionDialog({ open: false, appointmentId: null, advisorNote: '' });
   };
 
   const handleBack = () => {
@@ -353,6 +365,40 @@ export default function NowServingPage() {
           </Button>
         </div>
       </div>
+
+      {/* Complete Appointment Dialog */}
+      {completionDialog.open && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50" role="dialog" aria-modal="true" aria-labelledby="complete-dialog-title">
+          <div className="bg-white rounded-xl shadow-xl max-w-md w-full">
+            <div className="p-6">
+              <div className="flex items-center gap-3 mb-4">
+                <div className="h-10 w-10 rounded-full bg-indigo-100 flex items-center justify-center text-indigo-700">
+                  <MessageSquare className="h-5 w-5" aria-hidden="true" />
+                </div>
+                <h2 id="complete-dialog-title" className="text-lg font-semibold text-gray-900">Complete Appointment</h2>
+              </div>
+              <p className="text-gray-600 mb-4">Add an optional note for this appointment completion (visible to student and for records).</p>
+              <textarea
+                value={completionDialog.advisorNote}
+                onChange={(e) => setCompletionDialog(prev => ({ ...prev, advisorNote: e.target.value }))}
+                placeholder="Enter your note here..."
+                className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 resize-none"
+                rows={4}
+                aria-label="Advisor note for appointment completion"
+              />
+              <div className="flex justify-end gap-3 mt-6">
+                <Button variant="secondary" onClick={handleCancelComplete} disabled={completingId}>
+                  Cancel
+                </Button>
+                <Button variant="primary" onClick={handleConfirmComplete} loading={completingId}>
+                  <CheckCircle className="h-4 w-4 mr-1" aria-hidden="true" />
+                  Complete
+                </Button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </PageShell>
   );
 }

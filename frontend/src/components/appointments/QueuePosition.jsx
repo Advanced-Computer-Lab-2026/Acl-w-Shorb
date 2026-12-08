@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { AlertCircle, CheckCircle, Clock, UserCheck } from 'lucide-react';
-import { appointmentApi } from '../../api/appointmentApi';
+import { AlertCircle, CheckCircle, Clock, UserCheck, Wifi, WifiOff } from 'lucide-react';
+import { getSocket, SOCKET_EVENTS } from '../../utils/socket';
 
 const STATUS_ICONS = {
   booked: Clock,
@@ -41,21 +41,40 @@ export default function QueuePosition({ appointmentId, initialStatus, initialQue
   useEffect(() => {
     if (!appointmentId) return;
 
-    // We'll use a simple polling fallback since socket setup is more involved
-    // In a real implementation, this would use socket.io-client
-    const pollInterval = setInterval(async () => {
-      try {
-        const response = await appointmentApi.getAppointmentDetails(appointmentId);
-        const data = response.data;
-        if (data.status !== status) setStatus(data.status);
-        if (data.queuePosition !== queuePosition) setQueuePosition(data.queuePosition);
-      } catch (err) {
-        console.warn('Queue position poll failed:', err.message);
-      }
-    }, 10000); // Poll every 10 seconds
+    const socket = getSocket();
 
-    return () => clearInterval(pollInterval);
-  }, [appointmentId, status, queuePosition]);
+    // Join the appointment room
+    socket.emit(SOCKET_EVENTS.JOIN_APPOINTMENT, appointmentId);
+
+    // Listen for appointment status updates
+    const handleStatusUpdate = (data) => {
+      if (data.appointmentId === appointmentId) {
+        if (data.status !== undefined) setStatus(data.status);
+        if (data.queuePosition !== undefined) setQueuePosition(data.queuePosition);
+      }
+    };
+
+    socket.on(SOCKET_EVENTS.APPOINTMENT_STATUS, handleStatusUpdate);
+
+    // Track connection status
+    const onConnect = () => setConnected(true);
+    const onDisconnect = () => setConnected(false);
+
+    socket.on('connect', onConnect);
+    socket.on('disconnect', onDisconnect);
+
+    // Set initial connection state
+    setConnected(socket.connected);
+
+    // Cleanup on unmount
+    return () => {
+      socket.off(SOCKET_EVENTS.APPOINTMENT_STATUS, handleStatusUpdate);
+      socket.off('connect', onConnect);
+      socket.off('disconnect', onDisconnect);
+      // Leave the appointment room
+      socket.emit(SOCKET_EVENTS.LEAVE_QUEUE, appointmentId);
+    };
+  }, [appointmentId]);
 
   const Icon = STATUS_ICONS[status] || Clock;
   const statusColor = STATUS_COLORS[status] || STATUS_COLORS.booked;
@@ -95,8 +114,12 @@ export default function QueuePosition({ appointmentId, initialStatus, initialQue
         )}
       </div>
       <div className="flex items-center gap-2 text-xs text-gray-400">
-        <span className={`h-2 w-2 rounded-full ${connected ? 'bg-green-500' : 'bg-gray-400'}`} aria-hidden="true" />
-        <span>{connected ? 'Live' : 'Polling'}</span>
+        {connected ? (
+          <Wifi className="h-3 w-3 text-green-500" aria-hidden="true" />
+        ) : (
+          <WifiOff className="h-3 w-3 text-gray-400" aria-hidden="true" />
+        )}
+        <span>{connected ? 'Live' : 'Connecting...'}</span>
       </div>
     </div>
   );
