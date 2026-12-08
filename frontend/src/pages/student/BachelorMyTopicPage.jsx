@@ -40,11 +40,14 @@ export default function BachelorMyTopicPage() {
   const { data } = state;
   if (!data.released) {
     return shell(
-      <Alert variant="notice">
-        {data.delayed
-          ? 'Results are delayed: the Coordinator is still deciding on some topic proposals. You will get a notification as soon as topics are released.'
-          : `Your topic will be announced on ${formatDeadline(data.cycle.releaseAt)}. You will get a notification.`}
-      </Alert>,
+      <div className="space-y-4">
+        <Alert variant="notice">
+          {data.delayed
+            ? 'Results are delayed: the Coordinator is still deciding on some topic proposals. You will get a notification as soon as topics are released.'
+            : `Your topic will be announced on ${formatDeadline(data.cycle.releaseAt)}. You will get a notification.`}
+        </Alert>
+        <p><Link to="/student/bachelor/ranking" className={textLinkClass}>Check my ranking</Link></p>
+      </div>,
     );
   }
   const { assignment } = data;

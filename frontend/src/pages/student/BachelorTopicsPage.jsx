@@ -33,7 +33,7 @@ function TopicCard({ topic, listSearch }) {
           </Link>
         </h2>
         <p className="text-sm tabular-nums text-muted">
-          {seatsText(topic.capacity)} · <span title="Students who ranked it first / anywhere">ranked first by {topic.demand.firstChoice}</span>
+          {seatsText(topic.capacity)} · <span className="tabular-nums">{topic.demand.firstChoice}</span> first {topic.demand.firstChoice === 1 ? 'choice' : 'choices'}
         </p>
       </div>
       <p className="mt-1 text-sm text-ink">
@@ -191,7 +191,7 @@ export default function BachelorTopicsPage() {
       {state.data && state.data.topics.length > 0 && (
         <p className="flex items-center gap-2 text-sm text-muted">
           <Users aria-hidden="true" className="h-4 w-4" />
-          “Ranked first by” counts the students who put a topic first in their ranking.
+          “First choices” counts the students who put a topic first in their ranking.
         </p>
       )}
     </PageShell>

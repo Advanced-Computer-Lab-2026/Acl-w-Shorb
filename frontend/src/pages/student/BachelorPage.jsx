@@ -172,7 +172,7 @@ export default function BachelorPage() {
   }
 
   return (
-    <PageShell title="Bachelor topics" backTo={null} description={state.data?.cycle ? `Choosing your bachelor project topic for ${state.data.cycle.term.name}.` : undefined}>
+    <PageShell title="Bachelor topics" backTo={null} description={state.data?.cycle ? `${state.data.cycle.stage === 'released' ? 'Your' : 'Choosing your'} bachelor project topic for ${state.data.cycle.term.name}.` : undefined}>
       {body}
     </PageShell>
   );

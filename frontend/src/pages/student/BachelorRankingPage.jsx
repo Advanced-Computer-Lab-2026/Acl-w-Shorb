@@ -131,13 +131,16 @@ export default function BachelorRankingPage() {
     >
       <div className="space-y-4">
         {data.readOnlyReason && <Alert variant="notice">{data.readOnlyReason}</Alert>}
-        <div className={`grid gap-6 ${editable ? 'lg:grid-cols-2' : ''}`}>
+        <div className={`grid items-start gap-6 ${editable ? 'lg:grid-cols-2' : ''}`}>
           <section aria-labelledby="my-ranking" className="data-card !p-0">
             <header className="flex flex-wrap items-center justify-between gap-3 border-b border-rule px-4 py-3 sm:px-5">
               <h2 id="my-ranking" className="font-serif text-xl font-semibold text-ink">Your ranking</h2>
-              <p className={`text-sm font-semibold ${complete ? 'text-emerald-800' : 'text-[#9a6700]'}`} aria-live="polite">
-                {order.length} of {required} · {complete ? 'Complete' : 'Incomplete'}
-              </p>
+              {/* Complete / incomplete only matters while the ranking can still change. */}
+              {editable ? (
+                <p className={`text-sm font-semibold ${complete ? 'text-emerald-800' : 'text-[#9a6700]'}`} aria-live="polite">
+                  {order.length} of {required} · {complete ? 'Complete' : 'Incomplete'}
+                </p>
+              ) : <p className="text-sm text-muted">{order.length} ranked</p>}
             </header>
             {!order.length ? (
               <p className="px-4 py-6 text-muted sm:px-5">{editable ? 'Nothing ranked yet. Add topics from the list.' : 'You did not rank any topics.'}</p>
@@ -147,16 +150,19 @@ export default function BachelorRankingPage() {
                   const topic = byId.get(id);
                   if (!topic) return null;
                   return (
-                    <li key={id} className="flex items-center gap-3 border-b border-rule px-4 py-3 last:border-b-0 sm:px-5">
+                    <li key={id} className="flex items-start gap-3 border-b border-rule px-4 py-3 last:border-b-0 sm:items-center sm:px-5">
                       <span className="w-7 shrink-0 text-right font-serif text-xl font-semibold tabular-nums text-indigo-600" aria-label={`Choice ${index + 1}`}>{index + 1}</span>
-                      <TopicLine topic={topic} />
-                      {editable && (
-                        <div className="flex shrink-0 gap-1.5">
-                          <button ref={ref(id, 'up')} type="button" onClick={() => move(index, -1)} disabled={index === 0 || saving} aria-label={`Move ${topic.title} up`} className={iconButton}><ArrowUp aria-hidden="true" className="h-4 w-4" /></button>
-                          <button ref={ref(id, 'down')} type="button" onClick={() => move(index, 1)} disabled={index === order.length - 1 || saving} aria-label={`Move ${topic.title} down`} className={iconButton}><ArrowDown aria-hidden="true" className="h-4 w-4" /></button>
-                          <button ref={ref(id, 'remove')} type="button" onClick={() => remove(index)} disabled={saving} aria-label={`Remove ${topic.title} from your ranking`} className={iconButton}><X aria-hidden="true" className="h-4 w-4" /></button>
-                        </div>
-                      )}
+                      {/* On phones the buttons sit under the title so long titles keep the full width. */}
+                      <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
+                        <TopicLine topic={topic} />
+                        {editable && (
+                          <div className="flex shrink-0 gap-1.5">
+                            <button ref={ref(id, 'up')} type="button" onClick={() => move(index, -1)} disabled={index === 0 || saving} aria-label={`Move ${topic.title} up`} className={iconButton}><ArrowUp aria-hidden="true" className="h-4 w-4" /></button>
+                            <button ref={ref(id, 'down')} type="button" onClick={() => move(index, 1)} disabled={index === order.length - 1 || saving} aria-label={`Move ${topic.title} down`} className={iconButton}><ArrowDown aria-hidden="true" className="h-4 w-4" /></button>
+                            <button ref={ref(id, 'remove')} type="button" onClick={() => remove(index)} disabled={saving} aria-label={`Remove ${topic.title} from your ranking`} className={iconButton}><X aria-hidden="true" className="h-4 w-4" /></button>
+                          </div>
+                        )}
+                      </div>
                     </li>
                   );
                 })}

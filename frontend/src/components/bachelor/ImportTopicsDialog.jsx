@@ -1,7 +1,7 @@
 // Sprint 3 B3 (Bachleor.md): import topics from Excel. Download the template (it lists the active supervisors and
 // the course codes), fill one row per topic, upload it. All or nothing: if any row has a problem, nothing is saved
 // and every problem is listed by row and column, the same way as the course catalogue's CSV import.
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Download, Upload } from 'lucide-react';
 import Dialog from '../ui/Dialog';
 import Alert from '../ui/Alert';
@@ -20,6 +20,9 @@ export default function ImportTopicsDialog({ cycleId, onClose, onImported }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState(null); // { message, rows: [{ row, column, message }] }
   const [templateError, setTemplateError] = useState('');
+  const problemRef = useRef(null);
+  // The problems sit below the form; bring them into view so a failed import never looks like nothing happened.
+  useEffect(() => { if (problem) problemRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, [problem]);
 
   const pick = (event) => {
     const chosen = event.target.files?.[0] || null;
@@ -92,16 +95,16 @@ export default function ImportTopicsDialog({ cycleId, onClose, onImported }) {
           ))}
         </fieldset>
         {problem && (
-          <div className="space-y-2">
+          <div ref={problemRef} className="scroll-mt-4 space-y-2">
             <Alert>{problem.message}</Alert>
             {problem.rows.length > 0 && (
-              <div className="max-h-72 overflow-auto rounded-sm border border-gray-200">
-                <table className="w-full text-left text-sm">
+              <div className="overflow-x-auto rounded-sm border border-gray-200">
+                <table className="w-full table-fixed text-left text-sm">
                   <caption className="sr-only">Rows with problems</caption>
-                  <thead className="sticky top-0 bg-[#f3f4f9] text-indigo-600">
+                  <thead className="bg-[#f3f4f9] text-indigo-600">
                     <tr className="border-b-2 border-indigo-600">
-                      <th scope="col" className="w-16 px-3 py-2 font-semibold">Row</th>
-                      <th scope="col" className="w-40 px-3 py-2 font-semibold">Column</th>
+                      <th scope="col" className="w-12 px-3 py-2 font-semibold sm:w-16">Row</th>
+                      <th scope="col" className="w-24 px-3 py-2 font-semibold sm:w-40">Column</th>
                       <th scope="col" className="px-3 py-2 font-semibold">Problem</th>
                     </tr>
                   </thead>
@@ -110,7 +113,7 @@ export default function ImportTopicsDialog({ cycleId, onClose, onImported }) {
                       <tr key={i} className="align-top">
                         <td className="px-3 py-2 tabular-nums">{issue.row}</td>
                         <td className="px-3 py-2">{issue.column}</td>
-                        <td className="px-3 py-2">{issue.message}</td>
+                        <td className="px-3 py-2 [overflow-wrap:anywhere]">{issue.message}</td>
                       </tr>
                     ))}
                   </tbody>

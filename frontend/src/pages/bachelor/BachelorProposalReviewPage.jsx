@@ -129,7 +129,9 @@ export default function BachelorProposalReviewPage() {
               {p.supervisor?.fullName}{p.supervisor?.isActive === false && <span className="font-semibold text-[#9a6700]"> (no longer active)</span>}
               {/* Only useful before deciding: afterwards the count includes this proposal itself. */}
               {p.canDecide && <span className="block text-sm text-muted">
-                Already supervising {p.supervisorLoad.current} accepted {p.supervisorLoad.current === 1 ? 'proposal' : 'proposals'} in this cycle{p.supervisorLoad.max ? ` (limit ${p.supervisorLoad.max})` : ''}.
+                {p.supervisorLoad.current
+                  ? `Already supervising ${p.supervisorLoad.current} accepted ${p.supervisorLoad.current === 1 ? 'proposal' : 'proposals'} in this cycle`
+                  : 'No accepted proposals with this supervisor in this cycle yet'}{p.supervisorLoad.max ? ` (limit ${p.supervisorLoad.max})` : ''}.
               </span>}
             </Fact>
             <Fact label="Co-supervisor">{p.coSupervisor?.fullName || <span className="text-muted">None</span>}</Fact>
