@@ -317,6 +317,19 @@ const NOTIFICATION_TYPES = Object.freeze({
   PROBATION_WARNING: 'probation_warning',
   PASSWORD_RESET: 'password_reset',
   SYSTEM: 'system',
+  // Sprint 3 bachelor topics (Bachleor.md B8): in-app only.
+  BACHELOR_PROPOSAL_SUBMITTED: 'bachelor_proposal_submitted',
+  BACHELOR_PROPOSAL_DECIDED: 'bachelor_proposal_decided',
+  BACHELOR_TOPIC_CHANGED: 'bachelor_topic_changed',
+  BACHELOR_RELEASE_DELAYED: 'bachelor_release_delayed',
+  BACHELOR_TOPIC_ASSIGNED: 'bachelor_topic_assigned',
+  BACHELOR_NOT_ASSIGNED: 'bachelor_not_assigned',
+  BACHELOR_ASSIGNMENT_SUMMARY: 'bachelor_assignment_summary',
+  BACHELOR_ASSIGNMENT_CHANGED: 'bachelor_assignment_changed',
+  BACHELOR_ELIGIBILITY_LOST: 'bachelor_eligibility_lost',
+  BACHELOR_CYCLE_OPENED: 'bachelor_cycle_opened',
+  BACHELOR_CYCLE_DATES_CHANGED: 'bachelor_cycle_dates_changed',
+  BACHELOR_RANKING_REMINDER: 'bachelor_ranking_reminder',
 });
 
 // Req 123
@@ -348,6 +361,35 @@ const EMAIL_DOMAINS = Object.freeze({
   STUDENT: '@student.guc.edu.eg',
 });
 
+// ---- Sprint 3: bachelor topic selection and assignment (spec: Bachleor.md, parts B1-B9) ----
+// B1: a cycle's stage is COMPUTED from its dates and actions (bachelorRules.cycleStage), never stored.
+const BACHELOR_CYCLE_STAGES = Object.freeze({
+  DRAFT: 'draft',               // not published yet: only staff see it
+  UPCOMING: 'upcoming',         // published, before opensAt
+  OPEN: 'open',                 // proposals and ranking
+  RANKING_ONLY: 'ranking_only', // after proposalDeadline
+  CLOSED: 'closed',             // after rankingDeadline, waiting for release
+  RELEASED: 'released',
+});
+const BACHELOR_TOPIC_STATUS = Object.freeze({ DRAFT: 'draft', OPEN: 'open', WITHDRAWN: 'withdrawn' });
+const BACHELOR_TOPIC_SOURCES = Object.freeze({ CATALOG: 'catalog', PROPOSAL: 'proposal' });
+const BACHELOR_TOPIC_TYPES = Object.freeze({ RESEARCH: 'research', DEVELOPMENT: 'development', INDUSTRY: 'industry' });
+const BACHELOR_TOPIC_LOCATIONS = Object.freeze({ CAIRO: 'guc_cairo', BERLIN: 'guc_berlin', COMPANY: 'company' });
+// Only these majors take the bachelor project (an undeclared student is never eligible).
+const BACHELOR_MAJORS = Object.freeze([MAJORS.CS, MAJORS.DMET]);
+const BACHELOR_PROPOSAL_STATUS = Object.freeze({
+  PENDING: 'pending', ACCEPTED: 'accepted', REJECTED: 'rejected', WITHDRAWN: 'withdrawn', REVOKED: 'revoked',
+});
+const BACHELOR_MATCH_TYPES = Object.freeze({
+  PROPOSAL: 'proposal', RANKED: 'ranked', NO_PREFERENCE: 'no_preference', MANUAL: 'manual',
+});
+const BACHELOR_LIMITS = Object.freeze({
+  RANK_COUNT: 10, MAX_RANK_COUNT: 20, MAX_CAPACITY: 5, MAX_SUPERVISOR_LOAD: 30,
+  TITLE_MIN: 5, TITLE_MAX: 150, DESCRIPTION_MIN: 50, DESCRIPTION_MAX: 3000,
+  MAX_SKILLS: 10, SKILL_MAX: 40, MAX_RECOMMENDED_COURSES: 5, PARTNER_MAX: 150,
+  MOTIVATION_MIN: 100, MOTIVATION_MAX: 1500, NOTE_MAX: 2000,
+});
+
 const values = (obj) => Object.values(obj);
 
 export {
@@ -362,4 +404,6 @@ export {
   ATTEMPT_RESULTS, NOTIFICATION_TYPES, SCHEDULE_ACTIVITY_ACTIONS, CALENDAR_PROVIDERS,
   OTP_PURPOSES, EMAIL_DOMAINS, TERM_DEADLINES,
   values, disciplineForCode, SLOT_CHANGE_LIMITS,
+  BACHELOR_CYCLE_STAGES, BACHELOR_TOPIC_STATUS, BACHELOR_TOPIC_SOURCES, BACHELOR_TOPIC_TYPES, BACHELOR_TOPIC_LOCATIONS,
+  BACHELOR_MAJORS, BACHELOR_PROPOSAL_STATUS, BACHELOR_MATCH_TYPES, BACHELOR_LIMITS,
 };

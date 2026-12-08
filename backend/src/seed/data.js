@@ -1562,3 +1562,285 @@ export const schedulingPreferences = [
     ],
   },
 ];
+
+/* ================================================================== */
+/* Sprint 3: bachelor topic selection (Bachleor.md, B1-B9)            */
+/* Built by seed/bachelor.js: one published cycle for the next term   */
+/* (Spring 2026/2027), open for proposals and ranking when seeded.    */
+/* ================================================================== */
+
+// Normal students in semester 7 take part automatically (B1). Ties on purpose: Amr Sameh / Basma Fouad and
+// Seif Ashraf / Rowan Khalil get exactly the same GPA (uniformGrades), so the lower student ID wins (B7).
+// Existing CS 7 normal students (Yahia Hosny, Malak Ezzat, Hazem Galal, Nadine Hassan) take part too.
+export const bachelorNormalStudents = [
+  { studentId: '61-3101', fullName: 'Kenzy Wael', email: 'kenzy.wael@student.guc.edu.eg', major: 'CS', currentSemester: 7, targetGpa: 1.3 },
+  { studentId: '61-3102', fullName: 'Amr Sameh', email: 'amr.sameh@student.guc.edu.eg', major: 'CS', currentSemester: 7, targetGpa: 1.7, uniformGrades: true },
+  { studentId: '61-3103', fullName: 'Basma Fouad', email: 'basma.fouad@student.guc.edu.eg', major: 'CS', currentSemester: 7, targetGpa: 1.7, uniformGrades: true },
+  { studentId: '61-3104', fullName: 'Youssef Hatem', email: 'youssef.hatem@student.guc.edu.eg', major: 'CS', currentSemester: 7, targetGpa: 3.0 },
+  { studentId: '61-4101', fullName: 'Laila Mansour', email: 'laila.mansour@student.guc.edu.eg', major: 'DMET', currentSemester: 7, targetGpa: 1.3 },
+  { studentId: '61-4102', fullName: 'Seif Ashraf', email: 'seif.ashraf@student.guc.edu.eg', major: 'DMET', currentSemester: 7, targetGpa: 2.0, uniformGrades: true },
+  { studentId: '61-4103', fullName: 'Rowan Khalil', email: 'rowan.khalil@student.guc.edu.eg', major: 'DMET', currentSemester: 7, targetGpa: 2.0, uniformGrades: true },
+  { studentId: '61-4104', fullName: 'Omar Nader', email: 'omar.nader@student.guc.edu.eg', major: 'DMET', currentSemester: 7, targetGpa: 2.8 },
+  // Demo (step 5): more DMET students than DMET seats, so the release leaves someone without a topic (manual
+  // assignment), some get a topic they didn't rank (no-preference pass), and Habiba never ranks at all.
+  { studentId: '61-4105', fullName: 'Farah Adel', email: 'farah.adel@student.guc.edu.eg', major: 'DMET', currentSemester: 7, targetGpa: 1.7 },
+  { studentId: '61-4106', fullName: 'Karim Hany', email: 'karim.hany@student.guc.edu.eg', major: 'DMET', currentSemester: 7, targetGpa: 2.3 },
+  { studentId: '61-4107', fullName: 'Mariam Tawfik', email: 'mariam.tawfik@student.guc.edu.eg', major: 'DMET', currentSemester: 7, targetGpa: 2.7 },
+  { studentId: '61-4108', fullName: 'Ziad Fouad', email: 'ziad.fouad@student.guc.edu.eg', major: 'DMET', currentSemester: 7, targetGpa: 3.0 },
+  { studentId: '61-4109', fullName: 'Nour Samir', email: 'nour.samir@student.guc.edu.eg', major: 'DMET', currentSemester: 7, targetGpa: 2.0 },
+  { studentId: '61-4110', fullName: 'Habiba Maher', email: 'habiba.maher@student.guc.edu.eg', major: 'DMET', currentSemester: 7, targetGpa: 3.3 },
+  { studentId: '61-4111', fullName: 'Ahmed Fathi', email: 'ahmed.fathi@student.guc.edu.eg', major: 'DMET', currentSemester: 7, targetGpa: 2.5 },
+  { studentId: '61-4112', fullName: 'Salma Ragab', email: 'salma.ragab@student.guc.edu.eg', major: 'DMET', currentSemester: 7, targetGpa: 1.9 },
+  { studentId: '61-3105', fullName: 'Ali Hassan', email: 'ali.hassan@student.guc.edu.eg', major: 'CS', currentSemester: 7, targetGpa: 2.1 },
+  { studentId: '61-3106', fullName: 'Lina Magdy', email: 'lina.magdy@student.guc.edu.eg', major: 'CS', currentSemester: 7, targetGpa: 2.6 },
+  { studentId: '61-3107', fullName: 'Tamer Wael', email: 'tamer.wael@student.guc.edu.eg', major: 'CS', currentSemester: 7, targetGpa: 1.9 },
+];
+
+// Advising students take part only once their Advisor added the bachelor project for the cycle's term (B1, R60).
+// bachelorRegistration: true = registered for the next term's bachelor project (as R60 "register for Spring" does).
+// Mazen Adel is eligible for the project (R59) but NOT registered: his Advisor (Dr. Karim Adel) can register it
+// on his Bachelor project tab, and he then joins the cycle.
+export const bachelorAdvisingStudents = [
+  { studentId: '59-7301', fullName: 'Hassan Ehab', major: 'CS', currentSemester: 7, targetGpa: 2.4, advisingReasons: ['transfer'], transfer: { fromMajor: 'Mechatronics', fromUniversity: 'GUC' }, advisor: 0, bachelorRegistration: true },
+  { studentId: '59-7302', fullName: 'Dalia Samy', major: 'DMET', currentSemester: 7, targetGpa: 2.6, advisingReasons: ['transfer'], transfer: { fromMajor: 'Applied Arts', fromUniversity: 'Helwan University' }, advisor: 2, bachelorRegistration: true },
+  { studentId: '59-7303', fullName: 'Mazen Adel', major: 'CS', currentSemester: 7, targetGpa: 2.5, advisingReasons: ['transfer'], transfer: { fromMajor: 'Computer Engineering', fromUniversity: 'GUC' }, advisor: 1 },
+  { studentId: '59-7304', fullName: 'Rana Galal', major: 'DMET', currentSemester: 7, targetGpa: 2.6, advisingReasons: ['transfer'], transfer: { fromMajor: 'Architecture', fromUniversity: 'Cairo University' }, advisor: 3, bachelorRegistration: true },
+];
+
+// B9: an inactive doctor. His topic is flagged for the Coordinator, who may replace him at any time.
+export const bachelorInactiveDoctors = [
+  { fullName: 'Dr. Fady Ramzy', email: 'fady.ramzy@guc.edu.eg', department: 'CSEN' },
+];
+
+// The cycle's dates count from the moment the seed runs (B1): opened 2 days ago, proposals close in 10 days,
+// ranking in 21, release in 35 (each pulled earlier if the term starts sooner).
+export const bachelorCycle = { opensInDays: -2, proposalDeadlineInDays: 10, rankingDeadlineInDays: 21, releaseInDays: 35, rankCount: 10 };
+
+// supervisor / coSupervisor: Instructor emails. status defaults to 'open'. recommended: course codes.
+export const bachelorTopics = [
+  {
+    title: 'Explainable Fraud Detection for Card Payments', type: 'research', majors: ['CS'], capacity: 1,
+    supervisor: 'ahmed.fathy@guc.edu.eg', coSupervisor: 'hana.tarek@guc.edu.eg',
+    description: 'Train a fraud classifier on anonymised card transactions and explain each alert with feature attributions, so an analyst can see why a payment was flagged. Compare accuracy and explanation quality across three model families.',
+    skills: ['Python', 'Machine Learning', 'SHAP'], recommended: ['CSEN 905', 'MATH 401'],
+  },
+  {
+    title: 'Compiler Optimisations for a Teaching Language', type: 'research', majors: ['CS'], capacity: 2,
+    supervisor: 'sherif.nagy@guc.edu.eg', coSupervisor: 'khaled.mansour@guc.edu.eg',
+    description: 'Extend the compiler of a small teaching language with constant folding, dead-code elimination and register allocation, and measure the speed-up on a benchmark of student programs.',
+    skills: ['C++', 'LLVM', 'Compilers'], recommended: ['CSEN 403', 'CSEN 1003'],
+  },
+  {
+    title: 'Secure Campus Wi-Fi Onboarding', type: 'development', majors: ['CS'], capacity: 1,
+    supervisor: 'tamer.elshazly@guc.edu.eg', coSupervisor: 'salma.reda@guc.edu.eg',
+    description: 'Design a self-service onboarding flow that issues per-device certificates for the campus network instead of shared passwords, and evaluate it against common Wi-Fi attacks.',
+    skills: ['Networking', 'Security', 'PKI'], recommended: ['CSEN 503', 'CSEN 1001'],
+  },
+  {
+    title: 'Real-time Bus Tracking for GUC Shuttles', type: 'development', majors: ['CS', 'DMET'], capacity: 3,
+    supervisor: 'dina.kamel@guc.edu.eg', coSupervisor: 'kareem.lotfy@guc.edu.eg',
+    description: 'Build a mobile app and a small backend that show where each university shuttle is, predict arrival times from past trips, and notify students when their bus is close.',
+    skills: ['React Native', 'Node.js', 'Maps'], recommended: ['CSEN 915', 'CSEN 704'],
+  },
+  {
+    title: 'Arabic Sentiment Analysis with Transformers', type: 'research', majors: ['CS'], capacity: 2,
+    supervisor: 'rania.abdelaziz@guc.edu.eg', coSupervisor: 'youssef.nabil@guc.edu.eg',
+    description: 'Fine-tune transformer models on Egyptian Arabic social-media posts, handle dialect and code-switching, and compare the results with multilingual baselines.',
+    skills: ['Python', 'NLP', 'PyTorch'], recommended: ['CSEN 909', 'CSEN 905'],
+  },
+  {
+    title: 'Smart Grid Load Forecasting', type: 'industry', majors: ['CS'], capacity: 1, location: 'company', partner: 'Schneider Electric Egypt',
+    supervisor: 'hossam.eldin@guc.edu.eg', coSupervisor: 'ali.mansour@guc.edu.eg',
+    description: 'Work with the partner\'s energy team to forecast hourly electricity demand for a district from weather and calendar data, and deploy the model behind a monitoring dashboard.',
+    skills: ['Time series', 'Python', 'Dashboards'], recommended: ['MATH 401', 'CSEN 905'],
+  },
+  {
+    title: 'Distributed Database Benchmarking', type: 'research', majors: ['CS'], capacity: 1,
+    supervisor: 'ahmed.fathy@guc.edu.eg',
+    description: 'Benchmark three distributed databases under partitions and node failures, measuring latency, throughput and consistency anomalies with a reproducible test harness.',
+    skills: ['Databases', 'Docker', 'Go'], recommended: ['CSEN 501', 'CSEN 604'],
+  },
+  {
+    title: 'Automated Grading for Programming Labs', type: 'development', majors: ['CS'], capacity: 2,
+    supervisor: 'sherif.nagy@guc.edu.eg', coSupervisor: 'mostafa.adly@guc.edu.eg',
+    description: 'Create a sandboxed grader that runs student submissions against hidden tests, detects plagiarism between submissions and gives line-level feedback within seconds.',
+    skills: ['Java', 'Docker', 'Testing'], recommended: ['CSEN 202', 'CSEN 401'],
+  },
+  {
+    title: 'Embedded Vision for Traffic Counting', type: 'research', majors: ['CS'], capacity: 1, location: 'guc_berlin',
+    supervisor: 'hossam.eldin@guc.edu.eg', coSupervisor: 'dina.fawzy@guc.edu.eg',
+    description: 'Run a compact object detector on a low-power board to count cars, bikes and pedestrians at a junction, and study the trade-off between accuracy, frame rate and power use. Hosted at the GUC Berlin campus.',
+    skills: ['Embedded C', 'Computer Vision', 'Edge AI'], recommended: ['CSEN 701', 'CSEN 702'],
+  },
+  {
+    title: 'Blockchain-based Certificate Verification', type: 'development', majors: ['CS'], capacity: 1,
+    supervisor: 'tamer.elshazly@guc.edu.eg',
+    description: 'Issue graduation certificates as signed records anchored on a public blockchain so that employers can verify them without contacting the university, while keeping personal data off-chain.',
+    skills: ['Solidity', 'Cryptography'], recommended: ['CSEN 913'],
+  },
+  {
+    title: 'Cloud Cost Optimiser for Student Projects', type: 'industry', majors: ['CS'], capacity: 2, partner: 'Vodafone Egypt',
+    supervisor: 'dina.kamel@guc.edu.eg', coSupervisor: 'hana.tarek@guc.edu.eg',
+    description: 'Analyse the partner\'s cloud usage data, recommend cheaper instance types and schedules, and build a tool that applies the safe recommendations automatically.',
+    skills: ['AWS', 'Python', 'Data analysis'], recommended: ['CSEN 911'],
+  },
+  {
+    title: 'Static Analysis for JavaScript Security', type: 'research', majors: ['CS'], capacity: 1, status: 'draft',
+    supervisor: 'rania.abdelaziz@guc.edu.eg',
+    description: 'Find injection and prototype-pollution bugs in Node.js packages with a static taint analysis, and report the vulnerabilities found in popular open-source libraries.',
+    skills: ['JavaScript', 'Program analysis'], recommended: ['CSEN 403'],
+  },
+  {
+    title: 'Legacy Course Portal Migration', type: 'development', majors: ['CS'], capacity: 1, status: 'withdrawn',
+    withdrawNote: 'Merged into "Automated Grading for Programming Labs".',
+    supervisor: 'ahmed.fathy@guc.edu.eg',
+    description: 'Migrate the old course portal to a modern web stack while keeping every existing link and file working, and document the migration steps for the IT team.',
+    skills: ['React', 'Node.js'], recommended: ['CSEN 704'],
+  },
+  {
+    title: 'Fault-tolerant IoT Sensor Network', type: 'research', majors: ['CS'], capacity: 1,
+    supervisor: 'fady.ramzy@guc.edu.eg',
+    description: 'Design a sensor network that keeps reporting when nodes fail or batteries run low, using redundant routing and adaptive sampling, and test it on a small lab deployment.',
+    skills: ['IoT', 'Networking', 'C'], recommended: ['CSEN 503', 'CSEN 701'],
+  },
+  {
+    title: 'Volumetric Video Streaming for VR', type: 'research', majors: ['DMET'], capacity: 1,
+    supervisor: 'yasmine.kamal@guc.edu.eg', coSupervisor: 'amr.zaki@guc.edu.eg',
+    description: 'Compress and stream volumetric video to a VR headset over Wi-Fi, adapting quality to the viewer\'s position and the available bandwidth, and measure the perceived quality with users.',
+    skills: ['Unity', 'Video coding', 'VR'], recommended: ['DMET 907', 'DMET 703'],
+  },
+  {
+    title: 'Procedural City Generation for Games', type: 'development', majors: ['DMET'], capacity: 2,
+    supervisor: 'hany.saad@guc.edu.eg', coSupervisor: 'nourhan.essam@guc.edu.eg',
+    description: 'Generate believable city layouts, roads and buildings from a few parameters, and integrate the generator into a game engine with tools for designers to adjust the result.',
+    skills: ['Unreal Engine', 'C++', 'Procedural generation'], recommended: ['DMET 905', 'DMET 702'],
+  },
+  {
+    title: 'Sign Language Recognition from Video', type: 'research', majors: ['CS', 'DMET'], capacity: 2,
+    supervisor: 'sherif.galal@guc.edu.eg', coSupervisor: 'hana.magdy@guc.edu.eg',
+    description: 'Recognise Egyptian Sign Language words from webcam video using pose estimation and sequence models, and build a demo that subtitles a signer in real time.',
+    skills: ['Deep Learning', 'OpenCV', 'Python'], recommended: ['DMET 901', 'CSEN 907'],
+  },
+  {
+    title: 'Accessible Museum Guide in AR', type: 'industry', majors: ['DMET'], capacity: 1, location: 'company', partner: 'Grand Egyptian Museum',
+    supervisor: 'laila.fouad@guc.edu.eg', coSupervisor: 'farida.samir@guc.edu.eg',
+    description: 'Design an augmented-reality guide for visitors with visual or hearing impairments, with audio descriptions and sign-language overlays, tested on site with the partner\'s visitors.',
+    skills: ['ARKit', 'Accessibility', 'UX research'], recommended: ['DMET 907', 'DMET 911'],
+  },
+  {
+    title: 'Medical Image Denoising with Diffusion Models', type: 'research', majors: ['DMET'], capacity: 1, location: 'guc_berlin',
+    supervisor: 'yasmine.kamal@guc.edu.eg',
+    description: 'Remove noise from low-dose CT scans with diffusion models while keeping diagnostic detail, and compare the results with classical filters using radiologists\' ratings. Hosted at the GUC Berlin campus.',
+    skills: ['PyTorch', 'Image processing'], recommended: ['DMET 1001', 'DMET 603'],
+  },
+  {
+    title: 'Spatial Audio for Online Lectures', type: 'research', majors: ['DMET'], capacity: 1,
+    supervisor: 'sherif.galal@guc.edu.eg', coSupervisor: 'amr.zaki@guc.edu.eg',
+    description: 'Place each speaker of an online meeting in a virtual room with spatial audio and test whether it improves how well students follow discussions with several speakers.',
+    skills: ['Audio DSP', 'WebRTC'], recommended: ['DMET 1003', 'DMET 603'],
+  },
+  {
+    title: 'Usability Study of the GUC Student Portal', type: 'research', majors: ['DMET'], capacity: 2,
+    supervisor: 'laila.fouad@guc.edu.eg',
+    description: 'Run task-based usability tests of the student portal with real students, measure success rates and satisfaction, and deliver a redesigned prototype backed by the findings.',
+    skills: ['UX research', 'Figma'], recommended: ['DMET 911', 'DMET 601'],
+  },
+  {
+    title: 'Motion Capture Clean-up Tool', type: 'development', majors: ['DMET'], capacity: 1, status: 'draft',
+    supervisor: 'hany.saad@guc.edu.eg',
+    description: 'Detect and fix jitter, foot sliding and marker swaps in motion-capture recordings automatically, inside a plug-in for a common animation package.',
+    skills: ['Python', 'Animation'], recommended: ['DMET 702'],
+  },
+  {
+    title: 'Gesture-controlled Presentation Software', type: 'development', majors: ['CS', 'DMET'], capacity: 1,
+    supervisor: 'dina.kamel@guc.edu.eg', coSupervisor: 'nourhan.essam@guc.edu.eg',
+    description: 'Control slides, a laser pointer and annotations with hand gestures seen by a laptop camera, with a calibration step and an evaluation of accuracy in real lecture halls.',
+    skills: ['MediaPipe', 'Electron'], recommended: ['DMET 901'],
+  },
+  {
+    title: 'Football Analytics from Broadcast Video', type: 'research', majors: ['CS', 'DMET'], capacity: 1,
+    supervisor: 'sherif.galal@guc.edu.eg', coSupervisor: 'kareem.lotfy@guc.edu.eg',
+    description: 'Track players and the ball in televised matches, map them onto the pitch and compute team statistics such as possession zones and pressing intensity.',
+    skills: ['Computer Vision', 'Tracking', 'Python'], recommended: ['DMET 901', 'CSEN 905'],
+  },
+];
+
+// B5 proposals (step 3). hoursAfterOpen: when it was submitted; decidedHoursAfterOpen: the Coordinator's decision.
+// Kenzy Wael's is accepted, so she has a reserved topic and does not rank; Youssef Hatem's was rejected (he ranks
+// instead); Laila Mansour and Dalia Samy wait for the Coordinator (Laila also ranked, as a backup).
+export const bachelorProposals = [
+  {
+    student: '61-3101', status: 'accepted', hoursAfterOpen: 3, decidedHoursAfterOpen: 20,
+    title: 'Arabic Speech-to-Text for Lecture Captions', type: 'research', supervisor: 'rania.abdelaziz@guc.edu.eg', coSupervisor: 'youssef.nabil@guc.edu.eg',
+    skills: ['Python', 'Speech recognition', 'PyTorch'],
+    description: 'Caption recorded GUC lectures automatically in Egyptian Arabic and English, handling code-switching between the two languages and marking speaker turns, then measure the word error rate on real lectures.',
+    motivation: 'I built a small Arabic speech dataset during my internship and want to turn it into a tool students actually use. Captions would help students who miss words in large lecture halls and students with hearing impairments.',
+    note: 'A clear, well-scoped proposal. Dr. Rania Abdelaziz agreed to supervise.',
+  },
+  {
+    student: '61-3104', status: 'rejected', hoursAfterOpen: 5, decidedHoursAfterOpen: 22,
+    title: 'A Social Network for GUC Students', type: 'development', supervisor: 'dina.kamel@guc.edu.eg',
+    skills: ['React', 'Node.js'],
+    description: 'Build a social network where GUC students can share posts, join groups for their courses and message each other, with a mobile-friendly web interface.',
+    motivation: 'Students use many different chat groups for their courses and information gets lost. One place for course groups would make it easier to find notes and announcements.',
+    note: 'Too broad for a bachelor project and close to existing tools. Please rank the catalogue topics, for example "Automated Grading for Programming Labs".',
+  },
+  {
+    student: '61-4101', status: 'pending', hoursAfterOpen: 30,
+    title: 'AI-assisted Level Design for Mobile Games', type: 'development', supervisor: 'hany.saad@guc.edu.eg', coSupervisor: 'nourhan.essam@guc.edu.eg',
+    skills: ['Unity', 'Procedural generation', 'C#'],
+    description: 'Generate playable puzzle levels for a mobile game with a constraint solver, let designers tweak them in the editor, and measure difficulty with automated play-testing agents.',
+    motivation: 'I have published two small games and level design was always the slowest part. I want to study how far generated levels can go before players notice, and I already know Unity well.',
+  },
+  {
+    student: '59-7302', status: 'pending', hoursAfterOpen: 36,
+    title: 'Interactive Data Comics for Science Communication', type: 'research', supervisor: 'laila.fouad@guc.edu.eg',
+    skills: ['D3.js', 'UX research'],
+    description: 'Design interactive data comics that explain scientific findings step by step, and run a study comparing how well readers understand them against ordinary charts and text.',
+    motivation: 'Before transferring to GUC I studied applied arts, and I want to combine illustration with data visualisation. This topic uses both and fits the DMET human-computer interaction courses.',
+  },
+  {
+    student: '61-3107', status: 'pending', hoursAfterOpen: 40,
+    title: 'Predictive Maintenance for Metro Escalators', type: 'industry', location: 'company', partner: 'Cairo Metro',
+    supervisor: 'hossam.eldin@guc.edu.eg', coSupervisor: 'ali.mansour@guc.edu.eg', skills: ['Time series', 'IoT', 'Python'],
+    description: 'Predict escalator failures from vibration and current sensors installed by the partner, so maintenance can be planned before breakdowns, and evaluate the model on a year of logged faults.',
+    motivation: 'I trained with Cairo Metro last summer and saw how often escalators stop at peak hours. They agreed to share sensor data, and the project uses the time-series and IoT skills from my electives.',
+  },
+  {
+    student: '61-4106', status: 'withdrawn', hoursAfterOpen: 8, withdrawnHoursAfterOpen: 30,
+    title: 'Generative Music for Indie Games', type: 'research', supervisor: 'sherif.galal@guc.edu.eg',
+    skills: ['Audio DSP', 'Machine Learning'],
+    description: 'Generate adaptive background music that follows the action of a game, and compare players\' engagement with generated and hand-made soundtracks.',
+    motivation: 'I compose music for student game jams and want to combine it with what I learned in the audio and signal-processing courses. I withdrew it to rank the catalogue topics instead.',
+  },
+];
+
+// B6 rankings (step 3): `first` = the student's top choices in order, then the rest of the rankable topics of their
+// major by title until `total`. Complete (10), incomplete and missing rankings, and ties set up for B7:
+// Amr Sameh and Basma Fouad (same GPA) both put the 1-seat "Explainable Fraud Detection" first, and so do
+// Seif Ashraf and Rowan Khalil (same GPA) with "Accessible Museum Guide in AR".
+// No ranking: Yahia Hosny, Omar Nader, Dalia Samy (pending proposal), Kenzy Wael (accepted proposal).
+export const bachelorRankings = [
+  { student: '61-1103', first: ['Explainable Fraud Detection for Card Payments', 'Arabic Sentiment Analysis with Transformers'], total: 10 },
+  { student: '61-3102', first: ['Explainable Fraud Detection for Card Payments', 'Sign Language Recognition from Video'], total: 10 },
+  { student: '61-3103', first: ['Explainable Fraud Detection for Card Payments', 'Real-time Bus Tracking for GUC Shuttles'], total: 10 },
+  { student: '61-1105', first: ['Cloud Cost Optimiser for Student Projects', 'Smart Grid Load Forecasting'], total: 7 },
+  { student: '61-1104', first: ['Secure Campus Wi-Fi Onboarding'], total: 3 },
+  { student: '61-3104', first: ['Automated Grading for Programming Labs'], total: 4 },
+  { student: '59-7301', first: ['Real-time Bus Tracking for GUC Shuttles', 'Gesture-controlled Presentation Software'], total: 6 },
+  { student: '61-4101', first: ['Volumetric Video Streaming for VR', 'Procedural City Generation for Games'], total: 10 },
+  { student: '61-4102', first: ['Accessible Museum Guide in AR', 'Spatial Audio for Online Lectures'], total: 10 },
+  { student: '61-4103', first: ['Accessible Museum Guide in AR', 'Medical Image Denoising with Diffusion Models'], total: 10 },
+  // Demo (step 5)
+  { student: '61-4105', first: ['Usability Study of the GUC Student Portal', 'Procedural City Generation for Games'], total: 10 },
+  { student: '61-4106', first: ['Procedural City Generation for Games', 'Spatial Audio for Online Lectures'], total: 5 },
+  { student: '61-4107', first: ['Medical Image Denoising with Diffusion Models', 'Sign Language Recognition from Video'], total: 10 },
+  { student: '61-4108', first: ['Volumetric Video Streaming for VR', 'Accessible Museum Guide in AR'], total: 2 },
+  { student: '61-4109', first: ['Sign Language Recognition from Video', 'Usability Study of the GUC Student Portal'], total: 10 },
+  { student: '61-4111', first: ['Football Analytics from Broadcast Video', 'Gesture-controlled Presentation Software'], total: 4 },
+  { student: '61-4112', first: ['Spatial Audio for Online Lectures', 'Procedural City Generation for Games'], total: 10 },
+  { student: '59-7304', first: ['Usability Study of the GUC Student Portal'], total: 3 },
+  { student: '61-3105', first: ['Embedded Vision for Traffic Counting', 'Distributed Database Benchmarking'], total: 10 },
+  { student: '61-3106', first: ['Arabic Sentiment Analysis with Transformers'], total: 6 },
+  { student: '61-3107', first: ['Smart Grid Load Forecasting', 'Cloud Cost Optimiser for Student Projects'], total: 5 },
+];

@@ -146,6 +146,8 @@ const STATUS_TONES = {
   // Financial records.
   initiated: 'bg-indigo-600', succeeded: 'bg-emerald-700', settled: 'bg-emerald-700', outstanding: 'bg-indigo-600',
   failed: 'bg-maroon', cancelled: 'bg-muted', refunded: 'bg-muted', voided: 'bg-muted',
+  // Bachelor cycles and topics (Sprint 3); draft, upcoming and withdrawn reuse the tones above.
+  open: 'bg-emerald-700', ranking_only: 'bg-indigo-600', closed: 'bg-[#9a6700]', released: 'bg-emerald-700',
 };
 
 // Status as text with a small dot: the word carries the meaning, the dot only helps scanning.
