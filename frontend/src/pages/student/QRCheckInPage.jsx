@@ -18,43 +18,74 @@ export default function QRCheckInPage() {
 
   const [result, setResult] = useState({ status: 'loading', error: '', appointment: null });
   const validLink = Boolean(qrCode && appointmentId);
-  const status = validLink ? result.status : 'error';
-  const error = validLink ? result.error : 'Invalid check-in link. Missing QR code or appointment ID.';
+  const status = validLink ? result.status : (qrCode ? 'resolving' : 'error');
+  const error = validLink ? result.error : (qrCode ? '' : 'Invalid check-in link. Missing QR code or appointment ID.');
   const appointment = result.appointment;
 
   useEffect(() => {
-    if (!qrCode || !appointmentId) return undefined;
+    if (!qrCode) return undefined;
+
+    // If we have both code and id, proceed with check-in
+    if (appointmentId) {
+      return checkIn();
+    }
+
+    // If only code is provided, resolve the qrCode to get appointmentId
+    return resolveQrCode();
+  }, [qrCode, appointmentId]);
+
+  const checkIn = async () => {
+    if (!qrCode || !appointmentId) return;
     let active = true;
 
-    const checkIn = async () => {
-      try {
-        const res = await appointmentApi.checkIn(qrCode);
-        if (active) setResult({ status: 'success', error: '', appointment: res.data.appointment });
-      } catch (err) {
-        if (err.response?.status === 400 && err.response.data?.message?.includes('already')) {
-          let details = null;
-          try {
-            const res = await appointmentApi.getAppointmentDetails(appointmentId);
-            details = res.data;
-          } catch (detailsError) {
-            console.warn('Could not reload checked-in appointment:', detailsError.message);
-          }
-          if (active) setResult({ status: 'already_checked_in', error: '', appointment: details });
-        } else {
-          if (active) {
-            setResult({
-              status: 'error',
-              error: errorMessage(err, 'Check-in failed. Please try again.'),
-              appointment: null,
-            });
-          }
+    try {
+      const res = await appointmentApi.checkIn(qrCode);
+      if (active) setResult({ status: 'success', error: '', appointment: res.data.appointment });
+    } catch (err) {
+      if (err.response?.status === 400 && err.response.data?.message?.includes('already')) {
+        let details = null;
+        try {
+          const res = await appointmentApi.getAppointmentDetails(appointmentId);
+          details = res.data;
+        } catch (detailsError) {
+          console.warn('Could not reload checked-in appointment:', detailsError.message);
+        }
+        if (active) setResult({ status: 'already_checked_in', error: '', appointment: details });
+      } else {
+        if (active) {
+          setResult({
+            status: 'error',
+            error: errorMessage(err, 'Check-in failed. Please try again.'),
+            appointment: null,
+          });
         }
       }
-    };
+    }
+  };
 
-    void checkIn();
-    return () => { active = false; };
-  }, [qrCode, appointmentId]);
+  const resolveQrCode = async () => {
+    if (!qrCode) return;
+    let active = true;
+
+    try {
+      // Call the new GET endpoint to resolve qrCode to appointment details
+      const res = await appointmentApi.resolveQrCode(qrCode);
+      const { appointmentId: resolvedId, qrCode: resolvedCode } = res.data;
+
+      // Redirect to the check-in page with both code and id
+      if (active) {
+        navigate(`/student/appointments/qr-checkin?code=${encodeURIComponent(resolvedCode)}&id=${encodeURIComponent(resolvedId)}`, { replace: true });
+      }
+    } catch (err) {
+      if (active) {
+        setResult({
+          status: 'error',
+          error: errorMessage(err, 'Invalid or expired QR code.'),
+          appointment: null,
+        });
+      }
+    }
+  };
 
   const handleGoToAppointments = () => {
     navigate('/student/appointments');
@@ -64,12 +95,14 @@ export default function QRCheckInPage() {
     navigate('/student/appointments');
   };
 
-  if (status === 'loading') {
+  if (status === 'loading' || status === 'resolving') {
     return (
       <PageShell title="Checking In..." description="Please wait while we process your check-in">
         <div className="flex flex-col items-center justify-center py-16">
           <Loader2 className="h-12 w-12 animate-spin text-indigo-600" aria-hidden="true" />
-          <p className="mt-4 text-gray-600">Processing your check-in…</p>
+          <p className="mt-4 text-gray-600">
+            {status === 'resolving' ? 'Resolving QR code…' : 'Processing your check-in…'}
+          </p>
         </div>
       </PageShell>
     );

@@ -18,6 +18,7 @@ export const appointmentApi = {
 
   // QR Check-in
   checkIn: (qrCode) => api.post('/appointments/check-in', { qrCode }),
+  resolveQrCode: (qrCode) => api.get(`/appointments/check-in/${encodeURIComponent(qrCode)}`),
 
   // Advisor: Queue & Serving
   getAdvisorAppointments: (params) => api.get('/appointments/advisor', { params }),
