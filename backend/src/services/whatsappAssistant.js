@@ -34,6 +34,7 @@ async function choose(question, menu, last, now) {
   }))};
   const instructions = [
     'Select one read operation for the question. Return JSON with operation and args.',
+    'Users may address this assistant as Computer. Treat that form of address as incidental to their request. Preserve computer when it is part of a subject or record name.',
     'The allowed arguments per operation are '+JSON.stringify(menu)+'.',
     'Omit unspecified arguments. Date is YYYY-MM-DD. term can be current, next, or a term name.',
     'search is a literal record name, code, or email. reference is a request ID.',
@@ -83,7 +84,7 @@ async function preferredAddress(notes) {
 
 async function greet(question, address) {
   const reply = await localChat([
-    {role:'system',content:'Greet the speaker back in their casual tone, in a single short sentence. Include the supplied form of address exactly once if nonempty. No follow-up questions.'},
+    {role:'system',content:'Greet the speaker back in their casual tone, in a single short sentence. Users may address you as Computer. Include the supplied form of address exactly once if nonempty. No follow-up questions.'},
     {role:'user',content:JSON.stringify({question,formOfAddress:address})},
   ], undefined, {timeout:20000, tokens:48}).catch(() => '');
   const greeting = typeof reply === 'string' ? reply.trim() : '';

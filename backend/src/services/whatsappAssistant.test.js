@@ -299,6 +299,31 @@ test('local Qwen uses current notes and changed campus records', {skip:process.e
   assert.doesNotMatch(answer,/Applied Logic|Z17/);
 });
 
+test('local Qwen accepts Computer as an address for the same class question', {skip:process.env.WHATSAPP_TEST_OLLAMA!=='1'}, async t=>{
+  campusFixture(t);
+  // Expire prior selections so the prefixed question must stand on its own.
+  for (const [index,question] of ['Whats my next class','Computer whats my next class'].entries()) {
+    const now=new Date('2026-12-09T05:00:00Z');
+    now.setMinutes(now.getMinutes()+index*16);
+    const answer=await replyToWhatsApp({from:'test',text:{body:question}},now);
+    console.log(question+' → '+answer);
+    for (const fact of ['Applied Logic','8:15 AM','Z17']) assert.ok(answer.includes(fact),answer);
+    assert.doesNotMatch(answer,/Computer|couldn’t|can’t access|clarify/i);
+  }
+});
+
+test('local Qwen handles punctuated Computer address and preserves course names', {skip:process.env.WHATSAPP_TEST_OLLAMA!=='1'}, async t=>{
+  const {schedule}=campusFixture(t);
+  schedule.items[0].course.name='Computer Architecture';
+  const now=new Date('2026-12-09T05:00:00Z');
+  for (const question of ['computer, when is my next class?','Hey Computer, what is my schedule for today?']) {
+    const answer=await replyToWhatsApp({from:'test',text:{body:question}},now);
+    console.log(question+' → '+answer);
+    for (const fact of ['Computer Architecture','8:15 AM','Z17']) assert.ok(answer.includes(fact),answer);
+    if (question.includes('schedule')) assert.ok(answer.includes('Z21'),answer);
+  }
+});
+
 test('structured campus facts preserve rows, calendar boundaries and role scope',async t=>{
   const {actor,term,schedule}=campusFixture(t);
   let now=new Date('2026-12-08T21:59:00Z');
