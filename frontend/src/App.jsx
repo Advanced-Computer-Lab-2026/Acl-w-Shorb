@@ -58,6 +58,7 @@ const UserAccountsPage = lazy(() => import('./pages/admin/UserAccountsPage'));
 const AdvisorManagementPage = lazy(() => import('./pages/AdvisorManagementPage'));
 const ScheduleTemplatesPage = lazy(() => import('./pages/coordinator/ScheduleTemplatesPage'));
 const TemplateBuilderPage = lazy(() => import('./pages/coordinator/TemplateBuilderPage'));
+const AutoCreateTemplatesPage = lazy(() => import('./pages/coordinator/AutoCreateTemplatesPage'));
 const TemplateDetailPage = lazy(() => import('./pages/coordinator/TemplateDetailPage'));
 const WorkflowDashboardPage = lazy(() => import('./pages/coordinator/WorkflowDashboardPage'));
 const CoordinatorDashboardPage = lazy(() => import('./pages/coordinator/CoordinatorDashboardPage'));
@@ -157,6 +158,7 @@ function App() {
             <Route path="/coordinator/templates" element={<ProtectedRoute roles={[ROLES.COORDINATOR]}><Outlet /></ProtectedRoute>}>
               <Route index element={<ScheduleTemplatesPage />} />
               <Route path="new" element={<TemplateBuilderPage />} />
+              <Route path="auto-create" element={<AutoCreateTemplatesPage />} />
               <Route path=":id" element={<TemplateDetailPage />} />
               <Route path=":id/edit" element={<TemplateBuilderPage />} />
             </Route>

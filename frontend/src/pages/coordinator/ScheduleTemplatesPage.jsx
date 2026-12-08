@@ -4,13 +4,13 @@
 // filter, then the table card.
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Plus } from 'lucide-react';
+import { CalendarRange, Plus } from 'lucide-react';
 import FilterBar from '../../components/ui/FilterBar';
 import PageHeader from '../../components/ui/PageHeader';
 import TransientStatus from '../../components/ui/TransientStatus';
 import { SelectField } from '../../components/ui/FormFields';
 import { StatusFilter } from '../../components/requests/RequestList';
-import { primaryButtonClass, textLinkClass } from '../../components/ui/oxford';
+import { primaryButtonClass, secondaryButtonClass, textLinkClass } from '../../components/ui/oxford';
 import TemplatesTable from '../../components/templates/TemplatesTable';
 import useScheduleTemplates from '../../hooks/useScheduleTemplates';
 import { TEMPLATE_MAJORS, semestersForSeason } from '../../constants/templates';
@@ -34,6 +34,13 @@ export default function ScheduleTemplatesPage() {
   }, [location, navigate]);
 
   // A new template starts from the major / semester being filtered, if any.
+  const autoCreateTemplates = () => {
+    const q = new URLSearchParams({ term: termId });
+    if (filters.major) q.set('major', filters.major);
+    if (filters.semester) q.set('semester', filters.semester);
+    navigate(`/coordinator/templates/auto-create?${q}`, { state: { from: location.search } });
+  };
+
   const newTemplate = () => {
     const q = new URLSearchParams({ term: termId });
     if (filters.major) q.set('major', filters.major);
@@ -45,7 +52,10 @@ export default function ScheduleTemplatesPage() {
     <PageHeader
       title="Schedule templates"
       actions={terms.length > 0 && !termEnded && (
-        <button type="button" onClick={newTemplate} className={primaryButtonClass}><Plus aria-hidden="true" className="h-4 w-4" />New template</button>
+        <div className="flex flex-wrap items-center gap-3">
+          <button type="button" onClick={autoCreateTemplates} className={secondaryButtonClass}><CalendarRange aria-hidden="true" className="h-4 w-4" />Auto-create templates</button>
+          <button type="button" onClick={newTemplate} className={primaryButtonClass}><Plus aria-hidden="true" className="h-4 w-4" />New template</button>
+        </div>
       )}
     />
   );

@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import mongoose from 'mongoose';
+import connectDB from '../config/db.js';
 import app from '../app.js';
 import {
   AcademicTerm,
@@ -28,7 +29,7 @@ test('Auto-schedule preview & transactional apply: preferences, locks, auto-fill
   skip: process.env.AUTO_SCHEDULE_INTEGRATION !== '1',
   timeout: 120000,
 }, async (t) => {
-  await mongoose.connect(process.env.MONGO_URI, { serverSelectionTimeoutMS: 15000 });
+  await connectDB();
   if (!mongoose.connection.name.startsWith('usms_')) {
     throw new Error('Run this test only against your own usms_* database');
   }

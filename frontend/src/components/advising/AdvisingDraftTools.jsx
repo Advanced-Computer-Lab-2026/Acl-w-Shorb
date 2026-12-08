@@ -20,7 +20,7 @@ import Button from '../ui/OxfordButton';
 import { textLinkClass } from '../ui/oxford';
 import { RecordRow, RecordSheet, RecordWideRow } from '../requests/RequestReview';
 import RemovalRequestDialog from './RemovalRequestDialog';
-import AutoScheduleDialog from './AutoScheduleDialog';
+import AutoSchedulePanel from './AutoSchedulePanel';
 import CourseSlots from '../slots/CourseSlots';
 import {
   canWorkInAdvising, creditBudget, formatCairoDate, hoursLabel, mandatoryKindLabel, mandatoryPriorityDetail,
@@ -280,6 +280,25 @@ export default function AdvisingDraftTools({
       {detail && <span className="block text-sm text-muted">{detail}</span>}
     </th>
   );
+  if (autoScheduleMode) {
+    return (
+      <AutoSchedulePanel
+        key={`${student._id}-${autoScheduleMode}`}
+        student={student}
+        termId={termId}
+        scheduleId={scheduleId}
+        hasDraftCourses={items.length > 0}
+        initialMode={autoScheduleMode}
+        onClose={() => setAutoScheduleMode(null)}
+        onApplied={(response) => {
+          setAutoScheduleMode(null);
+          changed(response.message);
+          onStep?.(response.unassignedCount > 0 ? 3 : 4);
+        }}
+      />
+    );
+  }
+
   const removeButton = (item) => (
     <button type="button" className={`${rowLink} !font-normal !text-muted hover:!text-ink`} disabled={Boolean(busy)} onClick={() => run(item.id, () => advisingApi.removeEligibleCourse(student._id, scheduleId, item.id), 'The course could not be removed from the draft.')}>
       {busy === item.id ? 'Removing…' : 'Remove'}<span className="sr-only"> {item.courseCode}</span>
@@ -533,24 +552,6 @@ export default function AdvisingDraftTools({
         {current > 1 ? <Button variant="secondary" icon={ChevronLeft} onClick={() => go(current - 1)}>Back</Button> : <span />}
         {current < 4 ? <Button onClick={() => go(current + 1)}>Next: {STEPS[current].label}</Button> : finishAction}
       </div>
-
-      {autoScheduleMode && (
-        <AutoScheduleDialog
-          key={`${student._id}-${autoScheduleMode}`}
-          open
-          student={student}
-          termId={termId}
-          scheduleId={scheduleId}
-          hasDraftCourses={items.length > 0}
-          initialMode={autoScheduleMode}
-          onClose={() => setAutoScheduleMode(null)}
-          onApplied={(response) => {
-            setAutoScheduleMode(null);
-            changed(response.message);
-            onStep?.(response.unassignedCount > 0 ? 3 : 4);
-          }}
-        />
-      )}
 
       {removalCourse && (
         <RemovalRequestDialog
