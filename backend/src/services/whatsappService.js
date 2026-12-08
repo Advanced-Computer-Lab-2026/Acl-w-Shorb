@@ -103,7 +103,7 @@ export async function replyToWhatsApp(message, now = new Date()) {
   if (/^connect\s+compass\b/i.test(text)) return LINK_REQUIRED;
 
   let reminders = reminderCommand(text);
-  if (!reminders) return chatReply(senderId, now, text);
+  if (!reminders) return chatReply(senderId, now, text, now);
   if (reminders.action === 'off' && reminders.kinds.length > 1) reminders.all = true;
 
   const account = await linkedAccount(senderId);

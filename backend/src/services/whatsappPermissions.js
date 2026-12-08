@@ -11,10 +11,11 @@ const dictionary = {
   notes:[every,{view:['all','relevant']}],
   notifications:[every,{view:['count','messages'],status:['unread','read','all']}],
   deadlines:[every,{kind:['swap','advising'],period:['month'],from:'date',to:'date'}],
-  timetable:[['normal','advising'],{view:['next','week','today','tomorrow'],kind:['lab','lecture','tutorial'],date:'date'}],
+  timetable:[['normal','advising'],{view:['next','week','today','tomorrow'],kind:['all','lab','lecture','tutorial'],date:'date',
+    details:['standard','full','end','timezone','code','section']}],
   registrations:[['normal','advising'],{view:['courses','credits']}],
   history:[['advising'],{view:['grades','gpa','failed','repeated','credits']}],
-  advisor:[['advising'],{}], plan:[['advising'],{}],
+  advisor:[['advising'],{view:['name','email','all']}], plan:[['advising'],{}],
   requests:[['coordinator'],{view:['count','list'],kind:['exit_exam','extra_hours','mandatory_removal','graduation_plan','slot_change'],
     status:['pending','approved','rejected','withdrawn','submitted','accepted'],reference:'reference'}],
   attention:[['coordinator'],{view:['pending','unassigned'],search:'text'}],
@@ -56,7 +57,7 @@ export async function readSavedNotes(accountId) {
   return row.whatsappSettings?.notes ?? '';
 }
 
-async function read(op,user,a,now) {
+async function read(op,user,a,now,facts) {
   if (op==='notes') {
     const notes = await readSavedNotes(user._id);
     return notes.trim() ? [notes] : [];
@@ -72,14 +73,19 @@ async function read(op,user,a,now) {
     const filter = {recipient:user._id};
     const status = a.status || 'unread';
     if (status!=='all') filter.readAt = status==='read'?{$ne:null}:null;
-    if (a.view==='count') return [status+' notifications: '+await Notification.countDocuments(filter)];
+    if (a.view==='count') {
+      const count = await Notification.countDocuments(filter);
+      facts.push({count,status});
+      return [status+' notifications: '+count];
+    }
     const rows = await Notification.find(filter).select('title message createdAt readAt').sort({createdAt:-1,_id:-1}).limit(10).lean();
+    facts.push(...rows.map(r=>({title:r.title || '',message:r.message || '',status:r.readAt?'read':'unread',date:localDate(r.createdAt)})));
     return rows.map(r=>[r.readAt?'Read':'Unread',localDate(r.createdAt),r.title,r.message,'Sender not recorded'].join(' · '));
   }
-  if (op==='deadlines') return deadlines(user,a,now);
-  if (op==='timetable' || op==='registrations') return scheduleRead(user,a,now,op==='registrations');
+  if (op==='deadlines') return deadlines(user,a,now,facts);
+  if (op==='timetable' || op==='registrations') return scheduleRead(user,a,now,op==='registrations',facts);
   if (op==='history') return history(user,a);
-  if (op==='advisor') return advisor(user);
+  if (op==='advisor') return advisor(user,facts);
   if (op==='plan') return plan(user);
   return staffRead(op,user,a,now);
 }
@@ -99,9 +105,12 @@ export async function runChatRead(sender, receivedAt, question, call, expectedKe
     if (operation==='profile' && a.view==='id' && !/\b(id|identifier|identification|matriculation|student number|university number)\b/i.test(question)) return {status:'denied'};
     if (operation==='history' && (a.view==='grades' && !/\b(grades?|marks?|transcript|results?)\b/i.test(question) ||
       a.view==='gpa' && !/\b(gpas?|grade point average)\b/i.test(question))) return {status:'denied'};
-    const rows = await read(operation,actor.user,a,now);
+    const facts = [];
+    const rows = await read(operation,actor.user,a,now,facts);
     if ((await resolveChatAccount(sender,receivedAt))?.key !== actor.key) return {status:'denied'};
-    return rows.length ? {status:'ok',rows} : {status:'empty'};
+    const result = rows.length ? {status:'ok',rows} : {status:'empty'};
+    if (['timetable','advisor','notifications','deadlines'].includes(operation)) result.facts = facts;
+    return result;
   } catch (error) {
     return {status:error.chatStatus==='clarify'?'clarify':'unavailable'};
   }

@@ -13,7 +13,17 @@ export const localDate = (date, zone = 'Africa/Cairo') => new Intl.DateTimeForma
   timeZone: zone, dateStyle: 'medium', timeStyle: 'short',
 }).format(date);
 
-export async function deadlines(user, a, now) {
+export function replyDate(date, zone, now) {
+  const day = ymdIn(date, zone);
+  const today = ymdIn(now, zone);
+  const calendarDate = new Intl.DateTimeFormat('en-GB', {
+    timeZone:zone, day:'numeric', month:'long', ...(day.slice(0,4)!==today.slice(0,4) ? {year:'numeric'} : {}),
+  }).format(date);
+  const time = new Intl.DateTimeFormat('en-US', {timeZone:zone,hour:'numeric',minute:'2-digit',hour12:true}).format(date);
+  return {day:day===today?'today':day===shift(today,1)?'tomorrow':calendarDate,calendarDate,time};
+}
+
+export async function deadlines(user, a, now, facts) {
   const kind = user.role === 'administrator' ? null : user.studentType === 'normal' ? 'swap' : 'advising';
   if (!kind || (a.kind && a.kind !== kind)) return [];
   const scope = user.workflow?.term ? { _id: user.workflow.term } : { isCurrent: true };
@@ -30,11 +40,14 @@ export async function deadlines(user, a, now) {
     if (a.from && date < a.from || a.to && date > a.to) return [];
     if (!a.from && !a.to && !a.period && !a.kind && (due < now || date > shift(today, 30))) return [];
     const activity = kind === 'swap' ? 'Schedule swap' : 'Advising';
+    const display = replyDate(due,zone,now);
+    facts?.push({name:activity,term:term.name,date:display.calendarDate,time:display.time,
+      status:due<now?'closed':'closes',timezone:zone});
     return [`${activity} (${term.name}) ${due < now ? 'closed' : 'closes'} on ${localDate(due, zone)} (${zone}).`];
   });
 }
 
-export async function scheduleRead(user, a, now, registrations) {
+export async function scheduleRead(user, a, now, registrations, facts) {
   const term = await AcademicTerm.findById(await activeTermFor(user)).lean();
   if (!term) throw new Error('Missing active term');
   const schedule = await Schedule.findOne({ student: user._id, term: term._id,
@@ -58,7 +71,7 @@ export async function scheduleRead(user, a, now, registrations) {
   const rows = [];
   for (const item of items) {
     for (const [kind, section] of Object.entries(item.sections || {})) {
-      if (!section || a.kind && a.kind !== kind) continue;
+      if (!section || a.kind && a.kind !== 'all' && a.kind !== kind) continue;
       for (const {body} of buildEvents({items:[{...item, sections:{[kind]:section}}]}, term)) {
         const [first, time] = body.start.dateTime.split('T');
         const days = (Date.parse(target) - Date.parse(first)) / DAY;
@@ -67,19 +80,28 @@ export async function scheduleRead(user, a, now, registrations) {
         if (next && zonedToUtc(date,time,zone) < now) date = shift(date, 7);
         if (date > last || !next && a.view !== 'week' && date !== target ||
           a.view === 'week' && date >= shift(target,7)) continue;
-        rows.push({ at: date+'T'+time, line: [body.summary, date, time.slice(0,5)+'–'+body.end.dateTime.split('T')[1].slice(0,5),
+        const display = replyDate(zonedToUtc(date,time,zone),zone,now);
+        const end = replyDate(zonedToUtc(date,body.end.dateTime.split('T')[1],zone),zone,now);
+        rows.push({ at: date+'T'+time, fact:{course:item.course?.name || item.courseCode,code:item.courseCode,
+          kind,day:display.day,date:display.calendarDate,start:display.time,end:end.time,timezone:zone,
+          room:body.location || '',section:section.label || (section.groupNumber != null ? 'group '+section.groupNumber : '')},
+          line: [body.summary, date, time.slice(0,5)+'–'+body.end.dateTime.split('T')[1].slice(0,5),
           zone, body.location, section.label || (section.groupNumber != null && 'group '+section.groupNumber)].filter(Boolean).join(' · ') });
       }
     }
   }
   rows.sort((x,y)=>x.at.localeCompare(y.at));
-  return ((!a.view || a.view === 'next') && !a.date ? rows.filter(x=>x.at===rows[0]?.at) : rows).map(x=>x.line);
+  const selected = (!a.view || a.view === 'next') && !a.date ? rows.filter(x=>x.at===rows[0]?.at) : rows;
+  facts?.push(...selected.map(x=>x.fact));
+  return selected.map(x=>x.line);
 }
 
-export async function advisor(user) {
+export async function advisor(user, facts) {
   const row = await Student.findOne({_id:user._id, studentType:'advising'}).select('assignedAdvisor')
     .populate('assignedAdvisor','fullName email').lean();
-  return row?.assignedAdvisor ? [[row.assignedAdvisor.fullName,row.assignedAdvisor.email].join(' · ')] : [];
+  if (!row?.assignedAdvisor) return [];
+  facts?.push({name:row.assignedAdvisor.fullName || '',email:row.assignedAdvisor.email || ''});
+  return [[row.assignedAdvisor.fullName,row.assignedAdvisor.email].join(' · ')];
 }
 
 export async function plan(user) {
