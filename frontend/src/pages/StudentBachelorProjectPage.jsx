@@ -16,6 +16,7 @@ import ConfirmDialog from '../components/ui/ConfirmDialog';
 import Button from '../components/ui/OxfordButton';
 import { ProblemText } from '../components/ui/ProblemAlert';
 import { textLinkClass } from '../components/ui/oxford';
+import BachelorTopicPanel from '../components/bachelor/BachelorTopicPanel';
 import { canWorkInAdvising, formatCairoDate } from '../utils/advising';
 import errorMessage, { toProblem } from '../utils/errorMessage';
 import '../components/ui/DataCard.css';
@@ -202,6 +203,8 @@ export default function StudentBachelorProjectPage() {
         )}
       </RecordSheet>
       {message.error && !canChoose && <p role="alert" className="font-semibold text-maroon">{message.error}</p>}
+      {/* Sprint 3: the bachelor topic process (ranking, proposal, assigned topic), read-only. */}
+      <BachelorTopicPanel studentId={student._id} />
 
       <ConfirmDialog
         open={confirm.open}
