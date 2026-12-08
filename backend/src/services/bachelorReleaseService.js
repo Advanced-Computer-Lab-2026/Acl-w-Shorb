@@ -23,7 +23,7 @@ import { assignTopics, assignmentStats, matchText } from './bachelorAssignment.j
 import { TOPIC_LOCATION_LABELS, TOPIC_TYPE_LABELS, assertId, loadCycle } from './bachelorCycleService.js';
 import { eligibleStudents, studentEligibility } from './bachelorEligibilityService.js';
 import { currentCycleForStudents, studentCycleView } from './bachelorStudentService.js';
-import { notifyCoordinators, notifyUsers } from './bachelorNotifications.js';
+import { cairoDateTime, notifyCoordinators, notifyUsers } from './bachelorNotifications.js';
 import { exportFileName } from './bachelorExport.js';
 
 const M = E.BACHELOR_MATCH_TYPES;
@@ -209,11 +209,58 @@ export async function releaseCycle(cycleId, by = null, now = new Date()) {
   return stats;
 }
 
+const HOUR = 60 * 60 * 1000;
+export const REMINDER_HOURS = 48;
+
 /**
- * The background job (every minute): releases due cycles (or tells the Coordinators once why it waits) and flags
- * released students who are no longer eligible (B7, B9). Never throws: errors are logged.
+ * B8: "topics are open" once per student (students who become eligible later get it too), and, in the last 48 hours
+ * before the ranking deadline, one reminder per deadline to students whose ranking is missing or incomplete (not
+ * those with an accepted proposal).
+ */
+export async function sendOpenAndReminderNotifications(now = new Date()) {
+  const cycles = await BachelorCycle.find({ publishedAt: { $ne: null }, 'release.releasedAt': null, opensAt: { $lte: now }, rankingDeadline: { $gt: now } }).lean();
+  for (const cycle of cycles) {
+    // eslint-disable-next-line no-await-in-loop
+    const { normal, advising } = await eligibleStudents(cycle, { select: '_id major' });
+    const students = [...normal, ...advising];
+    const proposalsOpen = now <= new Date(cycle.proposalDeadline);
+    // eslint-disable-next-line no-await-in-loop
+    await notifyOnce(students.map((s) => s._id), {
+      type: N.BACHELOR_CYCLE_OPENED,
+      title: `${cycle.termName} bachelor topics are open`,
+      message: `Browse the topics of your major${proposalsOpen ? `, propose your own idea by ${cairoDateTime(cycle.proposalDeadline)},` : ''} and rank up to ${cycle.rankCount} topics by ${cairoDateTime(cycle.rankingDeadline)}.`,
+      link: '/student/bachelor',
+      entity: { kind: 'BachelorCycle', id: cycle._id },
+    }, `bachelor-cycle-opened:${cycle._id}`);
+
+    if (new Date(cycle.rankingDeadline).getTime() - now.getTime() > REMINDER_HOURS * HOUR) continue;
+    // eslint-disable-next-line no-await-in-loop
+    const [rankings, accepted, topics] = await Promise.all([
+      BachelorRanking.find({ cycle: cycle._id }).select('student topics').lean(),
+      BachelorProposal.find({ cycle: cycle._id, status: E.BACHELOR_PROPOSAL_STATUS.ACCEPTED }).distinct('student'),
+      BachelorTopic.find({ cycle: cycle._id, status: E.BACHELOR_TOPIC_STATUS.OPEN, source: E.BACHELOR_TOPIC_SOURCES.CATALOG }).select('majors').lean(),
+    ]);
+    const ranked = new Map(rankings.map((r) => [String(r.student), r.topics.length]));
+    const reserved = new Set(accepted.map(String));
+    const required = (major) => Math.min(cycle.rankCount, topics.filter((t) => t.majors.includes(major)).length);
+    const behind = students.filter((s) => !reserved.has(String(s._id)) && (ranked.get(String(s._id)) || 0) < required(s.major));
+    // eslint-disable-next-line no-await-in-loop
+    await notifyOnce(behind.map((s) => s._id), {
+      type: N.BACHELOR_RANKING_REMINDER,
+      title: 'Your bachelor ranking is not complete',
+      message: `Rankings close on ${cairoDateTime(cycle.rankingDeadline)}. Rank up to ${cycle.rankCount} topics in order; an incomplete ranking is still used, but a complete one gives you the best chance of a topic you want.`,
+      link: '/student/bachelor/ranking',
+      entity: { kind: 'BachelorCycle', id: cycle._id },
+    }, `bachelor-ranking-reminder:${cycle._id}:${new Date(cycle.rankingDeadline).toISOString()}`);
+  }
+}
+
+/**
+ * The background job (every minute): "topics are open" and ranking reminders (B8), releases due cycles (or tells the
+ * Coordinators once why it waits) and flags released students who are no longer eligible (B7, B9).
  */
 export async function runBachelorJobs(now = new Date()) {
+  await sendOpenAndReminderNotifications(now);
   const due = await BachelorCycle.find({ publishedAt: { $ne: null }, 'release.releasedAt': null, releaseAt: { $lte: now } }).lean();
   for (const cycle of due) {
     // eslint-disable-next-line no-await-in-loop

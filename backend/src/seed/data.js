@@ -1581,6 +1581,19 @@ export const bachelorNormalStudents = [
   { studentId: '61-4102', fullName: 'Seif Ashraf', email: 'seif.ashraf@student.guc.edu.eg', major: 'DMET', currentSemester: 7, targetGpa: 2.0, uniformGrades: true },
   { studentId: '61-4103', fullName: 'Rowan Khalil', email: 'rowan.khalil@student.guc.edu.eg', major: 'DMET', currentSemester: 7, targetGpa: 2.0, uniformGrades: true },
   { studentId: '61-4104', fullName: 'Omar Nader', email: 'omar.nader@student.guc.edu.eg', major: 'DMET', currentSemester: 7, targetGpa: 2.8 },
+  // Demo (step 5): more DMET students than DMET seats, so the release leaves someone without a topic (manual
+  // assignment), some get a topic they didn't rank (no-preference pass), and Habiba never ranks at all.
+  { studentId: '61-4105', fullName: 'Farah Adel', email: 'farah.adel@student.guc.edu.eg', major: 'DMET', currentSemester: 7, targetGpa: 1.7 },
+  { studentId: '61-4106', fullName: 'Karim Hany', email: 'karim.hany@student.guc.edu.eg', major: 'DMET', currentSemester: 7, targetGpa: 2.3 },
+  { studentId: '61-4107', fullName: 'Mariam Tawfik', email: 'mariam.tawfik@student.guc.edu.eg', major: 'DMET', currentSemester: 7, targetGpa: 2.7 },
+  { studentId: '61-4108', fullName: 'Ziad Fouad', email: 'ziad.fouad@student.guc.edu.eg', major: 'DMET', currentSemester: 7, targetGpa: 3.0 },
+  { studentId: '61-4109', fullName: 'Nour Samir', email: 'nour.samir@student.guc.edu.eg', major: 'DMET', currentSemester: 7, targetGpa: 2.0 },
+  { studentId: '61-4110', fullName: 'Habiba Maher', email: 'habiba.maher@student.guc.edu.eg', major: 'DMET', currentSemester: 7, targetGpa: 3.3 },
+  { studentId: '61-4111', fullName: 'Ahmed Fathi', email: 'ahmed.fathi@student.guc.edu.eg', major: 'DMET', currentSemester: 7, targetGpa: 2.5 },
+  { studentId: '61-4112', fullName: 'Salma Ragab', email: 'salma.ragab@student.guc.edu.eg', major: 'DMET', currentSemester: 7, targetGpa: 1.9 },
+  { studentId: '61-3105', fullName: 'Ali Hassan', email: 'ali.hassan@student.guc.edu.eg', major: 'CS', currentSemester: 7, targetGpa: 2.1 },
+  { studentId: '61-3106', fullName: 'Lina Magdy', email: 'lina.magdy@student.guc.edu.eg', major: 'CS', currentSemester: 7, targetGpa: 2.6 },
+  { studentId: '61-3107', fullName: 'Tamer Wael', email: 'tamer.wael@student.guc.edu.eg', major: 'CS', currentSemester: 7, targetGpa: 1.9 },
 ];
 
 // Advising students take part only once their Advisor added the bachelor project for the cycle's term (B1, R60).
@@ -1591,6 +1604,7 @@ export const bachelorAdvisingStudents = [
   { studentId: '59-7301', fullName: 'Hassan Ehab', major: 'CS', currentSemester: 7, targetGpa: 2.4, advisingReasons: ['transfer'], transfer: { fromMajor: 'Mechatronics', fromUniversity: 'GUC' }, advisor: 0, bachelorRegistration: true },
   { studentId: '59-7302', fullName: 'Dalia Samy', major: 'DMET', currentSemester: 7, targetGpa: 2.6, advisingReasons: ['transfer'], transfer: { fromMajor: 'Applied Arts', fromUniversity: 'Helwan University' }, advisor: 2, bachelorRegistration: true },
   { studentId: '59-7303', fullName: 'Mazen Adel', major: 'CS', currentSemester: 7, targetGpa: 2.5, advisingReasons: ['transfer'], transfer: { fromMajor: 'Computer Engineering', fromUniversity: 'GUC' }, advisor: 1 },
+  { studentId: '59-7304', fullName: 'Rana Galal', major: 'DMET', currentSemester: 7, targetGpa: 2.6, advisingReasons: ['transfer'], transfer: { fromMajor: 'Architecture', fromUniversity: 'Cairo University' }, advisor: 3, bachelorRegistration: true },
 ];
 
 // B9: an inactive doctor. His topic is flagged for the Coordinator, who may replace him at any time.
@@ -1785,6 +1799,20 @@ export const bachelorProposals = [
     description: 'Design interactive data comics that explain scientific findings step by step, and run a study comparing how well readers understand them against ordinary charts and text.',
     motivation: 'Before transferring to GUC I studied applied arts, and I want to combine illustration with data visualisation. This topic uses both and fits the DMET human-computer interaction courses.',
   },
+  {
+    student: '61-3107', status: 'pending', hoursAfterOpen: 40,
+    title: 'Predictive Maintenance for Metro Escalators', type: 'industry', location: 'company', partner: 'Cairo Metro',
+    supervisor: 'hossam.eldin@guc.edu.eg', coSupervisor: 'ali.mansour@guc.edu.eg', skills: ['Time series', 'IoT', 'Python'],
+    description: 'Predict escalator failures from vibration and current sensors installed by the partner, so maintenance can be planned before breakdowns, and evaluate the model on a year of logged faults.',
+    motivation: 'I trained with Cairo Metro last summer and saw how often escalators stop at peak hours. They agreed to share sensor data, and the project uses the time-series and IoT skills from my electives.',
+  },
+  {
+    student: '61-4106', status: 'withdrawn', hoursAfterOpen: 8, withdrawnHoursAfterOpen: 30,
+    title: 'Generative Music for Indie Games', type: 'research', supervisor: 'sherif.galal@guc.edu.eg',
+    skills: ['Audio DSP', 'Machine Learning'],
+    description: 'Generate adaptive background music that follows the action of a game, and compare players\' engagement with generated and hand-made soundtracks.',
+    motivation: 'I compose music for student game jams and want to combine it with what I learned in the audio and signal-processing courses. I withdrew it to rank the catalogue topics instead.',
+  },
 ];
 
 // B6 rankings (step 3): `first` = the student's top choices in order, then the rest of the rankable topics of their
@@ -1803,4 +1831,16 @@ export const bachelorRankings = [
   { student: '61-4101', first: ['Volumetric Video Streaming for VR', 'Procedural City Generation for Games'], total: 10 },
   { student: '61-4102', first: ['Accessible Museum Guide in AR', 'Spatial Audio for Online Lectures'], total: 10 },
   { student: '61-4103', first: ['Accessible Museum Guide in AR', 'Medical Image Denoising with Diffusion Models'], total: 10 },
+  // Demo (step 5)
+  { student: '61-4105', first: ['Usability Study of the GUC Student Portal', 'Procedural City Generation for Games'], total: 10 },
+  { student: '61-4106', first: ['Procedural City Generation for Games', 'Spatial Audio for Online Lectures'], total: 5 },
+  { student: '61-4107', first: ['Medical Image Denoising with Diffusion Models', 'Sign Language Recognition from Video'], total: 10 },
+  { student: '61-4108', first: ['Volumetric Video Streaming for VR', 'Accessible Museum Guide in AR'], total: 2 },
+  { student: '61-4109', first: ['Sign Language Recognition from Video', 'Usability Study of the GUC Student Portal'], total: 10 },
+  { student: '61-4111', first: ['Football Analytics from Broadcast Video', 'Gesture-controlled Presentation Software'], total: 4 },
+  { student: '61-4112', first: ['Spatial Audio for Online Lectures', 'Procedural City Generation for Games'], total: 10 },
+  { student: '59-7304', first: ['Usability Study of the GUC Student Portal'], total: 3 },
+  { student: '61-3105', first: ['Embedded Vision for Traffic Counting', 'Distributed Database Benchmarking'], total: 10 },
+  { student: '61-3106', first: ['Arabic Sentiment Analysis with Transformers'], total: 6 },
+  { student: '61-3107', first: ['Smart Grid Load Forecasting', 'Cloud Cost Optimiser for Student Projects'], total: 5 },
 ];

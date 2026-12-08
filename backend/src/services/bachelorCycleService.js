@@ -12,7 +12,8 @@ import personSnapshot from '../utils/personSnapshot.js';
 import {
   CYCLE_DATE_FIELDS, CYCLE_STAGE_LABELS, beforeRankingDeadline, cycleDateProblems, cycleSettingProblems, cycleStage,
 } from './bachelorRules.js';
-import { eligibleCounts, nextBachelorTerm } from './bachelorEligibilityService.js';
+import { eligibleCounts, eligibleStudents, nextBachelorTerm } from './bachelorEligibilityService.js';
+import { cairoDateTime, notifyUsers } from './bachelorNotifications.js';
 
 const S = E.BACHELOR_CYCLE_STAGES;
 
@@ -224,6 +225,19 @@ export async function updateCycle(user, cycleId, body = {}) {
   } catch (error) {
     if (error?.name === 'VersionError') throw httpError(409, 'Someone else changed this cycle at the same time. Reload it and try again.');
     throw error;
+  }
+  // B8: students who take part hear about moved dates of a published cycle.
+  const movedDates = changed.filter((f) => CYCLE_DATE_FIELDS.includes(f));
+  if (movedDates.length && cycle.publishedAt) {
+    const { normal, advising } = await eligibleStudents(cycle, { select: '_id' });
+    const NAMES = { opensAt: 'Opens', proposalDeadline: 'Proposal deadline', rankingDeadline: 'Ranking deadline', releaseAt: 'Release date' };
+    await notifyUsers([...normal, ...advising].map((s) => s._id), {
+      type: E.NOTIFICATION_TYPES.BACHELOR_CYCLE_DATES_CHANGED,
+      title: `${cycle.termName} bachelor dates changed`,
+      message: `New dates: ${movedDates.map((f) => `${NAMES[f]} ${cairoDateTime(cycle[f])}`).join('; ')}.`,
+      link: '/student/bachelor',
+      entity: { kind: 'BachelorCycle', id: cycle._id },
+    });
   }
   return getCycle(cycleId);
 }

@@ -32,3 +32,6 @@ export function notifyRankers(studentIds, topic, message, session = null) {
     entity: { kind: 'BachelorTopic', id: topic._id },
   }, session);
 }
+
+/** "28 Dec 2026, 23:59" in Cairo time, for notification text. */
+export const cairoDateTime = (date) => new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Cairo' }).format(new Date(date));

@@ -84,6 +84,20 @@ export const bachelorApi = {
     return api.get(`/bachelor/cycles/${cycleId}/topics/export`, { params, responseType: 'blob' });
   },
 
+  /** B3: the .xlsx template (Topics, Instructions, Supervisors, Courses sheets). Returns the axios response (blob). */
+  importTemplate() {
+    return api.get('/bachelor/topics/import-template', { responseType: 'blob' });
+  },
+
+  /** B3: import topics from an .xlsx File. status: 'draft' | 'open'. { message, created, status } */
+  async importTopics(cycleId, file, status) {
+    const { data } = await api.post(`/bachelor/cycles/${cycleId}/topics/import`, file, {
+      params: { status },
+      headers: { 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' },
+    });
+    return data;
+  },
+
   /* ---- Student (B1, B4) ---- */
 
   /** { cycle, eligibility: { eligible, reason }, topicsVisible, topicCount } (cycle null when none is published) */

@@ -177,11 +177,14 @@ export function buildBachelorSeed({
       active.add(spec.student);
     }
     const submittedAt = new Date(opensAt.getTime() + spec.hoursAfterOpen * HOUR);
+    const withdrawn = spec.status === 'withdrawn';
     const decidedAt = spec.decidedHoursAfterOpen ? new Date(opensAt.getTime() + spec.decidedHoursAfterOpen * HOUR) : null;
+    const withdrawnAt = withdrawn ? new Date(opensAt.getTime() + spec.withdrawnHoursAfterOpen * HOUR) : null;
+    if (withdrawn && (!spec.withdrawnHoursAfterOpen || withdrawnAt > now || withdrawnAt > proposalDeadline)) fail(`proposal "${spec.title}": a withdrawn proposal needs withdrawnHoursAfterOpen, before now and the deadline`);
     if (submittedAt > now || submittedAt > proposalDeadline || (decidedAt && (decidedAt <= submittedAt || decidedAt > now))) {
       fail(`proposal "${spec.title}": it must be submitted after the opening, before the deadline, and decided after that and before now`);
     }
-    if (spec.status !== 'pending' && !decidedAt) fail(`proposal "${spec.title}": a decided proposal needs decidedHoursAfterOpen`);
+    if (!['pending', 'withdrawn'].includes(spec.status) && !decidedAt) fail(`proposal "${spec.title}": a decided proposal needs decidedHoursAfterOpen`);
     if (spec.status === 'rejected' && !spec.note) fail(`proposal "${spec.title}": a rejection needs a note`);
     const studentSnap = personSnapshot({ ...st.toObject(), role: E.ROLES.STUDENT });
     const proposal = new BachelorProposal({
@@ -190,6 +193,7 @@ export function buildBachelorSeed({
       history: [
         { to: 'pending', by: studentSnap, at: submittedAt, note: 'Proposal submitted' },
         ...(decidedAt ? [{ from: 'pending', to: spec.status, by: coordinatorSnap, at: decidedAt, note: spec.note || '' }] : []),
+        ...(withdrawn ? [{ from: 'pending', to: 'withdrawn', by: studentSnap, at: withdrawnAt, note: 'Withdrawn by the student' }] : []),
       ],
       createdAt: submittedAt,
     });
@@ -211,7 +215,7 @@ export function buildBachelorSeed({
         message: `${st.fullName} (${st.studentId}, ${st.major}) proposed "${spec.title}".`, link: `/bachelor/proposals/${proposal._id}`,
         entity: { kind: 'BachelorProposal', id: proposal._id }, createdAt: submittedAt,
       }));
-    } else {
+    } else if (!withdrawn) {
       notifications.push(new Notification({
         recipient: st._id, type: E.NOTIFICATION_TYPES.BACHELOR_PROPOSAL_DECIDED,
         title: `Your bachelor topic proposal was ${spec.status}`,

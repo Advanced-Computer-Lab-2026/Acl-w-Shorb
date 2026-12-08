@@ -9,6 +9,7 @@ import {
   exportStudentTopics, getStudentTopic, listStudentTopics, studentCycle,
 } from '../services/bachelorStudentService.js';
 import { XLSX_TYPE } from '../services/bachelorExport.js';
+import { importTopics, templateWorkbook } from '../services/bachelorImport.js';
 import {
   decideProposal, editProposal, getProposal, listProposals, myProposals, proposalOptions, revokeProposal, submitProposal, withdrawProposal,
 } from '../services/bachelorProposalService.js';
@@ -253,4 +254,20 @@ export async function getMyAssignment(req, res) {
 // GET /api/bachelor/students/:id  (Advisor for advising students, Coordinator)
 export async function getStudentOverview(req, res) {
   res.json(await studentBachelorOverview(req.user, req.params.id));
+}
+
+/* ---- B3 Excel import ---- */
+
+// GET /api/bachelor/topics/import-template
+export async function getImportTemplate(req, res) {
+  sendXlsx(res, await templateWorkbook());
+}
+
+// POST /api/bachelor/cycles/:id/topics/import?status=draft|open  (body: the .xlsx file)
+export async function postImportTopics(req, res) {
+  const result = await importTopics(req.user, req.params.id, req.body, { status: req.query.status || undefined });
+  res.status(201).json({
+    message: `${result.created} ${result.created === 1 ? 'topic was' : 'topics were'} imported ${result.status === 'open' ? 'and published to students' : 'as drafts'}.`,
+    ...result,
+  });
 }

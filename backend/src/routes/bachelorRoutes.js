@@ -1,5 +1,5 @@
 // Sprint 3 bachelor topic selection (Bachleor.md). Parts B1 (cycles) and B2 (topic catalogue).
-import { Router } from 'express';
+import { Router, raw } from 'express';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { ROLES } from '../constants/index.js';
 import {
@@ -7,7 +7,7 @@ import {
   postRestoreTopic, postTopic, postWithdrawTopic, removeCycle, removeTopic,
   getMyProposals, postProposal, patchMyProposal, postWithdrawMyProposal, getCycleProposals, getProposalById, patchProposalDecision,
   postRevokeProposal, getMyRanking, putMyRanking, getProposalOptions,
-  getPreview, postRelease, getResults, getResultsExport, putAssignment, getMyAssignment, getStudentOverview,
+  getPreview, postRelease, getResults, getResultsExport, putAssignment, getMyAssignment, getStudentOverview, getImportTemplate, postImportTopics,
 } from '../controllers/bachelorController.js';
 
 const router = Router();
@@ -60,6 +60,19 @@ router.post('/cycles/:id/topics', requireRole(...STAFF), postTopic);
  * @desc    One topic: read, edit (stage rules), delete a draft, withdraw (leaves every ranking), restore (B2)
  * @access  Coordinator, Administrator
  */
+/**
+ * @route   GET /api/bachelor/topics/import-template  |  POST /api/bachelor/cycles/:id/topics/import?status=draft|open
+ * @desc    B3: the .xlsx template (with Supervisors and Courses sheets) / import topics from it, all or nothing
+ * @access  Coordinator, Administrator
+ */
+router.get('/topics/import-template', requireRole(...STAFF), getImportTemplate); // before /topics/:id
+router.post(
+  '/cycles/:id/topics/import',
+  requireRole(...STAFF),
+  raw({ type: ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/octet-stream'], limit: '2mb' }),
+  postImportTopics,
+);
+
 router.get('/topics/:id', requireRole(...STAFF), getTopicById);
 router.patch('/topics/:id', requireRole(...STAFF), patchTopic);
 router.delete('/topics/:id', requireRole(...STAFF), removeTopic);

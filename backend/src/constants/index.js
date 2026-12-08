@@ -327,6 +327,9 @@ const NOTIFICATION_TYPES = Object.freeze({
   BACHELOR_ASSIGNMENT_SUMMARY: 'bachelor_assignment_summary',
   BACHELOR_ASSIGNMENT_CHANGED: 'bachelor_assignment_changed',
   BACHELOR_ELIGIBILITY_LOST: 'bachelor_eligibility_lost',
+  BACHELOR_CYCLE_OPENED: 'bachelor_cycle_opened',
+  BACHELOR_CYCLE_DATES_CHANGED: 'bachelor_cycle_dates_changed',
+  BACHELOR_RANKING_REMINDER: 'bachelor_ranking_reminder',
 });
 
 // Req 123

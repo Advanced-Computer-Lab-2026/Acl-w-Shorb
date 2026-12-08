@@ -3,7 +3,7 @@
 // Coordinator and Administrator add and manage topics. Actions follow the permissions the backend sends.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Download, Plus, Send, Trash2 } from 'lucide-react';
+import { Download, FileSpreadsheet, Plus, Send, Trash2 } from 'lucide-react';
 import {
   Fact, Facts, RecordRow, RecordSheet, ReviewHeader, ReviewLoading, ReviewUnavailable,
 } from '../../components/requests/RequestReview';
@@ -13,6 +13,7 @@ import ConfirmDialog from '../../components/ui/ConfirmDialog';
 import TransientStatus from '../../components/ui/TransientStatus';
 import CycleTimeline from '../../components/bachelor/CycleTimeline';
 import TopicsTable from '../../components/bachelor/TopicsTable';
+import ImportTopicsDialog from '../../components/bachelor/ImportTopicsDialog';
 import { primaryButtonClass, secondaryButtonClass, textLinkClass } from '../../components/ui/oxford';
 import { bachelorApi } from '../../api/bachelorApi';
 import useAuth from '../../context/useAuth';
@@ -56,6 +57,7 @@ export default function BachelorCyclePage() {
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState('');
   const [exporting, setExporting] = useState(false);
+  const [importing, setImporting] = useState(false);
   const [exportMessage, setExportMessage] = useState({ ok: '', error: '' });
 
   const filters = Object.fromEntries(FILTERS.map((key) => [key, params.get(key) || '']));
@@ -219,6 +221,9 @@ export default function BachelorCyclePage() {
               </button>
             )}
             {p.canAddTopics && (
+              <button type="button" onClick={() => setImporting(true)} className={secondaryButtonClass}><FileSpreadsheet aria-hidden="true" className="h-4 w-4" />Import from Excel</button>
+            )}
+            {p.canAddTopics && (
               <button type="button" onClick={() => navigate(`/bachelor/cycles/${cycle.id}/topics/new`)} className={primaryButtonClass}><Plus aria-hidden="true" className="h-4 w-4" />New topic</button>
             )}
           </div>
@@ -266,6 +271,13 @@ export default function BachelorCyclePage() {
         ) : <TopicsTable topics={shown} released={released} />}
       </section>
 
+      {importing && (
+        <ImportTopicsDialog
+          cycleId={cycle.id}
+          onClose={() => setImporting(false)}
+          onImported={async (message) => { setImporting(false); setFlash(message); await reload({ quiet: true }); }}
+        />
+      )}
       <ConfirmDialog
         open={confirm === 'publish'}
         title={`Publish the ${cycle.term.name} cycle?`}
