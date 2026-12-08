@@ -13,6 +13,8 @@ import TransientStatus from '../../components/ui/TransientStatus';
 import { controlClass, primaryButtonClass, secondaryButtonClass, textLinkClass } from '../../components/ui/oxford';
 import { bachelorApi } from '../../api/bachelorApi';
 import useFlash from '../../hooks/useFlash';
+import useAuth from '../../context/useAuth';
+import { ROLES } from '../../constants/roles';
 import { TOPIC_STATUS_LABELS, cyclePath, majorsText, seatsText } from '../../constants/bachelor';
 import { formatDeadline } from '../../constants/terms';
 import errorMessage from '../../utils/errorMessage';
@@ -33,6 +35,7 @@ export default function BachelorTopicPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const noteId = useId();
+  const role = useAuth().user?.role;
   const [flash, setFlash] = useFlash();
   const [state, setState] = useState({ topic: null, loading: true, error: '', notFound: false });
   const [busy, setBusy] = useState('');
@@ -131,7 +134,12 @@ export default function BachelorTopicPage() {
             <Fact label="Location">{topic.locationLabel}</Fact>
             {topic.partner && <Fact label="Partner">{topic.partner}</Fact>}
             <Fact label="Capacity">{seatsText(topic.capacity)}{released && <span className="text-muted"> · {topic.assignedCount} assigned</span>}</Fact>
-            {topic.reservedFor && <Fact label="Reserved for">{topic.reservedFor.fullName} ({topic.reservedFor.studentId})</Fact>}
+            {topic.reservedFor && (
+              <Fact label="Reserved for">
+                {topic.reservedFor.fullName} ({topic.reservedFor.studentId})
+                {topic.proposalId && role === ROLES.COORDINATOR && <> · <Link to={`/bachelor/proposals/${topic.proposalId}`} className="text-indigo-600 underline underline-offset-4">their proposal</Link></>}
+              </Fact>
+            )}
           </Facts>
         </RecordRow>
         <RecordRow label="Skills">

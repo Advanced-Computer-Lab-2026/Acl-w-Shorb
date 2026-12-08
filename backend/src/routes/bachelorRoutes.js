@@ -5,6 +5,8 @@ import { ROLES } from '../constants/index.js';
 import {
   getCycleById, getCycleTopics, getCycleTopicsExport, getStudentCycle, getStudentTopicById, getStudentTopics, getStudentTopicsExport, getCycles, getOptions, getTopicById, patchCycle, patchTopic, postCycle, postPublishCycle,
   postRestoreTopic, postTopic, postWithdrawTopic, removeCycle, removeTopic,
+  getMyProposals, postProposal, patchMyProposal, postWithdrawMyProposal, getCycleProposals, getProposalById, patchProposalDecision,
+  postRevokeProposal, getMyRanking, putMyRanking, getProposalOptions,
 } from '../controllers/bachelorController.js';
 
 const router = Router();
@@ -73,5 +75,34 @@ router.get('/student/cycle', requireRole(ROLES.STUDENT), getStudentCycle);
 router.get('/student/topics', requireRole(ROLES.STUDENT), getStudentTopics);
 router.get('/student/topics/export', requireRole(ROLES.STUDENT), getStudentTopicsExport);
 router.get('/student/topics/:id', requireRole(ROLES.STUDENT), getStudentTopicById);
+
+/**
+ * @route   GET|POST /api/bachelor/student/proposals, PATCH /student/proposals/:id, POST /student/proposals/:id/withdraw
+ * @desc    B5: the student's own proposals; submit / edit / withdraw while the cycle is Open
+ * @access  Student (eligible)
+ */
+router.get('/student/proposal-options', requireRole(ROLES.STUDENT), getProposalOptions);
+router.get('/student/proposals', requireRole(ROLES.STUDENT), getMyProposals);
+router.post('/student/proposals', requireRole(ROLES.STUDENT), postProposal);
+router.patch('/student/proposals/:id', requireRole(ROLES.STUDENT), patchMyProposal);
+router.post('/student/proposals/:id/withdraw', requireRole(ROLES.STUDENT), postWithdrawMyProposal);
+
+/**
+ * @route   GET|PUT /api/bachelor/student/ranking
+ * @desc    B6: the student's ranking (up to rankCount topics, partial allowed) until the ranking deadline
+ * @access  Student (eligible)
+ */
+router.get('/student/ranking', requireRole(ROLES.STUDENT), getMyRanking);
+router.put('/student/ranking', requireRole(ROLES.STUDENT), putMyRanking);
+
+/**
+ * @route   GET /api/bachelor/cycles/:id/proposals, GET /proposals/:id, PATCH /proposals/:id/decision, POST /proposals/:id/revoke
+ * @desc    B5: the Coordinator's review queue, one proposal, accept / reject (note required to reject), revoke (note required)
+ * @access  Coordinator
+ */
+router.get('/cycles/:id/proposals', requireRole(ROLES.COORDINATOR), getCycleProposals);
+router.get('/proposals/:id', requireRole(ROLES.COORDINATOR), getProposalById);
+router.patch('/proposals/:id/decision', requireRole(ROLES.COORDINATOR), patchProposalDecision);
+router.post('/proposals/:id/revoke', requireRole(ROLES.COORDINATOR), postRevokeProposal);
 
 export default router;

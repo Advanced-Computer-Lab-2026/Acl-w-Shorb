@@ -9,6 +9,10 @@ import {
   exportStudentTopics, getStudentTopic, listStudentTopics, studentCycle,
 } from '../services/bachelorStudentService.js';
 import { XLSX_TYPE } from '../services/bachelorExport.js';
+import {
+  decideProposal, editProposal, getProposal, listProposals, myProposals, proposalOptions, revokeProposal, submitProposal, withdrawProposal,
+} from '../services/bachelorProposalService.js';
+import { myRanking, saveRanking } from '../services/bachelorRankingService.js';
 
 // Exposing Content-Disposition lets the page (another origin) read the file name, so the download keeps it.
 const sendXlsx = (res, { buffer, fileName }) => res.type(XLSX_TYPE)
@@ -126,4 +130,78 @@ export async function getStudentTopicsExport(req, res) {
 // GET /api/bachelor/student/topics/:id
 export async function getStudentTopicById(req, res) {
   res.json(await getStudentTopic(req.user, req.params.id));
+}
+
+/* ---- B5 proposals ---- */
+
+// GET /api/bachelor/student/proposal-options
+export async function getProposalOptions(req, res) {
+  res.json(await proposalOptions(req.user));
+}
+
+// GET /api/bachelor/student/proposals
+export async function getMyProposals(req, res) {
+  res.json(await myProposals(req.user));
+}
+
+// POST /api/bachelor/student/proposals  { title, description, supervisorId, coSupervisorId?, type, location?, partner?, skills?, motivation }
+export async function postProposal(req, res) {
+  const proposal = await submitProposal(req.user, req.body);
+  res.status(201).json({ message: `Your proposal "${proposal.title}" was sent to the Coordinator.`, proposal });
+}
+
+// PATCH /api/bachelor/student/proposals/:id  (fields to change; pending only, before the proposal deadline)
+export async function patchMyProposal(req, res) {
+  const proposal = await editProposal(req.user, req.params.id, req.body);
+  res.json({ message: 'Your proposal was saved.', proposal });
+}
+
+// POST /api/bachelor/student/proposals/:id/withdraw
+export async function postWithdrawMyProposal(req, res) {
+  const proposal = await withdrawProposal(req.user, req.params.id);
+  res.json({ message: `Your proposal "${proposal.title}" was withdrawn. You can submit another one before the deadline.`, proposal });
+}
+
+// GET /api/bachelor/cycles/:id/proposals?status=&major=&search=
+export async function getCycleProposals(req, res) {
+  res.json(await listProposals(req.params.id, req.query));
+}
+
+// GET /api/bachelor/proposals/:id
+export async function getProposalById(req, res) {
+  res.json({ proposal: await getProposal(req.params.id) });
+}
+
+// PATCH /api/bachelor/proposals/:id/decision  { decision: 'accepted' | 'rejected', note, title?, description? }
+export async function patchProposalDecision(req, res) {
+  const proposal = await decideProposal(req.user, req.params.id, req.body);
+  const accepted = proposal.status === 'accepted';
+  res.json({
+    message: accepted
+      ? `Accepted. "${proposal.title}" is now a topic reserved for ${proposal.student.fullName}.`
+      : `Rejected. ${proposal.student.fullName} was told why and can still rank topics.`,
+    proposal,
+  });
+}
+
+// POST /api/bachelor/proposals/:id/revoke  { note }
+export async function postRevokeProposal(req, res) {
+  const proposal = await revokeProposal(req.user, req.params.id, req.body);
+  res.json({ message: `Revoked. The reserved topic was withdrawn and ${proposal.student.fullName} was notified.`, proposal });
+}
+
+/* ---- B6 ranking ---- */
+
+// GET /api/bachelor/student/ranking
+export async function getMyRanking(req, res) {
+  res.json(await myRanking(req.user));
+}
+
+// PUT /api/bachelor/student/ranking  { topicIds: [first, ...] }
+export async function putMyRanking(req, res) {
+  const ranking = await saveRanking(req.user, req.body);
+  const n = ranking.ranked.length;
+  let message = 'Your ranking was cleared.';
+  if (n) message = ranking.complete ? `Your ranking of ${n} topics was saved.` : `Saved ${n} of ${ranking.required} topics. Your ranking is incomplete: add ${ranking.required - n} more before the deadline.`;
+  res.json({ message, ranking });
 }

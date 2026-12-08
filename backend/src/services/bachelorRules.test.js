@@ -5,6 +5,7 @@ import * as E from '../constants/index.js';
 import {
   cycleStage, cycleDateProblems, cycleSettingProblems, titleKey, topicFieldProblems, cleanTopicValues,
   topicPermissions, topicChangeProblems, beforeRankingDeadline, studentCanSeeTopic, studentTopicsVisible, courseStanding, cycleTermId,
+  proposalsOpen, rankingOpen, rankableForStudent, requiredRankCount, rankingProblems, proposalFieldProblems, acceptProblem,
 } from './bachelorRules.js';
 
 const S = E.BACHELOR_CYCLE_STAGES;
@@ -167,4 +168,45 @@ test('B1 the term id of a cycle, populated or not (regression: eligibility compa
   assert.equal(cycleTermId({ term: 't1' }), 't1');
   assert.equal(cycleTermId({ term: { _id: 't1', name: 'Spring 2026/2027' } }), 't1');
   assert.equal(cycleTermId(null), null);
+});
+
+test('B5/B6 windows: proposals only while Open, ranking until the ranking deadline', () => {
+  assert.ok(proposalsOpen(S.OPEN) && !proposalsOpen(S.RANKING_ONLY) && !proposalsOpen(S.UPCOMING));
+  assert.ok(rankingOpen(S.OPEN) && rankingOpen(S.RANKING_ONLY) && !rankingOpen(S.CLOSED) && !rankingOpen(S.UPCOMING) && !rankingOpen(S.RELEASED));
+});
+
+test('B6 rankable topics and ranking problems', () => {
+  const student = { major: 'CS' };
+  assert.ok(rankableForStudent({ status: 'open', majors: ['CS'], source: 'catalog' }, student));
+  assert.ok(!rankableForStudent({ status: 'open', majors: ['CS'], source: 'proposal' }, student), 'reserved topics are never ranked');
+  assert.ok(!rankableForStudent({ status: 'draft', majors: ['CS'], source: 'catalog' }, student));
+  assert.ok(!rankableForStudent({ status: 'open', majors: ['DMET'], source: 'catalog' }, student));
+  assert.equal(requiredRankCount(10, 4), 4);
+  assert.equal(requiredRankCount(10, 15), 10);
+  const rankableIds = new Set(['a', 'b', 'c', 'd']);
+  assert.deepEqual(rankingProblems(['a', 'b'], { rankableIds, rankCount: 10 }), [], 'partial is fine');
+  assert.deepEqual(rankingProblems([], { rankableIds, rankCount: 10 }), [], 'empty clears');
+  assert.equal(rankingProblems(['a', 'a'], { rankableIds, rankCount: 10 }).length, 1);
+  assert.equal(rankingProblems(['a', 'b', 'c'], { rankableIds, rankCount: 2 }).length, 1, 'over the limit');
+  assert.match(rankingProblems(['a', 'x'], { rankableIds, rankCount: 10 })[0], /no longer open/);
+  assert.equal(rankingProblems('a', { rankableIds, rankCount: 10 }).length, 1);
+});
+
+test('B5 proposal fields and accept rules', () => {
+  const good = {
+    title: 'Arabic speech to text', description: 'Caption recorded lectures automatically in Egyptian Arabic and English, with speaker turns.',
+    supervisor: 'd1', type: 'research', location: 'guc_cairo', partner: '', skills: ['Python'], motivation: 'x'.repeat(120),
+  };
+  assert.deepEqual(proposalFieldProblems(good), []);
+  assert.deepEqual(proposalFieldProblems({ ...good, motivation: 'short' }).map((p) => p.field), ['motivation']);
+  assert.deepEqual(proposalFieldProblems({ ...good, type: 'industry' }).map((p) => p.field), ['partner']);
+  assert.deepEqual(proposalFieldProblems({ ...good, title: 'ab' }, ['title']).map((p) => p.field), ['title']);
+  const ok = { stage: S.OPEN, eligible: true, supervisorActive: true, supervisorLoad: 1, maxStudentsPerSupervisor: null };
+  assert.equal(acceptProblem(ok), null);
+  assert.equal(acceptProblem({ ...ok, stage: S.CLOSED }), null, 'decisions are not blocked by the deadlines');
+  assert.match(acceptProblem({ ...ok, stage: S.RELEASED }), /released/);
+  assert.match(acceptProblem({ ...ok, eligible: false }), /no longer takes part/);
+  assert.match(acceptProblem({ ...ok, supervisorActive: false }), /no longer active/);
+  assert.match(acceptProblem({ ...ok, maxStudentsPerSupervisor: 1 }), /already has 1 of 1/);
+  assert.equal(acceptProblem({ ...ok, maxStudentsPerSupervisor: 2 }), null);
 });

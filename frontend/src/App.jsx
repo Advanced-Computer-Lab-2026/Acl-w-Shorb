@@ -79,6 +79,10 @@ const BachelorTopicFormPage = lazy(() => import('./pages/bachelor/BachelorTopicF
 const StudentBachelorPage = lazy(() => import('./pages/student/BachelorPage'));
 const StudentBachelorTopicsPage = lazy(() => import('./pages/student/BachelorTopicsPage'));
 const StudentBachelorTopicPage = lazy(() => import('./pages/student/BachelorTopicPage'));
+const StudentBachelorProposalPage = lazy(() => import('./pages/student/BachelorProposalPage'));
+const StudentBachelorRankingPage = lazy(() => import('./pages/student/BachelorRankingPage'));
+const BachelorProposalsPage = lazy(() => import('./pages/bachelor/BachelorProposalsPage'));
+const BachelorProposalReviewPage = lazy(() => import('./pages/bachelor/BachelorProposalReviewPage'));
 
 import { PROFILE_ROLES, ROLES } from './constants/roles';
 import { STUDENT_TYPES } from './constants/student';
@@ -165,6 +169,8 @@ function App() {
               <Route index element={<StudentBachelorPage />} />
               <Route path="topics" element={<StudentBachelorTopicsPage />} />
               <Route path="topics/:id" element={<StudentBachelorTopicPage />} />
+              <Route path="proposal" element={<StudentBachelorProposalPage />} />
+              <Route path="ranking" element={<StudentBachelorRankingPage />} />
             </Route>
             <Route path="/student/*" element={<ProtectedRoute roles={[ROLES.STUDENT]}><Navigate to="/student" replace /></ProtectedRoute>} />
             <Route path="/advisor" element={<ProtectedRoute roles={[ROLES.ADVISOR]}><AdvisorDashboard /></ProtectedRoute>} />
@@ -199,6 +205,9 @@ function App() {
               <Route path="cycles/:id/topics/new" element={<BachelorTopicFormPage mode="new" />} />
               <Route path="topics/:id" element={<BachelorTopicPage />} />
               <Route path="topics/:id/edit" element={<BachelorTopicFormPage mode="edit" />} />
+              {/* B5: proposal review is the Coordinator's */}
+              <Route path="cycles/:id/proposals" element={<ProtectedRoute roles={[ROLES.COORDINATOR]}><BachelorProposalsPage /></ProtectedRoute>} />
+              <Route path="proposals/:id" element={<ProtectedRoute roles={[ROLES.COORDINATOR]}><BachelorProposalReviewPage /></ProtectedRoute>} />
               <Route path="*" element={<Navigate to="/bachelor/cycles" replace />} />
             </Route>
             <Route path="/courses/:termId/:courseId" element={<ProtectedRoute roles={[ROLES.STUDENT]}><CourseDetails /></ProtectedRoute>} />

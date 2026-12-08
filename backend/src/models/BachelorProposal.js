@@ -24,6 +24,7 @@ const bachelorProposalSchema = new Schema(
     supervisor: { type: ObjectId, ref: 'Instructor', required: true },
     coSupervisor: { type: ObjectId, ref: 'Instructor', default: null },
     type: { type: String, enum: E.values(E.BACHELOR_TOPIC_TYPES), required: true },
+    location: { type: String, enum: E.values(E.BACHELOR_TOPIC_LOCATIONS), default: E.BACHELOR_TOPIC_LOCATIONS.CAIRO },
     partner: { type: String, trim: true, maxlength: L.PARTNER_MAX, default: '' },
     skills: [{ type: String, trim: true, maxlength: L.SKILL_MAX }],
     motivation: { type: String, required: true, trim: true, minlength: L.MOTIVATION_MIN, maxlength: L.MOTIVATION_MAX },

@@ -21,6 +21,10 @@ import {
 } from './bachelorCycleService.js';
 import { escapeRegex } from './studentDirectory.js';
 import { exportFileName, topicsWorkbook } from './bachelorExport.js';
+import { notifyRankers } from './bachelorNotifications.js';
+
+// B8: changes a student ranked by, worth telling them about.
+const NOTIFY_FIELDS = Object.freeze({ title: 'title', supervisor: 'supervisor', capacity: 'number of seats', type: 'type', location: 'location' });
 
 const T = E.BACHELOR_TOPIC_STATUS;
 
@@ -59,6 +63,7 @@ export function serializeTopic(topic, { stage, demand = { firstChoice: 0, anywhe
     status: topic.status,
     source: topic.source,
     reservedFor,
+    proposalId: topic.proposal || null,
     demand,
     flags: { inactiveSupervisor: supervisorInactive },
     permissions: stage ? topicPermissions({
@@ -200,7 +205,7 @@ function readTopicBody(body = {}) {
 }
 
 /** The supervisor must be an active doctor and the co-supervisor an active TA; recommended courses must exist. */
-async function referenceProblems(values, current = null) {
+export async function referenceProblems(values, current = null) {
   const problems = [];
   const checkInstructor = async (field, kind, label) => {
     if (!values[field]) return;
@@ -258,15 +263,15 @@ export async function createTopic(user, cycleId, body = {}) {
 /** Students who ranked the topic but whose major the topic no longer accepts: it leaves their ranking (B2). */
 async function pullFromOtherMajors(topic, majors, session) {
   const rankings = await BachelorRanking.find({ cycle: topic.cycle, topics: topic._id }).select('student').session(session).lean();
-  if (!rankings.length) return 0;
+  if (!rankings.length) return [];
   const students = await Student.find({ _id: { $in: rankings.map((r) => r.student) }, major: { $nin: majors } }).select('_id').session(session).lean();
-  if (!students.length) return 0;
-  const result = await BachelorRanking.updateMany(
+  if (!students.length) return [];
+  await BachelorRanking.updateMany(
     { cycle: topic.cycle, student: { $in: students.map((s) => s._id) } },
     { $pull: { topics: topic._id } },
     { session },
   );
-  return result.modifiedCount;
+  return students.map((s) => s._id);
 }
 
 async function permissionsFor(topic, cycle) {
@@ -320,7 +325,14 @@ export async function updateTopic(user, topicId, body = {}) {
   try {
     await session.withTransaction(async () => {
       await topic.save({ session });
-      if (changes.majors && beforeRankingDeadline(stage)) await pullFromOtherMajors(topic, changes.majors, session);
+      const removed = changes.majors && beforeRankingDeadline(stage) ? await pullFromOtherMajors(topic, changes.majors, session) : [];
+      // B8: students who lost the topic, and those who still rank it but should see what changed.
+      await notifyRankers(removed, topic, `"${topic.title}" is no longer open to your major, so it was removed from your ranking and the topics below it moved up.`, session);
+      const changed = Object.keys(changes).filter((f) => NOTIFY_FIELDS[f]).map((f) => NOTIFY_FIELDS[f]);
+      if (changed.length) {
+        const holders = await BachelorRanking.find({ cycle: topic.cycle, topics: topic._id }).select('student').session(session).lean();
+        await notifyRankers(holders.map((r) => r.student), topic, `The ${changed.join(', ')} of "${topic.title}", which is in your ranking, changed. Check it is still the topic you want.`, session);
+      }
     });
   } catch (error) {
     if (error?.code === 11000) throw duplicateTitle(topic.title);
@@ -355,7 +367,9 @@ export async function withdrawTopic(user, topicId, body = {}) {
         { session },
       );
       if (!updated) throw httpError(409, 'This topic changed in the meantime. Reload it and try again.');
-      // B2: it leaves every ranking; the topics below it move up one place.
+      // B2: it leaves every ranking; the topics below it move up one place, and those students are told (B8).
+      const holders = await BachelorRanking.find({ cycle: topic.cycle, topics: topic._id }).select('student').session(session).lean();
+      await notifyRankers(holders.map((r) => r.student), topic, `"${topic.title}" was withdrawn and removed from your ranking; the topics below it moved up.${note ? ` Reason: ${note}` : ''}`, session);
       const result = await BachelorRanking.updateMany({ cycle: topic.cycle, topics: topic._id }, { $pull: { topics: topic._id } }, { session });
       removedFrom = result.modifiedCount;
     });

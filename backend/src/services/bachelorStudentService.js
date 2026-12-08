@@ -24,7 +24,7 @@ export async function currentCycleForStudents(now = new Date()) {
     .sort((a, b) => new Date(a.term.termStart) - new Date(b.term.termStart))[0] || null;
 }
 
-function studentCycleView(cycle, now) {
+export function studentCycleView(cycle, now) {
   const stage = cycleStage(cycle, now);
   return {
     id: cycle._id,
@@ -61,7 +61,7 @@ export async function studentCycle(student) {
 }
 
 /** Loads the cycle and refuses with a reason the student understands when they can't browse topics. */
-async function assertCanBrowse(student) {
+export async function assertCanBrowse(student) {
   const now = new Date();
   const cycle = await currentCycleForStudents(now);
   if (!cycle) throw httpError(404, 'No bachelor topics have been published yet.');

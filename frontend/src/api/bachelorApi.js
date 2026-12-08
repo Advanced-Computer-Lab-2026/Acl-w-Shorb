@@ -108,4 +108,70 @@ export const bachelorApi = {
   exportStudentTopics(params = {}) {
     return api.get('/bachelor/student/topics/export', { params, responseType: 'blob' });
   },
+  /* ---- B5 proposals ---- */
+
+  /** Student: { doctors, tas, types, locations, limits } for the proposal form. */
+  async proposalOptions() {
+    const { data } = await api.get('/bachelor/student/proposal-options');
+    return data;
+  },
+
+  /** Student: { cycle, proposals (newest first), canSubmit, cannotSubmit, canEdit } */
+  async myProposals() {
+    const { data } = await api.get('/bachelor/student/proposals');
+    return data;
+  },
+
+  /** Student. body: { title, description, supervisorId, coSupervisorId, type, location, partner, skills, motivation } */
+  async submitProposal(body) {
+    const { data } = await api.post('/bachelor/student/proposals', body);
+    return data;
+  },
+
+  /** Student: send only the fields that change. */
+  async editProposal(id, body) {
+    const { data } = await api.patch(`/bachelor/student/proposals/${id}`, body);
+    return data;
+  },
+
+  async withdrawProposal(id) {
+    const { data } = await api.post(`/bachelor/student/proposals/${id}/withdraw`);
+    return data;
+  },
+
+  /** Coordinator: { proposals, counts, termName }. params: { status, major, search } */
+  async listProposals(cycleId, params = {}) {
+    const { data } = await api.get(`/bachelor/cycles/${cycleId}/proposals`, { params });
+    return data;
+  },
+
+  async getProposal(id) {
+    const { data } = await api.get(`/bachelor/proposals/${id}`);
+    return data.proposal;
+  },
+
+  /** Coordinator. body: { decision: 'accepted' | 'rejected', note, title?, description? } */
+  async decideProposal(id, body) {
+    const { data } = await api.patch(`/bachelor/proposals/${id}/decision`, body);
+    return data;
+  },
+
+  async revokeProposal(id, note) {
+    const { data } = await api.post(`/bachelor/proposals/${id}/revoke`, { note });
+    return data;
+  },
+
+  /* ---- B6 ranking ---- */
+
+  /** Student: { cycle, required, ranked, complete, savedAt, editable, readOnlyReason, acceptedProposal, available } */
+  async myRanking() {
+    const { data } = await api.get('/bachelor/student/ranking');
+    return data;
+  },
+
+  /** Student: the whole ordered list (first choice first). */
+  async saveRanking(topicIds) {
+    const { data } = await api.put('/bachelor/student/ranking', { topicIds });
+    return data;
+  },
 };

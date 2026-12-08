@@ -7,9 +7,13 @@
  * Every document follows the API's rules: the same rule functions check them here.
  */
 import * as E from '../constants/index.js';
-import { BachelorCycle, BachelorTopic, Instructor } from '../models/index.js';
+import {
+  BachelorCycle, BachelorProposal, BachelorRanking, BachelorTopic, Instructor, Notification,
+} from '../models/index.js';
 import personSnapshot from '../utils/personSnapshot.js';
-import { cycleDateProblems, cycleSettingProblems, topicFieldProblems } from '../services/bachelorRules.js';
+import {
+  cycleDateProblems, cycleSettingProblems, proposalFieldProblems, rankableForStudent, rankingProblems, titleKey, topicFieldProblems,
+} from '../services/bachelorRules.js';
 import { DEFAULT_BACHELOR_RULES, bachelorEligibility, isOnProbation } from '../services/advisingRules.js';
 import * as data from './data.js';
 
@@ -140,5 +144,99 @@ export function buildBachelorSeed({
     };
   });
 
-  return { cycles: [cycle], topics, instructors: inactiveDoctors, problems };
+  /* Proposals (B5) and rankings (B6): only for students who take part (B1). */
+  const HOUR = 60 * 60 * 1000;
+  const byStudentId = new Map(students.map((st) => [st.studentId, st]));
+  const takesPart = (st) => E.BACHELOR_MAJORS.includes(st.major) && st.accountStatus !== E.ACCOUNT_STATUS.INACTIVE && (
+    (st.studentType === E.STUDENT_TYPES.NORMAL && st.currentSemester === 7)
+    || String(st.bachelorProjectRegistration?.term) === String(bachelorTerm._id));
+  const studentFor = (studentId, what) => {
+    const st = byStudentId.get(studentId);
+    if (!st) fail(`${what}: no student ${studentId}`);
+    else if (!takesPart(st)) fail(`${what}: ${st.fullName} does not take part in the ${termName} cycle`);
+    return st;
+  };
+  const notifications = [];
+  const proposals = [];
+  const active = new Set();
+  (data.bachelorProposals || []).forEach((spec) => {
+    const st = studentFor(spec.student, `proposal "${spec.title}"`);
+    if (!st) return;
+    const supervisor = byEmail.get(spec.supervisor);
+    const coSupervisor = spec.coSupervisor ? byEmail.get(spec.coSupervisor) : null;
+    if (!supervisor?.isActive || supervisor.kind !== E.INSTRUCTOR_KINDS.DOCTOR) fail(`proposal "${spec.title}": the supervisor must be an active doctor`);
+    if (spec.coSupervisor && (!coSupervisor?.isActive || coSupervisor.kind !== E.INSTRUCTOR_KINDS.TA)) fail(`proposal "${spec.title}": the co-supervisor must be an active TA`);
+    const values = {
+      title: spec.title, description: spec.description, supervisor: supervisor?._id, coSupervisor: coSupervisor?._id ?? null, type: spec.type,
+      location: spec.location || E.BACHELOR_TOPIC_LOCATIONS.CAIRO, partner: spec.partner || '', skills: spec.skills || [], motivation: spec.motivation,
+    };
+    proposalFieldProblems(values).forEach((pr) => fail(`proposal "${spec.title}": ${pr.message}`));
+    if (topics.some((t) => t.titleKey === titleKey(spec.title))) fail(`proposal "${spec.title}": a catalogue topic already has this title`);
+    if (['pending', 'accepted'].includes(spec.status)) {
+      if (active.has(spec.student)) fail(`${st.fullName} has more than one pending / accepted proposal`);
+      active.add(spec.student);
+    }
+    const submittedAt = new Date(opensAt.getTime() + spec.hoursAfterOpen * HOUR);
+    const decidedAt = spec.decidedHoursAfterOpen ? new Date(opensAt.getTime() + spec.decidedHoursAfterOpen * HOUR) : null;
+    if (submittedAt > now || submittedAt > proposalDeadline || (decidedAt && (decidedAt <= submittedAt || decidedAt > now))) {
+      fail(`proposal "${spec.title}": it must be submitted after the opening, before the deadline, and decided after that and before now`);
+    }
+    if (spec.status !== 'pending' && !decidedAt) fail(`proposal "${spec.title}": a decided proposal needs decidedHoursAfterOpen`);
+    if (spec.status === 'rejected' && !spec.note) fail(`proposal "${spec.title}": a rejection needs a note`);
+    const studentSnap = personSnapshot({ ...st.toObject(), role: E.ROLES.STUDENT });
+    const proposal = new BachelorProposal({
+      ...values, cycle: cycle._id, student: st._id, studentSnapshot: studentSnap, major: st.major, status: spec.status,
+      ...(decidedAt ? { decision: { by: coordinatorSnap, at: decidedAt, note: spec.note || '' } } : {}),
+      history: [
+        { to: 'pending', by: studentSnap, at: submittedAt, note: 'Proposal submitted' },
+        ...(decidedAt ? [{ from: 'pending', to: spec.status, by: coordinatorSnap, at: decidedAt, note: spec.note || '' }] : []),
+      ],
+      createdAt: submittedAt,
+    });
+    if (spec.status === 'accepted') {
+      // Accepting creates the reserved topic (as decideProposal does).
+      const topic = new BachelorTopic({
+        cycle: cycle._id, title: spec.title, description: spec.description, majors: [st.major], supervisor: supervisor?._id, coSupervisor: coSupervisor?._id ?? null,
+        capacity: 1, type: spec.type, location: values.location, partner: values.partner, skills: values.skills, recommendedCourses: [],
+        status: E.BACHELOR_TOPIC_STATUS.OPEN, source: E.BACHELOR_TOPIC_SOURCES.PROPOSAL, reservedFor: st._id, proposal: proposal._id,
+        publishedAt: decidedAt, createdBy: coordinatorSnap, updatedBy: coordinatorSnap, createdAt: decidedAt,
+      });
+      proposal.topic = topic._id;
+      topics.push(topic);
+    }
+    proposals.push(proposal);
+    if (spec.status === 'pending') {
+      notifications.push(new Notification({
+        recipient: coordinator._id, type: E.NOTIFICATION_TYPES.BACHELOR_PROPOSAL_SUBMITTED, title: 'Bachelor topic proposal needs review',
+        message: `${st.fullName} (${st.studentId}, ${st.major}) proposed "${spec.title}".`, link: `/bachelor/proposals/${proposal._id}`,
+        entity: { kind: 'BachelorProposal', id: proposal._id }, createdAt: submittedAt,
+      }));
+    } else {
+      notifications.push(new Notification({
+        recipient: st._id, type: E.NOTIFICATION_TYPES.BACHELOR_PROPOSAL_DECIDED,
+        title: `Your bachelor topic proposal was ${spec.status}`,
+        message: spec.status === 'accepted'
+          ? `"${spec.title}" is now your reserved bachelor topic, so you don't need to rank. Note: ${spec.note}`
+          : `"${spec.title}" was rejected. Note: ${spec.note} You can submit another proposal before the deadline, and you can still rank topics.`,
+        link: '/student/bachelor/proposal', entity: { kind: 'BachelorProposal', id: proposal._id }, createdAt: decidedAt,
+      }));
+    }
+  });
+
+  const rankings = (data.bachelorRankings || []).map((spec) => {
+    const st = studentFor(spec.student, 'ranking');
+    if (!st) return null;
+    if (proposals.some((pr) => String(pr.student) === String(st._id) && pr.status === 'accepted')) fail(`${st.fullName} has an accepted proposal, so does not rank`);
+    const rankable = topics.filter((t) => rankableForStudent(t, st)).sort((a, b) => a.title.localeCompare(b.title));
+    const first = spec.first.map((title) => rankable.find((t) => t.title === title) || fail(`ranking of ${st.fullName}: "${title}" is not rankable for them`)).filter(Boolean);
+    const rest = rankable.filter((t) => !first.includes(t)).slice(0, Math.max(0, spec.total - first.length));
+    const ids = [...first, ...rest].map((t) => t._id);
+    if (ids.length !== spec.total) fail(`ranking of ${st.fullName}: only ${ids.length} topics can be ranked, not ${spec.total}`);
+    rankingProblems(ids, { rankableIds: new Set(rankable.map((t) => String(t._id))), rankCount: cycle.rankCount }).forEach((pr) => fail(`ranking of ${st.fullName}: ${pr}`));
+    return new BachelorRanking({ cycle: cycle._id, student: st._id, topics: ids, updatedAt: new Date(opensAt.getTime() + 40 * HOUR) });
+  }).filter(Boolean);
+
+  return {
+    cycles: [cycle], topics, instructors: inactiveDoctors, proposals, rankings, notifications, problems,
+  };
 }

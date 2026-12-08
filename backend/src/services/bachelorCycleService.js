@@ -4,7 +4,9 @@
  */
 import mongoose from 'mongoose';
 import * as E from '../constants/index.js';
-import { BachelorCycle, BachelorRanking, BachelorTopic, Course, Instructor } from '../models/index.js';
+import {
+  BachelorCycle, BachelorProposal, BachelorRanking, BachelorTopic, Course, Instructor,
+} from '../models/index.js';
 import httpError from '../utils/httpError.js';
 import personSnapshot from '../utils/personSnapshot.js';
 import {
@@ -103,12 +105,14 @@ export async function listCycles() {
 /** GET /api/bachelor/cycles/:id: one cycle with its topic, student and ranking counts. */
 export async function getCycle(cycleId) {
   const cycle = await loadCycle(cycleId);
-  const [topics, students, rankings] = await Promise.all([
+  const [topics, students, rankings, proposalRows] = await Promise.all([
     topicCounts([cycle._id]),
     eligibleCounts(cycle),
     BachelorRanking.countDocuments({ cycle: cycle._id, 'topics.0': { $exists: true } }),
+    BachelorProposal.aggregate([{ $match: { cycle: cycle._id } }, { $group: { _id: '$status', n: { $sum: 1 } } }]),
   ]);
-  return serializeCycle(cycle, { counts: { topics: topics.get(String(cycle._id)), students, rankings } });
+  const proposals = Object.fromEntries([...E.values(E.BACHELOR_PROPOSAL_STATUS).map((s) => [s, 0]), ...proposalRows.map((r) => [r._id, r.n])]);
+  return serializeCycle(cycle, { counts: { topics: topics.get(String(cycle._id)), students, rankings, proposals } });
 }
 
 function readDate(value, field, problems) {

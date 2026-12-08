@@ -1617,7 +1617,7 @@ async function buildDocuments() {
     ExtraHoursRequest: extraHoursRequests,
     FinancialRecord: financialRecords,
     WalletTransaction: walletTransactions,
-    Notification: notifications,
+    Notification: [...notifications, ...bachelor.notifications],
     CourseOffering: [...current.offerings, ...past.flatMap((p) => p.offerings)],
     Section: [...current.sections, ...past.flatMap((p) => p.sections)],
     ScheduleGroup: scheduleGroups,
@@ -1631,6 +1631,8 @@ async function buildDocuments() {
     SchedulingPreference: preferences,
     BachelorCycle: bachelor.cycles,
     BachelorTopic: bachelor.topics,
+    BachelorProposal: bachelor.proposals,
+    BachelorRanking: bachelor.rankings,
   };
 }
 

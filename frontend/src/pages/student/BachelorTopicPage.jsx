@@ -2,6 +2,8 @@
 // what it is about, its details, the skills it needs, the student's own result in each recommended course,
 // and how many students ranked it. Same record-sheet layout as the staff topic page.
 import { useEffect, useState } from 'react';
+import { Plus } from 'lucide-react';
+import { secondaryButtonClass } from '../../components/ui/oxford';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import {
   Fact, Facts, Quote, RecordRow, RecordSheet, ReviewHeader, ReviewLoading, ReviewUnavailable,
@@ -29,6 +31,7 @@ export default function BachelorTopicPage() {
   const BACK = `${LIST}${location.state?.listSearch || ''}`;
   const [state, setState] = useState({ data: null, loading: true, error: '', status: null });
   const [attempt, setAttempt] = useState(0);
+  const [adding, setAdding] = useState({ busy: false, ok: '', error: '' });
 
   useEffect(() => {
     let cancelled = false;
@@ -53,6 +56,21 @@ export default function BachelorTopicPage() {
   }
 
   const { topic } = state.data;
+  // B6: add this topic to the end of the student's ranking, straight from the topic page.
+  const addToRanking = async () => {
+    setAdding({ busy: true, ok: '', error: '' });
+    try {
+      const ranking = await bachelorApi.myRanking();
+      if (!ranking.editable) throw new Error(ranking.readOnlyReason);
+      if (ranking.ranked.length >= ranking.required) throw new Error(`Your ranking already has ${ranking.required} topics. Remove one on your ranking page first.`);
+      const result = await bachelorApi.saveRanking([...ranking.ranked.map((t) => t.id), topic.id]);
+      const rank = result.ranking.ranked.findIndex((t) => t.id === topic.id) + 1;
+      setState((s) => ({ ...s, data: { ...s.data, topic: { ...s.data.topic, myRank: rank } } }));
+      setAdding({ busy: false, ok: `Added to your ranking as choice ${rank}.`, error: '' });
+    } catch (err) {
+      setAdding({ busy: false, ok: '', error: err.response ? errorMessage(err, 'Could not add the topic.') : err.message });
+    }
+  };
   return (
     <div className="min-w-0 space-y-6">
       <ReviewHeader
@@ -62,6 +80,18 @@ export default function BachelorTopicPage() {
         meta={[topic.typeLabel, topic.locationLabel, seatsText(topic.capacity)]}
       />
       {topic.reservedForMe && <Alert variant="notice">This is your own accepted proposal: it is reserved for you.</Alert>}
+      {!topic.reservedForMe && (
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+          {topic.myRank ? (
+            <p className="font-semibold text-ink">Choice {topic.myRank} in your ranking.</p>
+          ) : (
+            <button type="button" onClick={addToRanking} disabled={adding.busy} className={secondaryButtonClass}><Plus aria-hidden="true" className="h-4 w-4" />{adding.busy ? 'Adding…' : 'Add to my ranking'}</button>
+          )}
+          <Link to="/student/bachelor/ranking" className="font-semibold text-indigo-600 underline underline-offset-4">Open my ranking</Link>
+        </div>
+      )}
+      {adding.ok && <p role="status" className="font-semibold text-emerald-800">{adding.ok}</p>}
+      {adding.error && <Alert>{adding.error}</Alert>}
 
       <RecordSheet alignTop>
         <RecordRow label="Supervision">

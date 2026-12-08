@@ -1750,3 +1750,57 @@ export const bachelorTopics = [
     skills: ['Computer Vision', 'Tracking', 'Python'], recommended: ['DMET 901', 'CSEN 905'],
   },
 ];
+
+// B5 proposals (step 3). hoursAfterOpen: when it was submitted; decidedHoursAfterOpen: the Coordinator's decision.
+// Kenzy Wael's is accepted, so she has a reserved topic and does not rank; Youssef Hatem's was rejected (he ranks
+// instead); Laila Mansour and Dalia Samy wait for the Coordinator (Laila also ranked, as a backup).
+export const bachelorProposals = [
+  {
+    student: '61-3101', status: 'accepted', hoursAfterOpen: 3, decidedHoursAfterOpen: 20,
+    title: 'Arabic Speech-to-Text for Lecture Captions', type: 'research', supervisor: 'rania.abdelaziz@guc.edu.eg', coSupervisor: 'youssef.nabil@guc.edu.eg',
+    skills: ['Python', 'Speech recognition', 'PyTorch'],
+    description: 'Caption recorded GUC lectures automatically in Egyptian Arabic and English, handling code-switching between the two languages and marking speaker turns, then measure the word error rate on real lectures.',
+    motivation: 'I built a small Arabic speech dataset during my internship and want to turn it into a tool students actually use. Captions would help students who miss words in large lecture halls and students with hearing impairments.',
+    note: 'A clear, well-scoped proposal. Dr. Rania Abdelaziz agreed to supervise.',
+  },
+  {
+    student: '61-3104', status: 'rejected', hoursAfterOpen: 5, decidedHoursAfterOpen: 22,
+    title: 'A Social Network for GUC Students', type: 'development', supervisor: 'dina.kamel@guc.edu.eg',
+    skills: ['React', 'Node.js'],
+    description: 'Build a social network where GUC students can share posts, join groups for their courses and message each other, with a mobile-friendly web interface.',
+    motivation: 'Students use many different chat groups for their courses and information gets lost. One place for course groups would make it easier to find notes and announcements.',
+    note: 'Too broad for a bachelor project and close to existing tools. Please rank the catalogue topics, for example "Automated Grading for Programming Labs".',
+  },
+  {
+    student: '61-4101', status: 'pending', hoursAfterOpen: 30,
+    title: 'AI-assisted Level Design for Mobile Games', type: 'development', supervisor: 'hany.saad@guc.edu.eg', coSupervisor: 'nourhan.essam@guc.edu.eg',
+    skills: ['Unity', 'Procedural generation', 'C#'],
+    description: 'Generate playable puzzle levels for a mobile game with a constraint solver, let designers tweak them in the editor, and measure difficulty with automated play-testing agents.',
+    motivation: 'I have published two small games and level design was always the slowest part. I want to study how far generated levels can go before players notice, and I already know Unity well.',
+  },
+  {
+    student: '59-7302', status: 'pending', hoursAfterOpen: 36,
+    title: 'Interactive Data Comics for Science Communication', type: 'research', supervisor: 'laila.fouad@guc.edu.eg',
+    skills: ['D3.js', 'UX research'],
+    description: 'Design interactive data comics that explain scientific findings step by step, and run a study comparing how well readers understand them against ordinary charts and text.',
+    motivation: 'Before transferring to GUC I studied applied arts, and I want to combine illustration with data visualisation. This topic uses both and fits the DMET human-computer interaction courses.',
+  },
+];
+
+// B6 rankings (step 3): `first` = the student's top choices in order, then the rest of the rankable topics of their
+// major by title until `total`. Complete (10), incomplete and missing rankings, and ties set up for B7:
+// Amr Sameh and Basma Fouad (same GPA) both put the 1-seat "Explainable Fraud Detection" first, and so do
+// Seif Ashraf and Rowan Khalil (same GPA) with "Accessible Museum Guide in AR".
+// No ranking: Yahia Hosny, Omar Nader, Dalia Samy (pending proposal), Kenzy Wael (accepted proposal).
+export const bachelorRankings = [
+  { student: '61-1103', first: ['Explainable Fraud Detection for Card Payments', 'Arabic Sentiment Analysis with Transformers'], total: 10 },
+  { student: '61-3102', first: ['Explainable Fraud Detection for Card Payments', 'Sign Language Recognition from Video'], total: 10 },
+  { student: '61-3103', first: ['Explainable Fraud Detection for Card Payments', 'Real-time Bus Tracking for GUC Shuttles'], total: 10 },
+  { student: '61-1105', first: ['Cloud Cost Optimiser for Student Projects', 'Smart Grid Load Forecasting'], total: 7 },
+  { student: '61-1104', first: ['Secure Campus Wi-Fi Onboarding'], total: 3 },
+  { student: '61-3104', first: ['Automated Grading for Programming Labs'], total: 4 },
+  { student: '59-7301', first: ['Real-time Bus Tracking for GUC Shuttles', 'Gesture-controlled Presentation Software'], total: 6 },
+  { student: '61-4101', first: ['Volumetric Video Streaming for VR', 'Procedural City Generation for Games'], total: 10 },
+  { student: '61-4102', first: ['Accessible Museum Guide in AR', 'Spatial Audio for Online Lectures'], total: 10 },
+  { student: '61-4103', first: ['Accessible Museum Guide in AR', 'Medical Image Denoising with Diffusion Models'], total: 10 },
+];

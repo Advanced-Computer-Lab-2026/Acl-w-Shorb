@@ -2,7 +2,7 @@
 // then its topics (search and filters kept in the URL). The Coordinator edits dates, publishes or deletes a draft;
 // Coordinator and Administrator add and manage topics. Actions follow the permissions the backend sends.
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Download, Plus, Send, Trash2 } from 'lucide-react';
 import {
   Fact, Facts, RecordRow, RecordSheet, ReviewHeader, ReviewLoading, ReviewUnavailable,
@@ -170,6 +170,17 @@ export default function BachelorCyclePage() {
             <Fact label="Published">{cycle.publishedAt ? `${formatDeadline(cycle.publishedAt)}${cycle.publishedBy ? ` by ${cycle.publishedBy.fullName}` : ''}` : <span className="text-muted">Not yet</span>}</Fact>
           </Facts>
         </RecordRow>
+        {coordinator && cycle.publishedAt && (
+          <RecordRow label="Proposals">
+            <p className="flex flex-wrap items-center gap-x-6 gap-y-2 text-ink">
+              <span>
+                <span className="font-semibold tabular-nums">{counts.proposals?.pending ?? 0}</span> waiting for a decision
+                <span className="text-muted"> · {counts.proposals?.accepted ?? 0} accepted · {counts.proposals?.rejected ?? 0} rejected</span>
+              </span>
+              <Link to={`/bachelor/cycles/${cycle.id}/proposals`} className={textLinkClass}>Review proposals</Link>
+            </p>
+          </RecordRow>
+        )}
         {coordinator && p.canDelete && (
           <RecordRow label="Draft">
             <p className="flex flex-wrap items-center gap-x-4 text-muted">

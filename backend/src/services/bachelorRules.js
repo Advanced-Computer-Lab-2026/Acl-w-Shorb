@@ -259,3 +259,62 @@ export function courseStanding(attempts = []) {
 
 /** The id of a cycle's term, whether `term` is an id or a populated term document. */
 export const cycleTermId = (cycle) => cycle?.term?._id ?? cycle?.term ?? null;
+
+/* ------------------------------------------------------------------ */
+/* B5: proposals, B6: ranking                                           */
+/* ------------------------------------------------------------------ */
+
+/** B5: proposals can be submitted, edited and withdrawn only while the cycle is Open (opensAt to proposalDeadline). */
+export const proposalsOpen = (stage) => stage === S.OPEN;
+/** B6: rankings can be changed from opensAt until rankingDeadline. */
+export const rankingOpen = (stage) => [S.OPEN, S.RANKING_ONLY].includes(stage);
+
+/** B6: a topic a student may rank: open, in their major, a catalogue topic (never a reserved proposal topic). */
+export const rankableForStudent = (topic, student) => topic.status === E.BACHELOR_TOPIC_STATUS.OPEN
+  && (topic.majors || []).includes(student.major)
+  && topic.source !== E.BACHELOR_TOPIC_SOURCES.PROPOSAL;
+
+/** B6: how many topics make a complete ranking: rankCount, or fewer when fewer topics can be ranked. */
+export const requiredRankCount = (rankCount, rankableCount) => Math.min(rankCount, rankableCount);
+
+/**
+ * B6: problems with a ranking the student wants to save (empty = fine). `rankableIds` = ids the student may rank.
+ * A partial list is allowed; an empty list clears the ranking.
+ */
+export function rankingProblems(topicIds, { rankableIds, rankCount }) {
+  if (!Array.isArray(topicIds)) return ['Send the ranking as a list of topics.'];
+  const ids = topicIds.map(String);
+  const problems = [];
+  if (new Set(ids).size !== ids.length) problems.push('A topic can be ranked only once.');
+  const limit = requiredRankCount(rankCount, rankableIds.size);
+  if (ids.length > limit) problems.push(`You can rank at most ${limit} topics.`);
+  const unknown = ids.filter((id) => !rankableIds.has(id));
+  if (unknown.length) problems.push(`${unknown.length === 1 ? 'One topic is' : `${unknown.length} topics are`} no longer open to you. Reload the page to see the current topics.`);
+  return problems;
+}
+
+export const PROPOSAL_FIELDS = Object.freeze(['title', 'description', 'supervisor', 'type', 'location', 'partner', 'skills', 'motivation']);
+
+/** B5 field rules: the topic rules for the shared fields, plus the motivation. Returns [{ field, message }]. */
+export function proposalFieldProblems(proposal, fields = PROPOSAL_FIELDS) {
+  const shared = fields.filter((f) => TOPIC_FIELDS.includes(f));
+  const problems = topicFieldProblems(proposal, shared);
+  if (fields.includes('motivation')) {
+    const motivation = typeof proposal.motivation === 'string' ? proposal.motivation.trim() : '';
+    if (motivation.length < L.MOTIVATION_MIN || motivation.length > L.MOTIVATION_MAX) {
+      problems.push({ field: 'motivation', message: `Motivation must be ${L.MOTIVATION_MIN}–${L.MOTIVATION_MAX} characters` });
+    }
+  }
+  return problems;
+}
+
+/** B5: one reason a Coordinator can't accept, or null. `supervisorLoad` = students the supervisor already has (accepted proposals). */
+export function acceptProblem({ stage, eligible, supervisorActive, supervisorLoad, maxStudentsPerSupervisor }) {
+  if (stage === S.RELEASED) return 'The cycle has been released, so proposals can no longer be accepted.';
+  if (!eligible) return 'The student no longer takes part in this cycle.';
+  if (!supervisorActive) return 'The proposed supervisor is no longer active. Reject it, or ask the student for another supervisor.';
+  if (maxStudentsPerSupervisor != null && supervisorLoad + 1 > maxStudentsPerSupervisor) {
+    return `The supervisor already has ${supervisorLoad} of ${maxStudentsPerSupervisor} students allowed in this cycle.`;
+  }
+  return null;
+}

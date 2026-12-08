@@ -317,6 +317,10 @@ const NOTIFICATION_TYPES = Object.freeze({
   PROBATION_WARNING: 'probation_warning',
   PASSWORD_RESET: 'password_reset',
   SYSTEM: 'system',
+  // Sprint 3 bachelor topics (Bachleor.md B8): in-app only.
+  BACHELOR_PROPOSAL_SUBMITTED: 'bachelor_proposal_submitted',
+  BACHELOR_PROPOSAL_DECIDED: 'bachelor_proposal_decided',
+  BACHELOR_TOPIC_CHANGED: 'bachelor_topic_changed',
 });
 
 // Req 123
