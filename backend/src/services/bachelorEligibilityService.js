@@ -32,11 +32,11 @@ const normalFilter = () => ({
 });
 
 /** Ids of advising students whose bachelor project is in the term's advising schedule (not revoked). */
-const projectScheduleStudents = (termId) => Schedule.distinct('student', {
+const projectScheduleStudents = (termId, session = null) => Schedule.distinct('student', {
   term: termId,
   kind: E.SCHEDULE_KINDS.ADVISING,
   items: { $elemMatch: { source: E.SCHEDULE_ITEM_SOURCES.BACHELOR_PROJECT, state: { $ne: E.SCHEDULE_ITEM_STATES.REVOKED } } },
-});
+}).session(session);
 
 const advisingFilter = (termId, scheduledIds) => ({
   ...ACTIVE_STUDENT,
@@ -46,13 +46,12 @@ const advisingFilter = (termId, scheduledIds) => ({
 });
 
 /** Every eligible student of the cycle: { normal: [...], advising: [...] } (lean, sorted by student ID). */
-export async function eligibleStudents(cycle, { select = STUDENT_FIELDS } = {}) {
+export async function eligibleStudents(cycle, { select = STUDENT_FIELDS, session = null } = {}) {
   const termId = cycleTermId(cycle);
-  const scheduled = await projectScheduleStudents(termId);
-  const [normal, advising] = await Promise.all([
-    Student.find(normalFilter()).select(select).sort({ studentId: 1 }).lean(),
-    Student.find(advisingFilter(termId, scheduled)).select(select).sort({ studentId: 1 }).lean(),
-  ]);
+  const scheduled = await projectScheduleStudents(termId, session);
+  // One query at a time: a transaction's session doesn't run operations in parallel.
+  const normal = await Student.find(normalFilter()).select(select).sort({ studentId: 1 }).session(session).lean();
+  const advising = await Student.find(advisingFilter(termId, scheduled)).select(select).sort({ studentId: 1 }).session(session).lean();
   return { normal, advising };
 }
 

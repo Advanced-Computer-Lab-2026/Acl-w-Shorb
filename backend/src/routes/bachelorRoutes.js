@@ -7,6 +7,7 @@ import {
   postRestoreTopic, postTopic, postWithdrawTopic, removeCycle, removeTopic,
   getMyProposals, postProposal, patchMyProposal, postWithdrawMyProposal, getCycleProposals, getProposalById, patchProposalDecision,
   postRevokeProposal, getMyRanking, putMyRanking, getProposalOptions,
+  getPreview, postRelease, getResults, getResultsExport, putAssignment, getMyAssignment, getStudentOverview,
 } from '../controllers/bachelorController.js';
 
 const router = Router();
@@ -104,5 +105,30 @@ router.get('/cycles/:id/proposals', requireRole(ROLES.COORDINATOR), getCycleProp
 router.get('/proposals/:id', requireRole(ROLES.COORDINATOR), getProposalById);
 router.patch('/proposals/:id/decision', requireRole(ROLES.COORDINATOR), patchProposalDecision);
 router.post('/proposals/:id/revoke', requireRole(ROLES.COORDINATOR), postRevokeProposal);
+
+/**
+ * @route   GET /cycles/:id/preview, POST /cycles/:id/release, GET /cycles/:id/results(/export), PUT /cycles/:id/assignments/:studentId
+ * @desc    B7: preview the assignment, release now (after the ranking deadline), the results, manual changes (reason required)
+ * @access  Coordinator
+ */
+router.get('/cycles/:id/preview', requireRole(ROLES.COORDINATOR), getPreview);
+router.post('/cycles/:id/release', requireRole(ROLES.COORDINATOR), postRelease);
+router.get('/cycles/:id/results', requireRole(ROLES.COORDINATOR), getResults);
+router.get('/cycles/:id/results/export', requireRole(ROLES.COORDINATOR), getResultsExport);
+router.put('/cycles/:id/assignments/:studentId', requireRole(ROLES.COORDINATOR), putAssignment);
+
+/**
+ * @route   GET /api/bachelor/student/assignment
+ * @desc    B7: the student's topic after release (before it: the release date, or "delayed")
+ * @access  Student
+ */
+router.get('/student/assignment', requireRole(ROLES.STUDENT), getMyAssignment);
+
+/**
+ * @route   GET /api/bachelor/students/:id
+ * @desc    Decision 13: a student's ranking and proposal before release, then their topic (read-only)
+ * @access  Advisor in the advising system (advising students), Coordinator
+ */
+router.get('/students/:id', requireRole(ROLES.ADVISOR, ROLES.COORDINATOR), getStudentOverview);
 
 export default router;

@@ -58,3 +58,16 @@ export const standingText = (standing) => ({
 export const shortStanding = (standing) => ({
   passed: standing.letter || 'passed', in_progress: 'in progress', failed: 'not passed', not_taken: 'not taken',
 }[standing.status] || '');
+
+// B7: the usual StatTiles items for assignment stats (preview and results).
+export const assignmentTiles = (stats) => [
+  { key: 'students', label: 'Students', value: stats.students },
+  { key: 'first', label: 'Got their first choice', value: stats.firstChoice, tone: 'text-emerald-800' },
+  { key: 'top3', label: 'Got a top-3 choice', value: stats.topThree },
+  { key: 'proposal', label: 'Own proposal', value: stats.proposal },
+  { key: 'nopref', label: 'No preference', value: stats.noPreference },
+  { key: 'unassigned', label: 'Without a topic', value: stats.unassigned, tone: stats.unassigned ? 'text-maroon' : 'text-ink' },
+];
+
+/** "2.00": GPAs always with two decimals; '—' when not recorded. */
+export const gpaText = (gpa) => (gpa == null || Number.isNaN(Number(gpa)) ? '—' : Number(gpa).toFixed(2));

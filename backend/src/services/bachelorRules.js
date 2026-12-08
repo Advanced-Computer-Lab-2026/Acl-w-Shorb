@@ -318,3 +318,22 @@ export function acceptProblem({ stage, eligible, supervisorActive, supervisorLoa
   }
   return null;
 }
+
+/* ------------------------------------------------------------------ */
+/* B7: release                                                          */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Why a release can't run now (null = it can). `auto` = the release job (needs releaseAt passed); otherwise
+ * "Release now" by the Coordinator (needs the ranking deadline passed). Pending proposals always block it.
+ */
+export function releaseProblem({ cycle, stage, pendingProposals = 0, auto = false, now = new Date() }) {
+  if (stage === S.RELEASED) return 'This cycle has already been released.';
+  if (!cycle.publishedAt) return 'Publish the cycle first.';
+  if (auto && new Date(cycle.releaseAt) > now) return 'The release date has not come yet.';
+  if (!auto && stage !== S.CLOSED) return 'Topics can be released only after the ranking deadline.';
+  if (pendingProposals > 0) {
+    return `${pendingProposals} topic ${pendingProposals === 1 ? 'proposal is' : 'proposals are'} still waiting for a decision. Accept or reject ${pendingProposals === 1 ? 'it' : 'them'} first.`;
+  }
+  return null;
+}

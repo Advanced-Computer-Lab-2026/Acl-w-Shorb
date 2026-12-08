@@ -4,6 +4,7 @@ import app from './app.js';
 import connectDB from './config/db.js';
 import { syncCurrentTerm } from './services/termService.js';
 import { startNotificationJobs } from './services/notificationJobs.js';
+import { startBachelorJobs } from './services/bachelorReleaseService.js';
 import Notification from './models/Notification.js';
 import { removeLegacySwapRequestIndex } from './models/SwapRequest.js';
 import { warnDevDeadlines } from './utils/devDeadlines.js';
@@ -19,6 +20,7 @@ try {
   await syncCurrentTerm();
   await Notification.init();
   startNotificationJobs();
+  startBachelorJobs(); // Sprint 3 B7: releases bachelor topics on their release date (every minute)
   setInterval(() => syncCurrentTerm().catch((err) => console.error(`Current term check failed: ${err.message}`)), 5 * 60 * 1000).unref();
   app.listen(PORT, () => console.log(`Server running on http://localhost:${PORT}`));
   warnDevDeadlines();

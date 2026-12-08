@@ -181,6 +181,24 @@ export default function BachelorCyclePage() {
             </p>
           </RecordRow>
         )}
+        {coordinator && (p.canPreview || p.hasResults) && (
+          <RecordRow label="Release">
+            {p.hasResults ? (
+              <p className="flex flex-wrap items-center gap-x-6 gap-y-2 text-ink">
+                <span>Released {formatDeadline(cycle.releasedAt)}.</span>
+                <Link to={`/bachelor/cycles/${cycle.id}/results`} className={textLinkClass}>Open results</Link>
+              </p>
+            ) : (
+              <div className="space-y-1">
+                <p className="flex flex-wrap items-center gap-x-6 gap-y-2 text-ink">
+                  <span>Topics are assigned and released automatically on {formatDeadline(cycle.releaseAt)}.</span>
+                  <Link to={`/bachelor/cycles/${cycle.id}/preview`} className={textLinkClass}>{p.canRelease ? 'Preview and release now' : 'Preview the assignment'}</Link>
+                </p>
+                {!p.canRelease && <p className="text-sm text-muted">Release now becomes available after the ranking deadline.</p>}
+              </div>
+            )}
+          </RecordRow>
+        )}
         {coordinator && p.canDelete && (
           <RecordRow label="Draft">
             <p className="flex flex-wrap items-center gap-x-4 text-muted">

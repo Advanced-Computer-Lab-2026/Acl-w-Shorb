@@ -13,6 +13,9 @@ import {
   decideProposal, editProposal, getProposal, listProposals, myProposals, proposalOptions, revokeProposal, submitProposal, withdrawProposal,
 } from '../services/bachelorProposalService.js';
 import { myRanking, saveRanking } from '../services/bachelorRankingService.js';
+import {
+  changeAssignment, exportResults, listResults, myAssignment, previewCycle, releaseCycle, studentBachelorOverview,
+} from '../services/bachelorReleaseService.js';
 
 // Exposing Content-Disposition lets the page (another origin) read the file name, so the download keeps it.
 const sendXlsx = (res, { buffer, fileName }) => res.type(XLSX_TYPE)
@@ -204,4 +207,50 @@ export async function putMyRanking(req, res) {
   let message = 'Your ranking was cleared.';
   if (n) message = ranking.complete ? `Your ranking of ${n} topics was saved.` : `Saved ${n} of ${ranking.required} topics. Your ranking is incomplete: add ${ranking.required - n} more before the deadline.`;
   res.json({ message, ranking });
+}
+
+/* ---- B7 assignment and release ---- */
+
+// GET /api/bachelor/cycles/:id/preview
+export async function getPreview(req, res) {
+  res.json(await previewCycle(req.params.id));
+}
+
+// POST /api/bachelor/cycles/:id/release  ("Release now")
+export async function postRelease(req, res) {
+  const stats = await releaseCycle(req.params.id, req.user);
+  res.json({
+    message: `Released. ${stats.assigned} of ${stats.students} students got a topic${stats.unassigned ? `; ${stats.unassigned} still need one` : ''}. Students have been notified.`,
+    stats,
+  });
+}
+
+// GET /api/bachelor/cycles/:id/results?search=&major=&match=&supervisor=&flag=
+export async function getResults(req, res) {
+  res.json(await listResults(req.params.id, req.query));
+}
+
+// GET /api/bachelor/cycles/:id/results/export
+export async function getResultsExport(req, res) {
+  sendXlsx(res, await exportResults(req.params.id));
+}
+
+// PUT /api/bachelor/cycles/:id/assignments/:studentId  { topicId | null, reason }
+export async function putAssignment(req, res) {
+  const results = await changeAssignment(req.user, req.params.id, req.params.studentId, req.body);
+  const row = results.rows.find((r) => String(r.student.id) === String(req.params.studentId));
+  res.json({
+    message: row?.topic ? `${row.student.fullName} now has "${row.topic.title}". They were notified.` : `${row?.student.fullName || 'The student'} no longer has a topic. They were notified.`,
+    results,
+  });
+}
+
+// GET /api/bachelor/student/assignment
+export async function getMyAssignment(req, res) {
+  res.json(await myAssignment(req.user));
+}
+
+// GET /api/bachelor/students/:id  (Advisor for advising students, Coordinator)
+export async function getStudentOverview(req, res) {
+  res.json(await studentBachelorOverview(req.user, req.params.id));
 }

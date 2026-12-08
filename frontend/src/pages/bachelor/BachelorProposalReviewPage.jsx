@@ -16,6 +16,7 @@ import { TextField } from '../../components/ui/FormFields';
 import { controlClass, fieldLabelClass, textLinkClass } from '../../components/ui/oxford';
 import { bachelorApi } from '../../api/bachelorApi';
 import { formatDeadline } from '../../constants/terms';
+import { gpaText } from '../../constants/bachelor';
 import errorMessage from '../../utils/errorMessage';
 
 export default function BachelorProposalReviewPage() {
@@ -109,7 +110,7 @@ export default function BachelorProposalReviewPage() {
           <Facts>
             <Fact label="Student">{p.student.fullName} ({p.student.studentId})</Fact>
             {info && <Fact label="Programme">{p.major}, semester {info.currentSemester}, {info.studentType} student</Fact>}
-            {info && <Fact label="GPA"><span className="tabular-nums">{info.gpa ?? 'Not recorded'}</span></Fact>}
+            {info && <Fact label="GPA"><span className="tabular-nums">{info.gpa == null ? 'Not recorded' : gpaText(info.gpa)}</span></Fact>}
             {info && <Fact label="Takes part">{info.eligible ? 'Yes' : <span className="text-maroon">No: {info.eligibilityReason}</span>}</Fact>}
           </Facts>
           {info?.studentType === 'advising' && <StudentLinks studentId={p.student.id} links={['profile', 'academic-history']} />}

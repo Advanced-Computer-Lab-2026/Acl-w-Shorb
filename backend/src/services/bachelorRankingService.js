@@ -51,6 +51,7 @@ function rankingView({ cycle, view, rankable, ranking, accepted }) {
   const editable = rankingOpen(view.stage) && !accepted;
   let readOnlyReason = null;
   if (accepted) readOnlyReason = `Your proposal "${accepted.title}" was accepted, so it is your reserved topic and you don't need to rank.`;
+  else if (view.stage === E.BACHELOR_CYCLE_STAGES.RELEASED) readOnlyReason = 'Topics have been released, so rankings are closed. This is the ranking you submitted.';
   else if (!rankingOpen(view.stage)) readOnlyReason = 'The ranking deadline has passed, so your ranking can no longer change.';
   return {
     cycle: view,
@@ -74,6 +75,7 @@ export async function myRanking(student) {
 export async function saveRanking(student, body = {}) {
   const ctx = await rankingContext(student);
   if (ctx.accepted) throw httpError(409, `Your proposal "${ctx.accepted.title}" was accepted, so you don't rank topics.`);
+  if (ctx.view.stage === E.BACHELOR_CYCLE_STAGES.RELEASED) throw httpError(403, 'Topics have been released, so rankings are closed.');
   if (!rankingOpen(ctx.view.stage)) throw httpError(403, 'The ranking deadline has passed.');
   const topicIds = Array.isArray(body.topicIds) ? body.topicIds.map(String) : body.topicIds;
   const problems = rankingProblems(topicIds, { rankableIds: new Set(ctx.rankable.map((t) => String(t._id))), rankCount: ctx.cycle.rankCount });

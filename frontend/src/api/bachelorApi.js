@@ -174,4 +174,45 @@ export const bachelorApi = {
     const { data } = await api.put('/bachelor/student/ranking', { topicIds });
     return data;
   },
+  /* ---- B7 assignment and release ---- */
+
+  /** Coordinator: { stats, rows, topics, supervisors, pendingProposals, releaseProblem, stage, termName, releaseAt } */
+  async preview(cycleId) {
+    const { data } = await api.get(`/bachelor/cycles/${cycleId}/preview`);
+    return data;
+  },
+
+  /** Coordinator: "Release now" (after the ranking deadline). { message, stats } */
+  async release(cycleId) {
+    const { data } = await api.post(`/bachelor/cycles/${cycleId}/release`);
+    return data;
+  },
+
+  /** Coordinator: { termName, releasedAt, stats, rows, supervisorOptions, topicOptions }. params: { search, major, match, supervisor, flag } */
+  async results(cycleId, params = {}) {
+    const { data } = await api.get(`/bachelor/cycles/${cycleId}/results`, { params });
+    return data;
+  },
+
+  exportResults(cycleId) {
+    return api.get(`/bachelor/cycles/${cycleId}/results/export`, { responseType: 'blob' });
+  },
+
+  /** Coordinator: assign / move (topicId) or unassign (null). { message, results } */
+  async changeAssignment(cycleId, studentId, topicId, reason) {
+    const { data } = await api.put(`/bachelor/cycles/${cycleId}/assignments/${studentId}`, { topicId, reason });
+    return data;
+  },
+
+  /** Student: { cycle, eligibility, released, delayed, assignment } */
+  async myAssignment() {
+    const { data } = await api.get('/bachelor/student/assignment');
+    return data;
+  },
+
+  /** Advisor (advising students) / Coordinator: { cycle, eligibility, ranking, rankCount, proposal, assignment } */
+  async studentOverview(studentId) {
+    const { data } = await api.get(`/bachelor/students/${studentId}`);
+    return data;
+  },
 };

@@ -21,7 +21,7 @@ import {
 } from './bachelorCycleService.js';
 import { escapeRegex } from './studentDirectory.js';
 import { exportFileName, topicsWorkbook } from './bachelorExport.js';
-import { notifyRankers } from './bachelorNotifications.js';
+import { notifyRankers, notifyUsers } from './bachelorNotifications.js';
 
 // B8: changes a student ranked by, worth telling them about.
 const NOTIFY_FIELDS = Object.freeze({ title: 'title', supervisor: 'supervisor', capacity: 'number of seats', type: 'type', location: 'location' });
@@ -329,9 +329,19 @@ export async function updateTopic(user, topicId, body = {}) {
       // B8: students who lost the topic, and those who still rank it but should see what changed.
       await notifyRankers(removed, topic, `"${topic.title}" is no longer open to your major, so it was removed from your ranking and the topics below it moved up.`, session);
       const changed = Object.keys(changes).filter((f) => NOTIFY_FIELDS[f]).map((f) => NOTIFY_FIELDS[f]);
-      if (changed.length) {
+      if (changed.length && stage !== E.BACHELOR_CYCLE_STAGES.RELEASED) {
         const holders = await BachelorRanking.find({ cycle: topic.cycle, topics: topic._id }).select('student').session(session).lean();
         await notifyRankers(holders.map((r) => r.student), topic, `The ${changed.join(', ')} of "${topic.title}", which is in your ranking, changed. Check it is still the topic you want.`, session);
+      } else if (changed.length) {
+        // After release rankings are history: tell the students who got the topic instead.
+        const holders = await BachelorAssignment.find({ cycle: topic.cycle, topic: topic._id }).select('student').session(session).lean();
+        await notifyUsers(holders.map((a) => a.student), {
+          type: E.NOTIFICATION_TYPES.BACHELOR_TOPIC_CHANGED,
+          title: `Your bachelor topic changed: ${topic.title}`,
+          message: `The ${changed.join(', ')} of your bachelor topic "${topic.title}" changed.`,
+          link: '/student/bachelor/my-topic',
+          entity: { kind: 'BachelorTopic', id: topic._id },
+        }, session);
       }
     });
   } catch (error) {
@@ -367,6 +377,8 @@ export async function withdrawTopic(user, topicId, body = {}) {
         { session },
       );
       if (!updated) throw httpError(409, 'This topic changed in the meantime. Reload it and try again.');
+      // After release rankings are history (and nobody holds this topic): nothing else changes.
+      if (stage === E.BACHELOR_CYCLE_STAGES.RELEASED) return;
       // B2: it leaves every ranking; the topics below it move up one place, and those students are told (B8).
       const holders = await BachelorRanking.find({ cycle: topic.cycle, topics: topic._id }).select('student').session(session).lean();
       await notifyRankers(holders.map((r) => r.student), topic, `"${topic.title}" was withdrawn and removed from your ranking; the topics below it moved up.${note ? ` Reason: ${note}` : ''}`, session);

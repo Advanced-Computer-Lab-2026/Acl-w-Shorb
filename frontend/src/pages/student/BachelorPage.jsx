@@ -84,11 +84,12 @@ export default function BachelorPage() {
     bachelorApi.studentCycle()
       .then(async (data) => {
         // B5, B6: the proposal and ranking summaries, once topics are open to the student. A failure here only hides them.
+        // B7: the assigned topic (or the release date) once the cycle is past the ranking deadline.
         const extra = data.topicsVisible
-          ? await Promise.allSettled([bachelorApi.myProposals(), bachelorApi.myRanking()])
+          ? await Promise.allSettled([bachelorApi.myProposals(), bachelorApi.myRanking(), bachelorApi.myAssignment()])
           : [];
-        const [proposals, ranking] = extra.map((r) => (r.status === 'fulfilled' ? r.value : null));
-        if (!cancelled) setState({ data: { ...data, proposals, ranking }, loading: false, error: '' });
+        const [proposals, ranking, assignment] = extra.map((r) => (r.status === 'fulfilled' ? r.value : null));
+        if (!cancelled) setState({ data: { ...data, proposals, ranking, assignment }, loading: false, error: '' });
       })
       .catch((err) => { if (!cancelled) setState({ data: null, loading: false, error: errorMessage(err, 'Could not load your bachelor topics.') }); });
     return () => { cancelled = true; };
@@ -113,15 +114,35 @@ export default function BachelorPage() {
       />
     );
   } else {
-    const { cycle, eligibility, topicsVisible, topicCount } = state.data;
+    const { cycle, eligibility, topicsVisible, topicCount, assignment } = state.data;
     const upcoming = cycle.stage === 'upcoming';
+    const released = cycle.stage === 'released';
     body = (
       <div className="space-y-6">
+        {released && assignment?.assignment?.topic && (
+          <section aria-labelledby="my-topic" className="data-card flex flex-wrap items-center justify-between gap-4 border-l-2 border-emerald-700 sm:p-6">
+            <div>
+              <p className="text-sm font-semibold uppercase tracking-[0.08em] text-emerald-800">Your bachelor topic</p>
+              <h2 id="my-topic" className="font-serif text-2xl font-semibold text-ink">{assignment.assignment.topic.title}</h2>
+              <p className="mt-1 text-muted">{assignment.assignment.topic.supervisor?.fullName} · {assignment.assignment.matchText}</p>
+            </div>
+            <Link to="/student/bachelor/my-topic" className={primaryButtonClass}>Open my topic<ArrowRight aria-hidden="true" className="h-4 w-4" /></Link>
+          </section>
+        )}
+        {released && assignment && !assignment.assignment?.topic && eligibility.eligible && (
+          <Alert variant="notice">{assignment.assignment ? assignment.assignment.matchText : 'You have no topic yet.'} You will get a notification when it is assigned.</Alert>
+        )}
+        {!released && assignment?.delayed && (
+          <Alert variant="notice">Results are delayed: the Coordinator is still deciding on some topic proposals. You will get a notification when topics are released.</Alert>
+        )}
+        {!released && !assignment?.delayed && cycle.stage === 'closed' && (
+          <Alert variant="notice">Rankings are closed. Your topic will be announced on {formatDeadline(cycle.releaseAt)}.</Alert>
+        )}
         {!eligibility.eligible && <Alert variant="notice">{eligibility.reason}</Alert>}
         {eligibility.eligible && upcoming && (
           <Alert variant="notice">The {cycle.term.name} topics open on {formatDeadline(cycle.opensAt)}. Come back then to browse them.</Alert>
         )}
-        {topicsVisible && (
+        {topicsVisible && !released && (
           <section aria-labelledby="topics-ready" className="data-card flex flex-wrap items-center justify-between gap-4 sm:p-6">
             <div>
               <h2 id="topics-ready" className="font-serif text-2xl font-semibold text-ink">
@@ -132,7 +153,7 @@ export default function BachelorPage() {
             <Link to="/student/bachelor/topics" className={primaryButtonClass}>Browse topics<ArrowRight aria-hidden="true" className="h-4 w-4" /></Link>
           </section>
         )}
-        {topicsVisible && (state.data.proposals || state.data.ranking) && (
+        {topicsVisible && !released && (state.data.proposals || state.data.ranking) && (
           <div className="grid gap-6 md:grid-cols-2">
             <RankingSummary ranking={state.data.ranking} />
             <ProposalSummary proposals={state.data.proposals} />

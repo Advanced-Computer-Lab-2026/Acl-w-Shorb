@@ -5,7 +5,7 @@ import * as E from '../constants/index.js';
 import {
   cycleStage, cycleDateProblems, cycleSettingProblems, titleKey, topicFieldProblems, cleanTopicValues,
   topicPermissions, topicChangeProblems, beforeRankingDeadline, studentCanSeeTopic, studentTopicsVisible, courseStanding, cycleTermId,
-  proposalsOpen, rankingOpen, rankableForStudent, requiredRankCount, rankingProblems, proposalFieldProblems, acceptProblem,
+  proposalsOpen, rankingOpen, rankableForStudent, requiredRankCount, rankingProblems, proposalFieldProblems, acceptProblem, releaseProblem,
 } from './bachelorRules.js';
 
 const S = E.BACHELOR_CYCLE_STAGES;
@@ -209,4 +209,15 @@ test('B5 proposal fields and accept rules', () => {
   assert.match(acceptProblem({ ...ok, supervisorActive: false }), /no longer active/);
   assert.match(acceptProblem({ ...ok, maxStudentsPerSupervisor: 1 }), /already has 1 of 1/);
   assert.equal(acceptProblem({ ...ok, maxStudentsPerSupervisor: 2 }), null);
+});
+
+test('B7 when a release may run', () => {
+  const published = { publishedAt: day(-1), releaseAt: day(30) };
+  assert.equal(releaseProblem({ cycle: published, stage: S.CLOSED }), null, 'Release now after the ranking deadline');
+  assert.match(releaseProblem({ cycle: published, stage: S.RANKING_ONLY }), /after the ranking deadline/);
+  assert.match(releaseProblem({ cycle: published, stage: S.RELEASED }), /already been released/);
+  assert.match(releaseProblem({ cycle: { ...published, publishedAt: null }, stage: S.DRAFT }), /Publish/);
+  assert.match(releaseProblem({ cycle: published, stage: S.CLOSED, pendingProposals: 2 }), /2 topic proposals are still waiting/);
+  assert.match(releaseProblem({ cycle: published, stage: S.CLOSED, auto: true, now: day(20) }), /has not come yet/, 'the job waits for releaseAt');
+  assert.equal(releaseProblem({ cycle: published, stage: S.CLOSED, auto: true, now: day(31) }), null);
 });

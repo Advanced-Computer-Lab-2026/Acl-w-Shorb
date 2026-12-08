@@ -34,6 +34,9 @@ export function cyclePermissions(stage) {
     canDelete: stage === S.DRAFT,
     canAddTopics: stage !== S.RELEASED,
     topicsLocked: !beforeRankingDeadline(stage), // title, supervisor, majors, type, location fixed (B2)
+    canPreview: ![S.DRAFT, S.RELEASED].includes(stage), // B7: the assignment as it would run now
+    canRelease: stage === S.CLOSED, // B7 "Release now": after the ranking deadline (pending proposals still block it)
+    hasResults: stage === S.RELEASED,
   };
 }
 

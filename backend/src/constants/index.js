@@ -321,6 +321,12 @@ const NOTIFICATION_TYPES = Object.freeze({
   BACHELOR_PROPOSAL_SUBMITTED: 'bachelor_proposal_submitted',
   BACHELOR_PROPOSAL_DECIDED: 'bachelor_proposal_decided',
   BACHELOR_TOPIC_CHANGED: 'bachelor_topic_changed',
+  BACHELOR_RELEASE_DELAYED: 'bachelor_release_delayed',
+  BACHELOR_TOPIC_ASSIGNED: 'bachelor_topic_assigned',
+  BACHELOR_NOT_ASSIGNED: 'bachelor_not_assigned',
+  BACHELOR_ASSIGNMENT_SUMMARY: 'bachelor_assignment_summary',
+  BACHELOR_ASSIGNMENT_CHANGED: 'bachelor_assignment_changed',
+  BACHELOR_ELIGIBILITY_LOST: 'bachelor_eligibility_lost',
 });
 
 // Req 123
