@@ -6,6 +6,7 @@ const AuthPageLayout = lazy(() => import('./components/auth/AuthPageLayout'));
 const PlaceholderHome = lazy(() => import('./pages/PlaceholderHome'));
 const AdvisorDashboard = lazy(() => import('./components/advisor/AdvisorDashboard'));
 const StudentLandingPage = lazy(() => import('./pages/StudentLandingPage'));
+const WhatsAppPage = lazy(() => import('./pages/WhatsAppPage'));
 const ProfilePage = lazy(() => import('./pages/ProfilePage'));
 const NotificationsPage = lazy(() => import('./pages/NotificationsPage'));
 const StudentSwapsPage = lazy(() => import('./pages/StudentSwapsPage'));
@@ -124,6 +125,7 @@ function App() {
           </Route>
 
           <Route element={<ProtectedRoute><AppLayout /></ProtectedRoute>}>
+            <Route path="/whatsapp" element={<WhatsAppPage />} />
             <Route path="/profile" element={<ProtectedRoute roles={PROFILE_ROLES}><ProfilePage /></ProtectedRoute>} />
             <Route path="/financial-records" element={<ProtectedRoute roles={[ROLES.ADMINISTRATOR, ROLES.COORDINATOR]}><FinancialRecordsPage /></ProtectedRoute>} />
             <Route path="/financial-records/:id" element={<ProtectedRoute roles={[ROLES.ADMINISTRATOR, ROLES.COORDINATOR]}><FinancialRecordDetailPage /></ProtectedRoute>} />

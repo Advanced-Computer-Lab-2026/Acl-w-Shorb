@@ -20,7 +20,7 @@ import {
 } from '../models/index.js';
 import httpError from '../utils/httpError.js';
 import personSnapshot from '../utils/personSnapshot.js';
-import { describeMeeting } from '../utils/timetable.js';
+import { describeMeetings } from '../utils/timetable.js';
 import {
   SLOT_FIELDS, clashesFor, comparisonSlot, otherScheduleBlocks, slotName,
 } from './slotComparison.js';
@@ -202,8 +202,10 @@ export async function approveSlotChange(requestId, staff, { approvedSectionId, r
         componentType: type,
         fromSection: request.currentSection,
         from: slotName(request.courseCode, item.sections[type]),
+        fromMeetings: describeMeetings(item.sections[type]?.meetings),
         toSection: replacement._id,
         to: name,
+        toMeetings: describeMeetings(replacement.meetings),
       },
       at,
     }], { session });

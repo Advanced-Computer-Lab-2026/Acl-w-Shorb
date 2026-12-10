@@ -36,6 +36,13 @@ const userSchema = new Schema(
     accountStatusChangedBy: { type: ObjectId, ref: 'User' },
 
     lastLoginAt: Date,
+    whatsappSettings: {
+      type: new Schema({
+        reminders: { type: Map, of: Boolean },
+        notes: { type: String, maxlength: 4000 },
+      }, { _id: false }),
+      select: false,
+    },
   },
   { ...optionsHiding('passwordHash', 'passwordChangedAt', 'tokenVersion'), discriminatorKey: 'kind', collection: 'users' },
 );

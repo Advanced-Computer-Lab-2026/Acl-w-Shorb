@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import mongoose from 'mongoose';
 import * as E from '../constants/index.js';
-import { CourseOffering, Schedule, ScheduleGroup, Section, SlotChangeRequest } from '../models/index.js';
-import { assertDuplicationTerms, getOfferingDetails, resolveSectionInstructor } from './courseOfferingService.js';
+import { AcademicTerm, CourseOffering, Schedule, ScheduleGroup, Section, SlotChangeRequest } from '../models/index.js';
+import { assertDuplicationTerms, getOfferingDetails, resolveSectionInstructor, updateSection } from './courseOfferingService.js';
 
 // No database: an unsaved document gives the same Mongoose subdocuments a loaded offering has.
 const offering = new CourseOffering({
@@ -66,7 +66,7 @@ function mockOfferingUsage(t, { schedules = [], templates = [], assigned = 0, pe
   const offering = {
     _id: id,
     courseCode: 'CSEN 301',
-    course: { code: 'CSEN 301', offeringSeasons: [E.SEASONS.WINTER] },
+    course: { code: 'CSEN 301', offeringSeasons: [E.SEASONS.WINTER], contactHours: { lecture: 2 } },
     term: academicTerm._id,
     status: E.PUBLICATION_STATUS.PUBLISHED,
     instructors: [],
@@ -116,4 +116,22 @@ test('offering details explain that an ended term blocks both actions', async (t
   assert.deepEqual(details.deleteBlockers, ['Winter 2026/2027 has ended']);
   assert.deepEqual(details.unpublishBlockers, details.deleteBlockers);
   assert.equal(Schedule.find.mock.callCount(), 0);
+});
+
+test('changing a room records both meeting versions with the slot update', async (t) => {
+  const id = mockOfferingUsage(t);
+  const section = new Section({ offering: id, term: id, type: 'lecture', groupNumber: 1, capacity: 30,
+    updatedAt: new Date('2026-12-05T09:00:00Z'), meetings: [{ day: 'MON', startMinute: 600, endMinute: 690, room: 'H1' }] });
+  t.mock.method(AcademicTerm, 'findById', () => ({ select: async () => null }));
+  t.mock.method(Section, 'findOne', async () => section);
+  const write = t.mock.method(Section, 'findOneAndUpdate', async () => section);
+  t.mock.method(CourseOffering, 'updateOne', async () => ({}));
+
+  await updateSection(id, section._id, { meetings: [{ day: 'MON', startMinute: 600, endMinute: 690, room: 'H2' }] }, { _id: id });
+  const [scope, update] = write.mock.calls[0].arguments;
+  assert.equal(scope.updatedAt, section.updatedAt);
+  assert.equal(update.$set.meetings[0].room, 'H2');
+  const [change] = update.$push.meetingChanges.$each;
+  assert.deepEqual(change.from, ['Mon 10:00-11:30 in H1']);
+  assert.deepEqual(change.to, ['Mon 10:00-11:30 in H2']);
 });

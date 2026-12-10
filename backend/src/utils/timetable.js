@@ -17,6 +17,10 @@ export function describeMeeting(meeting) {
   return `${DAY_LABELS[meeting.day] || meeting.day} ${minutesToHHmm(meeting.startMinute)}-${minutesToHHmm(meeting.endMinute)}`;
 }
 
+export function describeMeetings(meetings = []) {
+  return meetings.map((meeting) => `${describeMeeting(meeting)}${meeting.room ? ` in ${meeting.room}` : ''}`);
+}
+
 /**
  * Finds every clash between blocks of meetings.
  *   blocks: [{ label: 'MATH 501 Tut 1', meetings: [...], ...anything else }]

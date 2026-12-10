@@ -32,6 +32,9 @@ import SlotChangeRequest from './SlotChangeRequest.js';
 import SwapRequest from './SwapRequest.js';
 import { User, Student, Staff } from './User.js';
 import WalletTransaction from './WalletTransaction.js';
+import WhatsAppConnection from './WhatsAppConnection.js';
+import WhatsAppInboundMessage from './WhatsAppInboundMessage.js';
+import WhatsAppReminder from './WhatsAppReminder.js';
 
 const models = {
   AcademicTerm,
@@ -66,6 +69,9 @@ const models = {
   TermStanding,
   User,
   WalletTransaction,
+  WhatsAppConnection,
+  WhatsAppInboundMessage,
+  WhatsAppReminder,
 };
 
 /**
@@ -115,6 +121,9 @@ export {
   TermStanding,
   User,
   WalletTransaction,
+  WhatsAppConnection,
+  WhatsAppInboundMessage,
+  WhatsAppReminder,
   DEFAULT_SETTINGS,
   syncAllIndexes,
 };

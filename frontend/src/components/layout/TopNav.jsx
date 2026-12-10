@@ -4,6 +4,7 @@ import { Menu } from 'lucide-react';
 import useAuth from '../../context/useAuth';
 import { ROLES } from '../../constants/roles';
 import NotificationInbox from './NotificationInbox';
+import WhatsAppPanel from './WhatsAppPanel';
 
 export default function TopNav({ menuOpen, menuButtonRef, onOpenMenu, unread, ringing, inboxOpen, onOpenInbox, onCloseInbox }) {
   const { user } = useAuth();
@@ -23,8 +24,11 @@ export default function TopNav({ menuOpen, menuButtonRef, onOpenMenu, unread, ri
         <Menu className="size-5" aria-hidden="true" />
       </button>
 
-      <NotificationInbox unread={unread} ringing={ringing} open={inboxOpen}
-        onOpen={onOpenInbox} onClose={onCloseInbox} historyPath={historyPath} />
+      <div className="relative ml-auto flex items-center gap-2">
+        <WhatsAppPanel key={user?._id} inboxOpen={inboxOpen} onOpen={() => onCloseInbox(false)} />
+        <NotificationInbox unread={unread} ringing={ringing} open={inboxOpen}
+          onOpen={onOpenInbox} onClose={onCloseInbox} historyPath={historyPath} />
+      </div>
     </header>
   );
 }

@@ -76,7 +76,9 @@ export const NAV_LINKS = Object.freeze({
 
 export const navLinksFor = (user) => {
   const links = NAV_LINKS[user?.role] || [];
-  if (user?.role !== ROLES.STUDENT) return links;
+  if (!links.length) return links;
 
-  return links.filter((link) => !link.studentType || link.studentType === user.studentType);
+  return [
+    ...links.filter((link) => !link.studentType || link.studentType === user.studentType),
+  ];
 };
