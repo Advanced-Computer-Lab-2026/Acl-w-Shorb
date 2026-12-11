@@ -9,6 +9,7 @@ import { Student, Staff } from '../models/User.js';
 import AcademicTerm from '../models/AcademicTerm.js';
 import * as E from '../constants/index.js';
 import { createNotification, notify } from './notificationService.js';
+import httpError from '../utils/httpError.js';
 import { addMinutes, startOfDay, endOfDay, isSameDay } from 'date-fns';
 import { formatInTimeZone } from 'date-fns-tz';
 
@@ -470,48 +471,51 @@ export async function getAdvisorAppointments(advisorId, termId, { date, status }
 /* ------------------------------------------------------------------ */
 
 export async function checkInByQR(qrCode, studentId, { session = null } = {}) {
-  const appointment = await Appointment.findOne({ qrCode }).session(session);
-  if (!appointment) throw new Error('Invalid QR code');
+  const appointment = await Appointment.findOne({ qrCode })
+    .populate({
+      path: 'slot',
+      select: 'day startMinute endMinute location capacity advisor',
+      populate: { path: 'advisor', select: 'fullName email title department' },
+    })
+    .populate('student', 'fullName studentId')
+    .session(session);
+  if (!appointment) throw httpError(404, 'Invalid QR code');
 
-  if (String(appointment.student) !== String(studentId)) {
-    throw new Error('This QR code is not for you');
+  const { slot, student } = appointment;
+  if (String(student._id) !== String(studentId)) {
+    throw httpError(403, 'This QR code is not for you');
   }
 
+  // The check-in page looks for a 400 with "already" to show "Already Checked In".
+  if ([E.APPOINTMENT_STATUS.CHECKED_IN, E.APPOINTMENT_STATUS.SERVING].includes(appointment.status)) {
+    throw httpError(400, 'You have already checked in for this appointment');
+  }
   if (appointment.status !== E.APPOINTMENT_STATUS.BOOKED) {
-    throw new Error(`Cannot check in: appointment is ${appointment.status}`);
+    throw httpError(409, `Cannot check in: this appointment is ${appointment.status.replace('_', ' ')}`);
   }
 
-  // Verify it's the correct date (allow check-in 30 min before slot start)
+  // Check-in is open from 30 minutes before the slot starts until 30 minutes after it ends
   const now = new Date();
-  const slotStart = new Date(appointment.appointmentDate);
-  slotStart.setHours(0, 0, 0, 0);
-  slotStart.setMinutes(appointment.slot.startMinute);
-  slotStart = addMinutes(slotStart, -30);
+  const dayStart = startOfDay(appointment.appointmentDate);
+  const opensAt = addMinutes(dayStart, slot.startMinute - 30);
+  const closesAt = addMinutes(dayStart, slot.endMinute + 30);
 
-  const slotEnd = new Date(appointment.appointmentDate);
-  slotEnd.setHours(0, 0, 0, 0);
-  slotEnd.setMinutes(appointment.slot.endMinute);
-  slotEnd = addMinutes(slotEnd, 30);
-
-  if (now < slotStart) throw new Error('Check-in opens 30 minutes before your appointment time');
-  if (now > slotEnd) throw new Error('Check-in period has ended');
+  if (now < opensAt) throw httpError(409, 'Check-in opens 30 minutes before your appointment time');
+  if (now > closesAt) throw httpError(409, 'Check-in period has ended');
 
   // Get next queue position
   const lastEntry = await QueueEntry.findOne({
-    slot: appointment.slot,
-    appointmentDate: {
-      $gte: startOfDay(appointment.appointmentDate),
-      $lte: endOfDay(appointment.appointmentDate),
-    },
+    slot: slot._id,
+    appointmentDate: { $gte: dayStart, $lte: endOfDay(appointment.appointmentDate) },
   }).sort({ position: -1 }).session(session);
 
   const nextPosition = lastEntry ? lastEntry.position + 1 : 1;
 
   // Create queue entry
   const queueEntry = await QueueEntry.create([{
-    slot: appointment.slot,
+    slot: slot._id,
     appointment: appointment._id,
-    student: studentId,
+    student: student._id,
     appointmentDate: appointment.appointmentDate,
     position: nextPosition,
     status: 'waiting',
@@ -522,33 +526,37 @@ export async function checkInByQR(qrCode, studentId, { session = null } = {}) {
   appointment.status = E.APPOINTMENT_STATUS.CHECKED_IN;
   appointment.checkedInAt = new Date();
   appointment.queuePosition = nextPosition;
-  appointment.checkedInBy = studentId;
+  appointment.checkedInBy = student._id;
   await appointment.save({ session });
 
-  // Notify advisor
-  await notify(E.NOTIFICATION_TYPES.NOW_SERVING, {
-    studentId,
-    advisorId: appointment.slot.advisor,
+  // The calendar day in Cairo. toISOString() would give the day before, because midnight in Cairo is still yesterday in UTC.
+  const dateStr = formatInTimeZone(appointment.appointmentDate, CAIRO_TZ, 'yyyy-MM-dd');
+
+  // Notify advisor (notify() would send NOW_SERVING to the student, so create it directly)
+  await createNotification({
+    recipient: slot.advisor._id,
+    type: E.NOTIFICATION_TYPES.NOW_SERVING,
+    title: 'Student checked in',
+    message: `${student.fullName} (${student.studentId}) checked in. Queue position: ${nextPosition}.`,
     entity: { kind: 'Appointment', id: appointment._id },
-    message: `${appointment.student.fullName} (${appointment.student.studentId}) checked in. Queue position: ${nextPosition}.`,
-    occurrence: `queue-${appointment.slot}-${appointment.appointmentDate}`,
+    link: `/advisor/now-serving?slotId=${slot._id}&termId=${appointment.term}&date=${dateStr}`,
+    dedupeKey: `appointment-checked-in:${appointment._id}`,
   }, { session });
 
   // Emit socket events for real-time updates
-  const dateStr = appointment.appointmentDate.toISOString().split('T')[0];
-  emitToQueue(appointment.slot, appointment.appointmentDate, 'queue:updated', {
+  emitToQueue(slot._id, dateStr, 'queue:updated', {
     type: 'student_checked_in',
     appointmentId: appointment._id,
-    studentId,
+    studentId: student._id,
     queuePosition: nextPosition,
   });
-  emitToAdvisor(appointment.slot.advisor, 'queue:updated', {
+  emitToAdvisor(slot.advisor._id, 'queue:updated', {
     type: 'student_checked_in',
-    slotId: appointment.slot,
+    slotId: slot._id,
     date: dateStr,
     appointmentId: appointment._id,
   });
-  emitToStudent(studentId, 'appointment:status', {
+  emitToStudent(student._id, 'appointment:status', {
     appointmentId: appointment._id,
     status: E.APPOINTMENT_STATUS.CHECKED_IN,
     queuePosition: nextPosition,

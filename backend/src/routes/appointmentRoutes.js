@@ -37,6 +37,8 @@ router.use(requireAuth);
 /* ------------------------------------------------------------------ */
 router.post('/slots', requireRole(E.ROLES.ADVISOR), createSlotController);
 router.get('/slots', requireRole(E.ROLES.ADVISOR), getMySlotsController);
+// Must stay above '/slots/:slotId', otherwise Express reads "available" as a slot ID.
+router.get('/slots/available', requireRole(E.ROLES.STUDENT), requireAdvisingStudent, getAvailableSlotsController);
 router.get('/slots/:slotId', requireRole(E.ROLES.ADVISOR), getSlotDetailsController);
 router.patch('/slots/:slotId', requireRole(E.ROLES.ADVISOR), updateSlotController);
 router.patch('/slots/:slotId/publish', requireRole(E.ROLES.ADVISOR), publishSlotController);
@@ -45,7 +47,6 @@ router.patch('/slots/:slotId/cancel', requireRole(E.ROLES.ADVISOR), cancelSlotCo
 /* ------------------------------------------------------------------ */
 /* Student: Browse & Book                                             */
 /* ------------------------------------------------------------------ */
-router.get('/slots/available', requireRole(E.ROLES.STUDENT), requireAdvisingStudent, getAvailableSlotsController);
 router.post('/book', requireRole(E.ROLES.STUDENT), requireAdvisingStudent, bookAppointmentController);
 router.get('/mine', requireRole(E.ROLES.STUDENT), getMyAppointmentsController);
 router.patch('/:appointmentId/cancel', requireRole(E.ROLES.STUDENT), cancelMyAppointmentController);
