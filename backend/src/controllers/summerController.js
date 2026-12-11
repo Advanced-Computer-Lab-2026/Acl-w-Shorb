@@ -1,11 +1,24 @@
 // Summer course registration (Sprint 3 extra feature). Thin handlers: the rules live in services/summerService.js.
 import * as summer from '../services/summerService.js';
+import { assignClasses } from '../services/summerClassService.js';
 
 const noStore = (res) => res.set('Cache-Control', 'private, no-store');
 
-// Administrator
-export async function getAdminOptions(req, res) { res.json(await summer.adminOptions()); }
-export async function listOfferings(req, res) { res.json(await summer.listSummerOfferings()); }
+// Administrator (and, for reading and assigning classes, the Coordinator)
+export async function getRounds(req, res) { res.json(await summer.roundsOverview(req.query.term)); }
+export async function changeDeadline(req, res) { res.json(await summer.changeRoundDeadline(req.params.termId, req.params.round, req.body)); }
+export async function getAdminOptions(req, res) { res.json(await summer.adminOptions(req.query)); }
+export async function getCourseInstructors(req, res) { res.json(await summer.courseInstructors(req.params.courseId)); }
+export async function updateOffering(req, res) { res.json(await summer.updateSummerOffering(req.params.id, req.body)); }
+export async function setRegistration(req, res) { res.json(await summer.setRegistrationOpen(req.params.id, req.body)); }
+export async function remindUnpaid(req, res) {
+  const { reminded } = await summer.remindUnpaid(req.params.id);
+  res.json({ message: `${reminded} student${reminded === 1 ? ' was' : 's were'} reminded to pay.`, reminded });
+}
+export async function assignSummerClasses(req, res) {
+  const result = await assignClasses(req.params.id);
+  res.json({ message: `${result.assigned} student${result.assigned === 1 ? ' was' : 's were'} given classes.`, ...result });
+}
 export async function getOffering(req, res) { res.json(await summer.getSummerOffering(req.params.id)); }
 export async function createOffering(req, res) { res.status(201).json(await summer.createSummerOffering(req.user, req.body)); }
 export async function confirmOffering(req, res) {
@@ -14,7 +27,7 @@ export async function confirmOffering(req, res) {
 }
 export async function cancelOffering(req, res) {
   const result = await summer.cancelSummerOffering(req.user, req.params.id, req.body);
-  res.json({ message: `${result.courseCode} is cancelled. ${result.refunded} deposit${result.refunded === 1 ? '' : 's'} refunded to the students' wallets.`, ...result });
+  res.json({ message: `${result.courseCode} is cancelled. ${result.refunded} student${result.refunded === 1 ? ' was' : 's were'} refunded to their wallet${result.refunded === 1 ? '' : 's'}.`, ...result });
 }
 
 // Student

@@ -322,6 +322,8 @@ const NOTIFICATION_TYPES = Object.freeze({
   SUMMER_COURSE_FULL: 'summer_course_full',
   SUMMER_COURSE_CONFIRMED: 'summer_course_confirmed',
   SUMMER_COURSE_CANCELLED: 'summer_course_cancelled',
+  SUMMER_BALANCE_REMINDER: 'summer_balance_reminder',
+  SUMMER_CLASSES_ASSIGNED: 'summer_classes_assigned',
   // Appointment notifications
   APPOINTMENT_BOOKED: 'appointment_booked',
   APPOINTMENT_REMINDER: 'appointment_reminder',

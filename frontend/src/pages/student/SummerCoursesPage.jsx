@@ -18,7 +18,7 @@ import { RecordRow, RecordSheet } from '../../components/requests/RequestReview'
 import SeatsBar from '../../components/summer/SeatsBar';
 import { secondaryButtonClass, textLinkClass } from '../../components/ui/oxford';
 import { summerApi } from '../../api/summerApi';
-import { SUMMER_REGISTRATION_LABELS, formatDateTime, formatMoney } from '../../constants/summer';
+import { SUMMER_REGISTRATION_LABELS, formatDateTime, formatDeadlineDay, formatMoney } from '../../constants/summer';
 import errorMessage from '../../utils/errorMessage';
 import '../../components/ui/RecordTable.css';
 import '../../components/ui/DataCard.css';
@@ -161,7 +161,7 @@ export default function SummerCoursesPage() {
         <section key={`${round.termId}-${round.round}`} aria-labelledby={`round-${round.termId}-${round.round}`} className="space-y-3">
           <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 border-b-2 border-indigo-600 pb-2">
             <h2 id={`round-${round.termId}-${round.round}`} className="font-serif text-2xl font-semibold text-ink">Round {round.round} <span className="font-sans text-base font-normal text-muted">{round.termName}</span></h2>
-            <p className="tabular-nums text-ink"><span className="font-semibold">{round.used} of {round.cap}</span> credit hours</p>
+            <p className="tabular-nums text-ink">Registration {round.deadlinePassed ? 'closed' : 'closes'} <span className="font-semibold">{formatDeadlineDay(round.deadlineDay)}</span> <span aria-hidden="true" className="mx-1 text-muted">·</span> <span className="font-semibold">{round.used} of {round.cap}</span> credit hours</p>
           </div>
           <div className="data-card record-table-surface relative overflow-x-auto !p-0" role="region" aria-label={`Round ${round.round} courses`} tabIndex={0}>
             <table className="record-table min-w-[52rem]">
@@ -233,6 +233,7 @@ export default function SummerCoursesPage() {
                       <th scope="row" className="!font-normal">
                         <span className="font-semibold text-ink">{r.courseCode}</span> <span className="text-ink">{r.courseName}</span>
                         <span className="block text-sm text-muted">{r.registeredAt ? `Registered ${formatDateTime(r.registeredAt)}` : ''}</span>
+                        {r.classes.map((c) => <span key={c.type} className="block text-sm text-ink"><span className="capitalize">{c.type}</span>: {c.times.join(', ')}{c.instructor ? ` · ${c.instructor}` : ''}</span>)}
                       </th>
                       <td className="whitespace-nowrap">Round {r.round} <span className="block text-sm text-muted">{r.termName}</span></td>
                       <td className="data-end whitespace-nowrap tabular-nums">

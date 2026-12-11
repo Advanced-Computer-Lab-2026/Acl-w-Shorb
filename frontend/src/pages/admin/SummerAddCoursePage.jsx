@@ -1,0 +1,140 @@
+// Add courses to one summer round (Sprint 3 extra feature), opened from the round's "Add course". The courses the
+// catalogue offers in summer, filtered by major and semester; Add asks for the maximum number of students and who
+// teaches the course. Stays open after adding, so several courses can be added in a row.
+// Laid out like the course catalogue: title, filter bar, table card.
+import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { Search } from 'lucide-react';
+import { ReviewHeader, ReviewUnavailable } from '../../components/requests/RequestReview';
+import FilterBar from '../../components/ui/FilterBar';
+import { SelectField, TextField } from '../../components/ui/FormFields';
+import SummerCourseDialog from '../../components/summer/SummerCourseDialog';
+import { textLinkClass } from '../../components/ui/oxford';
+import { summerApi } from '../../api/summerApi';
+import { formatDeadlineDay, formatMoney } from '../../constants/summer';
+import { ELIGIBLE_MAJORS, SEMESTERS, groupLabel } from '../../constants/courseOfferings';
+import errorMessage from '../../utils/errorMessage';
+import '../../components/ui/RecordTable.css';
+import '../../components/ui/DataCard.css';
+
+const MAJOR_OPTIONS = ELIGIBLE_MAJORS.filter((m) => m.value !== 'ALL');
+const SEMESTER_OPTIONS = SEMESTERS.map((s) => ({ value: String(s), label: `Semester ${s}` }));
+const NO_FILTERS = { search: '', major: '', semester: '' };
+
+// A course matches when one of its places in the programme fits both the major and the semester.
+const matches = (course, { search, major, semester }) => {
+  const text = search.trim().toLowerCase();
+  if (text && !`${course.code} ${course.name}`.toLowerCase().includes(text)) return false;
+  if (!major && !semester) return true;
+  return course.placements.some((p) => (!major || p.major === 'ALL' || p.major === major) && (!semester || p.semester === Number(semester)));
+};
+
+export default function SummerAddCoursePage() {
+  const [params] = useSearchParams();
+  const round = params.get('round') === '2' ? 2 : 1;
+  const termId = params.get('term') || '';
+  const back = `/admin/summer${round === 2 ? '?round=2' : ''}`;
+  const [state, setState] = useState({ loading: true, data: null, error: '' });
+  const [attempt, setAttempt] = useState(0);
+  const [filters, setFilters] = useState(NO_FILTERS);
+  const [adding, setAdding] = useState(null);
+  const [message, setMessage] = useState('');
+
+  useEffect(() => {
+    const controller = new AbortController();
+    summerApi.options(termId, round, { signal: controller.signal })
+      .then((data) => { if (!controller.signal.aborted) setState({ loading: false, data, error: '' }); })
+      .catch((err) => { if (!controller.signal.aborted) setState({ loading: false, data: null, error: errorMessage(err, 'The courses could not be loaded.') }); });
+    return () => controller.abort();
+  }, [termId, round, attempt]);
+
+  if (state.error) return <ReviewUnavailable backTo={back} backLabel="Back to summer courses" title="Courses unavailable" message={state.error} onRetry={() => setAttempt((n) => n + 1)} />;
+  const { data } = state;
+  const set = (key) => (value) => setFilters((f) => ({ ...f, [key]: value }));
+  const shown = (data?.courses || []).filter((c) => matches(c, filters));
+  const filtered = Object.values(filters).some(Boolean);
+
+  return (
+    <div className="space-y-6">
+      <ReviewHeader
+        backTo={back}
+        backLabel="Back to summer courses"
+        title={`Add a course to Round ${round}`}
+        meta={data ? [data.term.name, `Registration ${data.deadlinePassed ? 'closed' : 'closes'} ${formatDeadlineDay(data.deadlineDay)}`] : []}
+      />
+      <FilterBar
+        label="Course filters"
+        search={<TextField appearance="filter" label="Search" icon={Search} type="search" value={filters.search} onChange={set('search')} placeholder="Code or name, e.g. CSEN 601" />}
+        onClear={filtered ? () => setFilters(NO_FILTERS) : undefined}
+      >
+        <SelectField appearance="filter" label="Major" value={filters.major} onChange={set('major')} options={MAJOR_OPTIONS} placeholder="Any major" />
+        <SelectField appearance="filter" label="Semester" value={filters.semester} onChange={set('semester')} options={SEMESTER_OPTIONS} placeholder="Any semester" />
+      </FilterBar>
+      {message && <p role="status" className="font-semibold text-emerald-800">{message}</p>}
+
+      {state.loading && <p role="status" className="text-muted">Loading courses…</p>}
+      {data && !data.courses.length && <p className="text-muted">No course in the catalogue is offered in summer yet.</p>}
+      {data && data.courses.length > 0 && !shown.length && (
+        <p className="flex flex-wrap items-center gap-x-3 text-muted">
+          No summer course matches these filters.
+          <button type="button" onClick={() => setFilters(NO_FILTERS)} className={textLinkClass}>Clear filters</button>
+        </p>
+      )}
+      {shown.length > 0 && (
+        <div className="data-card record-table-surface">
+          <p aria-live="polite" className="mb-3 text-sm text-muted">{shown.length} course{shown.length === 1 ? '' : 's'}</p>
+          <div className="relative overflow-x-auto" role="region" aria-label="Courses offered in summer" tabIndex={0}>
+            <table className="record-table min-w-[48rem]">
+              <caption className="sr-only">Courses offered in summer, to add to Round {round}</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Course</th>
+                  <th scope="col">Major and semester</th>
+                  <th scope="col" className="!text-center">Hours</th>
+                  <th scope="col" className="data-end">Price</th>
+                  <th scope="col"><span className="sr-only">Action</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                {shown.map((c) => (
+                  <tr key={c.id}>
+                    <th scope="row" className="!font-normal">
+                      <span className="block font-semibold text-ink">{c.code}</span>
+                      <span className="block text-sm text-muted">{c.name}</span>
+                    </th>
+                    <td className="text-sm">{c.placements.map((p) => <span key={`${p.major}-${p.semester}`} className="block">{groupLabel(p)}</span>)}</td>
+                    <td className="!text-center tabular-nums">{c.creditHours}</td>
+                    <td className="data-end whitespace-nowrap tabular-nums">{formatMoney(c.creditHours * data.pricePerHour)}</td>
+                    <td className="data-end whitespace-nowrap">
+                      {c.rounds.includes(round) ? <span className="text-sm text-muted">In Round {round}</span> : (
+                        <button type="button" disabled={data.deadlinePassed} onClick={() => { setMessage(''); setAdding(c); }} className={`${textLinkClass} !min-h-0`}>
+                          Add<span className="sr-only"> {c.code} to Round {round}</span>
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {adding && (
+        <SummerCourseDialog
+          title={`Add ${adding.code} to Round ${round}`}
+          description={`${adding.name} · ${adding.creditHours} h · ${formatMoney(adding.creditHours * data.pricePerHour)}`}
+          course={adding}
+          saveLabel="Add course"
+          onClose={() => setAdding(null)}
+          onSave={async (values) => {
+            await summerApi.create({ termId: data.term.id, round, courseId: adding.id, ...values });
+            setMessage(`${adding.code} was added to Round ${round}. Students can register now.`);
+            setAdding(null);
+            setAttempt((n) => n + 1);
+          }}
+        />
+      )}
+    </div>
+  );
+}

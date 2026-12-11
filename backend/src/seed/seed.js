@@ -1629,6 +1629,11 @@ async function buildDocuments() {
       term: summerTerm._id, round: spec.round, course: course._id, courseCode: course.code, courseName: course.name,
       creditHours: course.creditHours, maxStudents: spec.maxStudents, pricePerHour: summerPrice, price, deposit: price / 2,
       registeredCount: 0, createdBy: personSnapshot(administrator),
+      // One doctor and one TA who already teach the course in another term.
+      instructors: E.values(E.INSTRUCTOR_KINDS).flatMap((kind) => [...current.offerings, ...past.flatMap((p) => p.offerings)]
+        .filter((o) => String(o.course) === String(course._id)).flatMap((o) => o.instructors)
+        .filter((i) => i.kind === kind && i.instructorId).slice(0, 1)
+        .map((i) => ({ instructorId: i.instructorId, kind: i.kind, fullName: i.fullName, email: i.email }))),
     });
     const takers = allStudents.filter((s) => s.studentId !== '58-7531' && summerEligible(course, s)).slice(0, spec.registered);
     if (takers.length < spec.registered) summerProblems.push(`summer course ${spec.code}: only ${takers.length} eligible students for ${spec.registered} registrations`);

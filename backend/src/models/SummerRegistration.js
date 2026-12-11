@@ -42,6 +42,13 @@ const summerRegistrationSchema = new Schema(
     currency: { type: String, default: 'EGP' },
     status: { type: String, enum: E.values(E.SUMMER_REGISTRATION_STATUS), required: true },
     payments: { type: [paymentSchema], default: [] },
+    // Classes given once the course is confirmed, its offering published and the price fully paid.
+    sections: {
+      lecture: { type: ObjectId, ref: 'Section', default: null },
+      tutorial: { type: ObjectId, ref: 'Section', default: null },
+      lab: { type: ObjectId, ref: 'Section', default: null },
+    },
+    classesAssignedAt: Date,
     registeredAt: Date,
     withdrawnAt: Date,
     refundedAt: Date,

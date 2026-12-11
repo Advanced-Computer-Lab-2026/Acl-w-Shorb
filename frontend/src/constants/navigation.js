@@ -71,6 +71,7 @@ export const NAV_LINKS = Object.freeze({
     { to: '/students', label: 'Student Management', icon: UsersRound, group: 'Management', end: false },
     { to: '/coordinator/advisors', label: 'Advisor Management', icon: UserRound, group: 'Management', end: true },
     { to: '/coordinator/templates', label: 'Schedule Templates', icon: LayoutTemplate, group: 'Management', end: false },
+    { to: '/coordinator/summer', label: 'Summer Courses', icon: Sun, group: 'Management', end: false },
     { to: '/bachelor', label: 'Bachelor Topics', icon: Lightbulb, group: 'Management', end: false },
     { to: '/financial-records', label: 'Financial Records', icon: WalletCards, group: 'Records', end: true },
     { to: '/schedule-activity', label: 'Schedule Activity', icon: Activity, group: 'Records', end: true },

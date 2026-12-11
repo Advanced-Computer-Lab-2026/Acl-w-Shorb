@@ -54,6 +54,7 @@ const CourseOfferingDetailPage = lazy(() => import('./pages/admin/CourseOffering
 const CourseOfferingSetupPage = lazy(() => import('./pages/admin/CourseOfferingSetupPage'));
 const AcademicTermsPage = lazy(() => import('./pages/admin/AcademicTermsPage'));
 const SummerCoursesAdminPage = lazy(() => import('./pages/admin/SummerCoursesPage'));
+const SummerAddCoursePage = lazy(() => import('./pages/admin/SummerAddCoursePage'));
 const SummerCourseDetailPage = lazy(() => import('./pages/admin/SummerCourseDetailPage'));
 const StudentSummerCoursesPage = lazy(() => import('./pages/student/SummerCoursesPage'));
 const AcademicTermDetailPage = lazy(() => import('./pages/admin/AcademicTermDetailPage'));
@@ -204,6 +205,9 @@ function App() {
             <Route path="/coordinator/advisors" element={<ProtectedRoute roles={[ROLES.COORDINATOR]}><AdvisorManagementPage /></ProtectedRoute>} />
             <Route path="/coordinator" element={<ProtectedRoute roles={[ROLES.COORDINATOR]}><Outlet /></ProtectedRoute>}>
               <Route index element={<CoordinatorDashboardPage />} />
+              {/* Summer courses (Sprint 3 extra feature): the Coordinator reads them and assigns classes */}
+              <Route path="summer" element={<SummerCoursesAdminPage basePath="/coordinator/summer" canManage={false} />} />
+              <Route path="summer/:id" element={<SummerCourseDetailPage basePath="/coordinator/summer" canManage={false} />} />
               <Route path="dashboard" element={<Navigate to="/coordinator" replace />} />
               <Route path="pending-work" element={<WorkflowDashboardPage />} />
               <Route path="requests/:type?" element={<CoordinatorRequestsPage />} />
@@ -247,6 +251,7 @@ function App() {
               <Route path="offerings/:id/setup/:step?" element={<CourseOfferingSetupPage />} />
               {/* Summer course registration (Sprint 3 extra feature) */}
               <Route path="summer" element={<SummerCoursesAdminPage />} />
+              <Route path="summer/add" element={<SummerAddCoursePage />} />
               <Route path="summer/:id" element={<SummerCourseDetailPage />} />
               <Route path="terms" element={<AcademicTermsPage />} />
               <Route path="terms/new" element={<AcademicTermFormPage />} />

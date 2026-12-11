@@ -29,6 +29,19 @@ const summerOfferingSchema = new Schema(
     currency: { type: String, default: 'EGP' },
     registeredCount: { type: Number, default: 0, min: 0 },
     status: { type: String, enum: E.values(E.SUMMER_OFFERING_STATUS), default: E.SUMMER_OFFERING_STATUS.OPEN },
+    // Doctors and TAs who teach it; copied to the course offering when the course is confirmed.
+    instructors: {
+      type: [new Schema({
+        instructorId: { type: ObjectId, ref: 'Instructor', required: true },
+        kind: { type: String, enum: E.values(E.INSTRUCTOR_KINDS), required: true },
+        fullName: { type: String, required: true, trim: true },
+        email: { type: String, trim: true, lowercase: true },
+      }, { _id: false })],
+      default: [],
+    },
+    // Set when the Administrator closes registration for this course before the round's deadline.
+    registrationClosedAt: { type: Date, default: null },
+    balanceReminderAt: Date, // last reminder to pay the second half
     createdBy: personSnapshotSchema,
     decidedBy: personSnapshotSchema,
     decidedAt: Date,
