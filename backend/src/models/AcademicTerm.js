@@ -30,6 +30,9 @@ const academicTermSchema = new Schema(
       dueDate: Date,
     },
 
+    // Summer terms: when each registration round closes (services/summerRounds.js; end of June / July when not set).
+    summerDeadlines: { round1: Date, round2: Date },
+
     timezone: { type: String, default: 'Africa/Cairo' }, // Req 116 recurring events
     isCurrent: { type: Boolean, default: false },
 
@@ -48,6 +51,10 @@ academicTermSchema.index(
 academicTermSchema.pre('validate', function checkDates() {
   // Season windows, date order, deadline windows and installment (utils/termRules.js).
   termDateProblems(this).forEach(({ field, message }) => this.invalidate(field, message));
+  // Summer registration for Round 1 closes before the term starts, so the term cannot be moved in front of it.
+  if (this.summerDeadlines?.round1 && this.termStart <= this.summerDeadlines.round1) {
+    this.invalidate('termStart', 'The term must start after Round 1 summer registration closes; move that deadline first');
+  }
   // "2026/2027": the second year must directly follow the first.
   if (ACADEMIC_YEAR.test(this.academicYear || '')) {
     const [first, second] = this.academicYear.split('/').map(Number);

@@ -26,6 +26,7 @@ import * as E from '../constants/index.js';
 import * as data from './data.js';
 import { buildHistory } from './history.js';
 import { buildBachelorSeed } from './bachelor.js';
+import { buildSummerSeed } from './summer.js';
 import { passwordProblems } from '../utils/password.js';
 import personSnapshot from '../utils/personSnapshot.js';
 import { findClashes } from '../utils/timetable.js';
@@ -1595,6 +1596,24 @@ async function buildDocuments() {
   });
   assertNone(planProblems, 'graduation plans');
 
+  /* ---------------------------------------------------------------- */
+  /* Summer course registration (Sprint 3 extra feature)               */
+  /* ---------------------------------------------------------------- */
+  const passedBy = new Map();
+  attempts.filter((a) => a.result === E.ATTEMPT_RESULTS.PASSED).forEach((a) => {
+    const key = String(a.student);
+    if (!passedBy.has(key)) passedBy.set(key, new Set());
+    passedBy.get(key).add(String(a.course));
+  });
+  const {
+    offerings: summerOfferings, registrations: summerRegistrations, problems: summerProblems,
+  } = buildSummerSeed({
+    term: testTerms.find((t) => t.season === E.SEASONS.SUMMER), courses, students: allStudents, passedBy, administrator,
+    courseOfferings: [...current.offerings, ...past.flatMap((p) => p.offerings)],
+    pricePerHour: Number(settings.find((s) => s.key === 'pricing.summerPerHour')?.value ?? 3000),
+  });
+  assertNone(summerProblems, 'summer courses');
+
   // The slot-change edge-case fixtures (EDGE 951-954, the Slot Edge accounts) are test-only: they are not part
   // of this seed, because their CS 7 courses would join every CS 7 template. Add them with
   // `node src/seed/slotChangeEdgeCases.js` (see slotChangeEdgeCases.md).
@@ -1629,6 +1648,8 @@ async function buildDocuments() {
     ExitExamRequest: exitExamRequests,
     GraduationPlan: graduationPlans,
     SchedulingPreference: preferences,
+    SummerOffering: summerOfferings,
+    SummerRegistration: summerRegistrations,
     BachelorCycle: bachelor.cycles,
     BachelorTopic: bachelor.topics,
     BachelorProposal: bachelor.proposals,
@@ -1641,7 +1662,10 @@ async function buildDocuments() {
 function matchesPartialFilter(doc, filter = {}) {
   return Object.entries(filter).every(([path, cond]) => {
     const value = doc.get(path);
-    if (cond && typeof cond === 'object' && '$type' in cond) return cond.$type === 'string' && typeof value === 'string';
+    if (cond && typeof cond === 'object' && '$type' in cond) {
+      if (cond.$type === 'objectId') return value instanceof mongoose.Types.ObjectId;
+      return cond.$type === 'string' && typeof value === 'string';
+    }
     if (cond && typeof cond === 'object' && '$in' in cond) return cond.$in.includes(value);
     return String(value) === String(cond);
   });

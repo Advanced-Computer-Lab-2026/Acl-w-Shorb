@@ -436,6 +436,8 @@ button.term-calendar-day[aria-expanded='true'] span { background: var(--record-n
   padding: clamp(1rem, 4cqi, 2.25rem);
 }
 
+.admin-offerings-column { display: grid; gap: 1.5rem; max-width: 48rem; }
+
 .offering-status-header {
   display: flex;
   flex-wrap: wrap;

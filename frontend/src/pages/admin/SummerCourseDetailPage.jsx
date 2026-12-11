@@ -1,0 +1,252 @@
+// Summer course registration (Sprint 3 extra feature): one summer course. How full it is, until when students can
+// register, the price, who teaches it and who registered (what they paid, their classes).
+// Administrator: change the seats and staff; close registration early; Confirm (students pay the other half; a draft
+// course offering is made to set up and publish) or Cancel with a reason, also after confirming (everything the
+// students paid goes back to their wallets); remind the students who still owe the second half.
+// Administrator and Coordinator: once the offering is published, give the fully paid students their classes.
+import { useEffect, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { Bell, CalendarCheck, CheckCircle2, Lock, LockOpen, Pencil, XCircle } from 'lucide-react';
+import {
+  Fact, Facts, RecordRow, RecordSheet, RecordWideRow, ReviewHeader, ReviewLoading, ReviewUnavailable,
+} from '../../components/requests/RequestReview';
+import { StatusText } from '../../components/requests/RequestList';
+import ConfirmDialog from '../../components/ui/ConfirmDialog';
+import TransientStatus from '../../components/ui/TransientStatus';
+import Button from '../../components/ui/OxfordButton';
+import { TextAreaField } from '../../components/ui/FormFields';
+import SeatsBar from '../../components/summer/SeatsBar';
+import SummerCourseDialog from '../../components/summer/SummerCourseDialog';
+import { summerApi } from '../../api/summerApi';
+import {
+  PAYMENT_METHOD_LABELS, SUMMER_REGISTRATION_LABELS, formatDateTime, formatDeadlineDay, formatMoney, offeringStatus,
+} from '../../constants/summer';
+import errorMessage from '../../utils/errorMessage';
+import { textLinkClass } from '../../components/ui/oxford';
+import '../../components/ui/RecordTable.css';
+import '../../components/ui/DataCard.css';
+
+const CLOSED = { kind: null, busy: false, error: '' };
+const CLASS_LABELS = { lecture: 'Lecture', tutorial: 'Tutorial', lab: 'Lab' };
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+export default function SummerCourseDetailPage({ basePath = '/admin/summer', canManage = true }) {
+  const { id } = useParams();
+  const [state, setState] = useState({ loading: true, data: null, error: '' });
+  const [attempt, setAttempt] = useState(0);
+  const [dialog, setDialog] = useState(CLOSED);
+  const [reason, setReason] = useState('');
+  const [message, setMessage] = useState('');
+  const [problem, setProblem] = useState(null); // { text, rows? } of the last action that did not (fully) work
+  const [running, setRunning] = useState(''); // the action without a pop-up that is being saved
+  const [editing, setEditing] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    summerApi.get(id, { signal: controller.signal })
+      .then((data) => { if (!controller.signal.aborted) setState({ loading: false, data, error: '' }); })
+      .catch((err) => { if (!controller.signal.aborted) setState({ loading: false, data: null, error: errorMessage(err, 'The summer course could not be loaded.') }); });
+    return () => controller.abort();
+  }, [id, attempt]);
+
+  if (state.loading) return <><ReviewHeader backTo={basePath} backLabel="Back to summer courses" /><ReviewLoading label="Loading the summer course…" /></>;
+  if (state.error) return <ReviewUnavailable backTo={basePath} backLabel="Back to summer courses" title="Summer course unavailable" message={state.error} onRetry={() => setAttempt((n) => n + 1)} />;
+
+  const o = state.data;
+  const open = o.status === 'open';
+  const confirmed = o.status === 'confirmed';
+  const live = o.registrations.filter((r) => ['registered', 'balance_due', 'paid'].includes(r.status));
+  const paidBy = (rows) => rows.reduce((sum, r) => sum + r.payments.filter((p) => p.status === 'succeeded').reduce((s, p) => s + p.amount, 0), 0);
+  const refundable = paidBy(live); // what cancelling gives back
+  const kept = paidBy(o.registrations.filter((r) => r.status === 'withdrawn')); // deposits of students who withdrew
+  const owing = live.filter((r) => r.status === 'balance_due').length;
+  const noClasses = live.filter((r) => r.status === 'paid' && !r.classes.length).length;
+  const published = o.offeringStatus === 'published';
+  const run = async (name, request, done) => {
+    setRunning(name);
+    setMessage('');
+    setProblem(null);
+    try {
+      const result = await request();
+      setMessage(done(result));
+      if (result.failed?.length) setProblem({ text: `${plural(result.failed.length, 'student')} could not be given classes:`, rows: result.failed });
+    } catch (err) {
+      setProblem({ text: errorMessage(err, 'That could not be done.') });
+    }
+    setRunning('');
+    setAttempt((n) => n + 1);
+  };
+  const decide = async () => {
+    setProblem(null);
+    setDialog((d) => ({ ...d, busy: true, error: '' }));
+    try {
+      const result = dialog.kind === 'confirm' ? await summerApi.confirm(id) : await summerApi.cancel(id, reason);
+      setDialog(CLOSED);
+      setReason('');
+      setMessage(result.message);
+      setAttempt((n) => n + 1);
+    } catch (err) {
+      setDialog((d) => ({ ...d, busy: false, error: errorMessage(err, 'The decision could not be saved.') }));
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <ReviewHeader
+        backTo={`${basePath}${o.round === 2 ? '?round=2' : ''}`}
+        backLabel="Back to summer courses"
+        title={`${o.courseCode} ${o.courseName}`}
+        meta={[`Round ${o.round}`, o.term?.name, `${o.creditHours} credit hours`]}
+        status={offeringStatus(o)}
+        actions={canManage && (open || confirmed) && <Button size="sm" variant="secondary" icon={Pencil} onClick={() => { setMessage(''); setEditing(true); }}>Edit</Button>}
+      />
+      {message && <TransientStatus message={message} onDismiss={setMessage} />}
+      {problem && (
+        <div role="alert" className="text-maroon">
+          <p className="font-semibold">{problem.text}</p>
+          {problem.rows && <ul className="mt-1 list-disc pl-5">{problem.rows.map((row) => <li key={row.student}>{row.student}: {row.reason}.</li>)}</ul>}
+        </div>
+      )}
+
+      <RecordSheet>
+        <RecordRow label="Registered">
+          <div className="max-w-md"><SeatsBar taken={o.registeredCount} max={o.maxStudents} /></div>
+          {o.payingCount > 0 && <p className="text-muted">{o.payingCount} more still paying the deposit</p>}
+        </RecordRow>
+        {open && (
+          <RecordRow label="Deadline">
+            <p className="text-ink">{o.registrationClosedAt ? `Closed by an administrator on ${formatDateTime(o.registrationClosedAt)}` : `Round ${o.round} registration ${o.deadlinePassed ? 'closed' : 'closes'} ${formatDeadlineDay(o.deadlineDay)}`}</p>
+          </RecordRow>
+        )}
+        <RecordRow label="Teaching">
+          {o.instructors.length ? (
+            <Facts>
+              {[['doctor', 'Doctors'], ['ta', 'TAs']].map(([kind, label]) => {
+                const people = o.instructors.filter((i) => i.kind === kind);
+                return people.length > 0 && <Fact key={kind} label={label}>{people.map((i) => i.fullName).join(', ')}</Fact>;
+              })}
+            </Facts>
+          ) : <p className="text-muted">No doctor or TA assigned.</p>}
+        </RecordRow>
+        <RecordRow label="Price">
+          <Facts>
+            <Fact label="Course"><span className="tabular-nums">{formatMoney(o.price, o.currency)}</span> <span className="text-muted">({o.creditHours} h × {formatMoney(o.pricePerHour, o.currency)})</span></Fact>
+            <Fact label="Deposit"><span className="tabular-nums">{formatMoney(o.deposit, o.currency)}</span> <span className="text-muted">paid to register</span></Fact>
+            <Fact label="Paid so far"><span className="tabular-nums">{formatMoney(refundable + kept, o.currency)}</span>{kept > 0 && <span className="text-muted"> ({formatMoney(kept, o.currency)} from withdrawn students)</span>}</Fact>
+          </Facts>
+        </RecordRow>
+        {!open && (
+          <RecordRow label="Decision">
+            <p className="text-ink">
+              {o.status === 'confirmed' ? 'Confirmed: the course runs.' : `Cancelled: ${o.cancelReason}`}
+            </p>
+            <p className="text-sm text-muted">{o.decidedBy} · {formatDateTime(o.decidedAt)}</p>
+            {canManage && o.courseOffering && (
+              <Link to={`/admin/offerings/${o.courseOffering}`} className={`${textLinkClass} !min-h-0`}>{published ? 'Open the course offering' : 'Set up and publish the course offering'}</Link>
+            )}
+          </RecordRow>
+        )}
+        <RecordWideRow label="Students">
+          <div className="data-card record-table-surface relative overflow-x-auto !p-0" role="region" aria-label="Registered students" tabIndex={0}>
+            <table className="record-table min-w-[48rem]">
+              <caption className="sr-only">Students who registered for {o.courseCode}, newest first</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Student</th>
+                  <th scope="col">Programme</th>
+                  <th scope="col">Paid</th>
+                  <th scope="col">Registered</th>
+                  {confirmed && <th scope="col">Classes</th>}
+                  <th scope="col">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {!o.registrations.length && <tr><td colSpan={confirmed ? 6 : 5} className="text-muted">No student has registered yet.</td></tr>}
+                {o.registrations.map((r) => {
+                  const payments = r.payments.filter((p) => p.status === 'succeeded');
+                  return (
+                    <tr key={r.id}>
+                      <th scope="row" className="!font-normal">
+                        <span className="block font-semibold text-ink">{r.student.fullName}</span>
+                        <span className="block text-sm tabular-nums text-muted">{r.student.studentId}{r.student.email ? ` · ${r.student.email}` : ''}</span>
+                      </th>
+                      <td className="whitespace-nowrap">{r.student.major}{r.student.semester ? ` · Semester ${r.student.semester}` : ''}</td>
+                      <td className="whitespace-nowrap">{payments.length ? payments.map((p) => <span key={p.id} className="block">{formatMoney(p.amount, r.currency)} · {PAYMENT_METHOD_LABELS[p.method]}</span>) : <span className="text-muted">—</span>}</td>
+                      <td className="whitespace-nowrap tabular-nums">{formatDateTime(r.registeredAt) || <span className="text-muted">—</span>}</td>
+                      {confirmed && (
+                        <td className="text-sm">
+                          {r.classes.length
+                            ? r.classes.map((c) => <span key={c.type} className="block whitespace-nowrap">{CLASS_LABELS[c.type]}: {c.times.join(', ')}</span>)
+                            : <span className="text-muted">{r.status === 'paid' ? 'Not assigned' : '—'}</span>}
+                        </td>
+                      )}
+                      <td><StatusText status={r.status} label={SUMMER_REGISTRATION_LABELS[r.status] || r.status} /></td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </RecordWideRow>
+      </RecordSheet>
+
+      {(open || confirmed) && (
+        <div className="flex flex-wrap justify-end gap-3">
+          {canManage && <Button variant="secondary" icon={XCircle} disabled={Boolean(running)} onClick={() => setDialog({ ...CLOSED, kind: 'cancel' })}>Cancel course</Button>}
+          {canManage && open && o.registrationOpen && (
+            <Button variant="secondary" icon={Lock} loading={running === 'close'} loadingText="Closing…" onClick={() => run('close', () => summerApi.setRegistration(id, false), () => `Registration for ${o.courseCode} is closed.`)}>Close registration</Button>
+          )}
+          {canManage && open && o.registrationClosedAt && !o.deadlinePassed && (
+            <Button variant="secondary" icon={LockOpen} loading={running === 'open'} loadingText="Opening…" onClick={() => run('open', () => summerApi.setRegistration(id, true), () => `Registration for ${o.courseCode} is open again.`)}>Reopen registration</Button>
+          )}
+          {canManage && confirmed && owing > 0 && (
+            <Button variant="secondary" icon={Bell} loading={running === 'remind'} loadingText="Sending…" onClick={() => run('remind', () => summerApi.remind(id), (r) => r.message)}>Remind {owing} to pay</Button>
+          )}
+          {confirmed && noClasses > 0 && (published
+            ? <Button icon={CalendarCheck} loading={running === 'classes'} loadingText="Assigning…" onClick={() => run('classes', () => summerApi.assignClasses(id), (r) => (r.assigned ? r.message : ''))}>Assign classes to {plural(noClasses, 'student')}</Button>
+            : <p className="self-center text-sm text-muted">Classes can be assigned once the course offering is published.</p>)}
+          {canManage && open && <Button icon={CheckCircle2} disabled={o.registeredCount < 1} onClick={() => setDialog({ ...CLOSED, kind: 'confirm' })}>Confirm course</Button>}
+        </div>
+      )}
+
+      <ConfirmDialog
+        open={Boolean(dialog.kind)}
+        title={dialog.kind === 'confirm' ? `Confirm ${o.courseCode} for the summer?` : `Cancel ${o.courseCode}?`}
+        confirmLabel={dialog.kind === 'confirm' ? 'Confirm course' : 'Cancel course'}
+        cancelLabel={dialog.kind === 'confirm' ? 'Cancel' : 'Keep course'}
+        confirmVariant={dialog.kind === 'confirm' ? 'primary' : 'danger'}
+        confirmDisabled={dialog.kind === 'cancel' && !reason.trim()}
+        loading={dialog.busy}
+        error={dialog.error}
+        onConfirm={decide}
+        onCancel={() => setDialog(CLOSED)}
+      >
+        {dialog.kind === 'confirm' ? (
+          `The ${o.registeredCount} registered student${o.registeredCount === 1 ? '' : 's'} will be asked to pay the remaining ${formatMoney(o.price - o.deposit, o.currency)}. A draft ${o.courseCode} offering is made in ${o.term?.name} for you to set up and publish.`
+        ) : (
+          <div className="space-y-3">
+            <p>The course will not run. {live.length ? `${formatMoney(refundable, o.currency)} goes back to the wallet${live.length === 1 ? '' : 's'} of ${plural(live.length, 'student')}.` : 'There is nothing to refund.'}{published ? ' Its course offering goes back to draft.' : ''}</p>
+            <TextAreaField appearance="portal" label="Reason (shown to the students)" value={reason} onChange={setReason} rows={3} maxLength={1000} />
+          </div>
+        )}
+      </ConfirmDialog>
+      {editing && (
+        <SummerCourseDialog
+          title={`Edit ${o.courseCode}`}
+          description={`Round ${o.round} · ${o.term?.name}`}
+          course={{ id: o.courseId, code: o.courseCode }}
+          offering={o}
+          least={o.leastStudents}
+          saveLabel="Save changes"
+          onClose={() => setEditing(false)}
+          onSave={async (values) => {
+            await summerApi.update(id, values);
+            setEditing(false);
+            setProblem(null);
+            setMessage('Changes saved.');
+            setAttempt((n) => n + 1);
+          }}
+        />
+      )}
+    </div>
+  );
+}

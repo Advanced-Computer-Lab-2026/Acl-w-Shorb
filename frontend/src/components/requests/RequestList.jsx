@@ -143,6 +143,9 @@ const STATUS_TONES = {
   // Academic terms and user accounts.
   current: 'bg-emerald-700', upcoming: 'bg-indigo-600', ended: 'bg-muted', past: 'bg-muted',
   active: 'bg-emerald-700', inactive: 'bg-maroon',
+  // Summer course registration (open, failed, cancelled and refunded reuse the tones below).
+  confirmed: 'bg-emerald-700', registered: 'bg-indigo-600', balance_due: 'bg-indigo-600',
+  paid: 'bg-emerald-700', paying: 'bg-muted',
   // Financial records.
   initiated: 'bg-indigo-600', succeeded: 'bg-emerald-700', settled: 'bg-emerald-700', outstanding: 'bg-indigo-600',
   failed: 'bg-maroon', cancelled: 'bg-muted', refunded: 'bg-muted', voided: 'bg-muted',

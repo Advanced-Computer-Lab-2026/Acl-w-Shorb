@@ -50,11 +50,11 @@ export function TextField({ label, icon, error, hint, appearance, onChange, ...r
 }
 
 // Multi-line text, e.g. an explanation or a response note.
-export function TextAreaField({ label, error, hint, onChange, rows = 4, ...rest }) {
+export function TextAreaField({ label, error, hint, appearance, onChange, rows = 4, ...rest }) {
   return (
-    <Field label={label} error={error} hint={hint}>
+    <Field label={label} error={error} hint={hint} appearance={appearance}>
       {(a11y) => (
-        <textarea {...a11y} {...rest} rows={rows} onChange={(e) => onChange(e.target.value)} className={`${fieldClasses(error, false)} pr-3 resize-y`} />
+        <textarea {...a11y} {...rest} rows={rows} onChange={(e) => onChange(e.target.value)} className={`${fieldClasses(error, false, appearance)} pr-3 resize-y${appearance === 'portal' ? ' py-2' : ''}`} />
       )}
     </Field>
   );

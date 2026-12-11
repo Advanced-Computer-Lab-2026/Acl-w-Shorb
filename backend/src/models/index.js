@@ -31,6 +31,8 @@ import Section from './Section.js';
 import { Setting, DEFAULT_SETTINGS } from './Setting.js';
 import SlotChangeRequest from './SlotChangeRequest.js';
 import SwapRequest from './SwapRequest.js';
+import SummerOffering from './SummerOffering.js';
+import SummerRegistration from './SummerRegistration.js';
 import { User, Student, Staff } from './User.js';
 import WalletTransaction from './WalletTransaction.js';
 import WhatsAppConnection from './WhatsAppConnection.js';
@@ -69,6 +71,8 @@ const models = {
   SlotChangeRequest,
   Staff,
   Student,
+  SummerOffering,
+  SummerRegistration,
   SwapRequest,
   TermStanding,
   User,
@@ -124,6 +128,8 @@ export {
   SlotChangeRequest,
   Staff,
   Student,
+  SummerOffering,
+  SummerRegistration,
   SwapRequest,
   TermStanding,
   User,

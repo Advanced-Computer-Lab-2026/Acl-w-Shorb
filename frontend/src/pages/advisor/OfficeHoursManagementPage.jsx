@@ -92,11 +92,6 @@ function SlotFormDialog({ open, onClose, onSubmit, slot, term, loading }) {
     setFormData(prev => ({ ...prev, [name]: name === 'capacity' ? parseInt(value) || 1 : value }));
   };
 
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    onSubmit(formData);
-  };
-
   return (
     <Dialog
       open={open}
@@ -105,7 +100,7 @@ function SlotFormDialog({ open, onClose, onSubmit, slot, term, loading }) {
       description={term ? `For term: ${term.name}` : 'Select a term first'}
       size="md"
       busy={loading}
-      onSubmit={handleSubmit}
+      onSubmit={() => onSubmit(formData)}
       footer={
         <>
           <Button type="button" variant="secondary" onClick={onClose}>Cancel</Button>
@@ -115,7 +110,7 @@ function SlotFormDialog({ open, onClose, onSubmit, slot, term, loading }) {
         </>
       }
     >
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <div className="space-y-4">
         <div className="grid grid-cols-2 gap-4">
           <div>
             <label htmlFor="day" className="block text-sm font-medium text-gray-700 mb-1">Day</label>
@@ -187,7 +182,7 @@ function SlotFormDialog({ open, onClose, onSubmit, slot, term, loading }) {
             className="w-full rounded-sm border border-gray-300 px-3 py-2 text-sm focus:border-indigo-600 focus:ring-1 focus:ring-indigo-600"
           />
         </div>
-      </form>
+      </div>
     </Dialog>
   );
 }
