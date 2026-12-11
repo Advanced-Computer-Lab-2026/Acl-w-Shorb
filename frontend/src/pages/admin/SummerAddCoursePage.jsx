@@ -7,6 +7,7 @@ import { useSearchParams } from 'react-router-dom';
 import { Search } from 'lucide-react';
 import { ReviewHeader, ReviewUnavailable } from '../../components/requests/RequestReview';
 import FilterBar from '../../components/ui/FilterBar';
+import TransientStatus from '../../components/ui/TransientStatus';
 import { SelectField, TextField } from '../../components/ui/FormFields';
 import SummerCourseDialog from '../../components/summer/SummerCourseDialog';
 import { textLinkClass } from '../../components/ui/oxford';
@@ -70,7 +71,7 @@ export default function SummerAddCoursePage() {
         <SelectField appearance="filter" label="Major" value={filters.major} onChange={set('major')} options={MAJOR_OPTIONS} placeholder="Any major" />
         <SelectField appearance="filter" label="Semester" value={filters.semester} onChange={set('semester')} options={SEMESTER_OPTIONS} placeholder="Any semester" />
       </FilterBar>
-      {message && <p role="status" className="font-semibold text-emerald-800">{message}</p>}
+      {message && <TransientStatus message={message} onDismiss={setMessage} />}
 
       {state.loading && <p role="status" className="text-muted">Loading courses…</p>}
       {data && !data.courses.length && <p className="text-muted">No course in the catalogue is offered in summer yet.</p>}
@@ -89,8 +90,8 @@ export default function SummerAddCoursePage() {
               <thead>
                 <tr>
                   <th scope="col">Course</th>
-                  <th scope="col">Major and semester</th>
-                  <th scope="col" className="!text-center">Hours</th>
+                  <th scope="col">Taught in</th>
+                  <th scope="col" className="!text-center">Credits</th>
                   <th scope="col" className="data-end">Price</th>
                   <th scope="col"><span className="sr-only">Action</span></th>
                 </tr>
@@ -100,9 +101,9 @@ export default function SummerAddCoursePage() {
                   <tr key={c.id}>
                     <th scope="row" className="!font-normal">
                       <span className="block font-semibold text-ink">{c.code}</span>
-                      <span className="block text-sm text-muted">{c.name}</span>
+                      <span className="block">{c.name}</span>
                     </th>
-                    <td className="text-sm">{c.placements.map((p) => <span key={`${p.major}-${p.semester}`} className="block">{groupLabel(p)}</span>)}</td>
+                    <td>{c.placements.map((p) => <span key={`${p.major}-${p.semester}`} className="block">{groupLabel(p)}</span>)}</td>
                     <td className="!text-center tabular-nums">{c.creditHours}</td>
                     <td className="data-end whitespace-nowrap tabular-nums">{formatMoney(c.creditHours * data.pricePerHour)}</td>
                     <td className="data-end whitespace-nowrap">

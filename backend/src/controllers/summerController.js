@@ -27,7 +27,7 @@ export async function confirmOffering(req, res) {
 }
 export async function cancelOffering(req, res) {
   const result = await summer.cancelSummerOffering(req.user, req.params.id, req.body);
-  res.json({ message: `${result.courseCode} is cancelled. ${result.refunded} student${result.refunded === 1 ? ' was' : 's were'} refunded to their wallet${result.refunded === 1 ? '' : 's'}.`, ...result });
+  res.json({ message: `${result.courseCode} is cancelled. ${result.refunded} student${result.refunded === 1 ? ' was' : 's were'} refunded to their wallet${result.refunded === 1 ? '' : 's'}.${result.note ? ` ${result.note}` : ''}`, ...result });
 }
 
 // Student

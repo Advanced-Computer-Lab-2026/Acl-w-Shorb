@@ -22,7 +22,7 @@ export const sectionIds = (registration) => TYPES.map((type) => registration.sec
 export const classesView = (registration) => TYPES.map((type) => [type, registration.sections?.[type]])
   .filter(([, section]) => section?.meetings)
   .map(([type, section]) => ({
-    type, label: section.label || `Group ${section.groupNumber}`, times: describeMeetings(section.meetings), instructor: section.instructor?.fullName ?? null,
+    type, label: section.label || `Group ${section.groupNumber}`, times: describeMeetings(section.meetings).map((time) => time.replace('-', '–')), instructor: section.instructor?.fullName ?? null,
   }));
 export const POPULATE_CLASSES = TYPES.map((type) => ({ path: `sections.${type}`, select: 'type label groupNumber meetings instructor' }));
 

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { CheckCircle, AlertCircle, Clock, Loader2, ArrowLeft, QrCode, UserCheck } from 'lucide-react';
 import { appointmentApi } from '../../api/appointmentApi';
@@ -17,42 +17,35 @@ export default function QRCheckInPage() {
   const appointmentId = searchParams.get('id');
 
   const [result, setResult] = useState({ status: 'loading', error: '', appointment: null });
-  const validLink = Boolean(qrCode && appointmentId);
-  const status = validLink ? result.status : (qrCode ? 'resolving' : 'error');
-  const error = validLink ? result.error : (qrCode ? '' : 'Invalid check-in link. Missing QR code or appointment ID.');
+  const resolving = result.status === 'loading' && !appointmentId;
+  const status = !qrCode ? 'error' : (resolving ? 'resolving' : result.status);
+  const error = qrCode ? result.error : 'Invalid check-in link. Missing QR code.';
   const appointment = result.appointment;
 
+  // The link already handled. React runs effects twice in development, and a second
+  // check-in request would come back as "already checked in".
+  const handledLink = useRef('');
+
   useEffect(() => {
-    if (!qrCode) return undefined;
+    const link = `${qrCode || ''}:${appointmentId || ''}`;
+    if (!qrCode || handledLink.current === link) return;
+    handledLink.current = link;
 
-    // If we have both code and id, proceed with check-in
-    if (appointmentId) {
-      return checkIn();
-    }
-
-    // If only code is provided, resolve the qrCode to get appointmentId
-    return resolveQrCode();
-  }, [qrCode, appointmentId]);
-
-  const checkIn = async () => {
-    if (!qrCode || !appointmentId) return;
-    let active = true;
-
-    try {
-      const res = await appointmentApi.checkIn(qrCode);
-      if (active) setResult({ status: 'success', error: '', appointment: res.data.appointment });
-    } catch (err) {
-      if (err.response?.status === 400 && err.response.data?.message?.includes('already')) {
-        let details = null;
-        try {
-          const res = await appointmentApi.getAppointmentDetails(appointmentId);
-          details = res.data;
-        } catch (detailsError) {
-          console.warn('Could not reload checked-in appointment:', detailsError.message);
-        }
-        if (active) setResult({ status: 'already_checked_in', error: '', appointment: details });
-      } else {
-        if (active) {
+    const checkIn = async () => {
+      try {
+        const res = await appointmentApi.checkIn(qrCode);
+        setResult({ status: 'success', error: '', appointment: res.data.appointment });
+      } catch (err) {
+        if (err.response?.status === 400 && err.response.data?.message?.includes('already')) {
+          let details = null;
+          try {
+            const res = await appointmentApi.getAppointmentDetails(appointmentId);
+            details = res.data;
+          } catch (detailsError) {
+            console.warn('Could not reload checked-in appointment:', detailsError.message);
+          }
+          setResult({ status: 'already_checked_in', error: '', appointment: details });
+        } else {
           setResult({
             status: 'error',
             error: errorMessage(err, 'Check-in failed. Please try again.'),
@@ -60,32 +53,29 @@ export default function QRCheckInPage() {
           });
         }
       }
-    }
-  };
+    };
 
-  const resolveQrCode = async () => {
-    if (!qrCode) return;
-    let active = true;
+    const resolveQrCode = async () => {
+      try {
+        // Call the new GET endpoint to resolve qrCode to appointment details
+        const res = await appointmentApi.resolveQrCode(qrCode);
+        const { appointmentId: resolvedId, qrCode: resolvedCode } = res.data;
 
-    try {
-      // Call the new GET endpoint to resolve qrCode to appointment details
-      const res = await appointmentApi.resolveQrCode(qrCode);
-      const { appointmentId: resolvedId, qrCode: resolvedCode } = res.data;
-
-      // Redirect to the check-in page with both code and id
-      if (active) {
+        // Redirect to the check-in page with both code and id
         navigate(`/student/appointments/qr-checkin?code=${encodeURIComponent(resolvedCode)}&id=${encodeURIComponent(resolvedId)}`, { replace: true });
-      }
-    } catch (err) {
-      if (active) {
+      } catch (err) {
         setResult({
           status: 'error',
           error: errorMessage(err, 'Invalid or expired QR code.'),
           appointment: null,
         });
       }
-    }
-  };
+    };
+
+    // With both code and id, check in. With only the code, look up the appointment first.
+    if (appointmentId) checkIn();
+    else resolveQrCode();
+  }, [qrCode, appointmentId, navigate]);
 
   const handleGoToAppointments = () => {
     navigate('/student/appointments');

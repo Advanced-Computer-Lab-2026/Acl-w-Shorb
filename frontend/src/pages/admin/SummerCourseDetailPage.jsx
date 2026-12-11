@@ -12,6 +12,7 @@ import {
 } from '../../components/requests/RequestReview';
 import { StatusText } from '../../components/requests/RequestList';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
+import TransientStatus from '../../components/ui/TransientStatus';
 import Button from '../../components/ui/OxfordButton';
 import { TextAreaField } from '../../components/ui/FormFields';
 import SeatsBar from '../../components/summer/SeatsBar';
@@ -54,7 +55,9 @@ export default function SummerCourseDetailPage({ basePath = '/admin/summer', can
   const open = o.status === 'open';
   const confirmed = o.status === 'confirmed';
   const live = o.registrations.filter((r) => ['registered', 'balance_due', 'paid'].includes(r.status));
-  const received = live.reduce((sum, r) => sum + r.payments.filter((p) => p.status === 'succeeded').reduce((s, p) => s + p.amount, 0), 0);
+  const paidBy = (rows) => rows.reduce((sum, r) => sum + r.payments.filter((p) => p.status === 'succeeded').reduce((s, p) => s + p.amount, 0), 0);
+  const refundable = paidBy(live); // what cancelling gives back
+  const kept = paidBy(o.registrations.filter((r) => r.status === 'withdrawn')); // deposits of students who withdrew
   const owing = live.filter((r) => r.status === 'balance_due').length;
   const noClasses = live.filter((r) => r.status === 'paid' && !r.classes.length).length;
   const published = o.offeringStatus === 'published';
@@ -91,12 +94,12 @@ export default function SummerCourseDetailPage({ basePath = '/admin/summer', can
       <ReviewHeader
         backTo={`${basePath}${o.round === 2 ? '?round=2' : ''}`}
         backLabel="Back to summer courses"
-        title={`${o.courseCode} · Round ${o.round}`}
-        meta={[o.courseName, o.term?.name, `${o.creditHours} credit hours`]}
+        title={`${o.courseCode} ${o.courseName}`}
+        meta={[`Round ${o.round}`, o.term?.name, `${o.creditHours} credit hours`]}
         status={offeringStatus(o)}
         actions={canManage && (open || confirmed) && <Button size="sm" variant="secondary" icon={Pencil} onClick={() => { setMessage(''); setEditing(true); }}>Edit</Button>}
       />
-      {message && <p role="status" className="font-semibold text-emerald-800">{message}</p>}
+      {message && <TransientStatus message={message} onDismiss={setMessage} />}
       {problem && (
         <div role="alert" className="text-maroon">
           <p className="font-semibold">{problem.text}</p>
@@ -128,7 +131,7 @@ export default function SummerCourseDetailPage({ basePath = '/admin/summer', can
           <Facts>
             <Fact label="Course"><span className="tabular-nums">{formatMoney(o.price, o.currency)}</span> <span className="text-muted">({o.creditHours} h × {formatMoney(o.pricePerHour, o.currency)})</span></Fact>
             <Fact label="Deposit"><span className="tabular-nums">{formatMoney(o.deposit, o.currency)}</span> <span className="text-muted">paid to register</span></Fact>
-            <Fact label="Paid so far"><span className="tabular-nums">{formatMoney(received, o.currency)}</span></Fact>
+            <Fact label="Paid so far"><span className="tabular-nums">{formatMoney(refundable + kept, o.currency)}</span>{kept > 0 && <span className="text-muted"> ({formatMoney(kept, o.currency)} from withdrawn students)</span>}</Fact>
           </Facts>
         </RecordRow>
         {!open && (
@@ -168,7 +171,7 @@ export default function SummerCourseDetailPage({ basePath = '/admin/summer', can
                       </th>
                       <td className="whitespace-nowrap">{r.student.major}{r.student.semester ? ` · Semester ${r.student.semester}` : ''}</td>
                       <td className="whitespace-nowrap">{payments.length ? payments.map((p) => <span key={p.id} className="block">{formatMoney(p.amount, r.currency)} · {PAYMENT_METHOD_LABELS[p.method]}</span>) : <span className="text-muted">—</span>}</td>
-                      <td className="whitespace-nowrap tabular-nums">{formatDateTime(r.registeredAt)}</td>
+                      <td className="whitespace-nowrap tabular-nums">{formatDateTime(r.registeredAt) || <span className="text-muted">—</span>}</td>
                       {confirmed && (
                         <td className="text-sm">
                           {r.classes.length
@@ -209,6 +212,7 @@ export default function SummerCourseDetailPage({ basePath = '/admin/summer', can
         open={Boolean(dialog.kind)}
         title={dialog.kind === 'confirm' ? `Confirm ${o.courseCode} for the summer?` : `Cancel ${o.courseCode}?`}
         confirmLabel={dialog.kind === 'confirm' ? 'Confirm course' : 'Cancel course'}
+        cancelLabel={dialog.kind === 'confirm' ? 'Cancel' : 'Keep course'}
         confirmVariant={dialog.kind === 'confirm' ? 'primary' : 'danger'}
         confirmDisabled={dialog.kind === 'cancel' && !reason.trim()}
         loading={dialog.busy}
@@ -220,8 +224,8 @@ export default function SummerCourseDetailPage({ basePath = '/admin/summer', can
           `The ${o.registeredCount} registered student${o.registeredCount === 1 ? '' : 's'} will be asked to pay the remaining ${formatMoney(o.price - o.deposit, o.currency)}. A draft ${o.courseCode} offering is made in ${o.term?.name} for you to set up and publish.`
         ) : (
           <div className="space-y-3">
-            <p>The course will not run. {live.length ? `${formatMoney(received, o.currency)} goes back to the wallet${live.length === 1 ? '' : 's'} of ${plural(live.length, 'student')}.` : 'No student has paid.'}</p>
-            <TextAreaField label="Reason (shown to the students)" value={reason} onChange={setReason} rows={3} maxLength={1000} />
+            <p>The course will not run. {live.length ? `${formatMoney(refundable, o.currency)} goes back to the wallet${live.length === 1 ? '' : 's'} of ${plural(live.length, 'student')}.` : 'There is nothing to refund.'}{published ? ' Its course offering goes back to draft.' : ''}</p>
+            <TextAreaField appearance="portal" label="Reason (shown to the students)" value={reason} onChange={setReason} rows={3} maxLength={1000} />
           </div>
         )}
       </ConfirmDialog>

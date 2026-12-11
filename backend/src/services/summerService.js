@@ -36,6 +36,7 @@ import {
 import { registrationClosedReason, roundView, setRoundDeadline } from './summerRounds.js';
 import { POPULATE_CLASSES, classesView, sectionIds } from './summerClassService.js';
 import { addSeatDeltas, adjustSeats } from './seatService.js';
+import { setPublished } from './courseOfferingService.js';
 
 const S = E.SUMMER_REGISTRATION_STATUS;
 const O = E.SUMMER_OFFERING_STATUS;
@@ -376,7 +377,11 @@ export async function updateSummerOffering(id, body = {}) {
     if (changes.maxStudents !== undefined) {
       const { least, paying } = (await seatsNeeded([offering], session)).get(offeringId);
       if (changes.maxStudents < least) {
-        throw httpError(409, `${least} student${least === 1 ? ' has' : 's have'} registered${paying ? ` (${paying} still paying the deposit)` : ''}, so the maximum cannot be lower than ${least}.`);
+        const people = [
+          offering.registeredCount > 0 && `${offering.registeredCount} student${offering.registeredCount === 1 ? ' has' : 's have'} registered`,
+          paying > 0 && `${paying} ${paying === 1 ? 'is' : 'are'} still paying the deposit`,
+        ].filter(Boolean).join(' and ');
+        throw httpError(409, `${people}, so the maximum cannot be lower than ${least}.`);
       }
     }
     offering.set(changes);
@@ -521,15 +526,18 @@ export async function confirmSummerOffering(admin, id) {
 
 /**
  * POST /summer/admin/offerings/:id/cancel { reason }: the course does not run, before or after it was confirmed.
- * Everything each student paid goes back to their wallet and their classes are released. A draft course offering
- * nobody has set up yet is removed, unless the other round still uses it.
+ * Everything each student paid goes back to their wallet and their classes are released. Unless the other round still
+ * uses it, a draft course offering nobody has set up yet is removed and a published one goes back to draft; `note`
+ * says why when it has to stay published (the rules of Req 27).
  */
 export async function cancelSummerOffering(admin, id, body = {}) {
   const reason = String(body.reason || '').trim();
   if (!reason) throw httpError(400, 'Give a reason for cancelling the course.');
   if (reason.length > 1000) throw httpError(400, 'The reason is limited to 1000 characters.');
   let result;
+  let unused = null; // the course offering no summer round uses any more
   await mongoose.connection.transaction(async (session) => {
+    unused = null;
     const offering = await lockOffering(id, session, [O.OPEN, O.CONFIRMED]);
     const term = await AcademicTerm.findById(offering.term).session(session).lean();
     const now = new Date();
@@ -567,12 +575,22 @@ export async function cancelSummerOffering(admin, id, body = {}) {
         const { deletedCount } = await CourseOffering.deleteOne({ _id: offering.courseOffering, status: E.PUBLICATION_STATUS.DRAFT }, { session });
         if (deletedCount) offering.courseOffering = null;
       }
+      if (!otherRound) unused = offering.courseOffering;
     }
     offering.set({ status: O.CANCELLED, decidedBy: personSnapshot(admin), decidedAt: now, cancelReason: reason, registeredCount: 0 });
     await offering.save({ session });
     result = { ...offeringView(offering.toObject(), term), refunded: regs.length };
   });
   await settleDeposits(result.id, { cancel: true });
+  if (unused && await CourseOffering.exists({ _id: unused, status: E.PUBLICATION_STATUS.PUBLISHED })) {
+    try {
+      await setPublished(unused, false, admin);
+      result.note = 'Its course offering is back to draft.';
+    } catch (err) {
+      if (!err.status) throw err;
+      result.note = `Its course offering stays published: ${sentence(err.message)}`;
+    }
+  }
   return result;
 }
 

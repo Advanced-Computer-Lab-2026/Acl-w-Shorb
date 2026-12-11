@@ -85,6 +85,9 @@ after(async () => {
     const regs = await SummerRegistration.find({ term: { $in: created.terms } }).select('_id').lean();
     await WalletTransaction.deleteMany({ summerRegistration: { $in: regs.map((r) => r._id) } });
     await Notification.deleteMany({ recipient: { $in: created.users } });
+    // The "course full" notice also goes to the real Administrators of the database.
+    const offerings = await SummerOffering.find({ term: { $in: created.terms } }).distinct('_id');
+    await Notification.deleteMany({ 'entity.id': { $in: offerings } });
     await SummerRegistration.deleteMany({ term: { $in: created.terms } });
     await SummerOffering.deleteMany({ term: { $in: created.terms } });
     await Section.collection.deleteMany({ term: { $in: created.terms } }); // skips the assigned-students guard
@@ -415,7 +418,7 @@ test('Seats change at any time but never below the registered students, counting
   assert.equal((await post(paying, '/summer/registrations', { summerOfferingId: o.body.id, method: 'gateway' })).status, 201);
   const low = await edit({ maxStudents: 1 });
   assert.equal(low.status, 409);
-  assert.match(low.body.message, /2 students have registered \(1 still paying the deposit\)/);
+  assert.match(low.body.message, /^1 student has registered and 1 is still paying the deposit, so the maximum cannot be lower than 2\./);
   assert.equal((await edit({ maxStudents: 2 })).body.maxStudents, 2);
   assert.equal((await edit({ maxStudents: 0 })).status, 400);
   assert.equal((await post(admin, `/summer/admin/offerings/${o.body.id}/confirm`)).status, 200);
@@ -488,4 +491,6 @@ test('After confirming: reminders, classes for paid students, and cancelling ref
   assert.equal(cancelled.body.refunded, 2);
   for (const s of [full, half]) assert.equal((await Student.findById(s._id).lean()).walletBalance, 6000, 'both halves refunded'); // eslint-disable-line no-await-in-loop
   assert.equal((await Section.findById(good._id).lean()).assignedCount, 0, 'seat released');
+  assert.equal((await CourseOffering.findById(made._id).lean()).status, 'draft', 'the unused course offering is unpublished');
+  assert.match(cancelled.body.message, /back to draft/);
 });

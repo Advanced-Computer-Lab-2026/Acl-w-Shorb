@@ -934,13 +934,20 @@ export const testTerms = [
   },
 ];
 
-// Summer courses open for registration (Sprint 3 extra feature). `registered`: how many eligible students already
-// paid their deposit (picked by seed.js with the same eligibility rule as the app; Ziad Samir is left free so the
-// demo can fill CSEN 601). CSEN 601 is one seat short of full.
+// The two accounts to show summer registration with: they can take every course below and start with no registration.
+// summer.js checks this, so a change to their transcript that breaks it fails `npm run seed:check`.
+export const summerDemoStudents = [
+  { studentId: '58-7531', studentType: 'advising' }, // Ziad Samir
+  { studentId: '62-1103', studentType: 'normal' }, // Omar Fekry
+];
+
+// Summer courses open for registration (Sprint 3 extra feature). `registered`: students who already paid their
+// deposit; summer.js checks that the app would let them take the course.
+// CSEN 601 is one seat short of full, so either demo student fills it.
 export const summerCoursesPlan = [
-  { code: 'CSEN 601', round: 1, maxStudents: 3, registered: 2 },
-  { code: 'CSEN 703', round: 1, maxStudents: 25, registered: 1 },
-  { code: 'DMET 502', round: 2, maxStudents: 20, registered: 0 },
+  { code: 'CSEN 601', round: 1, maxStudents: 3, registered: ['62-1101', '62-2101'] },
+  { code: 'CSEN 703', round: 1, maxStudents: 25, registered: ['60-5566'] },
+  { code: 'DMET 502', round: 2, maxStudents: 20, registered: [] },
 ];
 
 // ---- Course offerings + sections for the current term (Req 28-30) ----------

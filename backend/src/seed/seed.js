@@ -26,6 +26,7 @@ import * as E from '../constants/index.js';
 import * as data from './data.js';
 import { buildHistory } from './history.js';
 import { buildBachelorSeed } from './bachelor.js';
+import { buildSummerSeed } from './summer.js';
 import { passwordProblems } from '../utils/password.js';
 import personSnapshot from '../utils/personSnapshot.js';
 import { findClashes } from '../utils/timetable.js';
@@ -1598,59 +1599,18 @@ async function buildDocuments() {
   /* ---------------------------------------------------------------- */
   /* Summer course registration (Sprint 3 extra feature)               */
   /* ---------------------------------------------------------------- */
-  // Summer courses open for registration, with students who already paid their deposit (by card, so no wallet
-  // movement). Registrants are eligible as the app decides (summerService.summerIneligibility): course offered in
-  // summer, for their major, not passed, prerequisites passed. Ziad Samir is kept free for the demo.
-  const summerTerm = testTerms.find((t) => t.season === E.SEASONS.SUMMER);
-  const summerPrice = Number(settings.find((s) => s.key === 'pricing.summerPerHour')?.value ?? 3000);
-  const summerOfferings = [];
-  const summerRegistrations = [];
-  const summerProblems = [];
   const passedBy = new Map();
   attempts.filter((a) => a.result === E.ATTEMPT_RESULTS.PASSED).forEach((a) => {
     const key = String(a.student);
     if (!passedBy.has(key)) passedBy.set(key, new Set());
     passedBy.get(key).add(String(a.course));
   });
-  const summerEligible = (course, student) => {
-    const passed = passedBy.get(String(student._id)) || new Set();
-    const majors = course.placements.map((p) => p.major);
-    return student.accountStatus === E.ACCOUNT_STATUS.ACTIVE && student.enrollmentStatus !== E.ENROLLMENT_STATUS.INACTIVE
-      && course.offeringSeasons.includes(E.SEASONS.SUMMER)
-      && (!majors.length || majors.includes('ALL') || majors.includes(student.major))
-      && !passed.has(String(course._id))
-      && (course.prerequisites || []).every((p) => passed.has(String(p)));
-  };
-  (data.summerCoursesPlan || []).forEach((spec) => {
-    const course = courseOf(spec.code);
-    if (!summerTerm || !course) { summerProblems.push(`summer course ${spec.code}: no summer term or course`); return; }
-    const price = course.creditHours * summerPrice;
-    const offering = new models.SummerOffering({
-      term: summerTerm._id, round: spec.round, course: course._id, courseCode: course.code, courseName: course.name,
-      creditHours: course.creditHours, maxStudents: spec.maxStudents, pricePerHour: summerPrice, price, deposit: price / 2,
-      registeredCount: 0, createdBy: personSnapshot(administrator),
-      // One doctor and one TA who already teach the course in another term.
-      instructors: E.values(E.INSTRUCTOR_KINDS).flatMap((kind) => [...current.offerings, ...past.flatMap((p) => p.offerings)]
-        .filter((o) => String(o.course) === String(course._id)).flatMap((o) => o.instructors)
-        .filter((i) => i.kind === kind && i.instructorId).slice(0, 1)
-        .map((i) => ({ instructorId: i.instructorId, kind: i.kind, fullName: i.fullName, email: i.email }))),
-    });
-    const takers = allStudents.filter((s) => s.studentId !== '58-7531' && summerEligible(course, s)).slice(0, spec.registered);
-    if (takers.length < spec.registered) summerProblems.push(`summer course ${spec.code}: only ${takers.length} eligible students for ${spec.registered} registrations`);
-    takers.forEach((student, index) => {
-      const at = new Date(Date.now() - (takers.length - index) * 3 * 3600 * 1000);
-      summerRegistrations.push(new models.SummerRegistration({
-        summerOffering: offering._id, term: summerTerm._id, round: spec.round, student: student._id,
-        studentSnapshot: personSnapshot(student), courseCode: course.code, creditHours: course.creditHours,
-        deposit: price / 2, balance: price / 2, status: E.SUMMER_REGISTRATION_STATUS.REGISTERED, registeredAt: at,
-        payments: [{
-          kind: E.SUMMER_PAYMENT_KINDS.DEPOSIT, method: E.PAYMENT_METHODS.GATEWAY, amount: price / 2,
-          status: E.SUMMER_PAYMENT_STATUS.SUCCEEDED, reference: `SUM-SEED-${course.code.replace(' ', '')}-${index + 1}`, paidAt: at,
-        }],
-      }));
-    });
-    offering.registeredCount = takers.length;
-    summerOfferings.push(offering);
+  const {
+    offerings: summerOfferings, registrations: summerRegistrations, problems: summerProblems,
+  } = buildSummerSeed({
+    term: testTerms.find((t) => t.season === E.SEASONS.SUMMER), courses, students: allStudents, passedBy, administrator,
+    courseOfferings: [...current.offerings, ...past.flatMap((p) => p.offerings)],
+    pricePerHour: Number(settings.find((s) => s.key === 'pricing.summerPerHour')?.value ?? 3000),
   });
   assertNone(summerProblems, 'summer courses');
 

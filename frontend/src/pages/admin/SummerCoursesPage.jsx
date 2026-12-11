@@ -10,6 +10,7 @@ import Dialog from '../../components/ui/Dialog';
 import DateField from '../../components/ui/DateField';
 import Button from '../../components/ui/OxfordButton';
 import FilterBar from '../../components/ui/FilterBar';
+import TransientStatus from '../../components/ui/TransientStatus';
 import { SelectField } from '../../components/ui/FormFields';
 import { StatusFilter, StatusText } from '../../components/requests/RequestList';
 import SeatsBar from '../../components/summer/SeatsBar';
@@ -136,7 +137,7 @@ export default function SummerCoursesPage({ basePath = '/admin/summer', canManag
           {manage && <button type="button" onClick={() => { setMessage(''); setEditing(true); }} className={textLinkClass}>Change<span className="sr-only"> the Round {round} deadline</span></button>}
         </p>
       </div>
-      {message && <p role="status" className="font-semibold text-emerald-800">{message}</p>}
+      {message && <TransientStatus message={message} onDismiss={setMessage} />}
 
       {!current.offerings.length ? (
         <p className="flex flex-wrap items-center gap-x-3 text-muted">
@@ -151,6 +152,7 @@ export default function SummerCoursesPage({ basePath = '/admin/summer', canManag
               <thead>
                 <tr>
                   <th scope="col">Course</th>
+                  <th scope="col" className="!text-center">Credits</th>
                   <th scope="col">Doctors and TAs</th>
                   <th scope="col" className="data-end">Price</th>
                   <th scope="col">Registered</th>
@@ -164,9 +166,10 @@ export default function SummerCoursesPage({ basePath = '/admin/summer', canManag
                     <tr key={o.id} className="data-row-link" onClick={() => navigate(path(o))}>
                       <th scope="row" className="!font-normal">
                         <Link to={path(o)} onClick={(e) => e.stopPropagation()} className="font-semibold text-indigo-600 hover:underline hover:underline-offset-4">{o.courseCode}</Link>
-                        <span className="block text-sm text-muted">{o.courseName} · {o.creditHours} h</span>
+                        <span className="block">{o.courseName}</span>
                       </th>
-                      <td className="text-sm">{o.instructors.length ? o.instructors.map((i) => <span key={i.instructorId} className="block whitespace-nowrap">{i.fullName}</span>) : <span className="text-muted">Not assigned</span>}</td>
+                      <td className="!text-center tabular-nums">{o.creditHours}</td>
+                      <td>{o.instructors.length ? o.instructors.map((i) => <span key={i.instructorId} className="block whitespace-nowrap">{i.fullName}</span>) : <span className="text-muted">Not assigned</span>}</td>
                       <td className="data-end whitespace-nowrap tabular-nums">{formatMoney(o.price, o.currency)}</td>
                       <td><SeatsBar taken={o.registeredCount} max={o.maxStudents} /></td>
                       <td>

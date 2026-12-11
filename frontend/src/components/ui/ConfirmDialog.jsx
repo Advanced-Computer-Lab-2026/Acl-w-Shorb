@@ -10,7 +10,7 @@ import { textLinkClass } from './oxford';
 // Oxford style: serif title with a small inline icon (maroon when destructive), thin rules, square buttons.
 // compact (course offering pages): no icon, Cancel as a text link, focus kept inside the dialog and returned afterwards.
 export default function ConfirmDialog({
-  open, title, children, confirmLabel = 'Confirm', confirmVariant = 'danger', icon: Icon = AlertTriangle, loading = false, confirmDisabled = false, error, onConfirm, onCancel, compact = false,
+  open, title, children, confirmLabel = 'Confirm', cancelLabel = 'Cancel', confirmVariant = 'danger', icon: Icon = AlertTriangle, loading = false, confirmDisabled = false, error, onConfirm, onCancel, compact = false,
 }) {
   const titleId = useId();
   const descriptionId = useId();
@@ -75,8 +75,8 @@ export default function ConfirmDialog({
         </div>
         <div className="flex flex-col-reverse gap-3 border-t border-rule px-4 py-4 sm:flex-row sm:items-center sm:justify-end sm:px-6">
           {compact
-            ? <button ref={cancelButton} type="button" onClick={cancel} disabled={loading} className={textLinkClass}>Cancel</button>
-            : <Button variant="secondary" onClick={cancel} disabled={loading} autoFocus>Cancel</Button>}
+            ? <button ref={cancelButton} type="button" onClick={cancel} disabled={loading} className={textLinkClass}>{cancelLabel}</button>
+            : <Button variant="secondary" onClick={cancel} disabled={loading} autoFocus>{cancelLabel}</Button>}
           <Button variant={confirmVariant} onClick={onConfirm} loading={loading} disabled={confirmDisabled}>{confirmLabel}</Button>
         </div>
       </div>

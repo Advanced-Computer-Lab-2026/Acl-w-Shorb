@@ -26,12 +26,13 @@ import '../../components/ui/DataCard.css';
 const rowLink = 'text-sm font-semibold text-indigo-600 underline decoration-1 underline-offset-4 hover:decoration-2 disabled:cursor-not-allowed disabled:opacity-50';
 
 // Pay one amount (the deposit or the remaining half): wallet when the balance covers it, otherwise the card.
-function PayDialog({ title, amount, currency, balance, cardPayments, busy, error, onPay, onClose }) {
+function PayDialog({ title, terms, amount, currency, balance, cardPayments, busy, error, onPay, onClose }) {
   const walletOk = balance >= amount;
   return (
     <Dialog open appearance="record" title={title} description={`Amount due: ${formatMoney(amount, currency)}`} busy={busy} onClose={onClose}
       footer={<button type="button" onClick={onClose} className={secondaryButtonClass}>Cancel</button>}>
       <div className="space-y-4">
+        {terms && <p className="text-ink">{terms}</p>}
         <div className="flex flex-wrap gap-3">
           <Button icon={Wallet} variant={walletOk ? 'primary' : 'secondary'} disabled={!walletOk || busy} loading={busy === 'wallet'} loadingText="Paying…" onClick={() => onPay('wallet')}>
             Pay from wallet
@@ -160,20 +161,23 @@ export default function SummerCoursesPage() {
       {rounds.filter((r) => r.offerings.length).map((round) => (
         <section key={`${round.termId}-${round.round}`} aria-labelledby={`round-${round.termId}-${round.round}`} className="space-y-3">
           <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 border-b-2 border-indigo-600 pb-2">
-            <h2 id={`round-${round.termId}-${round.round}`} className="font-serif text-2xl font-semibold text-ink">Round {round.round} <span className="font-sans text-base font-normal text-muted">{round.termName}</span></h2>
+            <div className="flex flex-wrap items-baseline gap-x-2">
+              <h2 id={`round-${round.termId}-${round.round}`} className="font-serif text-2xl font-semibold text-ink">Round {round.round}</h2>
+              <span className="text-muted">{round.termName}</span>
+            </div>
             <p className="tabular-nums text-ink">Registration {round.deadlinePassed ? 'closed' : 'closes'} <span className="font-semibold">{formatDeadlineDay(round.deadlineDay)}</span> <span aria-hidden="true" className="mx-1 text-muted">·</span> <span className="font-semibold">{round.used} of {round.cap}</span> credit hours</p>
           </div>
           <div className="data-card record-table-surface relative overflow-x-auto !p-0" role="region" aria-label={`Round ${round.round} courses`} tabIndex={0}>
-            <table className="record-table min-w-[52rem]">
+            <table className="record-table min-w-[60rem] table-fixed">
               <caption className="sr-only">Summer courses you can take in Round {round.round}</caption>
               <thead>
                 <tr>
                   <th scope="col">Course</th>
-                  <th scope="col" className="!text-center">Hours</th>
-                  <th scope="col" className="data-end">Price</th>
-                  <th scope="col" className="data-end">Deposit</th>
-                  <th scope="col">Seats</th>
-                  <th scope="col"><span className="sr-only">Action</span></th>
+                  <th scope="col" className="w-[8%] !text-center">Credits</th>
+                  <th scope="col" className="data-end w-[15%]">Price</th>
+                  <th scope="col" className="data-end w-[14%]">Deposit</th>
+                  <th scope="col" className="w-[17%]">Seats</th>
+                  <th scope="col" className="w-[21%]"><span className="sr-only">Action</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -239,6 +243,7 @@ export default function SummerCoursesPage() {
                       <td className="data-end whitespace-nowrap tabular-nums">
                         {formatMoney(paidTotal, r.currency)}
                         {r.status === 'refunded' && <span className="block text-sm text-muted">refunded to your wallet</span>}
+                        {r.status === 'withdrawn' && <span className="block text-sm text-muted">not refunded</span>}
                       </td>
                       <td><StatusText status={r.status} label={SUMMER_REGISTRATION_LABELS[r.status] || r.status} /></td>
                       <td className="data-end whitespace-nowrap">
@@ -289,6 +294,7 @@ export default function SummerCoursesPage() {
       {pay && (
         <PayDialog
           title={pay.kind === 'deposit' ? `Register for ${pay.offering.courseCode}` : `Pay the rest of ${pay.registration.courseCode}`}
+          terms={pay.kind === 'deposit' && `This is half the price. The other ${formatMoney(pay.offering.price - pay.offering.deposit, pay.offering.currency)} is due once the course is confirmed. The deposit is refunded only if the course is cancelled.`}
           amount={pay.kind === 'deposit' ? pay.offering.deposit : pay.registration.balance}
           currency={pay.kind === 'deposit' ? pay.offering.currency : pay.registration.currency}
           balance={walletBalance}
