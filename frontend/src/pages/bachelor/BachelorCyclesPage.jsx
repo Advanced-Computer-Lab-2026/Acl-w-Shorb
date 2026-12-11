@@ -68,7 +68,7 @@ export default function BachelorCyclesPage() {
               <tr>
                 <th scope="col">Bachelor term</th>
                 <th scope="col">Stage</th>
-                <th scope="col" className="data-end">Open topics</th>
+                <th scope="col" className="data-center">Open topics</th>
                 <th scope="col">Ranking deadline</th>
                 <th scope="col">Release</th>
               </tr>
@@ -85,7 +85,7 @@ export default function BachelorCyclesPage() {
                     </Link>
                   </th>
                   <td><StatusWord status={c.stage} label={c.stageLabel} /></td>
-                  <td className="data-end tabular-nums">{c.counts?.topics?.open ?? 0}</td>
+                  <td className="data-center tabular-nums">{c.counts?.topics?.open ?? 0}</td>
                   <td className="whitespace-nowrap tabular-nums">{formatDeadline(c.rankingDeadline)}</td>
                   <td className="whitespace-nowrap tabular-nums">{c.releasedAt ? `Released ${formatDeadline(c.releasedAt)}` : formatDeadline(c.releaseAt)}</td>
                 </tr>
