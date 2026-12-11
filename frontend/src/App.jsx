@@ -53,6 +53,9 @@ const CourseOfferingsPage = lazy(() => import('./pages/admin/CourseOfferingsPage
 const CourseOfferingDetailPage = lazy(() => import('./pages/admin/CourseOfferingDetailPage'));
 const CourseOfferingSetupPage = lazy(() => import('./pages/admin/CourseOfferingSetupPage'));
 const AcademicTermsPage = lazy(() => import('./pages/admin/AcademicTermsPage'));
+const SummerCoursesAdminPage = lazy(() => import('./pages/admin/SummerCoursesPage'));
+const SummerCourseDetailPage = lazy(() => import('./pages/admin/SummerCourseDetailPage'));
+const StudentSummerCoursesPage = lazy(() => import('./pages/student/SummerCoursesPage'));
 const AcademicTermDetailPage = lazy(() => import('./pages/admin/AcademicTermDetailPage'));
 const AcademicTermFormPage = lazy(() => import('./pages/admin/AcademicTermFormPage'));
 const UserAccountsPage = lazy(() => import('./pages/admin/UserAccountsPage'));
@@ -178,6 +181,7 @@ function App() {
             </Route>
             <Route path="/coordinator/exit-exams" element={<ProtectedRoute roles={[ROLES.COORDINATOR]}><CoordinatorRequestsRedirect type="exit-exams" /></ProtectedRoute>} />
             <Route path="/coordinator/exit-exams/:id" element={<ProtectedRoute roles={[ROLES.COORDINATOR]}><ExitExamRequestDetailPage /></ProtectedRoute>} />
+            <Route path="/student/summer" element={<ProtectedRoute roles={[ROLES.STUDENT]}><StudentSummerCoursesPage /></ProtectedRoute>} />{/* Sprint 3: summer courses */}
             {/* Sprint 3 bachelor topics, student side (Bachleor.md B1, B4). Eligibility is decided by the backend. */}
             <Route path="/student/bachelor" element={<ProtectedRoute roles={[ROLES.STUDENT]}><Outlet /></ProtectedRoute>}>
               <Route index element={<StudentBachelorPage />} />
@@ -241,6 +245,9 @@ function App() {
               <Route path="offerings/new" element={<CourseOfferingSetupPage />} />
               <Route path="offerings/:id" element={<CourseOfferingDetailPage />} />
               <Route path="offerings/:id/setup/:step?" element={<CourseOfferingSetupPage />} />
+              {/* Summer course registration (Sprint 3 extra feature) */}
+              <Route path="summer" element={<SummerCoursesAdminPage />} />
+              <Route path="summer/:id" element={<SummerCourseDetailPage />} />
               <Route path="terms" element={<AcademicTermsPage />} />
               <Route path="terms/new" element={<AcademicTermFormPage />} />
               <Route path="terms/:id" element={<AcademicTermDetailPage />} />

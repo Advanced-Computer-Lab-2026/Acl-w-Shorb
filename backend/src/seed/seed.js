@@ -1595,6 +1595,60 @@ async function buildDocuments() {
   });
   assertNone(planProblems, 'graduation plans');
 
+  /* ---------------------------------------------------------------- */
+  /* Summer course registration (Sprint 3 extra feature)               */
+  /* ---------------------------------------------------------------- */
+  // Summer courses open for registration, with students who already paid their deposit (by card, so no wallet
+  // movement). Registrants are eligible as the app decides (summerService.summerIneligibility): course offered in
+  // summer, for their major, not passed, prerequisites passed. Ziad Samir is kept free for the demo.
+  const summerTerm = testTerms.find((t) => t.season === E.SEASONS.SUMMER);
+  const summerPrice = Number(settings.find((s) => s.key === 'pricing.summerPerHour')?.value ?? 3000);
+  const summerOfferings = [];
+  const summerRegistrations = [];
+  const summerProblems = [];
+  const passedBy = new Map();
+  attempts.filter((a) => a.result === E.ATTEMPT_RESULTS.PASSED).forEach((a) => {
+    const key = String(a.student);
+    if (!passedBy.has(key)) passedBy.set(key, new Set());
+    passedBy.get(key).add(String(a.course));
+  });
+  const summerEligible = (course, student) => {
+    const passed = passedBy.get(String(student._id)) || new Set();
+    const majors = course.placements.map((p) => p.major);
+    return student.accountStatus === E.ACCOUNT_STATUS.ACTIVE && student.enrollmentStatus !== E.ENROLLMENT_STATUS.INACTIVE
+      && course.offeringSeasons.includes(E.SEASONS.SUMMER)
+      && (!majors.length || majors.includes('ALL') || majors.includes(student.major))
+      && !passed.has(String(course._id))
+      && (course.prerequisites || []).every((p) => passed.has(String(p)));
+  };
+  (data.summerCoursesPlan || []).forEach((spec) => {
+    const course = courseOf(spec.code);
+    if (!summerTerm || !course) { summerProblems.push(`summer course ${spec.code}: no summer term or course`); return; }
+    const price = course.creditHours * summerPrice;
+    const offering = new models.SummerOffering({
+      term: summerTerm._id, round: spec.round, course: course._id, courseCode: course.code, courseName: course.name,
+      creditHours: course.creditHours, maxStudents: spec.maxStudents, pricePerHour: summerPrice, price, deposit: price / 2,
+      registeredCount: 0, createdBy: personSnapshot(administrator),
+    });
+    const takers = allStudents.filter((s) => s.studentId !== '58-7531' && summerEligible(course, s)).slice(0, spec.registered);
+    if (takers.length < spec.registered) summerProblems.push(`summer course ${spec.code}: only ${takers.length} eligible students for ${spec.registered} registrations`);
+    takers.forEach((student, index) => {
+      const at = new Date(Date.now() - (takers.length - index) * 3 * 3600 * 1000);
+      summerRegistrations.push(new models.SummerRegistration({
+        summerOffering: offering._id, term: summerTerm._id, round: spec.round, student: student._id,
+        studentSnapshot: personSnapshot(student), courseCode: course.code, creditHours: course.creditHours,
+        deposit: price / 2, balance: price / 2, status: E.SUMMER_REGISTRATION_STATUS.REGISTERED, registeredAt: at,
+        payments: [{
+          kind: E.SUMMER_PAYMENT_KINDS.DEPOSIT, method: E.PAYMENT_METHODS.GATEWAY, amount: price / 2,
+          status: E.SUMMER_PAYMENT_STATUS.SUCCEEDED, reference: `SUM-SEED-${course.code.replace(' ', '')}-${index + 1}`, paidAt: at,
+        }],
+      }));
+    });
+    offering.registeredCount = takers.length;
+    summerOfferings.push(offering);
+  });
+  assertNone(summerProblems, 'summer courses');
+
   // The slot-change edge-case fixtures (EDGE 951-954, the Slot Edge accounts) are test-only: they are not part
   // of this seed, because their CS 7 courses would join every CS 7 template. Add them with
   // `node src/seed/slotChangeEdgeCases.js` (see slotChangeEdgeCases.md).
@@ -1629,6 +1683,8 @@ async function buildDocuments() {
     ExitExamRequest: exitExamRequests,
     GraduationPlan: graduationPlans,
     SchedulingPreference: preferences,
+    SummerOffering: summerOfferings,
+    SummerRegistration: summerRegistrations,
     BachelorCycle: bachelor.cycles,
     BachelorTopic: bachelor.topics,
     BachelorProposal: bachelor.proposals,
@@ -1641,7 +1697,10 @@ async function buildDocuments() {
 function matchesPartialFilter(doc, filter = {}) {
   return Object.entries(filter).every(([path, cond]) => {
     const value = doc.get(path);
-    if (cond && typeof cond === 'object' && '$type' in cond) return cond.$type === 'string' && typeof value === 'string';
+    if (cond && typeof cond === 'object' && '$type' in cond) {
+      if (cond.$type === 'objectId') return value instanceof mongoose.Types.ObjectId;
+      return cond.$type === 'string' && typeof value === 'string';
+    }
     if (cond && typeof cond === 'object' && '$in' in cond) return cond.$in.includes(value);
     return String(value) === String(cond);
   });

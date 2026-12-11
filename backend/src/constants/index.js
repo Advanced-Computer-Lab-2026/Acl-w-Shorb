@@ -317,6 +317,11 @@ const NOTIFICATION_TYPES = Object.freeze({
   PROBATION_WARNING: 'probation_warning',
   PASSWORD_RESET: 'password_reset',
   SYSTEM: 'system',
+  // Summer course registration (Sprint 3 extra feature)
+  SUMMER_REGISTERED: 'summer_registered',
+  SUMMER_COURSE_FULL: 'summer_course_full',
+  SUMMER_COURSE_CONFIRMED: 'summer_course_confirmed',
+  SUMMER_COURSE_CANCELLED: 'summer_course_cancelled',
   // Appointment notifications
   APPOINTMENT_BOOKED: 'appointment_booked',
   APPOINTMENT_REMINDER: 'appointment_reminder',
@@ -367,6 +372,36 @@ const EMAIL_DOMAINS = Object.freeze({
   STUDENT: '@student.guc.edu.eg',
 });
 
+/* ------------------------------------------------------------------ */
+/* Summer course registration (Sprint 3 extra feature)                 */
+/* ------------------------------------------------------------------ */
+// The Administrator opens a summer course for registration, students register by paying a deposit (half the
+// price), and the Administrator then confirms the course (the other half is due) or cancels it (deposits refunded).
+const SUMMER_OFFERING_STATUS = Object.freeze({ OPEN: 'open', CONFIRMED: 'confirmed', CANCELLED: 'cancelled' });
+const SUMMER_ROUNDS = Object.freeze([1, 2]);
+const SUMMER_REGISTRATION_STATUS = Object.freeze({
+  PAYING: 'paying',            // deposit card checkout in progress; no seat yet
+  REGISTERED: 'registered',    // deposit paid, seat taken
+  BALANCE_DUE: 'balance_due',  // course confirmed; the second half is still to pay
+  PAID: 'paid',                // course confirmed and fully paid
+  WITHDRAWN: 'withdrawn',      // the student cancelled; the deposit is kept
+  REFUNDED: 'refunded',        // the Administrator cancelled the course; the deposit went back to the wallet
+  FAILED: 'failed',            // the deposit payment did not go through
+});
+// Registrations that hold (or are about to hold) a place: one per student and summer course.
+const SUMMER_LIVE_REGISTRATIONS = Object.freeze([
+  SUMMER_REGISTRATION_STATUS.PAYING, SUMMER_REGISTRATION_STATUS.REGISTERED,
+  SUMMER_REGISTRATION_STATUS.BALANCE_DUE, SUMMER_REGISTRATION_STATUS.PAID,
+]);
+// Registrations that count toward seats and the per-round hour cap.
+const SUMMER_SEATED_REGISTRATIONS = Object.freeze([
+  SUMMER_REGISTRATION_STATUS.REGISTERED, SUMMER_REGISTRATION_STATUS.BALANCE_DUE, SUMMER_REGISTRATION_STATUS.PAID,
+]);
+const SUMMER_PAYMENT_KINDS = Object.freeze({ DEPOSIT: 'deposit', BALANCE: 'balance' });
+const SUMMER_PAYMENT_STATUS = Object.freeze({
+  INITIATED: 'initiated', SUCCEEDED: 'succeeded', FAILED: 'failed', CANCELLED: 'cancelled',
+});
+
 // ---- Sprint 3: bachelor topic selection and assignment (spec: Bachleor.md, parts B1-B9) ----
 // B1: a cycle's stage is COMPUTED from its dates and actions (bachelorRules.cycleStage), never stored.
 const BACHELOR_CYCLE_STAGES = Object.freeze({
@@ -410,6 +445,8 @@ export {
   ATTEMPT_RESULTS, NOTIFICATION_TYPES, SCHEDULE_ACTIVITY_ACTIONS, CALENDAR_PROVIDERS,
   OTP_PURPOSES, EMAIL_DOMAINS, TERM_DEADLINES,
   values, disciplineForCode, SLOT_CHANGE_LIMITS,
+  SUMMER_OFFERING_STATUS, SUMMER_ROUNDS, SUMMER_REGISTRATION_STATUS, SUMMER_LIVE_REGISTRATIONS,
+  SUMMER_SEATED_REGISTRATIONS, SUMMER_PAYMENT_KINDS, SUMMER_PAYMENT_STATUS,
   BACHELOR_CYCLE_STAGES, BACHELOR_TOPIC_STATUS, BACHELOR_TOPIC_SOURCES, BACHELOR_TOPIC_TYPES, BACHELOR_TOPIC_LOCATIONS,
   BACHELOR_MAJORS, BACHELOR_PROPOSAL_STATUS, BACHELOR_MATCH_TYPES, BACHELOR_LIMITS,
 };

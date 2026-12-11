@@ -40,6 +40,11 @@ const DEFAULT_SETTINGS = Object.freeze([
   { key: 'bachelor.maxCompanionCore', value: 2, description: 'Req 60' },
   { key: 'bachelor.maxCompanionHuma', value: 2, description: 'Req 60' },
   { key: 'probation.warningAfterConsecutiveSemesters', value: 2, description: 'Req 118' },
+  // Summer course registration (Sprint 3): price per credit hour (the deposit is half), and the hour cap per round.
+  { key: 'pricing.summerPerHour', value: 3000, description: 'EGP per credit hour of a summer course' },
+  { key: 'creditHours.summerMax', value: 10, description: 'Summer hours per round' },
+  { key: 'creditHours.summerMaxLastSummer', value: 12, description: 'Summer hours per round in the last summer (semester 8)' },
+  { key: 'creditHours.summerMaxProbation', value: 8, description: 'Summer hours per round on probation' },
   { key: 'otp.ttlMinutes', value: 10 },
   { key: 'otp.maxAttempts', value: 5 },
 ]);

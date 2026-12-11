@@ -143,9 +143,13 @@ const electiveRows = [
 ];
 
 // Semesters 1, 3, 5 … run in Winter; 2, 4, 6 … in Spring. Electives run in both.
-function seasonsFor(placements, courseType) {
-  if (courseType === 'elective') return ['winter', 'spring'];
-  return [...new Set(placements.map((p) => (p.semester % 2 ? 'winter' : 'spring')))];
+// Summer course registration (Sprint 3): these courses can also run in summer (common repeats and two electives).
+export const SUMMER_COURSE_CODES = new Set(['CSEN 501', 'CSEN 601', 'CSEN 602', 'CSEN 703', 'DMET 502', 'HUMA 1001', 'CSEN 905', 'CSEN 909']);
+function seasonsFor(placements, courseType, code) {
+  const seasons = courseType === 'elective'
+    ? ['winter', 'spring']
+    : [...new Set(placements.map((p) => (p.semester % 2 ? 'winter' : 'spring')))];
+  return SUMMER_COURSE_CODES.has(code) ? [...seasons, 'summer'] : seasons;
 }
 
 const toCourse = (courseType) => ([code, name, lecture, tutorial, lab, creditHours, placements, prerequisites]) => ({
@@ -156,7 +160,7 @@ const toCourse = (courseType) => ([code, name, lecture, tutorial, lab, creditHou
   courseType,
   discipline: disciplineForCode(code),
   placements,
-  offeringSeasons: seasonsFor(placements, courseType),
+  offeringSeasons: seasonsFor(placements, courseType, code),
   prerequisiteCodes: prerequisites, // resolved to ObjectIds by seed.js
 });
 
@@ -917,6 +921,26 @@ export const testTerms = [
     swapDeadline: new Date('2027-02-19T23:59:59'),
     installment: { label: 'Summer 2027 installment', dueDate: new Date('2027-07-01') },
   },
+  // Summer course registration (Sprint 3): the summer students register for, in Round 1 and Round 2.
+  {
+    academicYear: '2026/2027',
+    season: 'summer',
+    termStart: new Date('2027-07-07'), // 1 week after Spring 2026/2027 ends
+    termEnd: new Date('2027-08-21'),
+    teachingStart: new Date('2027-07-10'),
+    teachingEnd: new Date('2027-08-07'), // summer teaching lasts exactly 4 weeks
+    advisingDeadline: new Date('2027-07-08T23:59:59'),
+    swapDeadline: new Date('2027-07-15T23:59:59'), // within the first 2 weeks of teaching
+  },
+];
+
+// Summer courses open for registration (Sprint 3 extra feature). `registered`: how many eligible students already
+// paid their deposit (picked by seed.js with the same eligibility rule as the app; Ziad Samir is left free so the
+// demo can fill CSEN 601). CSEN 601 is one seat short of full.
+export const summerCoursesPlan = [
+  { code: 'CSEN 601', round: 1, maxStudents: 3, registered: 2 },
+  { code: 'CSEN 703', round: 1, maxStudents: 25, registered: 1 },
+  { code: 'DMET 502', round: 2, maxStudents: 20, registered: 0 },
 ];
 
 // ---- Course offerings + sections for the current term (Req 28-30) ----------

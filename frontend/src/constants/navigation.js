@@ -16,6 +16,7 @@ import {
   Lightbulb,
   ReceiptText,
   SlidersHorizontal,
+  Sun,
   UserRound,
   UsersRound,
   WalletCards,
@@ -32,6 +33,7 @@ export const NAV_LINKS = Object.freeze({
     { to: '/admin/courses', label: 'Course Catalogue', icon: BookOpen, group: 'Academic setup', end: true },
     { to: '/admin/terms', label: 'Academic Terms', icon: CalendarDays, group: 'Academic setup', end: true },
     { to: '/admin/offerings', label: 'Course Offerings', icon: Layers, group: 'Academic setup', end: true },
+    { to: '/admin/summer', label: 'Summer Courses', icon: Sun, group: 'Academic setup', end: false },
     { to: '/bachelor', label: 'Bachelor Topics', icon: Lightbulb, group: 'Academic setup', end: false },
     { to: '/students', label: 'Student Management', icon: UsersRound, group: 'Management', end: false },
     { to: '/admin/users', label: 'User Accounts', icon: IdCard, group: 'Management', end: true },
@@ -41,6 +43,7 @@ export const NAV_LINKS = Object.freeze({
   [ROLES.STUDENT]: [
     { to: '/student', label: 'Dashboard', icon: LayoutDashboard, group: 'Overview', end: true },
     { to: '/student/schedule', label: 'My Schedule', icon: CalendarDays, group: 'Overview', end: true },
+    { to: '/student/summer', label: 'Summer Courses', icon: Sun, group: 'Overview', end: true },
     { to: '/student/bachelor', label: 'Bachelor Topics', icon: Lightbulb, group: 'Overview', end: false },
     { to: '/student/appointments/available', label: 'Book Advising Appointment', icon: CalendarDays, group: 'Advising', end: true, studentType: STUDENT_TYPES.ADVISING },
     { to: '/student/appointments', label: 'My Appointments', icon: CalendarDays, group: 'Advising', end: true, studentType: STUDENT_TYPES.ADVISING },
