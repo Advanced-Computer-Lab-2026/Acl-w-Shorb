@@ -38,6 +38,12 @@ export const notificationPolicies = Object.freeze({
   mandatory_removal_requested: staff('Mandatory-course removal needs review', 'Review request', (c) => `/coordinator/mandatory-removal-requests/${c.entity.id}`),
   extra_hours_requested: staff('Extra-hours request needs review', 'Review request', (c) => `/extra-hours/${c.entity.id}`),
   financial_reversal_requested: staff('Financial reversal needs review', 'View financial record', (c) => `/financial-records/${c.entity.id}`),
+  // Advising Desk
+  appointment_booked: student('Appointment booked', 'View appointments', () => '/student/appointments'),
+  appointment_reminder: student('Appointment reminder', 'View appointments', () => '/student/appointments'),
+  appointment_cancelled: student('Appointment cancelled', 'View appointments', () => '/student/appointments'),
+  appointment_no_show: student('Marked as no-show', 'View appointments', () => '/student/appointments'),
+  now_serving: student('Your turn!', 'View appointments', () => '/student/appointments'),
 });
 
 // Resolve legacy destinations and omit links to drafts the recipient cannot open.

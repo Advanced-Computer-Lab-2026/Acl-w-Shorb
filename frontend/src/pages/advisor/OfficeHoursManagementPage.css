@@ -1,0 +1,28 @@
+/* OfficeHoursManagementPage specific styles */
+.office-hours-table th {
+  @apply px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider;
+}
+
+.office-hours-table td {
+  @apply px-4 py-3 text-sm text-gray-900;
+}
+
+.office-hours-table tr:hover {
+  @apply bg-gray-50;
+}
+
+.office-hours-table .status-badge {
+  @apply inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium;
+}
+
+.office-hours-table .status-draft {
+  @apply bg-gray-100 text-gray-700;
+}
+
+.office-hours-table .status-published {
+  @apply bg-green-100 text-green-700;
+}
+
+.office-hours-table .status-cancelled {
+  @apply bg-red-100 text-red-700;
+}
