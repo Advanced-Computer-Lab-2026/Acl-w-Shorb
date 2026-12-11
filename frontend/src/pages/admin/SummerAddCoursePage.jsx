@@ -12,7 +12,7 @@ import { SelectField, TextField } from '../../components/ui/FormFields';
 import SummerCourseDialog from '../../components/summer/SummerCourseDialog';
 import { textLinkClass } from '../../components/ui/oxford';
 import { summerApi } from '../../api/summerApi';
-import { formatDeadlineDay, formatMoney } from '../../constants/summer';
+import { formatDeadlineDay, formatMoney, roundPath } from '../../constants/summer';
 import { ELIGIBLE_MAJORS, SEMESTERS, groupLabel } from '../../constants/courseOfferings';
 import errorMessage from '../../utils/errorMessage';
 import '../../components/ui/RecordTable.css';
@@ -34,7 +34,7 @@ export default function SummerAddCoursePage() {
   const [params] = useSearchParams();
   const round = params.get('round') === '2' ? 2 : 1;
   const termId = params.get('term') || '';
-  const back = `/admin/summer${round === 2 ? '?round=2' : ''}`;
+  const back = roundPath('/admin/summer', round, termId);
   const [state, setState] = useState({ loading: true, data: null, error: '' });
   const [attempt, setAttempt] = useState(0);
   const [filters, setFilters] = useState(NO_FILTERS);
@@ -60,8 +60,8 @@ export default function SummerAddCoursePage() {
       <ReviewHeader
         backTo={back}
         backLabel="Back to summer courses"
-        title={`Add a course to Round ${round}`}
-        meta={data ? [data.term.name, `Registration ${data.deadlinePassed ? 'closed' : 'closes'} ${formatDeadlineDay(data.deadlineDay)}`] : []}
+        title={`Add a course to Round ${round}${data ? `, ${data.term.name}` : ''}`}
+        meta={data ? [`Registration ${data.deadlinePassed ? 'closed' : 'closes'} ${formatDeadlineDay(data.deadlineDay)}`] : []}
       />
       <FilterBar
         label="Course filters"
@@ -75,12 +75,7 @@ export default function SummerAddCoursePage() {
 
       {state.loading && <p role="status" className="text-muted">Loading courses…</p>}
       {data && !data.courses.length && <p className="text-muted">No course in the catalogue is offered in summer yet.</p>}
-      {data && data.courses.length > 0 && !shown.length && (
-        <p className="flex flex-wrap items-center gap-x-3 text-muted">
-          No summer course matches these filters.
-          <button type="button" onClick={() => setFilters(NO_FILTERS)} className={textLinkClass}>Clear filters</button>
-        </p>
-      )}
+      {data && data.courses.length > 0 && !shown.length && <p className="text-muted">No summer course matches these filters.</p>}
       {shown.length > 0 && (
         <div className="data-card record-table-surface">
           <p aria-live="polite" className="mb-3 text-sm text-muted">{shown.length} course{shown.length === 1 ? '' : 's'}</p>
@@ -130,7 +125,7 @@ export default function SummerAddCoursePage() {
           onClose={() => setAdding(null)}
           onSave={async (values) => {
             await summerApi.create({ termId: data.term.id, round, courseId: adding.id, ...values });
-            setMessage(`${adding.code} was added to Round ${round}. Students can register now.`);
+            setMessage(`${adding.code} was added to Round ${round}. ${data.term.upcoming ? `Students can register once ${data.term.academicYear} starts.` : 'Students can register now.'}`);
             setAdding(null);
             setAttempt((n) => n + 1);
           }}

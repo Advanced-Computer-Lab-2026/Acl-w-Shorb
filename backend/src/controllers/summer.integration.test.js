@@ -10,6 +10,7 @@ import {
   WalletTransaction,
 } from '../models/index.js';
 import { setGatewayClientForTests } from '../services/paymentGatewayService.js';
+import { setAcademicYearForTests } from '../services/summerYear.js';
 import { api, connectDb, disconnectDb, startTestServer, stopTestServer, tokenFor } from './swapRequestTestUtils.js';
 
 const RUN = Math.random().toString(36).slice(2, 7).replace(/\d/g, 'q');
@@ -68,6 +69,7 @@ before(async () => {
   });
   created.terms.push(insertedId);
   term = await AcademicTerm.findById(insertedId);
+  setAcademicYearForTests(term.academicYear);
   seq += 1;
   admin = await Staff.create({ fullName: `QA Admin ${RUN}`, email: `qasumadmin${RUN}@guc.edu.eg`, passwordHash: 'test-only-hash', role: E.ROLES.ADMINISTRATOR });
   created.users.push(admin._id);
@@ -81,6 +83,7 @@ before(async () => {
 
 after(async () => {
   setGatewayClientForTests(null);
+  setAcademicYearForTests(null);
   try {
     const regs = await SummerRegistration.find({ term: { $in: created.terms } }).select('_id').lean();
     await WalletTransaction.deleteMany({ summerRegistration: { $in: regs.map((r) => r._id) } });
@@ -281,7 +284,13 @@ function fakeGateway() {
     capturePaymentIntent: async () => { log.captured += 1; },
     cancelPaymentIntent: async () => { log.released += 1; },
   });
-  return { log, payAll: () => sessions.forEach((s) => { if (s.state === 'open') s.state = 'paid'; }) };
+  const at = (url) => sessions.get(url.split('/').at(-1));
+  return {
+    log,
+    payAll: () => sessions.forEach((s) => { if (s.state === 'open') s.state = 'paid'; }),
+    pay: (url) => { at(url).state = 'paid'; },
+    stateOf: (url) => at(url).state,
+  };
 }
 
 test('The same course cannot be taken in both rounds of a summer', async () => {
@@ -333,7 +342,7 @@ test('Cancelling a course closes a card payment still in progress and words the 
   assert.equal((await post(registered, '/summer/registrations', { summerOfferingId: o.body.id, method: 'wallet' })).status, 201);
   assert.equal((await post(admin, `/summer/admin/offerings/${o.body.id}/cancel`, { reason: 'Too few students' })).status, 200);
   const note = await Notification.findOne({ recipient: registered._id, type: E.NOTIFICATION_TYPES.SUMMER_COURSE_CANCELLED }).lean();
-  assert.match(note.message, /will not run: Too few students\. The EGP 3,000\.00 you paid was refunded/);
+  assert.match(note.message, /will not run: Too few students\. Your deposit of EGP 3,000\.00 was refunded/);
   assert.equal((await SummerRegistration.findById(started.body.registration.id).lean()).status, 'failed', 'not left as "payment in progress"');
 });
 
@@ -355,25 +364,42 @@ test('Confirming Round 2 adds its students\' groups to the offering Round 1 made
 });
 
 const dayFrom = (days) => new Date(Date.now() + days * 864e5).toISOString().slice(0, 10);
+// A summer some academic years after the test one, with dates a real term has.
+async function laterSummer(years) {
+  const first = Number(term.academicYear.slice(0, 4)) + years;
+  const day = (text) => new Date(`${first + 1}-${text}T00:00:00Z`);
+  const { insertedId } = await AcademicTerm.collection.insertOne({
+    academicYear: `${first}/${first + 1}`, season: 'summer', name: `Summer ${first}/${first + 1}`,
+    termStart: day('07-07'), teachingStart: day('07-10'), teachingEnd: day('08-07'), termEnd: day('08-21'),
+    advisingDeadline: day('07-12'), swapDeadline: day('07-14'), timezone: 'Africa/Cairo', isCurrent: false,
+  });
+  created.terms.push(insertedId);
+  return AcademicTerm.findById(insertedId).lean();
+}
 const instructor = (kind, name) => Instructor.create({ fullName: `QA ${name} ${RUN}`, email: `qasum${RUN}${name}@guc.edu.eg`, kind });
 
 test('Each round has its own deadline: Round 1 before the term starts, Round 2 after Round 1; it blocks registration', async () => {
-  const path = (round) => `/summer/admin/terms/${term._id}/rounds/${round}`;
+  const later = await laterSummer(1);
+  const year = later.academicYear.slice(5);
+  const path = (round) => `/summer/admin/terms/${later._id}/rounds/${round}`;
   const patch = (user, round, deadline) => api(path(round), { token: as(user), method: 'PATCH', json: { deadline } });
   const coordinator = await Staff.create({ fullName: `QA Coord ${RUN}`, email: `qasumcoord${RUN}@guc.edu.eg`, passwordHash: 'x', role: E.ROLES.COORDINATOR });
   created.users.push(coordinator._id);
   assert.equal((await get(coordinator, `/summer/admin/rounds?term=${term._id}`)).status, 200, 'Coordinator can look');
-  assert.equal((await patch(coordinator, 1, dayFrom(3))).status, 403, 'only the Administrator changes it');
-  assert.equal((await patch(admin, 1, dayFrom(10))).status, 400, 'the day the term starts is too late');
+  assert.equal((await patch(coordinator, 1, `${year}-06-15`)).status, 403, 'only the Administrator changes it');
+  assert.equal((await patch(admin, 1, `${year}-07-07`)).status, 400, 'the day the term starts is too late');
   assert.equal((await patch(admin, 1, dayFrom(-2))).status, 400, 'in the past');
   assert.equal((await patch(admin, 1, 'soon')).status, 400);
-  assert.equal((await patch(admin, 1, '2027-02-31')).status, 400);
-  assert.equal((await patch(admin, 1, dayFrom(5))).status, 200);
-  assert.equal((await patch(admin, 2, dayFrom(5))).status, 400, 'Round 2 closes after Round 1');
-  assert.equal((await patch(admin, 2, dayFrom(60))).status, 400, 'after teaching ends');
-  const second = await patch(admin, 2, dayFrom(20));
+  assert.equal((await patch(admin, 1, `${year}-02-31`)).status, 400);
+  const yearBefore = await patch(admin, 1, `${year - 1}-12-31`);
+  assert.equal(yearBefore.status, 400);
+  assert.equal(yearBefore.body.message, `Summer ${year} deadlines must be in ${year}.`);
+  assert.equal((await patch(admin, 1, `${year}-06-15`)).status, 200);
+  assert.equal((await patch(admin, 2, `${year}-06-15`)).status, 400, 'Round 2 closes after Round 1');
+  assert.equal((await patch(admin, 2, `${year}-08-20`)).status, 400, 'after teaching ends');
+  const second = await patch(admin, 2, `${year}-07-20`);
   assert.equal(second.status, 200, second.body?.message);
-  assert.equal(second.body.deadlineDay, dayFrom(20));
+  assert.equal(second.body.deadlineDay, `${year}-07-20`);
 
   const course = await makeCourse('DEADLINE', { creditHours: 2 });
   const o = await open({ round: 1, courseId: String(course._id), maxStudents: 5 });
@@ -493,4 +519,96 @@ test('After confirming: reminders, classes for paid students, and cancelling ref
   assert.equal((await Section.findById(good._id).lean()).assignedCount, 0, 'seat released');
   assert.equal((await CourseOffering.findById(made._id).lean()).status, 'draft', 'the unused course offering is unpublished');
   assert.match(cancelled.body.message, /back to draft/);
+});
+
+test('A later summer can be prepared, but students register only for the summer of their own academic year', async () => {
+  const later = await laterSummer(2);
+  const mine = term.academicYear.slice(5);
+  const course = await makeCourse('LATER', { creditHours: 2 });
+  const o = await open({ termId: String(later._id), round: 1, courseId: String(course._id), maxStudents: 5 });
+  assert.equal(o.status, 201, o.body?.message);
+  const view = (await get(admin, `/summer/admin/rounds?term=${later._id}`)).body;
+  assert.equal(view.term.name, `Summer ${later.academicYear.slice(5)}`);
+  assert.equal(view.term.upcoming, true);
+  assert.ok(view.terms.some((t) => t.name === `Summer ${mine}`), 'every summer can be chosen');
+  assert.equal((await get(admin, `/summer/admin/rounds?term=${term._id}`)).body.term.upcoming, false);
+
+  const s = await makeStudent({ walletBalance: 5000 });
+  const page = (await get(s, '/summer/mine')).body;
+  assert.equal(page.summer, `Summer ${mine}`);
+  assert.ok(page.rounds.every((r) => r.termId === String(term._id)), 'only their own summer is listed');
+  const refused = await post(s, '/summer/registrations', { summerOfferingId: o.body.id, method: 'wallet' });
+  assert.equal(refused.status, 409);
+  assert.match(refused.body.message, new RegExp(`You can only register for Summer ${mine}`));
+  assert.equal((await Student.findById(s._id).lean()).walletBalance, 5000, 'not charged');
+
+  setAcademicYearForTests(later.academicYear); // that academic year starts
+  try {
+    assert.equal((await post(s, '/summer/registrations', { summerOfferingId: o.body.id, method: 'wallet' })).status, 201);
+  } finally { setAcademicYearForTests(term.academicYear); }
+});
+
+test('When a course fills up, students who have not paid can no longer pay; the last seat can also be taken by card', async () => {
+  const gateway = fakeGateway();
+  for (const method of ['wallet', 'gateway']) { // how the last seat is paid for
+    const course = await makeCourse(`FILL${method}`, { creditHours: 2 }); // eslint-disable-line no-await-in-loop
+    const o = await open({ round: 1, courseId: String(course._id), maxStudents: 1 }); // eslint-disable-line no-await-in-loop
+    const [unpaid, buyer] = [await makeStudent(), await makeStudent({ walletBalance: 3000 })]; // eslint-disable-line no-await-in-loop
+    const started = await post(unpaid, '/summer/registrations', { summerOfferingId: o.body.id, method: 'gateway' }); // eslint-disable-line no-await-in-loop
+    assert.equal(started.status, 201, started.body?.message);
+    const bought = await post(buyer, '/summer/registrations', { summerOfferingId: o.body.id, method }); // eslint-disable-line no-await-in-loop
+    assert.equal(bought.status, 201, bought.body?.message);
+    if (method === 'gateway') {
+      gateway.pay(bought.body.checkoutUrl);
+      const done = await post(buyer, `/summer/registrations/${bought.body.registration.id}/confirm-payment`); // eslint-disable-line no-await-in-loop
+      assert.equal(done.body.registration.status, 'registered');
+    }
+    assert.equal(gateway.stateOf(started.body.checkoutUrl), 'expired', 'the payment page is closed');
+    const back = await post(unpaid, `/summer/registrations/${started.body.registration.id}/confirm-payment`, { cancelled: true }); // eslint-disable-line no-await-in-loop
+    assert.equal(back.body.registration.status, 'failed');
+    assert.match(back.body.error, /Course limit reached: .* is full\. Nothing was charged\./);
+    const row = (await get(unpaid, '/summer/mine')).body.rounds.flatMap((r) => r.offerings).find((x) => x.id === o.body.id); // eslint-disable-line no-await-in-loop
+    assert.equal(row.seatsLeft, 0);
+    assert.equal(row.myRegistration, null);
+    const again = await post(unpaid, '/summer/registrations', { summerOfferingId: o.body.id, method: 'gateway' }); // eslint-disable-line no-await-in-loop
+    assert.equal(again.status, 409);
+    assert.match(again.body.message, /^Course limit reached/);
+  }
+});
+
+test('Cancelling refunds the deposit, or both halves once paid, and closes a second half in progress; not once summer starts', async () => {
+  const gateway = fakeGateway();
+  const course = await makeCourse('REFUND', { creditHours: 2 });
+  const o = await open({ round: 2, courseId: String(course._id), maxStudents: 5 });
+  const [inFull, paying, depositOnly] = [await makeStudent({ walletBalance: 6000 }), await makeStudent({ walletBalance: 3000 }), await makeStudent({ walletBalance: 3000 })];
+  const ids = [];
+  for (const s of [inFull, paying, depositOnly]) ids.push((await post(s, '/summer/registrations', { summerOfferingId: o.body.id, method: 'wallet' })).body.registration.id); // eslint-disable-line no-await-in-loop
+  assert.equal((await post(inFull, `/summer/registrations/${ids[0]}/pay`, { method: 'wallet' })).status, 409, 'the second half only once confirmed');
+  assert.equal((await post(admin, `/summer/admin/offerings/${o.body.id}/confirm`)).status, 200);
+  assert.equal((await post(inFull, `/summer/registrations/${ids[0]}/pay`, { method: 'wallet' })).status, 200);
+  const second = await post(paying, `/summer/registrations/${ids[1]}/pay`, { method: 'gateway' });
+  assert.match(second.body.checkoutUrl, /checkout\.test/);
+
+  // The summer term has started: too late.
+  const { termStart } = await AcademicTerm.findById(term._id).lean();
+  await AcademicTerm.collection.updateOne({ _id: term._id }, { $set: { termStart: new Date(Date.now() - 864e5) } });
+  const late = await post(admin, `/summer/admin/offerings/${o.body.id}/cancel`, { reason: 'Too late' });
+  const detail = (await get(admin, `/summer/admin/offerings/${o.body.id}`)).body;
+  await AcademicTerm.collection.updateOne({ _id: term._id }, { $set: { termStart } });
+  assert.equal(late.status, 409);
+  assert.match(late.body.message, /has started, so .* can no longer be cancelled/);
+  assert.equal(detail.summerStarted, true);
+
+  assert.equal((await post(admin, `/summer/admin/offerings/${o.body.id}/cancel`, { reason: 'The doctor is away' })).status, 200);
+  const balances = [];
+  for (const s of [inFull, paying, depositOnly]) balances.push((await Student.findById(s._id).lean()).walletBalance); // eslint-disable-line no-await-in-loop
+  assert.deepEqual(balances, [6000, 3000, 3000], 'full price, deposit, deposit');
+  assert.equal(gateway.stateOf(second.body.checkoutUrl), 'expired', 'the second payment page is closed');
+  const back = await post(paying, `/summer/registrations/${ids[1]}/confirm-payment`);
+  assert.equal(back.body.registration.status, 'refunded');
+  assert.match(back.body.error, /was cancelled\. Nothing was charged\./);
+  assert.equal((await post(depositOnly, `/summer/registrations/${ids[2]}/pay`, { method: 'wallet' })).status, 409, 'nothing more to pay');
+  const notice = async (s) => (await Notification.findOne({ recipient: s._id, type: E.NOTIFICATION_TYPES.SUMMER_COURSE_CANCELLED }).lean()).message;
+  assert.match(await notice(inFull), /The full EGP 6,000\.00 was refunded/);
+  assert.match(await notice(paying), /Your deposit of EGP 3,000\.00 was refunded/);
 });

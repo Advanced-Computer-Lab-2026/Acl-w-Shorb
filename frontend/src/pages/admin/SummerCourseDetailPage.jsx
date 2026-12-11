@@ -20,6 +20,7 @@ import SummerCourseDialog from '../../components/summer/SummerCourseDialog';
 import { summerApi } from '../../api/summerApi';
 import {
   PAYMENT_METHOD_LABELS, SUMMER_REGISTRATION_LABELS, formatDateTime, formatDeadlineDay, formatMoney, offeringStatus,
+  roundPath,
 } from '../../constants/summer';
 import errorMessage from '../../utils/errorMessage';
 import { textLinkClass } from '../../components/ui/oxford';
@@ -56,7 +57,13 @@ export default function SummerCourseDetailPage({ basePath = '/admin/summer', can
   const confirmed = o.status === 'confirmed';
   const live = o.registrations.filter((r) => ['registered', 'balance_due', 'paid'].includes(r.status));
   const paidBy = (rows) => rows.reduce((sum, r) => sum + r.payments.filter((p) => p.status === 'succeeded').reduce((s, p) => s + p.amount, 0), 0);
-  const refundable = paidBy(live); // what cancelling gives back
+  const received = paidBy(live);
+  // What cancelling gives back: each student what they paid, the deposit or the full price.
+  const inFull = live.filter((r) => r.status === 'paid').length;
+  const refunds = [
+    { count: live.length - inFull, paid: 'paid the deposit', back: o.deposit },
+    { count: inFull, paid: 'paid in full', back: o.price },
+  ].filter((r) => r.count > 0);
   const kept = paidBy(o.registrations.filter((r) => r.status === 'withdrawn')); // deposits of students who withdrew
   const owing = live.filter((r) => r.status === 'balance_due').length;
   const noClasses = live.filter((r) => r.status === 'paid' && !r.classes.length).length;
@@ -92,7 +99,7 @@ export default function SummerCourseDetailPage({ basePath = '/admin/summer', can
   return (
     <div className="space-y-6">
       <ReviewHeader
-        backTo={`${basePath}${o.round === 2 ? '?round=2' : ''}`}
+        backTo={roundPath(basePath, o.round, o.term?.id)}
         backLabel="Back to summer courses"
         title={`${o.courseCode} ${o.courseName}`}
         meta={[`Round ${o.round}`, o.term?.name, `${o.creditHours} credit hours`]}
@@ -131,7 +138,7 @@ export default function SummerCourseDetailPage({ basePath = '/admin/summer', can
           <Facts>
             <Fact label="Course"><span className="tabular-nums">{formatMoney(o.price, o.currency)}</span> <span className="text-muted">({o.creditHours} h × {formatMoney(o.pricePerHour, o.currency)})</span></Fact>
             <Fact label="Deposit"><span className="tabular-nums">{formatMoney(o.deposit, o.currency)}</span> <span className="text-muted">paid to register</span></Fact>
-            <Fact label="Paid so far"><span className="tabular-nums">{formatMoney(refundable + kept, o.currency)}</span>{kept > 0 && <span className="text-muted"> ({formatMoney(kept, o.currency)} from withdrawn students)</span>}</Fact>
+            <Fact label="Paid so far"><span className="tabular-nums">{formatMoney(received + kept, o.currency)}</span>{live.length > 0 && <span className="text-muted"> from {plural(live.length, 'student')}</span>}{kept > 0 && <span className="text-muted"> (includes {formatMoney(kept, o.currency)} kept from withdrawn students)</span>}</Fact>
           </Facts>
         </RecordRow>
         {!open && (
@@ -190,8 +197,12 @@ export default function SummerCourseDetailPage({ basePath = '/admin/summer', can
       </RecordSheet>
 
       {(open || confirmed) && (
-        <div className="flex flex-wrap justify-end gap-3">
-          {canManage && <Button variant="secondary" icon={XCircle} disabled={Boolean(running)} onClick={() => setDialog({ ...CLOSED, kind: 'cancel' })}>Cancel course</Button>}
+        <div className="flex flex-wrap items-center justify-end gap-3">
+          <div className="mr-auto space-y-1 text-sm text-muted">
+            {canManage && o.summerStarted && <p>{o.term?.name} has started, so the course can no longer be cancelled.</p>}
+            {confirmed && noClasses > 0 && !published && <p>Classes can be assigned once the course offering is published.</p>}
+          </div>
+          {canManage && !o.summerStarted && <Button variant="secondary" icon={XCircle} disabled={Boolean(running)} onClick={() => setDialog({ ...CLOSED, kind: 'cancel' })}>Cancel course</Button>}
           {canManage && open && o.registrationOpen && (
             <Button variant="secondary" icon={Lock} loading={running === 'close'} loadingText="Closing…" onClick={() => run('close', () => summerApi.setRegistration(id, false), () => `Registration for ${o.courseCode} is closed.`)}>Close registration</Button>
           )}
@@ -201,9 +212,9 @@ export default function SummerCourseDetailPage({ basePath = '/admin/summer', can
           {canManage && confirmed && owing > 0 && (
             <Button variant="secondary" icon={Bell} loading={running === 'remind'} loadingText="Sending…" onClick={() => run('remind', () => summerApi.remind(id), (r) => r.message)}>Remind {owing} to pay</Button>
           )}
-          {confirmed && noClasses > 0 && (published
-            ? <Button icon={CalendarCheck} loading={running === 'classes'} loadingText="Assigning…" onClick={() => run('classes', () => summerApi.assignClasses(id), (r) => (r.assigned ? r.message : ''))}>Assign classes to {plural(noClasses, 'student')}</Button>
-            : <p className="self-center text-sm text-muted">Classes can be assigned once the course offering is published.</p>)}
+          {confirmed && noClasses > 0 && published && (
+            <Button icon={CalendarCheck} loading={running === 'classes'} loadingText="Assigning…" onClick={() => run('classes', () => summerApi.assignClasses(id), (r) => (r.assigned ? r.message : ''))}>Assign classes to {plural(noClasses, 'student')}</Button>
+          )}
           {canManage && open && <Button icon={CheckCircle2} disabled={o.registeredCount < 1} onClick={() => setDialog({ ...CLOSED, kind: 'confirm' })}>Confirm course</Button>}
         </div>
       )}
@@ -224,7 +235,17 @@ export default function SummerCourseDetailPage({ basePath = '/admin/summer', can
           `The ${o.registeredCount} registered student${o.registeredCount === 1 ? '' : 's'} will be asked to pay the remaining ${formatMoney(o.price - o.deposit, o.currency)}. A draft ${o.courseCode} offering is made in ${o.term?.name} for you to set up and publish.`
         ) : (
           <div className="space-y-3">
-            <p>The course will not run. {live.length ? `${formatMoney(refundable, o.currency)} goes back to the wallet${live.length === 1 ? '' : 's'} of ${plural(live.length, 'student')}.` : 'There is nothing to refund.'}{published ? ' Its course offering goes back to draft.' : ''}</p>
+            <p>The course will not run.{published ? ' Its course offering goes back to draft.' : ''} {refunds.length ? 'Each student gets back what they paid, to their wallet:' : 'There is nothing to refund.'}</p>
+            {refunds.length > 0 && (
+              <ul className="divide-y divide-rule border-y border-rule">
+                {refunds.map((r) => (
+                  <li key={r.paid} className="flex flex-wrap justify-between gap-x-6 py-2 text-ink">
+                    <span>{plural(r.count, 'student')} {r.paid}</span>
+                    <span className="font-semibold tabular-nums">{formatMoney(r.back, o.currency)}{r.count > 1 ? ' each' : ''}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
             <TextAreaField appearance="portal" label="Reason (shown to the students)" value={reason} onChange={setReason} rows={3} maxLength={1000} />
           </div>
         )}

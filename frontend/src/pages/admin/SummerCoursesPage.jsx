@@ -1,5 +1,6 @@
-// Summer course registration (Sprint 3 extra feature): the courses of Round 1 and Round 2 of a summer term, each
-// round with its own registration deadline. Administrator: change the deadline, add courses, open one to decide.
+// Summer course registration (Sprint 3 extra feature): choose a summer (2026, 2027 ...), then the courses of its
+// Round 1 and Round 2, each round with its own registration deadline. Later summers can be prepared ahead; students
+// only see the summer of the academic year they are in. Administrator: change the deadline, add courses, open one to decide.
 // Coordinator (basePath /coordinator/summer): the same lists, to open a confirmed course and assign its classes.
 // Laid out like Course offerings: title with its action, then the tabs, then the table card.
 import { useEffect, useState } from 'react';
@@ -9,7 +10,6 @@ import PageHeader from '../../components/ui/PageHeader';
 import Dialog from '../../components/ui/Dialog';
 import DateField from '../../components/ui/DateField';
 import Button from '../../components/ui/OxfordButton';
-import FilterBar from '../../components/ui/FilterBar';
 import TransientStatus from '../../components/ui/TransientStatus';
 import { SelectField } from '../../components/ui/FormFields';
 import { StatusFilter, StatusText } from '../../components/requests/RequestList';
@@ -122,21 +122,24 @@ export default function SummerCoursesPage({ basePath = '/admin/summer', canManag
     <div className="space-y-6">
       <PageHeader
         title="Summer courses"
-        actions={manage && !current.deadlinePassed && <Link to={addTo} className={primaryButtonClass}><Plus aria-hidden="true" className="h-4 w-4" />Add course</Link>}
+        actions={canManage && (
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+            <Link to="/admin/terms/new" className={textLinkClass}>Add a summer</Link>
+            {manage && !current.deadlinePassed && <Link to={addTo} className={primaryButtonClass}><Plus aria-hidden="true" className="h-4 w-4" />Add course</Link>}
+          </div>
+        )}
       />
-      {terms.length > 1 && (
-        <FilterBar label="Summer term">
-          <SelectField appearance="filter" label="Term" value={term.id} onChange={(value) => go({ term: value })} options={terms.map((t) => ({ value: t.id, label: `${t.name}${t.ended ? ' (ended)' : ''}` }))} />
-        </FilterBar>
-      )}
-
-      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-        <StatusFilter label="Round" value={round} onChange={(value) => go({ round: value === 2 ? '2' : '' })} options={rounds.map((r) => ({ value: r.round, label: `Round ${r.round} (${r.offerings.length})` }))} />
-        <p className="flex flex-wrap items-center gap-x-4 text-ink">
+      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+        <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
+          <div className="w-52"><SelectField appearance="filter" label="Summer" value={term.id} onChange={(value) => go({ term: value })} options={terms.map((t) => ({ value: t.id, label: `${t.name}${t.ended ? ' (ended)' : ''}` }))} /></div>
+          <StatusFilter label="Round" value={round} onChange={(value) => go({ round: value === 2 ? '2' : '' })} options={rounds.map((r) => ({ value: r.round, label: `Round ${r.round}` }))} />
+        </div>
+        <p className="flex min-h-[2.75rem] flex-wrap items-center gap-x-4 text-ink">
           <span>Registration {current.deadlinePassed ? 'closed' : 'closes'} <span className="font-semibold tabular-nums">{formatDeadlineDay(current.deadlineDay)}</span></span>
           {manage && <button type="button" onClick={() => { setMessage(''); setEditing(true); }} className={textLinkClass}>Change<span className="sr-only"> the Round {round} deadline</span></button>}
         </p>
       </div>
+      {term.upcoming && <p className="text-muted">Students can register for {term.name} once the academic year {term.academicYear} starts.</p>}
       {message && <TransientStatus message={message} onDismiss={setMessage} />}
 
       {!current.offerings.length ? (
@@ -161,7 +164,7 @@ export default function SummerCoursesPage({ basePath = '/admin/summer', canManag
               </thead>
               <tbody>
                 {current.offerings.map((o) => {
-                  const status = offeringStatus(o);
+                  const status = offeringStatus({ ...o, upcoming: term.upcoming, academicYear: term.academicYear });
                   return (
                     <tr key={o.id} className="data-row-link" onClick={() => navigate(path(o))}>
                       <th scope="row" className="!font-normal">

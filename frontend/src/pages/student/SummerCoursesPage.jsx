@@ -1,7 +1,8 @@
 // Summer course registration (Sprint 3 extra feature), student (normal or advising).
-//   Rounds    Round 1 and Round 2 of each summer term: only the courses this student can take (offered in summer,
+//   Rounds    Round 1 and Round 2 of the summer of the student's academic year: only the courses this student can take (offered in summer,
 //             their programme, prerequisites passed, not already passed), the hours used against the round's cap
 //             (10 · 12 in the last summer · 8 on probation), price, deposit (half) and seats.
+//   Full      only a paid deposit holds a seat: once the course is full it can no longer be paid for.
 //   Register  pay the deposit: from the wallet when its balance covers it, otherwise by card (Stripe test page).
 //             Withdrawing keeps the deposit; it is refunded only if the course is cancelled. Once a course is
 //             confirmed the remaining half is paid the same way.
@@ -26,25 +27,25 @@ import '../../components/ui/DataCard.css';
 const rowLink = 'text-sm font-semibold text-indigo-600 underline decoration-1 underline-offset-4 hover:decoration-2 disabled:cursor-not-allowed disabled:opacity-50';
 
 // Pay one amount (the deposit or the remaining half): wallet when the balance covers it, otherwise the card.
-function PayDialog({ title, terms, amount, currency, balance, cardPayments, busy, error, onPay, onClose }) {
+function PayDialog({ title, terms, amount, currency, balance, cardPayments, busy, error, closed, onPay, onClose }) {
   const walletOk = balance >= amount;
   return (
-    <Dialog open appearance="record" title={title} description={`Amount due: ${formatMoney(amount, currency)}`} busy={busy} onClose={onClose}
-      footer={<button type="button" onClick={onClose} className={secondaryButtonClass}>Cancel</button>}>
+    <Dialog open appearance="record" title={title} description={closed ? undefined : `Amount due: ${formatMoney(amount, currency)}`} busy={busy} onClose={onClose}
+      footer={<button type="button" onClick={onClose} className={secondaryButtonClass}>{closed ? 'Close' : 'Cancel'}</button>}>
       <div className="space-y-4">
-        {terms && <p className="text-ink">{terms}</p>}
-        <div className="flex flex-wrap gap-3">
+        {terms && !closed && <p className="text-ink">{terms}</p>}
+        {!closed && <div className="flex flex-wrap gap-3">
           <Button icon={Wallet} variant={walletOk ? 'primary' : 'secondary'} disabled={!walletOk || busy} loading={busy === 'wallet'} loadingText="Paying…" onClick={() => onPay('wallet')}>
             Pay from wallet
           </Button>
           <Button icon={CreditCard} variant={walletOk ? 'secondary' : 'primary'} disabled={!cardPayments || busy} loading={busy === 'gateway'} loadingText="Opening the payment page…" onClick={() => onPay('gateway')}>
             Pay by card
           </Button>
-        </div>
-        <p className="text-sm text-muted">
+        </div>}
+        {!closed && <p className="text-sm text-muted">
           Wallet balance {formatMoney(balance, currency)}{walletOk ? '' : ', not enough for this payment'}.
           {!cardPayments && ' Card payments are not available right now.'}
-        </p>
+        </p>}
         {error && <p role="alert" className="font-semibold text-maroon">{error}</p>}
       </div>
     </Dialog>
@@ -111,7 +112,10 @@ export default function SummerCoursesPage() {
       setPayState({ busy: '', error: '' });
       reload(pay.kind === 'deposit' ? `You are registered for ${result.registration.courseCode}. Deposit paid from your wallet.` : `${result.registration.courseCode} is fully paid.`);
     } catch (err) {
-      setPayState({ busy: '', error: errorMessage(err, 'The payment could not be made.') });
+      // 409: it can no longer be paid for (for example the course filled up), so the dialog only says why.
+      const closed = err.response?.status === 409;
+      setPayState({ busy: '', error: errorMessage(err, 'The payment could not be made.'), closed });
+      if (closed) setAttempt((n) => n + 1);
     }
   };
   // A card payment left unfinished (the student closed Stripe's page): close it so they can register again.
@@ -146,7 +150,7 @@ export default function SummerCoursesPage() {
     );
   }
 
-  const { rounds, registrations, wallet, walletBalance, cardPayments } = state.data;
+  const { summer, rounds, registrations, wallet, walletBalance, cardPayments } = state.data;
   const anyCourses = rounds.some((r) => r.offerings.length);
 
   return (
@@ -155,7 +159,7 @@ export default function SummerCoursesPage() {
       {message.success && <p role="status" className="font-semibold text-emerald-800">{message.success}</p>}
       {message.error && <p role="alert" className="font-semibold text-maroon">{message.error}</p>}
 
-      {!rounds.length && <p className="text-muted">No summer term is open for registration yet.</p>}
+      {!rounds.length && <p className="text-muted">{summer || 'Summer'} is not open for registration yet.</p>}
       {rounds.length > 0 && !anyCourses && <p className="text-muted">No summer course you can take is open for registration yet.</p>}
 
       {rounds.filter((r) => r.offerings.length).map((round) => (
@@ -195,15 +199,14 @@ export default function SummerCoursesPage() {
                       <td className="data-end whitespace-nowrap tabular-nums">{formatMoney(o.deposit, o.currency)}</td>
                       <td><SeatsBar taken={o.registeredCount} max={o.maxStudents} /></td>
                       <td className="data-end whitespace-nowrap">
-                        {reg?.status === 'paying' ? (
+                        {full && (!reg || reg.status === 'paying') ? <span className="text-sm text-muted">Course limit reached</span> : reg?.status === 'paying' ? (
                           <span className="inline-flex items-center gap-x-4">
                             <StatusText status={reg.status} label={SUMMER_REGISTRATION_LABELS[reg.status]} />
                             <button type="button" className={`${rowLink} !font-normal !text-muted hover:!text-ink`} onClick={() => cancelPayment(reg)}>Cancel payment<span className="sr-only"> for {o.courseCode}</span></button>
                           </span>
                         ) : reg ? <StatusText status={reg.status} label={SUMMER_REGISTRATION_LABELS[reg.status] || reg.status} />
-                          : full ? <span className="text-sm text-muted">Full</span>
-                            : overCap ? <span className="text-sm text-muted">Over your {round.cap} h</span>
-                              : <button type="button" className={rowLink} onClick={() => { setPayState({ busy: '', error: '' }); setPay({ kind: 'deposit', offering: o }); }}>Register<span className="sr-only"> for {o.courseCode}</span></button>}
+                          : overCap ? <span className="text-sm text-muted">Over your {round.cap} h</span>
+                            : <button type="button" className={rowLink} onClick={() => { setPayState({ busy: '', error: '' }); setPay({ kind: 'deposit', offering: o }); }}>Register<span className="sr-only"> for {o.courseCode}</span></button>}
                       </td>
                     </tr>
                   );
@@ -301,6 +304,7 @@ export default function SummerCoursesPage() {
           cardPayments={cardPayments}
           busy={payState.busy}
           error={payState.error}
+          closed={payState.closed}
           onPay={doPay}
           onClose={() => setPay(null)}
         />
