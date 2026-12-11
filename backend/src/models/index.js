@@ -5,6 +5,7 @@
  */
 import { CourseAttempt, TermStanding } from './AcademicRecord.js';
 import AcademicTerm from './AcademicTerm.js';
+import { Appointment, OfficeHourSlot, QueueEntry } from './Appointment.js';
 import BachelorAssignment from './BachelorAssignment.js';
 import BachelorCycle from './BachelorCycle.js';
 import BachelorProposal from './BachelorProposal.js';
@@ -40,6 +41,7 @@ import WhatsAppReminder from './WhatsAppReminder.js';
 
 const models = {
   AcademicTerm,
+  Appointment,
   BachelorAssignment,
   BachelorCycle,
   BachelorProposal,
@@ -56,8 +58,10 @@ const models = {
   Instructor,
   MandatoryCourseRemovalRequest,
   Notification,
+  OfficeHourSlot,
   OtpToken,
   Program,
+  QueueEntry,
   Schedule,
   ScheduleActivity,
   ScheduleGroup,
@@ -94,6 +98,7 @@ async function syncAllIndexes() {
 
 export {
   AcademicTerm,
+  Appointment,
   BachelorAssignment,
   BachelorCycle,
   BachelorProposal,
@@ -110,8 +115,10 @@ export {
   Instructor,
   MandatoryCourseRemovalRequest,
   Notification,
+  OfficeHourSlot,
   OtpToken,
   Program,
+  QueueEntry,
   Schedule,
   ScheduleActivity,
   ScheduleGroup,

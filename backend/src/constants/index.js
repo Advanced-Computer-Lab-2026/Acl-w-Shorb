@@ -365,6 +365,22 @@ const CALENDAR_PROVIDERS = Object.freeze({ GOOGLE: 'google', MICROSOFT: 'microso
 
 const OTP_PURPOSES = Object.freeze({ PASSWORD_RESET: 'password_reset' });
 
+// Advising Desk — Office hours, appointments, QR check-in, live queue
+const APPOINTMENT_STATUS = Object.freeze({
+  BOOKED: 'booked',
+  CHECKED_IN: 'checked_in',
+  SERVING: 'serving',
+  COMPLETED: 'completed',
+  NO_SHOW: 'no_show',
+  CANCELLED: 'cancelled',
+});
+
+const APPOINTMENT_SLOT_STATUS = Object.freeze({
+  DRAFT: 'draft',
+  PUBLISHED: 'published',
+  CANCELLED: 'cancelled',
+});
+
 // Req 16/17: each value is the AcademicTerm date field that closes that group of actions.
 // Use with termService.assertBeforeDeadline(term, E.TERM_DEADLINES.SWAP).
 const TERM_DEADLINES = Object.freeze({ ADVISING: 'advisingDeadline', SWAP: 'swapDeadline' });
@@ -446,6 +462,7 @@ export {
   WALLET_TX_REASONS, GRADUATION_PLAN_STATUS, EXIT_EXAM_JUSTIFICATIONS, ATTEMPT_TYPES,
   ATTEMPT_RESULTS, NOTIFICATION_TYPES, SCHEDULE_ACTIVITY_ACTIONS, CALENDAR_PROVIDERS,
   OTP_PURPOSES, EMAIL_DOMAINS, TERM_DEADLINES,
+  APPOINTMENT_STATUS, APPOINTMENT_SLOT_STATUS,
   values, disciplineForCode, SLOT_CHANGE_LIMITS,
   SUMMER_OFFERING_STATUS, SUMMER_ROUNDS, SUMMER_REGISTRATION_STATUS, SUMMER_LIVE_REGISTRATIONS,
   SUMMER_SEATED_REGISTRATIONS, SUMMER_PAYMENT_KINDS, SUMMER_PAYMENT_STATUS,
