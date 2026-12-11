@@ -11,6 +11,7 @@ import { createNotification, notify } from './notificationService.js';
 import { financialReversalNeedsAction } from './financialReversalService.js';
 import { sendEmail } from './emailService.js';
 import { notificationEmailAllowed, notificationEmailDelivery } from './notificationEmailPolicy.js';
+import { generateAppointmentReminders } from './appointmentService.js';
 
 const HOUR = 60 * 60 * 1000;
 function deadlineMessage(count, term) {
@@ -163,6 +164,7 @@ export async function deliverNotificationEmails(now = new Date(), deliverEmail =
 export function startNotificationJobs() {
   let running = false;
   let nextProbationCheck = 0;
+  let nextAppointmentReminderCheck = 0;
   const tick = async () => {
     if (running) return;
     running = true;
@@ -173,6 +175,10 @@ export function startNotificationJobs() {
       }
       await generateDeadlineReminders();
       await generateFinancialReversalNotifications();
+      if (Date.now() >= nextAppointmentReminderCheck) {
+        await generateAppointmentReminders();
+        nextAppointmentReminderCheck = Date.now() + HOUR;
+      }
       await deliverNotificationEmails();
     } catch (error) { console.error(`Notification job failed: ${error.message}`); }
     finally { running = false; }
