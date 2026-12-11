@@ -1,4 +1,5 @@
 // Summer course registration (Sprint 3 extra feature), student (normal or advising).
+//   Mine      the student's registrations come first: what they paid, what is still due, classes and result.
 //   Rounds    Round 1 and Round 2 of the summer of the student's academic year: only the courses this student can take (offered in summer,
 //             their programme, prerequisites passed, not already passed), the hours used against the round's cap
 //             (10 · 12 in the last summer · 8 on probation), price, deposit (half) and seats.
@@ -6,7 +7,7 @@
 //   Register  pay the deposit: from the wallet when its balance covers it, otherwise by card (Stripe test page).
 //             Withdrawing keeps the deposit; it is refunded only if the course is cancelled. Once a course is
 //             confirmed the remaining half is paid the same way.
-//   Wallet    shown once the student has a summer registration: balance and its history (deposits, refunds).
+//   Result    passed or failed, once the Administrator has recorded it after the summer.
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { CreditCard, Wallet } from 'lucide-react';
@@ -15,11 +16,10 @@ import Dialog from '../../components/ui/Dialog';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
 import Button from '../../components/ui/OxfordButton';
 import { StatusText } from '../../components/requests/RequestList';
-import { RecordRow, RecordSheet } from '../../components/requests/RequestReview';
 import SeatsBar from '../../components/summer/SeatsBar';
 import { secondaryButtonClass, textLinkClass } from '../../components/ui/oxford';
 import { summerApi } from '../../api/summerApi';
-import { SUMMER_REGISTRATION_LABELS, formatDateTime, formatDeadlineDay, formatMoney } from '../../constants/summer';
+import { SUMMER_REGISTRATION_LABELS, formatDateTime, formatDeadlineDay, formatMoney, registrationStatus } from '../../constants/summer';
 import errorMessage from '../../utils/errorMessage';
 import '../../components/ui/RecordTable.css';
 import '../../components/ui/DataCard.css';
@@ -150,7 +150,7 @@ export default function SummerCoursesPage() {
     );
   }
 
-  const { summer, rounds, registrations, wallet, walletBalance, cardPayments } = state.data;
+  const { summer, rounds, registrations, walletBalance, cardPayments } = state.data;
   const anyCourses = rounds.some((r) => r.offerings.length);
 
   return (
@@ -158,6 +158,59 @@ export default function SummerCoursesPage() {
       <PageHeader title="Summer courses" />
       {message.success && <p role="status" className="font-semibold text-emerald-800">{message.success}</p>}
       {message.error && <p role="alert" className="font-semibold text-maroon">{message.error}</p>}
+
+      {registrations.length > 0 && (
+        <section aria-labelledby="my-summer" className="space-y-3">
+          <h2 id="my-summer" className="border-b-2 border-indigo-600 pb-2 font-serif text-2xl font-semibold text-ink">My registrations</h2>
+          <div className="data-card record-table-surface relative overflow-x-auto !p-0" role="region" aria-label="My summer registrations" tabIndex={0}>
+            <table className="record-table min-w-[48rem]">
+              <caption className="sr-only">Your summer course registrations, newest first</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Course</th>
+                  <th scope="col">Round</th>
+                  <th scope="col" className="data-end">Paid</th>
+                  <th scope="col">Status</th>
+                  <th scope="col"><span className="sr-only">Actions</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                {registrations.map((r) => {
+                  const paidTotal = r.payments.filter((p) => p.status === 'succeeded').reduce((sum, p) => sum + p.amount, 0);
+                  return (
+                    <tr key={r.id}>
+                      <th scope="row" className="!font-normal">
+                        <span className="font-semibold text-ink">{r.courseCode}</span> <span className="text-ink">{r.courseName}</span>
+                        <span className="block text-sm text-muted">{r.registeredAt ? `Registered ${formatDateTime(r.registeredAt)}` : ''}</span>
+                        {r.classes.map((c) => <span key={c.type} className="block text-sm text-ink"><span className="capitalize">{c.type}</span>: {c.times.join(', ')}{c.instructor ? ` · ${c.instructor}` : ''}</span>)}
+                      </th>
+                      <td className="whitespace-nowrap">Round {r.round} <span className="block text-sm text-muted">{r.termName}</span></td>
+                      <td className="data-end whitespace-nowrap tabular-nums">
+                        {formatMoney(paidTotal, r.currency)}
+                        {r.status === 'refunded' && <span className="block text-sm text-muted">refunded to your wallet</span>}
+                        {r.status === 'withdrawn' && <span className="block text-sm text-muted">not refunded</span>}
+                      </td>
+                      <td><StatusText status={registrationStatus(r).value} label={registrationStatus(r).label} /></td>
+                      <td className="data-end whitespace-nowrap">
+                        {r.status === 'balance_due' && (
+                          <button type="button" className={rowLink} onClick={() => { setPayState({ busy: '', error: '' }); setPay({ kind: 'balance', registration: r }); }}>
+                            Pay {formatMoney(r.balance, r.currency)}
+                          </button>
+                        )}
+                        {r.status === 'registered' && (
+                          <button type="button" className={`${rowLink} !font-normal !text-muted hover:!text-ink`} onClick={() => { setWithdrawState({ busy: false, error: '' }); setWithdrawing(r); }}>
+                            Withdraw<span className="sr-only"> from {r.courseCode}</span>
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
 
       {!rounds.length && <p className="text-muted">{summer || 'Summer'} is not open for registration yet.</p>}
       {rounds.length > 0 && !anyCourses && <p className="text-muted">No summer course you can take is open for registration yet.</p>}
@@ -216,83 +269,6 @@ export default function SummerCoursesPage() {
           </div>
         </section>
       ))}
-
-      {registrations.length > 0 && (
-        <section aria-labelledby="my-summer" className="space-y-3">
-          <h2 id="my-summer" className="border-b-2 border-indigo-600 pb-2 font-serif text-2xl font-semibold text-ink">My registrations</h2>
-          <div className="data-card record-table-surface relative overflow-x-auto !p-0" role="region" aria-label="My summer registrations" tabIndex={0}>
-            <table className="record-table min-w-[48rem]">
-              <caption className="sr-only">Your summer course registrations, newest first</caption>
-              <thead>
-                <tr>
-                  <th scope="col">Course</th>
-                  <th scope="col">Round</th>
-                  <th scope="col" className="data-end">Paid</th>
-                  <th scope="col">Status</th>
-                  <th scope="col"><span className="sr-only">Actions</span></th>
-                </tr>
-              </thead>
-              <tbody>
-                {registrations.map((r) => {
-                  const paidTotal = r.payments.filter((p) => p.status === 'succeeded').reduce((sum, p) => sum + p.amount, 0);
-                  return (
-                    <tr key={r.id}>
-                      <th scope="row" className="!font-normal">
-                        <span className="font-semibold text-ink">{r.courseCode}</span> <span className="text-ink">{r.courseName}</span>
-                        <span className="block text-sm text-muted">{r.registeredAt ? `Registered ${formatDateTime(r.registeredAt)}` : ''}</span>
-                        {r.classes.map((c) => <span key={c.type} className="block text-sm text-ink"><span className="capitalize">{c.type}</span>: {c.times.join(', ')}{c.instructor ? ` · ${c.instructor}` : ''}</span>)}
-                      </th>
-                      <td className="whitespace-nowrap">Round {r.round} <span className="block text-sm text-muted">{r.termName}</span></td>
-                      <td className="data-end whitespace-nowrap tabular-nums">
-                        {formatMoney(paidTotal, r.currency)}
-                        {r.status === 'refunded' && <span className="block text-sm text-muted">refunded to your wallet</span>}
-                        {r.status === 'withdrawn' && <span className="block text-sm text-muted">not refunded</span>}
-                      </td>
-                      <td><StatusText status={r.status} label={SUMMER_REGISTRATION_LABELS[r.status] || r.status} /></td>
-                      <td className="data-end whitespace-nowrap">
-                        {r.status === 'balance_due' && (
-                          <button type="button" className={rowLink} onClick={() => { setPayState({ busy: '', error: '' }); setPay({ kind: 'balance', registration: r }); }}>
-                            Pay {formatMoney(r.balance, r.currency)}
-                          </button>
-                        )}
-                        {r.status === 'registered' && (
-                          <button type="button" className={`${rowLink} !font-normal !text-muted hover:!text-ink`} onClick={() => { setWithdrawState({ busy: false, error: '' }); setWithdrawing(r); }}>
-                            Withdraw<span className="sr-only"> from {r.courseCode}</span>
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      )}
-
-      {wallet && (
-        <section aria-labelledby="summer-wallet" className="space-y-3">
-          <h2 id="summer-wallet" className="border-b-2 border-indigo-600 pb-2 font-serif text-2xl font-semibold text-ink">Wallet</h2>
-          <RecordSheet>
-            <RecordRow label="Balance"><p className="text-xl font-semibold tabular-nums text-ink">{formatMoney(wallet.balance)}</p></RecordRow>
-            <RecordRow label="History">
-              {!wallet.transactions.length ? <p className="text-muted">No wallet movements yet.</p> : (
-                <ul className="divide-y divide-rule">
-                  {wallet.transactions.map((t) => (
-                    <li key={t.id} className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 py-2">
-                      <span className="text-ink">{t.note || (t.reason === 'refund' ? 'Refund' : 'Payment')}<span className="block text-sm text-muted">{formatDateTime(t.createdAt)}{t.reference ? ` · ${t.reference}` : ''}</span></span>
-                      <span className={`font-semibold tabular-nums ${t.type === 'credit' ? 'text-emerald-800' : 'text-ink'}`}>
-                        {t.type === 'credit' ? '+' : '−'}{formatMoney(t.amount)}
-                        <span className="sr-only">{t.type === 'credit' ? ' added' : ' taken'}</span>
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </RecordRow>
-          </RecordSheet>
-        </section>
-      )}
 
       {pay && (
         <PayDialog

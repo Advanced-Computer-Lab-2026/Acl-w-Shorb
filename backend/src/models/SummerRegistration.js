@@ -49,6 +49,10 @@ const summerRegistrationSchema = new Schema(
       lab: { type: ObjectId, ref: 'Section', default: null },
     },
     classesAssignedAt: Date,
+    // Recorded once the summer has ended (services/summerResultService.js); the transcript line is a CourseAttempt.
+    result: { type: String, enum: E.SUMMER_RESULTS },
+    resultAt: Date,
+    resultBy: personSnapshotSchema,
     registeredAt: Date,
     withdrawnAt: Date,
     refundedAt: Date,

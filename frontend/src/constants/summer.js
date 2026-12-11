@@ -9,6 +9,11 @@ export const SUMMER_REGISTRATION_LABELS = {
   refunded: 'Refunded',
   failed: 'Payment failed',
 };
+export const SUMMER_RESULT_LABELS = { passed: 'Passed', failed: 'Failed' };
+// A student's place in a summer course: the result once it is recorded, else the registration's status.
+export const registrationStatus = (r) => (r.result
+  ? { value: r.result === 'passed' ? 'approved' : 'rejected', label: SUMMER_RESULT_LABELS[r.result] }
+  : { value: r.status, label: SUMMER_REGISTRATION_LABELS[r.status] || r.status });
 // What a summer course's status reads as: an open course whose registration has closed, or with no seat left, is
 // waiting for the decision. A course of a later summer is not open to students yet (`upcoming`).
 export const offeringStatus = (o) => {

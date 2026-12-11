@@ -134,6 +134,7 @@ export default function AssignStudentsDialog({ template, onClose, onAssigned }) 
                     <CurrentGroup student={s} tutorial={tutorial} />
                   </span>
                   <span className="block text-sm text-muted [overflow-wrap:anywhere]">{s.email}</span>
+                  {s.passedCourses?.length > 0 && <span className="block text-sm text-ink">Already passed {s.passedCourses.join(', ')}: left out of their schedule.</span>}
                   {reason && !inTutorial(s, tutorial) && <span className="block text-xs text-maroon">{reason}: it must be completed, withdrawn or expire before the student can move.</span>}
                 </span>
               </label>

@@ -63,6 +63,7 @@ const todoLine = (o) => [
   o.payingCount > 0 && `${o.payingCount} paying the deposit`,
   o.status === 'confirmed' && o.owingCount > 0 && `${o.owingCount} still to pay the rest`,
   o.status === 'confirmed' && o.noClassesCount > 0 && `${o.noClassesCount} without classes`,
+  o.status === 'confirmed' && o.noResultCount > 0 && `${o.noResultCount} without a result`,
 ].filter(Boolean).join(' · ');
 
 export default function SummerCoursesPage({ basePath = '/admin/summer', canManage = true }) {

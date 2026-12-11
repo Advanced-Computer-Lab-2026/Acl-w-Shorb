@@ -9,7 +9,7 @@ import mongoose from 'mongoose';
 import { notify } from './notificationService.js';
 import * as E from '../constants/index.js';
 import {
-  AcademicTerm, Schedule, ScheduleGroup, Student, SwapRequest,
+  AcademicTerm, CourseAttempt, Schedule, ScheduleGroup, Student, SwapRequest,
 } from '../models/index.js';
 import httpError from '../utils/httpError.js';
 import { WorkflowService } from './workflowService.js';
@@ -61,6 +61,25 @@ export async function loadProcessedStandardSchedule(studentId, termId = null) {
     kind: E.SCHEDULE_KINDS.STANDARD,
     state: E.SCHEDULE_STATES.PROCESSED,
   });
+}
+
+/**
+ * Why a student's schedule cannot be swapped at all, or null. A swap exchanges whole schedules of the same courses, so
+ * a student whose schedule leaves out a course of their group (they already passed it, e.g. in summer) cannot swap.
+ */
+export async function swapBlockedReason(studentId, termId = null) {
+  const schedule = await loadProcessedStandardSchedule(studentId, termId);
+  if (!schedule?.standardGroup) return null;
+  const group = await ScheduleGroup.findById(schedule.standardGroup).select('courseSignature entries.courseCode').lean();
+  if (!group || group.courseSignature === schedule.courseSignature) return null;
+  const taken = new Set(schedule.items.map((item) => item.courseCode));
+  const missing = [...new Set(group.entries.map((entry) => entry.courseCode))].filter((code) => !taken.has(code));
+  const passed = await CourseAttempt.find({ student: studentId, courseCode: { $in: missing }, result: E.ATTEMPT_RESULTS.PASSED })
+    .select('courseCode season').sort({ courseCode: 1 }).lean();
+  if (!passed.length) return "Your courses no longer match your group's, so your schedule can't be swapped.";
+  const codes = [...new Set(passed.map((attempt) => attempt.courseCode))].join(' and ');
+  const when = passed.every((attempt) => attempt.season === E.SEASONS.SUMMER) ? ' in summer' : '';
+  return `You passed ${codes}${when}, so your schedule no longer matches your group's and can't be swapped.`;
 }
 
 /**
@@ -275,6 +294,8 @@ export async function createMyRequest(studentId, body) {
   if (!schedule || !schedule.standardGroup) {
     throw httpError(409, 'You need a processed standard schedule to request a swap.');
   }
+  const blocked = await swapBlockedReason(studentId, term._id);
+  if (blocked) throw httpError(409, blocked);
 
   await expireStaleRequests({ requester: studentId, term: term._id });
 

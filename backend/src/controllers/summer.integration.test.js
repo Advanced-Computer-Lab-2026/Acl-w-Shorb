@@ -6,17 +6,22 @@ import mongoose from 'mongoose';
 import * as E from '../constants/index.js';
 import app from '../app.js';
 import {
-  AcademicTerm, Course, CourseAttempt, CourseOffering, Instructor, Notification, Section, Staff, Student, SummerOffering, SummerRegistration,
-  WalletTransaction,
+  AcademicTerm, Course, CourseAttempt, CourseOffering, Instructor, Notification, Schedule, ScheduleActivity, ScheduleGroup, Section, Staff, Student,
+  SummerOffering, SummerRegistration, WalletTransaction,
 } from '../models/index.js';
 import { setGatewayClientForTests } from '../services/paymentGatewayService.js';
 import { setAcademicYearForTests } from '../services/summerYear.js';
+import { assignStudentsToGroup, groupCandidates, saveTemplateAndSyncSchedules } from '../services/scheduleAssignmentService.js';
+import { loadTemplate } from '../services/scheduleGroupService.js';
+import { swapBlockedReason } from '../services/swapRequestService.js';
 import { api, connectDb, disconnectDb, startTestServer, stopTestServer, tokenFor } from './swapRequestTestUtils.js';
 
 const RUN = Math.random().toString(36).slice(2, 7).replace(/\d/g, 'q');
 const created = { users: [], terms: [], courses: [], attempts: [] };
 let seq = 0;
-const num = () => String(10000 + Math.floor(Math.random() * 89999));
+// Five digits, never the same twice in a run (course codes and student IDs are unique).
+let lastNum = 10000 + Math.floor(Math.random() * 80000);
+const num = () => { lastNum += 1; return String(lastNum); };
 let term; let admin; const C = {};
 
 async function makeCourse(key, { creditHours = 4, seasons = ['spring', 'summer'], prerequisites = [], major = 'CS' } = {}) {
@@ -96,7 +101,10 @@ after(async () => {
     await Section.collection.deleteMany({ term: { $in: created.terms } }); // skips the assigned-students guard
     await Instructor.deleteMany({ email: new RegExp(`^qasum${RUN}`) });
     await CourseOffering.deleteMany({ term: { $in: created.terms } });
-    await CourseAttempt.deleteMany({ _id: { $in: created.attempts } });
+    await Schedule.deleteMany({ term: { $in: created.terms } });
+    await ScheduleActivity.deleteMany({ term: { $in: created.terms } }).setOptions({ allowMutation: true });
+    await ScheduleGroup.deleteMany({ term: { $in: created.terms } });
+    await CourseAttempt.deleteMany({ $or: [{ _id: { $in: created.attempts } }, { student: { $in: created.users } }] });
     await Course.deleteMany({ _id: { $in: created.courses } });
     await Staff.deleteMany({ _id: { $in: created.users } });
     await Student.deleteMany({ _id: { $in: created.users } });
@@ -137,7 +145,7 @@ test('Students see only the courses they can take; register with the wallet; ful
   assert.ok(codes.includes(C.A.code), 'prerequisite passed');
   assert.ok(!codes.includes(C.DMET.code), 'another major');
   assert.equal(round1.cap, 10);
-  assert.equal(mine.body.wallet, null, 'no wallet before a registration');
+  assert.equal(mine.body.walletBalance, 20000);
   const other = await get(noPre, '/summer/mine');
   assert.ok(!other.body.rounds.flatMap((r) => r.offerings).some((o) => o.courseCode === C.A.code), 'prerequisite missing: hidden');
   assert.equal((await post(noPre, '/summer/registrations', { summerOfferingId: a.body.id, method: 'wallet' })).status, 409);
@@ -151,9 +159,7 @@ test('Students see only the courses they can take; register with the wallet; ful
   assert.equal(r1.body.registration.status, 'registered');
   assert.equal((await Student.findById(s1._id).lean()).walletBalance, 20000 - 6000);
   assert.equal((await post(s1, '/summer/registrations', { summerOfferingId: a.body.id, method: 'wallet' })).status, 409, 'twice');
-  const withWallet = await get(s1, '/summer/mine');
-  assert.equal(withWallet.body.wallet.balance, 14000);
-  assert.equal(withWallet.body.wallet.transactions[0].amount, 6000);
+  assert.equal((await get(s1, '/summer/mine')).body.walletBalance, 14000);
 
   assert.equal((await post(s2, '/summer/registrations', { summerOfferingId: a.body.id, method: 'wallet' })).status, 201);
   const full = await Notification.findOne({ recipient: admin._id, type: E.NOTIFICATION_TYPES.SUMMER_COURSE_FULL }).lean();
@@ -611,4 +617,99 @@ test('Cancelling refunds the deposit, or both halves once paid, and closes a sec
   const notice = async (s) => (await Notification.findOne({ recipient: s._id, type: E.NOTIFICATION_TYPES.SUMMER_COURSE_CANCELLED }).lean()).message;
   assert.match(await notice(inFull), /The full EGP 6,000\.00 was refunded/);
   assert.match(await notice(paying), /Your deposit of EGP 3,000\.00 was refunded/);
+});
+
+test('After the summer the result goes on the transcript; a passed course leaves the group schedule, seat and swaps included', async () => {
+  const inSummer = await makeCourse('RESULT', { creditHours: 4 });
+  const other = await makeCourse('OTHER', { creditHours: 3 });
+  const o = await open({ round: 2, courseId: String(inSummer._id), maxStudents: 5 });
+  const [passer, failer, owing] = [await makeStudent({ walletBalance: 12000, completedCreditHours: 90 }), await makeStudent({ walletBalance: 12000 }), await makeStudent({ walletBalance: 6000 })];
+  const ids = [];
+  for (const s of [passer, failer, owing]) ids.push((await post(s, '/summer/registrations', { summerOfferingId: o.body.id, method: 'wallet' })).body.registration.id); // eslint-disable-line no-await-in-loop
+  assert.equal((await post(admin, `/summer/admin/offerings/${o.body.id}/confirm`)).status, 200);
+  for (const [s, id] of [[passer, ids[0]], [failer, ids[1]]]) assert.equal((await post(s, `/summer/registrations/${id}/pay`, { method: 'wallet' })).status, 200); // eslint-disable-line no-await-in-loop
+  const save = (rows, user = admin) => post(user, `/summer/admin/offerings/${o.body.id}/results`, { results: rows.map(([registrationId, result]) => ({ registrationId, result })) });
+
+  const early = await save([[ids[0], 'passed']]);
+  assert.equal(early.status, 409);
+  assert.match(early.body.message, /once Summer \d{4} has ended/);
+
+  // The next winter: one study group with two tutorials of both courses.
+  const year = Number(term.academicYear.slice(0, 4)) + 1;
+  const now = Date.now();
+  const { insertedId: winterId } = await AcademicTerm.collection.insertOne({
+    academicYear: `${year}/${year + 1}`, season: 'winter', name: `Winter ${year}/${year + 1}`,
+    termStart: new Date(now - 5 * 864e5), teachingStart: new Date(now - 3 * 864e5), teachingEnd: new Date(now + 80 * 864e5),
+    termEnd: new Date(now + 90 * 864e5), advisingDeadline: new Date(now + 864e5), swapDeadline: new Date(now + 864e5),
+    timezone: 'Africa/Cairo', isCurrent: false,
+  });
+  created.terms.push(winterId);
+  const entries = [];
+  const lectures = {};
+  for (const [c, course] of [inSummer, other].entries()) {
+    const offering = await CourseOffering.create({ term: winterId, course: course._id, courseCode: course.code }); // eslint-disable-line no-await-in-loop
+    const section = (type, groupNumber, period) => Section.create({
+      offering: offering._id, term: winterId, course: course._id, type, groupNumber, capacity: 2, meetings: [{ day: 'SAT', startMinute: 495 + period * 105, endMinute: 585 + period * 105, room: `QA${c}${period}` }],
+    });
+    const lecture = await section('lecture', 1, c); // eslint-disable-line no-await-in-loop
+    lectures[course.code] = lecture._id;
+    for (const tutorialNumber of [1, 2]) {
+      const tutorial = await section('tutorial', tutorialNumber, 2 + c); // eslint-disable-line no-await-in-loop
+      entries.push({ course: course._id, courseCode: course.code, offering: offering._id, tutorialNumber, sections: { lecture: lecture._id, tutorial: tutorial._id } });
+    }
+  }
+  const { _id: groupId } = await ScheduleGroup.create({ term: winterId, major: 'CS', semester: 6, groupNumber: 1, entries, status: 'published' });
+  const assign = async (n, students) => assignStudentsToGroup(await loadTemplate(groupId), n, students, admin);
+  const codes = async (s) => (await Schedule.findOne({ student: s._id, term: winterId }).lean()).items.map((i) => i.courseCode).sort();
+  const seats = async (code) => (await Section.findById(lectures[code]).lean()).assignedCount;
+  const both = [inSummer.code, other.code].sort();
+
+  await assign(1, [failer]);
+  assert.deepEqual(await codes(failer), both);
+
+  // The summer ends.
+  await AcademicTerm.collection.updateOne({ _id: term._id }, { $set: { termEnd: new Date(now - 864e5) } });
+  try {
+    assert.equal((await save([[ids[0], 'passed']], passer)).status, 403);
+    assert.equal((await save([[ids[0], 'maybe']])).status, 400);
+    assert.equal((await save([[ids[2], 'passed']])).status, 409, 'not fully paid');
+    const saved = await save([[ids[0], 'passed'], [ids[1], 'failed']]);
+    assert.equal(saved.status, 200, saved.body?.message);
+    assert.equal(saved.body.saved, 2);
+    assert.equal((await save([[ids[0], 'passed']])).body.saved, 0, 'already recorded');
+    const attempt = await CourseAttempt.findOne({ student: passer._id, course: inSummer._id }).lean();
+    assert.deepEqual([attempt.season, attempt.result, attempt.academicYear, attempt.grade.letter], ['summer', 'passed', term.academicYear, 'P']);
+    assert.equal((await Student.findById(passer._id).lean()).completedCreditHours, 94);
+    assert.match((await Notification.findOne({ recipient: passer._id, type: E.NOTIFICATION_TYPES.SUMMER_RESULT }).lean()).message, /^You passed/);
+    assert.equal((await get(passer, '/summer/mine')).body.registrations[0].result, 'passed');
+
+    // Assigned to the group: the passed course is left out and takes no seat.
+    const candidate = (await groupCandidates(await loadTemplate(groupId), passer.studentId)).students[0];
+    assert.deepEqual(candidate.passedCourses, [inSummer.code]);
+    await assign(1, [passer]);
+    assert.deepEqual(await codes(passer), [other.code]);
+    assert.deepEqual(await codes(failer), both, 'a failed course stays');
+    assert.deepEqual([await seats(inSummer.code), await seats(other.code)], [1, 2]);
+    await assign(2, [passer]);
+    assert.deepEqual(await codes(passer), [other.code], 'also after moving to another tutorial');
+
+    // Editing the template does not put it back.
+    const group = await loadTemplate(groupId);
+    group.entries.filter((e) => e.courseCode === other.code && e.tutorialNumber === 2).forEach((e) => { e.sections.lecture = null; });
+    assert.equal(await saveTemplateAndSyncSchedules(group, admin), 1);
+    assert.deepEqual(await codes(passer), [other.code]);
+
+    assert.match(await swapBlockedReason(passer._id, winterId), new RegExp(`^You passed ${inSummer.code} in summer, so your schedule`));
+    assert.equal(await swapBlockedReason(failer._id, winterId), null);
+
+    // Corrections reach a schedule that already exists, in both directions.
+    assert.equal((await save([[ids[0], 'failed'], [ids[1], 'passed']])).body.schedulesChanged, 2);
+    assert.deepEqual(await codes(passer), both);
+    assert.deepEqual(await codes(failer), [other.code]);
+    assert.equal(await seats(inSummer.code), 1);
+    assert.equal((await Student.findById(passer._id).lean()).completedCreditHours, 90);
+    assert.equal(await swapBlockedReason(passer._id, winterId), null);
+  } finally {
+    await AcademicTerm.collection.updateOne({ _id: term._id }, { $set: { termEnd: term.termEnd } });
+  }
 });

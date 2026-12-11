@@ -10,6 +10,7 @@
  *                  they are in (services/summerYear.js).
  *   Rounds         each round has its own registration deadline (services/summerRounds.js).
  *   Classes        given to fully paid students once the offering is published (services/summerClassService.js).
+ *   Results        passed or failed, recorded once the summer has ended (services/summerResultService.js).
  *   Student        sees only the summer courses they are eligible for (offered in summer, prerequisites passed,
  *                  not already passed, their major) and registers by paying the deposit, half the price.
  *                  Paying: the wallet when its balance is enough, otherwise the card (Stripe test checkout, R91).
@@ -27,7 +28,7 @@ import mongoose from 'mongoose';
 import { randomUUID } from 'node:crypto';
 import * as E from '../constants/index.js';
 import {
-  AcademicTerm, Course, CourseAttempt, CourseOffering, Instructor, Section, Staff, Student, SummerOffering, SummerRegistration,
+  AcademicTerm, Course, CourseOffering, Instructor, Section, Staff, Student, SummerOffering, SummerRegistration,
   WalletTransaction,
 } from '../models/index.js';
 import httpError from '../utils/httpError.js';
@@ -42,6 +43,7 @@ import { currentAcademicYear, summerName, summerYear } from './summerYear.js';
 import { POPULATE_CLASSES, classesView, sectionIds } from './summerClassService.js';
 import { addSeatDeltas, adjustSeats } from './seatService.js';
 import { setPublished } from './courseOfferingService.js';
+import { passedCourseIds } from './passedCourses.js';
 
 const S = E.SUMMER_REGISTRATION_STATUS;
 const O = E.SUMMER_OFFERING_STATUS;
@@ -82,11 +84,6 @@ export function summerIneligibility(course, student, passedIds) {
   const missing = (course.prerequisites || []).filter((p) => !passedIds.has(idOf(p)));
   if (missing.length) return 'Prerequisites not passed yet.';
   return null;
-}
-
-async function passedCourseIds(studentId, session = null) {
-  const ids = await CourseAttempt.distinct('course', { student: studentId, result: E.ATTEMPT_RESULTS.PASSED }).session(session);
-  return new Set(ids.map(String));
 }
 
 /** Hours the student already holds in a round (paid registrations), optionally leaving one registration out. */
@@ -217,6 +214,7 @@ const registrationView = (r) => ({
   paidAt: r.paidAt ?? null,
   withdrawnAt: r.withdrawnAt ?? null,
   refundedAt: r.refundedAt ?? null,
+  result: r.result ?? null,
   classes: classesView(r),
   payments: (r.payments || []).map((p) => ({
     id: idOf(p._id), kind: p.kind, method: p.method, amount: p.amount, status: p.status, reference: p.reference ?? null,
@@ -263,9 +261,11 @@ export async function roundsOverview(termId) {
   const needed = await seatsNeeded(offerings);
   const made = await CourseOffering.find({ _id: { $in: offerings.map((o) => o.courseOffering).filter(Boolean) } }).select('instructors').lean();
   const madeFor = (o) => made.find((m) => idOf(m._id) === idOf(o.courseOffering));
-  // What is left to do on the confirmed courses: second halves to pay, and fully paid students without classes.
+  // What is left to do on the confirmed courses: second halves to pay and fully paid students without classes, or
+  // without a result once the summer has ended.
+  const ended = term.termEnd <= now;
   const todo = await SummerRegistration.aggregate([
-    { $match: { term: term._id, $or: [{ status: S.BALANCE_DUE }, { status: S.PAID, classesAssignedAt: null }] } },
+    { $match: { term: term._id, $or: [{ status: S.BALANCE_DUE }, { status: S.PAID, [ended ? 'result' : 'classesAssignedAt']: null }] } },
     { $group: { _id: { offering: '$summerOffering', status: '$status' }, count: { $sum: 1 } } },
   ]);
   const left = (o, status) => todo.find((t) => idOf(t._id.offering) === idOf(o._id) && t._id.status === status)?.count || 0;
@@ -274,13 +274,14 @@ export async function roundsOverview(termId) {
   return {
     ...list,
     term: {
-      id: idOf(term._id), name: summerName(term), academicYear: term.academicYear, termStart: term.termStart, ended: term.termEnd <= now,
+      id: idOf(term._id), name: summerName(term), academicYear: term.academicYear, termStart: term.termStart, ended,
       upcoming: isUpcoming(term, year),
     },
     rounds: E.SUMMER_ROUNDS.map((round) => ({
       ...roundView(term, round),
       offerings: offerings.filter((o) => o.round === round).map((o) => ({
-        ...offeringView(o, term, madeFor(o)), payingCount: needed.get(idOf(o._id)).paying, owingCount: left(o, S.BALANCE_DUE), noClassesCount: left(o, S.PAID),
+        ...offeringView(o, term, madeFor(o)), payingCount: needed.get(idOf(o._id)).paying, owingCount: ended ? 0 : left(o, S.BALANCE_DUE),
+        noClassesCount: ended ? 0 : left(o, S.PAID), noResultCount: ended ? left(o, S.PAID) : 0,
       })),
     })),
   };
@@ -466,6 +467,7 @@ export async function getSummerOffering(id) {
     ...offeringView(offering, offering.term, made),
     academicYear: offering.term.academicYear,
     summerStarted: summerStarted(offering.term),
+    summerEnded: offering.term.termEnd <= new Date(),
     upcoming: isUpcoming(offering.term, await currentAcademicYear()),
     ...roundView(offering.term, offering.round),
     payingCount,
@@ -629,8 +631,7 @@ export async function cancelSummerOffering(admin, id, body = {}) {
 
 /**
  * GET /summer/mine: the summer of the academic year the student is in, with the open courses they are eligible for,
- * grouped by round with the hour cap,
- * their registrations, and their wallet (balance and history) once they have a registration.
+ * grouped by round with the hour cap, and their registrations.
  */
 export async function studentSummary(user) {
   const student = await loadStudent(user._id);
@@ -665,15 +666,6 @@ export async function studentSummary(user) {
     return { termId: idOf(term._id), termName: summerName(term), ...roundView(term, round), cap, used, offerings: items };
   }));
 
-  const hasRegistration = registrations.some((r) => r.status !== S.FAILED);
-  const wallet = hasRegistration ? {
-    balance: student.walletBalance || 0,
-    transactions: (await WalletTransaction.find({ student: student._id }).sort({ createdAt: -1 }).limit(50).lean()).map((t) => ({
-      id: idOf(t._id), type: t.type, reason: t.reason, amount: t.amount, balanceAfter: t.balanceAfter, reference: t.reference ?? null,
-      note: t.note ?? null, createdAt: t.createdAt,
-    })),
-  } : null;
-
   return {
     summer: year ? `Summer ${summerYear(year)}` : null,
     rounds,
@@ -681,8 +673,7 @@ export async function studentSummary(user) {
       const o = await SummerOffering.findById(r.summerOffering).populate('term', 'name academicYear').lean();
       return { ...registrationView(r), courseName: o?.courseName ?? null, termName: summerName(o?.term) ?? null, offeringStatus: o?.status ?? null };
     })),
-    wallet,
-    // The balance decides whether paying from the wallet is offered, even before the wallet itself is shown.
+    // Decides whether paying from the wallet is offered.
     walletBalance: student.walletBalance || 0,
     cardPayments: gatewayConfigured(),
   };

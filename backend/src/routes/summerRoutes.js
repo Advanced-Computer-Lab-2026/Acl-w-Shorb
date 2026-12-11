@@ -4,7 +4,7 @@ import * as E from '../constants/index.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import {
   assignSummerClasses, cancelOffering, changeDeadline, confirmOffering, confirmPayment, createOffering, getAdminOptions,
-  getCourseInstructors, getMine, getOffering, getRounds, payBalance, register, remindUnpaid, setRegistration, updateOffering, withdraw,
+  getCourseInstructors, getMine, getOffering, getRounds, payBalance, recordSummerResults, register, remindUnpaid, setRegistration, updateOffering, withdraw,
 } from '../controllers/summerController.js';
 
 const router = Router();
@@ -17,7 +17,7 @@ router.get('/admin/rounds', ...staff, getRounds);
 router.get('/admin/offerings/:id', ...staff, getOffering);
 router.post('/admin/offerings/:id/assign-classes', ...staff, assignSummerClasses);
 
-// Administrator: round deadlines, add and change courses, close registration, confirm or cancel (with refunds).
+// Administrator: round deadlines, add and change courses, close registration, confirm or cancel (with refunds), results.
 router.patch('/admin/terms/:termId/rounds/:round', ...admin, changeDeadline);
 router.get('/admin/options', ...admin, getAdminOptions);
 router.get('/admin/courses/:courseId/instructors', ...admin, getCourseInstructors);
@@ -27,6 +27,7 @@ router.post('/admin/offerings/:id/registration', ...admin, setRegistration);
 router.post('/admin/offerings/:id/confirm', ...admin, confirmOffering);
 router.post('/admin/offerings/:id/cancel', ...admin, cancelOffering);
 router.post('/admin/offerings/:id/remind', ...admin, remindUnpaid);
+router.post('/admin/offerings/:id/results', ...admin, recordSummerResults);
 
 // Student (normal or advising): eligible courses by round, register with the deposit, pay the rest, withdraw.
 router.get('/mine', ...student, getMine);

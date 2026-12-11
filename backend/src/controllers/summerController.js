@@ -1,6 +1,7 @@
 // Summer course registration (Sprint 3 extra feature). Thin handlers: the rules live in services/summerService.js.
 import * as summer from '../services/summerService.js';
 import { assignClasses } from '../services/summerClassService.js';
+import { recordResults } from '../services/summerResultService.js';
 
 const noStore = (res) => res.set('Cache-Control', 'private, no-store');
 
@@ -18,6 +19,10 @@ export async function remindUnpaid(req, res) {
 export async function assignSummerClasses(req, res) {
   const result = await assignClasses(req.params.id);
   res.json({ message: `${result.assigned} student${result.assigned === 1 ? ' was' : 's were'} given classes.`, ...result });
+}
+export async function recordSummerResults(req, res) {
+  const result = await recordResults(req.user, req.params.id, req.body);
+  res.json({ message: `${result.saved} result${result.saved === 1 ? '' : 's'} saved.`, ...result });
 }
 export async function getOffering(req, res) { res.json(await summer.getSummerOffering(req.params.id)); }
 export async function createOffering(req, res) { res.status(201).json(await summer.createSummerOffering(req.user, req.body)); }

@@ -193,7 +193,7 @@ export default function SwapDestinationsPage() {
                     })}
                   </ul>
                 </div>
-              ) : <p className="swap-index-note">No other published groups match your registered courses.</p>}
+              ) : <p className="swap-index-note">{data.blockedReason ?? 'No other published groups match your registered courses.'}</p>}
             </aside>
 
             <section className="swap-preview" id="swap-preview" aria-labelledby="swap-preview-heading">

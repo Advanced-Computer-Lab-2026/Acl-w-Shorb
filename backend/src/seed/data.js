@@ -870,7 +870,7 @@ export const notifications = [
 
 /* ================================================================== */
 /* Terms, timetable and schedules (Reqs 16, 17, 22-34, 49, 57, 58)    */
-/*   1. testTerms: 2 extra academic terms (past + upcoming).  Req 16/17 */
+/*   1. testTerms: extra academic terms (past + upcoming).    Req 16/17 */
 /*   2. Published course offerings with lecture, tutorial and lab      */
 /*      slots for the current term (Winter 2026/2027), for CS 5,       */
 /*      DMET 5, CS 7 and CS 9 plus all 10 electives, taught by the     */
@@ -909,6 +909,17 @@ export const testTerms = [
     teachingEnd: new Date('2026-06-11'),
     advisingDeadline: new Date('2026-02-21T23:59:59'),
     swapDeadline: new Date('2026-02-20T23:59:59'),
+  },
+  // The summer that just ended (Sprint 3): its results are recorded or waiting to be (finishedSummer below).
+  {
+    academicYear: '2025/2026',
+    season: 'summer',
+    termStart: new Date('2026-07-08'), // 1 week after Spring 2025/2026 ends
+    termEnd: new Date('2026-08-22'),
+    teachingStart: new Date('2026-07-11'),
+    teachingEnd: new Date('2026-08-08'),
+    advisingDeadline: new Date('2026-07-09T23:59:59'),
+    swapDeadline: new Date('2026-07-16T23:59:59'),
   },
   {
     academicYear: '2026/2027',
@@ -949,6 +960,18 @@ export const summerCoursesPlan = [
   { code: 'CSEN 703', round: 1, maxStudents: 25, registered: ['60-5566'] },
   { code: 'DMET 502', round: 2, maxStudents: 20, registered: [] },
 ];
+
+// Summer 2026, already over. Both students are normal CS 7 students with no schedule yet, and both courses are in the
+// CS 7 schedule template, so assigning them to a group shows the courses they passed left out of their schedule.
+//   Ali Hassan (61-3105): passed both courses; they are on the transcript.
+//   Lina Magdy (61-3106): paid in full; the Administrator still has to record passed or failed (null).
+export const finishedSummer = {
+  academicYear: '2025/2026',
+  courses: [
+    { code: 'DMET 502', round: 1, maxStudents: 20, results: { '61-3105': 'passed', '61-3106': null } },
+    { code: 'CSEN 703', round: 2, maxStudents: 25, results: { '61-3105': 'passed' } },
+  ],
+};
 
 // ---- Course offerings + sections for the current term (Req 28-30) ----------
 // Times use the GUC periods the student schedule grid draws (minutes since midnight).

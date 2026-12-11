@@ -26,7 +26,7 @@ import * as E from '../constants/index.js';
 import * as data from './data.js';
 import { buildHistory } from './history.js';
 import { buildBachelorSeed } from './bachelor.js';
-import { buildSummerSeed } from './summer.js';
+import { buildFinishedSummer, buildSummerSeed } from './summer.js';
 import { passwordProblems } from '../utils/password.js';
 import personSnapshot from '../utils/personSnapshot.js';
 import { findClashes } from '../utils/timetable.js';
@@ -85,7 +85,7 @@ async function buildDocuments() {
   const settings = DEFAULT_SETTINGS.map((s) => new Setting(s));
   const programs = data.programs.map((p) => new Program(p));
   const term = new AcademicTerm(data.currentTerm);
-  // Extra terms (Req 16, 17): one past, one upcoming. Neither is current.
+  // Extra terms (Req 16, 17), past and upcoming. None is current.
   const testTerms = (data.testTerms || []).map((t) => new AcademicTerm(t));
   // Terms are validated one by one by the model; the gap between neighbours needs them all (Req 16).
   const termInfo = [term, ...testTerms].map((t) => ({
@@ -1605,14 +1605,18 @@ async function buildDocuments() {
     if (!passedBy.has(key)) passedBy.set(key, new Set());
     passedBy.get(key).add(String(a.course));
   });
-  const {
-    offerings: summerOfferings, registrations: summerRegistrations, problems: summerProblems,
-  } = buildSummerSeed({
-    term: testTerms.find((t) => t.season === E.SEASONS.SUMMER), courses, students: allStudents, passedBy, administrator,
+  const summerTerm = (academicYear) => testTerms.find((t) => t.season === E.SEASONS.SUMMER && t.academicYear === academicYear);
+  const summerContext = {
+    courses, students: allStudents, passedBy, administrator,
     courseOfferings: [...current.offerings, ...past.flatMap((p) => p.offerings)],
     pricePerHour: Number(settings.find((s) => s.key === 'pricing.summerPerHour')?.value ?? 3000),
-  });
-  assertNone(summerProblems, 'summer courses');
+  };
+  const openSummer = buildSummerSeed({ ...summerContext, term: summerTerm(data.currentTerm.academicYear) });
+  // The summer that just ended, with its results on the transcripts.
+  const endedSummer = buildFinishedSummer({ ...summerContext, term: summerTerm(data.finishedSummer.academicYear) });
+  assertNone([...openSummer.problems, ...endedSummer.problems], 'summer courses');
+  attempts.push(...endedSummer.attempts);
+  allStudents.forEach((s) => { s.completedCreditHours += endedSummer.hours.get(String(s._id)) || 0; });
 
   // The slot-change edge-case fixtures (EDGE 951-954, the Slot Edge accounts) are test-only: they are not part
   // of this seed, because their CS 7 courses would join every CS 7 template. Add them with
@@ -1648,8 +1652,8 @@ async function buildDocuments() {
     ExitExamRequest: exitExamRequests,
     GraduationPlan: graduationPlans,
     SchedulingPreference: preferences,
-    SummerOffering: summerOfferings,
-    SummerRegistration: summerRegistrations,
+    SummerOffering: [...endedSummer.offerings, ...openSummer.offerings],
+    SummerRegistration: [...endedSummer.registrations, ...openSummer.registrations],
     BachelorCycle: bachelor.cycles,
     BachelorTopic: bachelor.topics,
     BachelorProposal: bachelor.proposals,

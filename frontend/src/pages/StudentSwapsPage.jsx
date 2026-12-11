@@ -104,14 +104,16 @@ function RequestRow({ request, own, onAction, busy }) {
 }
 
 async function loadRequests() {
-  const [eligible, mine] = await Promise.all([swapApi.listEligibleRequests(), swapApi.listMyRequests('open')]);
-  return { eligible: asRequests(eligible), mine: asRequests(mine).filter((request) => request.status === 'open') };
+  const [eligible, mine, { blockedReason }] = await Promise.all([
+    swapApi.listEligibleRequests(), swapApi.listMyRequests('open'), swapApi.getAvailability(),
+  ]);
+  return { blockedReason, eligible: asRequests(eligible), mine: asRequests(mine).filter((request) => request.status === 'open') };
 }
 
 export default function StudentSwapsPage() {
   const [params, setParams] = useSearchParams();
   const own = params.get('tab') === 'mine';
-  const [{ eligible, mine }, setRequests] = useState({ eligible: [], mine: [] });
+  const [{ eligible, mine, blockedReason }, setRequests] = useState({ eligible: [], mine: [], blockedReason: null });
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
@@ -243,6 +245,7 @@ export default function StudentSwapsPage() {
               <h2 className="font-serif text-2xl font-semibold text-indigo-600">
                 {own ? 'No open swap requests' : 'No eligible requests'}
               </h2>
+              {blockedReason && <p className="max-w-md text-muted">{blockedReason}</p>}
             </div>
           )}
       </section>

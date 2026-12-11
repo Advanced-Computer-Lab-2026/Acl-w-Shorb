@@ -15,6 +15,8 @@ export const summerApi = {
   setRegistration: (id, open) => data(api.post(`/summer/admin/offerings/${id}/registration`, { open })),
   remind: (id) => data(api.post(`/summer/admin/offerings/${id}/remind`)),
   assignClasses: (id) => data(api.post(`/summer/admin/offerings/${id}/assign-classes`)),
+  // results: [{ registrationId, result: 'passed' | 'failed' }], once the summer has ended
+  saveResults: (id, results) => data(api.post(`/summer/admin/offerings/${id}/results`, { results })),
   confirm: (id) => data(api.post(`/summer/admin/offerings/${id}/confirm`)),
   cancel: (id, reason) => data(api.post(`/summer/admin/offerings/${id}/cancel`, { reason })),
   // Student
