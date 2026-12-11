@@ -2,6 +2,7 @@ import { useEffect, useId, useState } from 'react';
 import { Info } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import StatusRing from '../../components/dashboard/StatusRing';
+import { useCameFrom } from '../../hooks/useBackLink';
 import { courseOfferingApi } from '../../api/courseOfferingApi';
 import { setupPath } from '../../components/offerings/offeringSteps';
 
@@ -15,6 +16,7 @@ const checks = [
 ];
 
 function OfferingBreakdown({ offerings }) {
+  const cameFrom = useCameFrom('Back to the dashboard');
   const [helpOpen, setHelpOpen] = useState(false);
   const helpId = useId();
   const rows = offerings.map((offering) => ({
@@ -74,7 +76,7 @@ function OfferingBreakdown({ offerings }) {
                 <ul className="offering-check-courses">
                   {records.map(({ offering }) => (
                     <li key={offering._id}>
-                      <Link to={offering.status === OFFERING_STATUS.DRAFT ? setupPath(offering._id) : `/admin/offerings/${offering._id}`}>
+                      <Link to={offering.status === OFFERING_STATUS.DRAFT ? setupPath(offering._id) : `/admin/offerings/${offering._id}`} state={cameFrom}>
                         <strong>{offering.courseCode}</strong>
                         {offering.course?.name && <span>{offering.course.name}</span>}
                       </Link>

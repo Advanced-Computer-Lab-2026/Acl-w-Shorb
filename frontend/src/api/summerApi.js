@@ -7,7 +7,8 @@ export const summerApi = {
   // Administrator; the Coordinator reads the rounds and courses and assigns classes
   rounds: (term, config) => data(api.get('/summer/admin/rounds', { ...config, params: term ? { term } : {} })),
   setDeadline: (termId, round, deadline) => data(api.patch(`/summer/admin/terms/${termId}/rounds/${round}`, { deadline })),
-  options: (term, round, config) => data(api.get('/summer/admin/options', { ...config, params: { term, round } })),
+  setPrice: (termId, pricePerHour) => data(api.patch(`/summer/admin/terms/${termId}/price`, { pricePerHour })),
+  options: (term, config) => data(api.get('/summer/admin/options', { ...config, params: { term } })),
   instructors: (courseId, config) => data(api.get(`/summer/admin/courses/${courseId}/instructors`, config)),
   get: (id, config) => data(api.get(`/summer/admin/offerings/${id}`, config)),
   create: (body) => data(api.post('/summer/admin/offerings', body)),
@@ -15,8 +16,6 @@ export const summerApi = {
   setRegistration: (id, open) => data(api.post(`/summer/admin/offerings/${id}/registration`, { open })),
   remind: (id) => data(api.post(`/summer/admin/offerings/${id}/remind`)),
   assignClasses: (id) => data(api.post(`/summer/admin/offerings/${id}/assign-classes`)),
-  // results: [{ registrationId, result: 'passed' | 'failed' }], once the summer has ended
-  saveResults: (id, results) => data(api.post(`/summer/admin/offerings/${id}/results`, { results })),
   confirm: (id) => data(api.post(`/summer/admin/offerings/${id}/confirm`)),
   cancel: (id, reason) => data(api.post(`/summer/admin/offerings/${id}/cancel`, { reason })),
   // Student

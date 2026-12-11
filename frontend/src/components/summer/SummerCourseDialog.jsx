@@ -1,11 +1,15 @@
-// Add a course to a summer round, or change one already added: the maximum number of students and who teaches it.
+// Add a course to a summer round, or change one already added: the round, the maximum number of students and who
+// teaches it.
 // The doctor and TA lists hold the ones who already teach the course; a course nobody has taught yet lists them all.
+// rounds: the rounds it can be added to, [{ round, deadlineDay }], starting on startRound (adding only).
 // course: { id, code, name, creditHours }; offering: the summer course being changed (none when adding).
 import { useEffect, useId, useState } from 'react';
 import { X } from 'lucide-react';
 import Dialog from '../ui/Dialog';
 import Button from '../ui/OxfordButton';
 import { controlClass, fieldLabelClass, secondaryButtonClass } from '../ui/oxford';
+import { SelectField } from '../ui/FormFields';
+import { formatDeadlineDay } from '../../constants/summer';
 import { summerApi } from '../../api/summerApi';
 import errorMessage from '../../utils/errorMessage';
 
@@ -40,8 +44,9 @@ function StaffPicker({ title, add, source, chosen, onAdd, onRemove, disabled }) 
   );
 }
 
-export default function SummerCourseDialog({ title, description, course, offering, least = 1, saveLabel, onSave, onClose }) {
+export default function SummerCourseDialog({ title, description, course, offering, rounds = [], startRound, least = 1, saveLabel, onSave, onClose }) {
   const seatsId = useId();
+  const [round, setRound] = useState(rounds.some((r) => r.round === startRound) ? startRound : rounds[0]?.round);
   // Once confirmed, the staff belong to the course offering; only the seats change here.
   const withStaff = !offering || offering.status === 'open';
   const [seats, setSeats] = useState(offering ? String(offering.maxStudents) : '');
@@ -68,7 +73,7 @@ export default function SummerCourseDialog({ title, description, course, offerin
     setBusy(true);
     setError('');
     try {
-      await onSave({ maxStudents, ...(withStaff ? { instructors: chosen.map((c) => c.id) } : {}) });
+      await onSave({ ...(offering ? {} : { round }), maxStudents, ...(withStaff ? { instructors: chosen.map((c) => c.id) } : {}) });
     } catch (err) {
       setError(errorMessage(err, 'The course could not be saved.'));
       setBusy(false);
@@ -93,6 +98,16 @@ export default function SummerCourseDialog({ title, description, course, offerin
       )}
     >
       <div className="space-y-5">
+        {!offering && (
+          <SelectField
+            appearance="portal"
+            label="Round"
+            value={String(round)}
+            disabled={busy}
+            onChange={(value) => { setRound(Number(value)); setError(''); }}
+            options={rounds.map((r) => ({ value: String(r.round), label: `Round ${r.round}, registration closes ${formatDeadlineDay(r.deadlineDay)}` }))}
+          />
+        )}
         <div className="space-y-2">
           <label htmlFor={seatsId} className={fieldLabelClass}>Maximum students</label>
           <input id={seatsId} type="number" inputMode="numeric" min={least} max="1000" value={seats} disabled={busy} onChange={(e) => { setSeats(e.target.value); setError(''); }} className={`${controlClass()} max-w-[10rem]`} />

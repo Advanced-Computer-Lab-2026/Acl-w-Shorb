@@ -281,7 +281,7 @@ export default function MyAppointmentsPage() {
   ];
 
   return (
-    <PageShell title="My Appointments" description="View and manage your office hour appointments">
+    <PageShell title="My Appointments" backTo={null} description="View and manage your office hour appointments">
       <div className="space-y-6">
         {/* Filters */}
         <div className="flex flex-wrap items-center gap-4 p-4 bg-gray-50 rounded-xl">

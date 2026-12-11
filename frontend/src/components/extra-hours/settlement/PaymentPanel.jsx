@@ -1,12 +1,12 @@
 // R91 + R93: pay the approved amount now, from the wallet or by card through Stripe Checkout (test mode).
 // The card is entered on Stripe's own page; this app never sees card numbers or CVVs.
 import { useEffect, useState } from 'react';
-import { CreditCard, Wallet } from 'lucide-react';
+import { Wallet } from 'lucide-react';
 import { extraHoursApi } from '../../../api/extraHoursApi';
 import { getMyWallet } from '../../../api/walletApi';
-import Button from '../../ui/Button';
 import Alert from '../../ui/Alert';
 import ConfirmDialog from '../../ui/ConfirmDialog';
+import PaymentMethods from '../../ui/PaymentMethods';
 import errorMessage from '../../../utils/errorMessage';
 import { formatMoney, walletCovers } from '../../../utils/extraHoursSettlement';
 
@@ -80,39 +80,16 @@ export default function PaymentPanel({ request, isRetry, onResult }) {
         <h2 id="payment-title" className="font-serif text-[28px] font-semibold leading-tight text-indigo-600">{isRetry ? 'Retry the payment' : 'Choose a payment method'}</h2>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div className="flex flex-col items-start justify-between gap-4 rounded-sm border border-[#c9d3e2] p-4">
-          <div>
-            <p className="flex items-center gap-2 font-semibold text-indigo-600"><Wallet aria-hidden="true" className="h-5 w-5" />University wallet</p>
-            <p className="mt-1 text-sm text-gray-600" aria-live="polite">
-              {wallet.loading ? 'Loading your balance…' : wallet.error ? wallet.error : `Balance: ${formatMoney(wallet.balance, request.currency)}`}
-            </p>
-          </div>
-          <Button icon={Wallet} disabled={!covers || Boolean(busy)} onClick={() => { setError(''); setConfirmWallet(true); }}>
-            Pay from wallet
-          </Button>
-        </div>
-
-        <div className="flex flex-col items-start justify-between gap-4 rounded-sm border border-[#c9d3e2] p-4">
-          <div>
-            <p className="flex items-center gap-2 font-semibold text-indigo-600"><CreditCard aria-hidden="true" className="h-5 w-5" />Credit or debit card</p>
-            <p className="mt-1 text-sm font-bold tracking-tight text-[#635bff]">stripe</p>
-            {!gateway.loading && !gateway.configured && (
-              <p className="mt-1 text-sm text-amber-800">Card payments are temporarily unavailable. You can pay from your wallet{request.installment ? ' or add the amount to your next installment' : ''}.</p>
-            )}
-          </div>
-          <Button
-            variant="secondary"
-            icon={CreditCard}
-            disabled={!gateway.configured || Boolean(busy)}
-            loading={busy === 'gateway'}
-            loadingText="Opening Stripe…"
-            onClick={payByCard}
-          >
-            {isRetry ? 'Retry by card' : 'Pay by card'}
-          </Button>
-        </div>
-      </div>
+      <PaymentMethods
+        walletText={wallet.loading ? 'Loading your balance…' : wallet.error || `Balance: ${formatMoney(wallet.balance, request.currency)}`}
+        covers={covers}
+        cardAvailable={gateway.configured}
+        cardNote={!gateway.loading && !gateway.configured && `Card payments are temporarily unavailable. You can pay from your wallet${request.installment ? ' or add the amount to your next installment' : ''}.`}
+        cardLabel={isRetry ? 'Retry by card' : 'Pay by card'}
+        busy={busy}
+        onWallet={() => { setError(''); setConfirmWallet(true); }}
+        onCard={payByCard}
+      />
       {!confirmWallet && <Alert>{error}</Alert>}
 
       <ConfirmDialog

@@ -366,28 +366,6 @@ async function followTemplate(group, schedules, staff, session) {
 }
 
 /**
- * After a student's results changed: their group schedules of the terms that have not ended lose the courses they now
- * passed, and get back a course whose result was corrected to failed (409 when its sections are full).
- * Runs inside the caller's transaction. Returns the ids of the students whose schedule changed.
- */
-export async function refreshPassedCourses(studentIds, staff, session) {
-  const terms = await AcademicTerm.find({ termEnd: { $gt: new Date() } }).distinct('_id').session(session);
-  const schedules = await Schedule.find({
-    student: { $in: studentIds }, term: { $in: terms }, kind: E.SCHEDULE_KINDS.STANDARD, standardGroup: { $ne: null },
-  }).select('student studentId term items revision standardGroup standardTutorial').session(session).lean();
-  const changed = [];
-  // eslint-disable-next-line no-restricted-syntax
-  for (const id of new Set(schedules.map((s) => String(s.standardGroup)))) {
-    // eslint-disable-next-line no-await-in-loop
-    const group = await ScheduleGroup.findById(id)
-      .populate({ path: 'entries.course', select: 'code creditHours', options: { session } }).session(session);
-    // eslint-disable-next-line no-await-in-loop
-    if (group) changed.push(...await followTemplate(group, schedules.filter((s) => String(s.standardGroup) === id), staff, session));
-  }
-  return new Set(changed.map((s) => String(s.student)));
-}
-
-/**
  * Makes every student in the group follow its current timetable for their own tutorial. Runs inside
  * the caller's transaction; `group.entries.course` must be populated (credit hours). Seats move only
  * for sections that changed, and a full section throws 409 so the caller's transaction undoes everything.

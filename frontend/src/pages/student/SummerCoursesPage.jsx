@@ -1,51 +1,50 @@
 // Summer course registration (Sprint 3 extra feature), student (normal or advising).
-//   Mine      the student's registrations come first: what they paid, what is still due, classes and result.
+//   Mine      the student's registrations come first: what they paid, what is still due and classes.
 //   Rounds    Round 1 and Round 2 of the summer of the student's academic year: only the courses this student can take (offered in summer,
 //             their programme, prerequisites passed, not already passed), the hours used against the round's cap
 //             (10 · 12 in the last summer · 8 on probation), price, deposit (half) and seats.
 //   Full      only a paid deposit holds a seat: once the course is full it can no longer be paid for.
 //   Register  pay the deposit: from the wallet when its balance covers it, otherwise by card (Stripe test page).
-//             Withdrawing keeps the deposit; it is refunded only if the course is cancelled. Once a course is
-//             confirmed the remaining half is paid the same way.
-//   Result    passed or failed, once the Administrator has recorded it after the summer.
+//             Once a course is confirmed the remaining half is paid the same way.
+//   Withdraw  until the summer ends; everything the student paid goes back to their wallet.
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { CreditCard, Wallet } from 'lucide-react';
 import PageHeader from '../../components/ui/PageHeader';
 import Dialog from '../../components/ui/Dialog';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
-import Button from '../../components/ui/OxfordButton';
+import PaymentMethods from '../../components/ui/PaymentMethods';
 import { StatusText } from '../../components/requests/RequestList';
 import SeatsBar from '../../components/summer/SeatsBar';
 import { secondaryButtonClass, textLinkClass } from '../../components/ui/oxford';
 import { summerApi } from '../../api/summerApi';
-import { SUMMER_REGISTRATION_LABELS, formatDateTime, formatDeadlineDay, formatMoney, registrationStatus } from '../../constants/summer';
+import { SUMMER_REGISTRATION_LABELS, formatDateTime, formatDeadlineDay, formatMoney } from '../../constants/summer';
 import errorMessage from '../../utils/errorMessage';
 import '../../components/ui/RecordTable.css';
 import '../../components/ui/DataCard.css';
 
 const rowLink = 'text-sm font-semibold text-indigo-600 underline decoration-1 underline-offset-4 hover:decoration-2 disabled:cursor-not-allowed disabled:opacity-50';
 
-// Pay one amount (the deposit or the remaining half): wallet when the balance covers it, otherwise the card.
+const paidTotal = (r) => r.payments.filter((p) => p.status === 'succeeded').reduce((sum, p) => sum + p.amount, 0);
+
+// Pay one amount (the deposit or the remaining half) from the wallet or by card, with the same two choices as
+// paying for extra hours.
 function PayDialog({ title, terms, amount, currency, balance, cardPayments, busy, error, closed, onPay, onClose }) {
-  const walletOk = balance >= amount;
   return (
-    <Dialog open appearance="record" title={title} description={closed ? undefined : `Amount due: ${formatMoney(amount, currency)}`} busy={busy} onClose={onClose}
-      footer={<button type="button" onClick={onClose} className={secondaryButtonClass}>{closed ? 'Close' : 'Cancel'}</button>}>
+    <Dialog open size="lg" appearance="record" title={title} description={closed ? undefined : `Amount due: ${formatMoney(amount, currency)}`} busy={Boolean(busy)} onClose={onClose}
+      footer={<button type="button" disabled={Boolean(busy)} onClick={onClose} className={secondaryButtonClass}>{closed ? 'Close' : 'Cancel'}</button>}>
       <div className="space-y-4">
         {terms && !closed && <p className="text-ink">{terms}</p>}
-        {!closed && <div className="flex flex-wrap gap-3">
-          <Button icon={Wallet} variant={walletOk ? 'primary' : 'secondary'} disabled={!walletOk || busy} loading={busy === 'wallet'} loadingText="Paying…" onClick={() => onPay('wallet')}>
-            Pay from wallet
-          </Button>
-          <Button icon={CreditCard} variant={walletOk ? 'secondary' : 'primary'} disabled={!cardPayments || busy} loading={busy === 'gateway'} loadingText="Opening the payment page…" onClick={() => onPay('gateway')}>
-            Pay by card
-          </Button>
-        </div>}
-        {!closed && <p className="text-sm text-muted">
-          Wallet balance {formatMoney(balance, currency)}{walletOk ? '' : ', not enough for this payment'}.
-          {!cardPayments && ' Card payments are not available right now.'}
-        </p>}
+        {!closed && (
+          <PaymentMethods
+            walletText={`Balance: ${formatMoney(balance, currency)}`}
+            covers={balance >= amount}
+            cardAvailable={cardPayments}
+            cardNote={!cardPayments && 'Card payments are temporarily unavailable.'}
+            busy={busy}
+            onWallet={() => onPay('wallet')}
+            onCard={() => onPay('gateway')}
+          />
+        )}
         {error && <p role="alert" className="font-semibold text-maroon">{error}</p>}
       </div>
     </Dialog>
@@ -100,7 +99,15 @@ export default function SummerCoursesPage() {
       .then((results) => { if (results.some((result) => !result.pending)) setAttempt((n) => n + 1); });
   }, [state.data]);
 
-  const reload = (success) => { setMessage({ success, error: '' }); setAttempt((n) => n + 1); };
+  // Reads the page again before saying it worked, so the amounts and seats on it match the message.
+  const reload = async (success) => {
+    try {
+      const data = await summerApi.mine();
+      setState({ loading: false, data, error: '' });
+    } catch { setAttempt((n) => n + 1); }
+    setMessage({ success, error: '' });
+    window.scrollTo({ top: 0 });
+  };
   const doPay = async (method) => {
     setPayState({ busy: method, error: '' });
     try {
@@ -108,9 +115,9 @@ export default function SummerCoursesPage() {
         ? await summerApi.register(pay.offering.id, method)
         : await summerApi.payBalance(pay.registration.id, method);
       if (result.checkoutUrl) { window.location.assign(result.checkoutUrl); return; }
+      await reload(pay.kind === 'deposit' ? `You are registered for ${result.registration.courseCode}. Deposit paid from your wallet.` : `${result.registration.courseCode} is fully paid.`);
       setPay(null);
       setPayState({ busy: '', error: '' });
-      reload(pay.kind === 'deposit' ? `You are registered for ${result.registration.courseCode}. Deposit paid from your wallet.` : `${result.registration.courseCode} is fully paid.`);
     } catch (err) {
       // 409: it can no longer be paid for (for example the course filled up), so the dialog only says why.
       const closed = err.response?.status === 409;
@@ -122,8 +129,8 @@ export default function SummerCoursesPage() {
   const cancelPayment = async (reg) => {
     try {
       const result = await summerApi.confirmPayment(reg.id, true);
-      if (result.registration?.status === 'registered') reload(`The card payment had gone through: you are registered for ${reg.courseCode}.`);
-      else reload(`The card payment for ${reg.courseCode} was cancelled; nothing was charged.`);
+      if (result.registration?.status === 'registered') await reload(`The card payment had gone through: you are registered for ${reg.courseCode}.`);
+      else await reload(`The card payment for ${reg.courseCode} was cancelled; nothing was charged.`);
     } catch (err) {
       setMessage({ success: '', error: errorMessage(err, 'The payment could not be cancelled.') });
     }
@@ -131,10 +138,10 @@ export default function SummerCoursesPage() {
   const doWithdraw = async () => {
     setWithdrawState({ busy: true, error: '' });
     try {
-      await summerApi.withdraw(withdrawing.id);
+      const result = await summerApi.withdraw(withdrawing.id);
+      await reload(result.message);
       setWithdrawing(null);
       setWithdrawState({ busy: false, error: '' });
-      reload(`Your ${withdrawing.courseCode} registration is withdrawn.`);
     } catch (err) {
       setWithdrawState({ busy: false, error: errorMessage(err, 'The registration could not be withdrawn.') });
     }
@@ -175,37 +182,33 @@ export default function SummerCoursesPage() {
                 </tr>
               </thead>
               <tbody>
-                {registrations.map((r) => {
-                  const paidTotal = r.payments.filter((p) => p.status === 'succeeded').reduce((sum, p) => sum + p.amount, 0);
-                  return (
-                    <tr key={r.id}>
-                      <th scope="row" className="!font-normal">
-                        <span className="font-semibold text-ink">{r.courseCode}</span> <span className="text-ink">{r.courseName}</span>
-                        <span className="block text-sm text-muted">{r.registeredAt ? `Registered ${formatDateTime(r.registeredAt)}` : ''}</span>
-                        {r.classes.map((c) => <span key={c.type} className="block text-sm text-ink"><span className="capitalize">{c.type}</span>: {c.times.join(', ')}{c.instructor ? ` · ${c.instructor}` : ''}</span>)}
-                      </th>
-                      <td className="whitespace-nowrap">Round {r.round} <span className="block text-sm text-muted">{r.termName}</span></td>
-                      <td className="data-end whitespace-nowrap tabular-nums">
-                        {formatMoney(paidTotal, r.currency)}
-                        {r.status === 'refunded' && <span className="block text-sm text-muted">refunded to your wallet</span>}
-                        {r.status === 'withdrawn' && <span className="block text-sm text-muted">not refunded</span>}
-                      </td>
-                      <td><StatusText status={registrationStatus(r).value} label={registrationStatus(r).label} /></td>
-                      <td className="data-end whitespace-nowrap">
-                        {r.status === 'balance_due' && (
-                          <button type="button" className={rowLink} onClick={() => { setPayState({ busy: '', error: '' }); setPay({ kind: 'balance', registration: r }); }}>
-                            Pay {formatMoney(r.balance, r.currency)}
-                          </button>
-                        )}
-                        {r.status === 'registered' && (
-                          <button type="button" className={`${rowLink} !font-normal !text-muted hover:!text-ink`} onClick={() => { setWithdrawState({ busy: false, error: '' }); setWithdrawing(r); }}>
-                            Withdraw<span className="sr-only"> from {r.courseCode}</span>
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
+                {registrations.map((r) => (
+                  <tr key={r.id}>
+                    <th scope="row" className="!font-normal">
+                      <span className="font-semibold text-ink">{r.courseCode}</span> <span className="text-ink">{r.courseName}</span>
+                      <span className="block text-sm text-muted">{r.registeredAt ? `Registered ${formatDateTime(r.registeredAt)}` : ''}</span>
+                      {r.classes.map((c) => <span key={c.type} className="block text-sm text-ink"><span className="capitalize">{c.type}</span>: {c.times.join(', ')}{c.instructor ? ` · ${c.instructor}` : ''}</span>)}
+                    </th>
+                    <td className="whitespace-nowrap">Round {r.round} <span className="block text-sm text-muted">{r.termName}</span></td>
+                    <td className="data-end whitespace-nowrap tabular-nums">
+                      {formatMoney(paidTotal(r), r.currency)}
+                      {['refunded', 'withdrawn'].includes(r.status) && <span className="block text-sm text-muted">back in your wallet</span>}
+                    </td>
+                    <td><StatusText status={r.status} label={SUMMER_REGISTRATION_LABELS[r.status] || r.status} /></td>
+                    <td className="data-end space-x-5 whitespace-nowrap">
+                      {r.status === 'balance_due' && (
+                        <button type="button" className={rowLink} onClick={() => { setPayState({ busy: '', error: '' }); setPay({ kind: 'balance', registration: r }); }}>
+                          Pay {formatMoney(r.balance, r.currency)}
+                        </button>
+                      )}
+                      {r.canWithdraw && (
+                        <button type="button" className={`${rowLink} !font-normal !text-muted hover:!text-ink`} onClick={() => { setWithdrawState({ busy: false, error: '' }); setWithdrawing(r); }}>
+                          Withdraw<span className="sr-only"> from {r.courseCode}</span>
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>
@@ -273,7 +276,7 @@ export default function SummerCoursesPage() {
       {pay && (
         <PayDialog
           title={pay.kind === 'deposit' ? `Register for ${pay.offering.courseCode}` : `Pay the rest of ${pay.registration.courseCode}`}
-          terms={pay.kind === 'deposit' && `This is half the price. The other ${formatMoney(pay.offering.price - pay.offering.deposit, pay.offering.currency)} is due once the course is confirmed. The deposit is refunded only if the course is cancelled.`}
+          terms={pay.kind === 'deposit' && `This is half the price. The other ${formatMoney(pay.offering.price - pay.offering.deposit, pay.offering.currency)} is due once the course is confirmed. You can withdraw until the summer ends and get back what you paid.`}
           amount={pay.kind === 'deposit' ? pay.offering.deposit : pay.registration.balance}
           currency={pay.kind === 'deposit' ? pay.offering.currency : pay.registration.currency}
           balance={walletBalance}
@@ -294,7 +297,7 @@ export default function SummerCoursesPage() {
         onConfirm={doWithdraw}
         onCancel={() => setWithdrawing(null)}
       >
-        Your place is given up and your deposit of {formatMoney(withdrawing?.deposit, withdrawing?.currency)} is not refunded. Deposits are refunded only if the course is cancelled.
+        You give up your place{withdrawing?.classes.length ? ' and your classes' : ''}. The {formatMoney(withdrawing && paidTotal(withdrawing), withdrawing?.currency)} you paid goes back to your wallet.
       </ConfirmDialog>
     </div>
   );

@@ -37,11 +37,11 @@ const listPath = (termId) => `/admin/offerings${termId ? `?term=${termId}` : ''}
 const tabsOf = (steps) => steps.map((step) => ({ ...step, summary: undefined }));
 
 function SetupWizard({
-  backTo, title, meta, aside, steps, current, onSelect, disabled, bodyRef, children, footer,
+  backTo, backLabel = 'Back to offerings', backState, title, meta, aside, steps, current, onSelect, disabled, bodyRef, children, footer,
 }) {
   return (
     <div className="course-create">
-      <BackLink to={backTo}>Back to offerings</BackLink>
+      <BackLink to={backTo} state={backState}>{backLabel}</BackLink>
       <div className="record-view course-create-wizard">
         <div className="course-create-form">
           <div className="course-create-content">
@@ -129,6 +129,8 @@ function ExistingSetup({ id, step }) {
   const {
     offering, loading, error, notFound, reload, retry,
   } = useOfferingDetails(id);
+  const cameFrom = location.state?.back; // the page the offering was opened from (hooks/useBackLink.js)
+  const origin = cameFrom && { back: cameFrom };
   const stepRef = useRef(null);
   const bodyRef = useRef(null);
   const [leaving, setLeaving] = useState(false);
@@ -139,7 +141,7 @@ function ExistingSetup({ id, step }) {
 
   // A notice passed by the previous page is shown once.
   useEffect(() => {
-    if (location.state?.notice) navigate(location.pathname, { replace: true, state: null });
+    if (location.state?.notice) navigate(location.pathname, { replace: true, state: location.state.back ? { back: location.state.back } : null });
   }, [location, navigate]);
 
   // A new step starts at the top with its heading focused, so keyboard and screen-reader users land on it.
@@ -168,12 +170,12 @@ function ExistingSetup({ id, step }) {
 
   const steps = setupSteps(offering);
   const current = steps.find((s) => s.key === step)?.key;
-  if (!current) return <Navigate to={setupPath(id, nextOpenStep(offering))} replace />;
+  if (!current) return <Navigate to={setupPath(id, nextOpenStep(offering))} state={location.state} replace />;
 
   const index = steps.findIndex((s) => s.key === current);
   const next = steps[index + 1];
   const published = offering.status === OFFERING_STATUS.PUBLISHED;
-  const backTo = listPath(offering.term._id);
+  const listTo = listPath(offering.term._id);
 
   // Leaving a step saves what was changed in it first; if that fails the step stays open with the problem shown.
   const go = async (to, exitMessage) => {
@@ -192,13 +194,13 @@ function ExistingSetup({ id, step }) {
     // Within the setup the page stays mounted, so the message is set here; other pages read it from the state.
     if (to.startsWith(setupPath(id))) {
       setNotice(message || '');
-      navigate(to);
+      navigate(to, { state: origin });
     } else {
       navigate(to, message ? { state: { flash: message } } : undefined);
     }
   };
   const goStep = (key) => go(setupPath(id, key));
-  const exit = () => go(backTo, `${offering.courseCode} ${published ? 'saved' : 'draft saved. Continue it from the list whenever you like'}.`);
+  const exit = () => go(listTo, `${offering.courseCode} ${published ? 'saved' : 'draft saved. Continue it from the list whenever you like'}.`);
 
   const onSaved = async () => { await reload(); };
 
@@ -208,7 +210,7 @@ function ExistingSetup({ id, step }) {
     setPublishProblem(null);
     try {
       const { message } = await courseOfferingApi.setPublished(id, publish);
-      if (publish) { navigate(`/admin/offerings/${id}`, { state: { flash: message } }); return; }
+      if (publish) { navigate(`/admin/offerings/${id}`, { state: { ...origin, flash: message } }); return; }
       await reload();
       setNotice(message);
     } catch (err) {
@@ -224,7 +226,7 @@ function ExistingSetup({ id, step }) {
     setDeleting((d) => ({ ...d, loading: true, problem: null }));
     try {
       const { message } = await courseOfferingApi.remove(id);
-      navigate(backTo, { state: { flash: message } });
+      navigate(listTo, { state: { flash: message } });
     } catch (err) {
       await reload();
       setDeleting({ open: true, loading: false, problem: toProblem(err, 'Could not delete the draft.') });
@@ -273,10 +275,12 @@ function ExistingSetup({ id, step }) {
   return (
     <>
       <SetupWizard
-        backTo={backTo}
+        backTo={cameFrom ? cameFrom.to : listTo}
+        backLabel={cameFrom?.label}
+        backState={cameFrom?.state}
         title={`${published ? 'Edit' : 'Set up'} ${offering.courseCode} ${offering.course?.name || ''}`}
         meta={`${offering.term.name} · ${published ? 'Published' : 'Draft'}`}
-        aside={<Link to={`/admin/offerings/${id}`} className={textLinkClass}>View offering</Link>}
+        aside={<Link to={`/admin/offerings/${id}`} state={origin} className={textLinkClass}>View offering</Link>}
         steps={steps}
         current={current}
         onSelect={goStep}

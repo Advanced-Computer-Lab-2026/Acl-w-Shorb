@@ -8,6 +8,7 @@ import { Link, NavLink, Outlet, useLocation, useOutletContext, useParams } from 
 import { advisingApi } from '../api/advisingApi';
 import { userApi } from '../api/userApi';
 import useAuth from '../context/useAuth';
+import useBackLink, { useCameFrom } from '../hooks/useBackLink';
 import { ROLES } from '../constants/roles';
 import errorMessage from '../utils/errorMessage';
 import AcademicHistoryPage from './AcademicHistoryPage';
@@ -84,7 +85,10 @@ function StudentDetails({ studentId }) {
   const [success, setSuccess] = useState('');
   const basePath = `/students/${studentId}`;
   const directorySearch = location.state?.directorySearch || '';
-  const navigationState = { directorySearch };
+  // Opened from a template, a financial record, the dashboard ...: Back returns there, from every tab.
+  const listLabel = user?.role === ROLES.ADVISOR ? 'Back to advising students' : 'Back to student management';
+  const { backTo, backLabel, backState, back } = useBackLink(`/students${directorySearch}`, listLabel);
+  const navigationState = { directorySearch, back };
 
   useEffect(() => {
     const controller = new AbortController();
@@ -125,11 +129,10 @@ function StudentDetails({ studentId }) {
     setSuccess(message);
   };
 
-  const backTo = `/students${directorySearch}`;
   const { student, loading, error } = result;
   if (loading) return <ReviewLoading label="Loading the student…" />;
   if (error || !student) {
-    return <ReviewUnavailable backTo={backTo} backLabel={user?.role === ROLES.ADVISOR ? 'Back to advising students' : 'Back to student management'} title="Student unavailable" message={error || 'Student not found.'} onRetry={() => { setResult({ loading: true, student: null, error: '' }); setAttempt((value) => value + 1); }} />;
+    return <ReviewUnavailable backTo={backTo} backLabel={backLabel} title="Student unavailable" message={error || 'Student not found.'} onRetry={() => { setResult({ loading: true, student: null, error: '' }); setAttempt((value) => value + 1); }} />;
   }
 
   const advising = student.studentType === 'advising';
@@ -154,11 +157,12 @@ function StudentDetails({ studentId }) {
 
   return (
     <div className="min-w-0 space-y-6">
-      {/* Back to the list the record was opened from, with its search and filters kept: "Advising students" for an
+      {/* Back to the page the record was opened from; its list keeps the search and filters: "Advising students" for an
           Advisor, "Student Management" for a Coordinator or Administrator (both live at /students). */}
       <ReviewHeader
         backTo={backTo}
-        backLabel={user?.role === ROLES.ADVISOR ? 'Back to advising students' : 'Back to student management'}
+        backLabel={backLabel}
+        backState={backState}
         title={student.fullName}
         meta={[student.studentId, `${labelFor({ UNDECLARED: 'Undeclared' }, student.major)} · Semester ${student.currentSemester ?? '—'}`, advising ? 'Advising student' : 'Normal student']}
         status={status ? { value: status, label: labelFor(WORKFLOW_STATUS_LABELS, status) } : null}
@@ -176,6 +180,7 @@ function StudentDetails({ studentId }) {
 export function StudentOverviewPage() {
   const { user } = useAuth();
   const { student, canChangeAccount, canAssignAdvisor, canViewAcademicHistory, refreshStudent, setSuccess } = useOutletContext();
+  const cameFrom = useCameFrom(`Back to ${student.fullName}`);
   const [assigning, setAssigning] = useState(false);
   const advising = student.studentType === 'advising';
   const advisor = student.assignedAdvisor;
@@ -191,10 +196,10 @@ export function StudentOverviewPage() {
         {canUseAdvisingActions && (
           <RecordRow label="Actions">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-              <Link to={`/advisor/graduation-plans/new/${studentId}`} className={secondaryButtonClass}>
+              <Link to={`/advisor/graduation-plans/new/${studentId}`} state={cameFrom} className={secondaryButtonClass}>
                 Open graduation plan
               </Link>
-              <Link to={`/extra-hours/new?student=${studentId}`} className={secondaryButtonClass}>
+              <Link to={`/extra-hours/new?student=${studentId}`} state={cameFrom} className={secondaryButtonClass}>
                 Request extra credit hours
               </Link>
             </div>

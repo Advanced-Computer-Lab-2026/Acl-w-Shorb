@@ -5,6 +5,7 @@
 // revoked before release (note required). The backend refuses what isn't allowed and explains why.
 import { useEffect, useId, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
+import useBackLink, { useCameFrom } from '../../hooks/useBackLink';
 import { Undo2 } from 'lucide-react';
 import {
   DecisionActions, DecisionForm, DecisionProblem, DecisionRecord, Fact, Facts, HistoryDetails, Quote, RecordRow, RecordSheet,
@@ -45,10 +46,11 @@ export default function BachelorProposalReviewPage() {
   }, [id, attempt]);
 
   const p = state.proposal;
-  const backTo = p ? `/bachelor/cycles/${p.cycleId}/proposals${location.state?.listSearch || ''}` : '/bachelor/cycles';
-  if (state.loading) return <><ReviewHeader backTo={backTo} backLabel="Back to proposals" /><ReviewLoading label="Loading the proposal…" /></>;
+  const { backTo, backLabel, backState, back } = useBackLink(p ? `/bachelor/cycles/${p.cycleId}/proposals${location.state?.listSearch || ''}` : '/bachelor/cycles', 'Back to proposals');
+  const cameFrom = useCameFrom('Back to the proposal');
+  if (state.loading) return <><ReviewHeader backTo={backTo} backLabel={backLabel} backState={backState} /><ReviewLoading label="Loading the proposal…" /></>;
   if (state.error) {
-    return <ReviewUnavailable backTo={backTo} backLabel="Back to bachelor cycles" title={state.notFound ? 'Proposal not found' : 'Could not load the proposal'} message={state.notFound ? 'The link may be wrong.' : state.error} onRetry={state.notFound ? undefined : () => { setState((s) => ({ ...s, loading: true })); setAttempt((n) => n + 1); }} />;
+    return <ReviewUnavailable backTo={backTo} backLabel={back ? backLabel : 'Back to bachelor cycles'} title={state.notFound ? 'Proposal not found' : 'Could not load the proposal'} message={state.notFound ? 'The link may be wrong.' : state.error} onRetry={state.notFound ? undefined : () => { setState((s) => ({ ...s, loading: true })); setAttempt((n) => n + 1); }} />;
   }
 
   const decide = async (decision) => {
@@ -90,7 +92,8 @@ export default function BachelorProposalReviewPage() {
     <div className="min-w-0 space-y-6">
       <ReviewHeader
         backTo={backTo}
-        backLabel="Back to proposals"
+        backLabel={backLabel}
+        backState={backState}
         title={p.title}
         meta={[p.student.fullName, p.student.studentId, p.major, p.termName]}
         status={{ value: p.status, label: p.statusLabel }}
@@ -99,8 +102,8 @@ export default function BachelorProposalReviewPage() {
         <div role="status" className="space-y-1">
           <p className="font-semibold text-emerald-800">{saved}</p>
           <p className="flex flex-wrap gap-x-6">
-            {p.topicId && p.status === 'accepted' && <Link to={`/bachelor/topics/${p.topicId}`} className={textLinkClass}>Open the reserved topic</Link>}
-            <Link to={backTo} className={textLinkClass}>Back to proposals</Link>
+            {p.topicId && p.status === 'accepted' && <Link to={`/bachelor/topics/${p.topicId}`} state={cameFrom} className={textLinkClass}>Open the reserved topic</Link>}
+            <Link to={backTo} state={backState} className={textLinkClass}>{backLabel}</Link>
           </p>
         </div>
       )}
@@ -165,7 +168,7 @@ export default function BachelorProposalReviewPage() {
             <div className="space-y-3">
               <DecisionRecord outcome={outcome} by={p.decision?.by?.fullName} at={p.decision?.at ? formatDeadline(p.decision.at) : null} note={p.decision?.note} />
               <p className="flex flex-wrap gap-x-6">
-                {p.topicId && p.status === 'accepted' && <Link to={`/bachelor/topics/${p.topicId}`} className={textLinkClass}>Open the reserved topic</Link>}
+                {p.topicId && p.status === 'accepted' && <Link to={`/bachelor/topics/${p.topicId}`} state={cameFrom} className={textLinkClass}>Open the reserved topic</Link>}
                 {p.canRevoke && (
                   <button type="button" onClick={() => setRevoke({ open: true, note: '', busy: false, error: '' })} className={`${textLinkClass} !text-maroon`}>
                     <Undo2 aria-hidden="true" className="h-4 w-4" />Revoke acceptance

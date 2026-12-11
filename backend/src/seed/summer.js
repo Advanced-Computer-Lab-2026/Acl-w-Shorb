@@ -1,7 +1,10 @@
-// Summer course registration (Sprint 3 extra feature): the open summer courses and the students who already paid
-// their deposit (by card, so no wallet movement), plus the summer that just ended, with its results. Used by seed.js (full seed) and resetSummer.js (summer data only).
+/**
+ * Summer course registration (Sprint 3 extra feature): the open summer courses and the students who already paid
+ * their deposit (by card, so no wallet movement), plus the summer that just ended, with its results. Used by seed.js
+ * (full seed) and resetSummer.js (summer data only).
+ */
 import * as E from '../constants/index.js';
-import { CourseAttempt, SummerOffering, SummerRegistration } from '../models/index.js';
+import { CourseAttempt, SummerOffering, SummerRegistration, WalletTransaction } from '../models/index.js';
 import personSnapshot from '../utils/personSnapshot.js';
 import { summerIneligibility } from '../services/summerService.js';
 import { finishedSummer, summerCoursesPlan, summerDemoStudents } from './data.js';
@@ -19,6 +22,18 @@ function newOffering(spec, { course, term, courseOfferings, administrator, price
       .map((i) => ({ instructorId: i.instructorId, kind: i.kind, fullName: i.fullName, email: i.email }))),
   });
 }
+
+/** The money the demo students start with (data.js `wallet`): [{ student, amount, transaction }]. */
+export const openingWallets = (students) => summerDemoStudents.filter((d) => d.wallet).map(({ studentId, wallet }) => {
+  const student = students.find((s) => s.studentId === studentId);
+  return {
+    student, amount: wallet,
+    transaction: new WalletTransaction({
+      student: student._id, type: E.WALLET_TX_TYPES.CREDIT, reason: E.WALLET_TX_REASONS.REFUND, amount: wallet, balanceAfter: wallet,
+      reference: `WAL-SEED-${studentId}`, note: 'Opening balance', createdAt: new Date('2026-09-01T09:00:00Z'),
+    }),
+  };
+});
 
 const canTakeCourse = (course, student, passedBy) => student.accountStatus === E.ACCOUNT_STATUS.ACTIVE
   && student.enrollmentStatus !== E.ENROLLMENT_STATUS.INACTIVE
@@ -75,16 +90,14 @@ export function buildSummerSeed({
 }
 
 /**
- * The summer that just ended (data.js finishedSummer): confirmed courses with fully paid students. A recorded result
- * also gives its transcript line, as services/summerResultService.js does. `term` is that summer, `passedBy` without
- * its results. Returns { offerings, registrations, attempts, hours, problems }; hours = Map of student id -> credit
+ * The summer that just ended (data.js finishedSummer): confirmed courses with fully paid students, and the result of
+ * each on the transcript (P or F, not counted in the GPA). `term` is that summer, `passedBy` without its results. Returns { offerings, registrations, attempts, hours, problems }; hours = Map of student id -> credit
  * hours to add to their completed hours.
  */
 export function buildFinishedSummer({ term, courses, students, passedBy, courseOfferings, administrator, pricePerHour }) {
   const built = { offerings: [], registrations: [], attempts: [], hours: new Map(), problems: [] };
   if (!term) { built.problems.push('no finished summer term'); return built; }
   const daysBefore = (n) => new Date(term.termStart.getTime() - n * 24 * 3600 * 1000);
-  const resultAt = new Date(term.termEnd.getTime() + 2 * 24 * 3600 * 1000);
   finishedSummer.courses.forEach((spec) => {
     const course = courses.find((c) => c.code === spec.code);
     if (!course) { built.problems.push(`finished summer course ${spec.code}: not in the catalogue`); return; }
@@ -105,9 +118,7 @@ export function buildFinishedSummer({ term, courses, students, passedBy, courseO
           cardPayment(E.SUMMER_PAYMENT_KINDS.DEPOSIT, offering.deposit, `${reference}-A`, daysBefore(20 - index)),
           cardPayment(E.SUMMER_PAYMENT_KINDS.BALANCE, offering.price - offering.deposit, `${reference}-B`, daysBefore(5)),
         ],
-        ...(result ? { result, resultAt, resultBy: personSnapshot(administrator) } : {}),
       }));
-      if (!result) return;
       const passed = result === E.ATTEMPT_RESULTS.PASSED;
       built.attempts.push(new CourseAttempt({
         student: student._id, course: course._id, courseCode: course.code, courseName: course.name,

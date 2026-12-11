@@ -26,7 +26,7 @@ import * as E from '../constants/index.js';
 import * as data from './data.js';
 import { buildHistory } from './history.js';
 import { buildBachelorSeed } from './bachelor.js';
-import { buildFinishedSummer, buildSummerSeed } from './summer.js';
+import { buildFinishedSummer, buildSummerSeed, openingWallets } from './summer.js';
 import { passwordProblems } from '../utils/password.js';
 import personSnapshot from '../utils/personSnapshot.js';
 import { findClashes } from '../utils/timetable.js';
@@ -1617,6 +1617,13 @@ async function buildDocuments() {
   assertNone([...openSummer.problems, ...endedSummer.problems], 'summer courses');
   attempts.push(...endedSummer.attempts);
   allStudents.forEach((s) => { s.completedCreditHours += endedSummer.hours.get(String(s._id)) || 0; });
+
+  // Money the summer demo starts with (data.js summerDemoStudents).
+  openingWallets(allStudents).forEach(({ student, amount, transaction }) => {
+    if (student.walletBalance) assertNone([`${student.fullName} already has a wallet`], 'summer wallets');
+    student.walletBalance = amount;
+    walletTransactions.push(transaction);
+  });
 
   // The slot-change edge-case fixtures (EDGE 951-954, the Slot Edge accounts) are test-only: they are not part
   // of this seed, because their CS 7 courses would join every CS 7 template. Add them with

@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
 import { Link, useSearchParams, useNavigate } from 'react-router-dom';
+import { useCameFrom } from '../../hooks/useBackLink';
 import { UserCheck, X, Clock, CheckCircle, Loader2, RefreshCw, MessageSquare } from 'lucide-react';
 import { appointmentApi } from '../../api/appointmentApi';
 import errorMessage from '../../utils/errorMessage';
@@ -22,6 +23,7 @@ function QueueEntryRow({ entry, onCallNext, onNoShow, onComplete, callingNext, n
   const isWaiting = entry.status === 'waiting';
 
   const student = entry.appointment?.student;
+  const cameFrom = useCameFrom('Back to Now Serving');
 
   return (
     <tr className={`border-b border-gray-100 ${isServing ? 'bg-indigo-50' : 'hover:bg-gray-50'}`}>
@@ -33,7 +35,7 @@ function QueueEntryRow({ entry, onCallNext, onNoShow, onComplete, callingNext, n
           </div>
           <div>
             {student?._id
-              ? <Link to={`/students/${encodeURIComponent(student._id)}`} className="font-medium text-indigo-700 hover:underline">{student.fullName}</Link>
+              ? <Link to={`/students/${encodeURIComponent(student._id)}`} state={cameFrom} className="font-medium text-indigo-700 hover:underline">{student.fullName}</Link>
               : <p className="font-medium text-gray-900">{student?.fullName || 'Unknown'}</p>}
             <p className="text-sm text-gray-500">{student?.studentId || ''}</p>
           </div>
@@ -105,6 +107,7 @@ function QueueEntryRow({ entry, onCallNext, onNoShow, onComplete, callingNext, n
 }
 
 export default function NowServingPage() {
+  const cameFrom = useCameFrom('Back to Now Serving');
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
 
@@ -272,6 +275,7 @@ export default function NowServingPage() {
                     {servingStudent?._id
                       ? <Link
                           to={`/students/${encodeURIComponent(servingStudent._id)}`}
+                          state={cameFrom}
                           className="text-white underline decoration-white/60 hover:decoration-white"
                         >
                           {servingStudent.fullName || 'Student'}

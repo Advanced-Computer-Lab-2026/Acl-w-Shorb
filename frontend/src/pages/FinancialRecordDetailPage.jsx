@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
+import { useCameFrom } from '../hooks/useBackLink';
 import { getFinancialRecord, reverseFinancialRecord } from '../api/financialRecordApi';
 import Button from '../components/ui/OxfordButton';
 import { controlClass } from '../components/ui/oxford';
@@ -79,6 +80,7 @@ function ReversalForm({ record, onReversed }) {
 export default function FinancialRecordDetailPage() {
   const { id } = useParams();
   const location = useLocation();
+  const cameFrom = useCameFrom('Back to the financial record');
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState({ record: null, loading: true, error: '', notFound: false });
   // Return to the same filters and page the list was showing.
@@ -135,7 +137,7 @@ export default function FinancialRecordDetailPage() {
       <RecordSheet>
         <RecordRow label="Student">
           <Facts>
-            <Detail label="Student">{student?._id ? <Link to={`/students/${student._id}`} className="font-semibold text-indigo-600 underline decoration-1 underline-offset-4 hover:decoration-2">{student.fullName || student.studentId}</Link> : student?.fullName || 'Unavailable'}</Detail>
+            <Detail label="Student">{student?._id ? <Link to={`/students/${student._id}`} state={cameFrom} className="font-semibold text-indigo-600 underline decoration-1 underline-offset-4 hover:decoration-2">{student.fullName || student.studentId}</Link> : student?.fullName || 'Unavailable'}</Detail>
             <Detail label="Student ID"><span className="tabular-nums">{student?.studentId || 'Unavailable'}</span></Detail>
             <Detail label="Term">{record.term?.name || 'Unavailable'}</Detail>
           </Facts>

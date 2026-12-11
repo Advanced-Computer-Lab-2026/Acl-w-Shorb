@@ -1,9 +1,9 @@
 /**
  * npm run seed:summer: puts only the summer courses back to their seeded state, ready for the next demo, without
- * wiping the database. Removes the summer courses and registrations of the coming summer term, what they caused
- * (wallet movements, notifications, the course offerings made by confirming, changed deadlines) and adds the seeded
- * ones again. Also the summer that just ended (data.js finishedSummer): its students lose the results recorded since
- * and the group schedule they were given, so they can be shown again. Only runs on a personal usms_<name> database.
+ * wiping the database. Removes the courses and registrations of every summer term, what they caused (wallet movements,
+ * notifications, the course offerings made by confirming, changed deadlines and prices) and adds the seeded ones
+ * again. The students of the summer that just ended (data.js finishedSummer) also lose the group schedule they were
+ * given, so it can be shown again. Only runs on a personal usms_<name> database.
  */
 import 'dotenv/config';
 import mongoose from 'mongoose';
@@ -16,15 +16,15 @@ import { getSetting } from '../services/settingsService.js';
 import { sectionIdsOf } from '../services/scheduleAssignmentService.js';
 import { addSeatDeltas, adjustSeats } from '../services/seatService.js';
 import { finishedSummer, summerDemoStudents, testTerms } from './data.js';
-import { buildFinishedSummer, buildSummerSeed } from './summer.js';
+import { buildFinishedSummer, buildSummerSeed, openingWallets } from './summer.js';
 
 const ENDED = { academicYear: finishedSummer.academicYear, season: E.SEASONS.SUMMER };
 const finishedStudentIds = [...new Set(finishedSummer.courses.flatMap((c) => Object.keys(c.results)))];
 
-/** Takes the results of the finished summer off its students, with the group schedule they were assigned after it. */
-async function removeResults(term, students, session) {
+/** Takes the finished summer off the transcripts of its students, with the group schedule they were assigned after it. */
+async function removeResults(students, session) {
   const ids = students.map((s) => s._id);
-  const graded = await SummerRegistration.find({ term: term._id, result: { $ne: null } }).session(session).lean();
+  const graded = await CourseAttempt.find({ ...ENDED, student: { $in: ids } }).session(session).lean();
   const passedHours = new Map();
   graded.filter((r) => r.result === E.ATTEMPT_RESULTS.PASSED)
     .forEach((r) => passedHours.set(String(r.student), (passedHours.get(String(r.student)) || 0) + r.creditHours));
@@ -32,10 +32,7 @@ async function removeResults(term, students, session) {
     // eslint-disable-next-line no-await-in-loop
     await Student.updateOne({ _id: studentId }, { $inc: { completedCreditHours: -hours } }, { session });
   }
-  for (const r of graded) {
-    // eslint-disable-next-line no-await-in-loop
-    await CourseAttempt.deleteOne({ ...ENDED, student: r.student, courseCode: r.courseCode, attemptType: E.ATTEMPT_TYPES.REGULAR }, { session });
-  }
+  await CourseAttempt.deleteMany({ _id: { $in: graded.map((r) => r._id) } }, { session });
   const schedules = await Schedule.find({ student: { $in: ids }, kind: E.SCHEDULE_KINDS.STANDARD }).session(session).lean();
   const deltas = new Map();
   schedules.forEach((s) => addSeatDeltas(deltas, sectionIdsOf(s.items), []));
@@ -71,7 +68,7 @@ async function removeSummer(term, session) {
   await CourseOffering.deleteMany({ _id: { $in: made } }, { session });
   await SummerRegistration.deleteMany(inTerm, { session });
   await SummerOffering.deleteMany(inTerm, { session });
-  await AcademicTerm.updateOne({ _id: term._id }, { $unset: { summerDeadlines: 1 } }, { session });
+  await AcademicTerm.updateOne({ _id: term._id }, { $unset: { summerDeadlines: 1, summerPricePerHour: 1 } }, { session });
 }
 
 async function main() {
@@ -112,9 +109,20 @@ async function main() {
   await Promise.all([...offerings, ...registrations, ...finished.attempts].map((doc) => doc.validate()));
 
   await mongoose.connection.transaction(async (session) => {
-    await removeSummer(term, session);
-    await removeResults(ended, finishedStudents, session);
-    await removeSummer(ended, session);
+    const summers = await AcademicTerm.find({ season: E.SEASONS.SUMMER }).session(session).lean();
+    // eslint-disable-next-line no-await-in-loop
+    for (const summer of summers) await removeSummer(summer, session);
+    await removeResults(finishedStudents, session);
+    // Databases seeded before the demo wallets existed get them now.
+    for (const { student, amount, transaction } of openingWallets(students)) {
+      // eslint-disable-next-line no-await-in-loop
+      if (await WalletTransaction.exists({ reference: transaction.reference }).session(session)) continue;
+      // eslint-disable-next-line no-await-in-loop
+      const updated = await Student.findByIdAndUpdate(student._id, { $inc: { walletBalance: amount } }, { returnDocument: 'after', session }).select('walletBalance').lean();
+      transaction.balanceAfter = updated.walletBalance;
+      // eslint-disable-next-line no-await-in-loop
+      await transaction.save({ session });
+    }
     await SummerOffering.insertMany(offerings, { session });
     await SummerRegistration.insertMany(registrations, { session });
     await CourseAttempt.insertMany(finished.attempts, { session });
@@ -127,14 +135,14 @@ async function main() {
   console.log(`Summer courses of ${term.name} reset in "${name}":`);
   open.offerings.forEach((o) => console.log(`  ${o.courseCode}  Round ${o.round}  ${o.registeredCount} of ${o.maxStudents} registered`));
   console.log('Log in as:');
-  summerDemoStudents.forEach(({ studentId, studentType }) => {
+  summerDemoStudents.forEach(({ studentId, studentType, wallet }) => {
     const student = students.find((s) => s.studentId === studentId);
-    console.log(`  ${studentType.padEnd(8)}  ${student.fullName}  ${student.email}`);
+    console.log(`  ${studentType.padEnd(8)}  ${student.fullName}  ${student.email}${wallet ? `  (wallet EGP ${wallet.toLocaleString('en-US')})` : ''}`);
   });
-  console.log(`Finished summer (${ended.name}), students to assign to a CS 7 group as the Coordinator:`);
+  console.log(`Finished summer (${ended.name}), assign to a CS 7 group as the Coordinator:`);
   finishedStudents.forEach((student) => {
     const mine = finished.registrations.filter((r) => String(r.student) === String(student._id));
-    console.log(`  ${student.fullName}  ${student.email}  ${mine.map((r) => `${r.courseCode} ${r.result ?? 'waiting for a result'}`).join(', ')}`);
+    console.log(`  ${student.fullName}  ${student.email}  passed ${mine.map((r) => r.courseCode).join(', ')}`);
   });
 }
 

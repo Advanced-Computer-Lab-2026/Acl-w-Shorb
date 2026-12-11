@@ -10,14 +10,16 @@
  *                  they are in (services/summerYear.js).
  *   Rounds         each round has its own registration deadline (services/summerRounds.js).
  *   Classes        given to fully paid students once the offering is published (services/summerClassService.js).
- *   Results        passed or failed, recorded once the summer has ended (services/summerResultService.js).
+ *   Results        not entered in the app: a result reaches the transcript (CourseAttempt) from the database.
  *   Student        sees only the summer courses they are eligible for (offered in summer, prerequisites passed,
  *                  not already passed, their major) and registers by paying the deposit, half the price.
  *                  Paying: the wallet when its balance is enough, otherwise the card (Stripe test checkout, R91).
- *                  A student may withdraw a registration, but the deposit is not refunded.
+ *                  A student may withdraw until the summer ends: everything they paid goes back to their wallet.
  *                  Only a paid deposit holds a seat: once the course is full, unfinished card payments are closed.
  *   Hour cap       per round: 10 hours, 12 in the student's last summer (semester 8), 8 on probation (settings).
- *   Price          credit hours x pricing.summerPerHour (EGP 3,000); deposit = half, balance = the other half.
+ *   Price          credit hours x the summer's price per credit hour; deposit = half, balance = the other half.
+ *                  Set by the Administrator for each summer (pricing.summerPerHour, EGP 3,000, until then) and fixed
+ *                  once the summer has a course.
  *
  * Seats, wallet debits / credits and refunds run in transactions (CLAUDE.md rule 5): a seat is taken with a
  * conditional $inc on registeredCount, the wallet with a conditional $inc on walletBalance.
@@ -214,7 +216,6 @@ const registrationView = (r) => ({
   paidAt: r.paidAt ?? null,
   withdrawnAt: r.withdrawnAt ?? null,
   refundedAt: r.refundedAt ?? null,
-  result: r.result ?? null,
   classes: classesView(r),
   payments: (r.payments || []).map((p) => ({
     id: idOf(p._id), kind: p.kind, method: p.method, amount: p.amount, status: p.status, reference: p.reference ?? null,
@@ -261,11 +262,10 @@ export async function roundsOverview(termId) {
   const needed = await seatsNeeded(offerings);
   const made = await CourseOffering.find({ _id: { $in: offerings.map((o) => o.courseOffering).filter(Boolean) } }).select('instructors').lean();
   const madeFor = (o) => made.find((m) => idOf(m._id) === idOf(o.courseOffering));
-  // What is left to do on the confirmed courses: second halves to pay and fully paid students without classes, or
-  // without a result once the summer has ended.
+  // What is left to do on the confirmed courses until the summer ends: second halves to pay and classes to give.
   const ended = term.termEnd <= now;
   const todo = await SummerRegistration.aggregate([
-    { $match: { term: term._id, $or: [{ status: S.BALANCE_DUE }, { status: S.PAID, [ended ? 'result' : 'classesAssignedAt']: null }] } },
+    { $match: { term: term._id, $or: [{ status: S.BALANCE_DUE }, { status: S.PAID, classesAssignedAt: null }] } },
     { $group: { _id: { offering: '$summerOffering', status: '$status' }, count: { $sum: 1 } } },
   ]);
   const left = (o, status) => todo.find((t) => idOf(t._id.offering) === idOf(o._id) && t._id.status === status)?.count || 0;
@@ -275,16 +275,38 @@ export async function roundsOverview(termId) {
     ...list,
     term: {
       id: idOf(term._id), name: summerName(term), academicYear: term.academicYear, termStart: term.termStart, ended,
-      upcoming: isUpcoming(term, year),
+      upcoming: isUpcoming(term, year), pricePerHour: await summerPrice(term),
+      priceLocked: ended || offerings.some((o) => o.status !== O.CANCELLED),
     },
     rounds: E.SUMMER_ROUNDS.map((round) => ({
       ...roundView(term, round),
       offerings: offerings.filter((o) => o.round === round).map((o) => ({
         ...offeringView(o, term, madeFor(o)), payingCount: needed.get(idOf(o._id)).paying, owingCount: ended ? 0 : left(o, S.BALANCE_DUE),
-        noClassesCount: ended ? 0 : left(o, S.PAID), noResultCount: ended ? left(o, S.PAID) : 0,
+        noClassesCount: ended ? 0 : left(o, S.PAID),
       })),
     })),
   };
+}
+
+/** The price of one credit hour in a summer, in EGP. */
+async function summerPrice(term) {
+  return term.summerPricePerHour ?? Number(await getSetting('pricing.summerPerHour'));
+}
+
+/** PATCH /summer/admin/terms/:termId/price { pricePerHour }: only while the summer has no course. */
+export async function changeSummerPrice(termId, body = {}) {
+  const price = Number(body.pricePerHour);
+  if (!Number.isInteger(price) || price < 1 || price > 100000) throw httpError(400, 'The price per credit hour must be a whole number from 1 to 100,000.');
+  const term = await loadSummerTerm(termId);
+  assertTermOpen(term);
+  await mongoose.connection.transaction(async (session) => {
+    // Writes to the term first, as adding a course does: a course can never be added at the old price meanwhile.
+    await AcademicTerm.updateOne({ _id: term._id }, { $set: { summerPricePerHour: price } }, { session });
+    if (await SummerOffering.exists({ term: term._id, status: { $ne: O.CANCELLED } }).session(session)) {
+      throw httpError(409, `${summerName(term)} already has courses, so its price can no longer change.`);
+    }
+  });
+  return { pricePerHour: price };
 }
 
 /** PATCH /summer/admin/terms/:termId/rounds/:round { deadline } */
@@ -294,22 +316,20 @@ export async function changeRoundDeadline(termId, round, body = {}) {
   return setRoundDeadline(term, Number(round), body.deadline);
 }
 
-/** GET /summer/admin/options?term=&round=: the courses offered in summer, to add to a round. */
-export async function adminOptions({ term: termId, round: rawRound } = {}) {
+/** GET /summer/admin/options?term=: the courses offered in summer, the rounds to add them to and the summer's price. */
+export async function adminOptions({ term: termId } = {}) {
   const term = await loadSummerTerm(termId);
-  const round = Number(rawRound);
-  if (!E.SUMMER_ROUNDS.includes(round)) throw httpError(400, 'Round must be 1 or 2.');
   const [courses, offerings, price, year] = await Promise.all([
     Course.find({ offeringSeasons: E.SEASONS.SUMMER, isArchived: { $ne: true } }).sort({ code: 1 }).select('code name creditHours placements').lean(),
     SummerOffering.find({ term: term._id, status: { $ne: O.CANCELLED } }).select('course round').lean(),
-    getSetting('pricing.summerPerHour'),
+    summerPrice(term),
     currentAcademicYear(),
   ]);
   const roundsOf = (courseId) => offerings.filter((o) => idOf(o.course) === idOf(courseId)).map((o) => o.round).sort();
   return {
     term: { id: idOf(term._id), name: summerName(term), academicYear: term.academicYear, upcoming: isUpcoming(term, year) },
-    ...roundView(term, round),
-    pricePerHour: Number(price),
+    rounds: E.SUMMER_ROUNDS.map((r) => roundView(term, r)),
+    pricePerHour: price,
     courses: courses.map((c) => ({
       id: idOf(c._id), code: c.code, name: c.name, creditHours: c.creditHours,
       placements: (c.placements || []).map((p) => ({ major: p.major, semester: p.semester })), rounds: roundsOf(c._id),
@@ -363,12 +383,17 @@ export async function createSummerOffering(admin, body = {}) {
   if (roundView(term, round).deadlinePassed) throw httpError(409, `${roundName(round)} registration has closed. Move its deadline to add a course.`);
   if (!course || course.isArchived) throw httpError(404, 'Course not found.');
   if (!(course.offeringSeasons || []).includes(E.SEASONS.SUMMER)) throw httpError(409, `${course.code} is not offered in summer.`);
-  const pricePerHour = Number(await getSetting('pricing.summerPerHour'));
-  const price = course.creditHours * pricePerHour;
   try {
-    const offering = await SummerOffering.create({
-      term: term._id, round, course: course._id, courseCode: course.code, courseName: course.name, creditHours: course.creditHours,
-      maxStudents, pricePerHour, price, deposit: price / 2, instructors, createdBy: personSnapshot(admin),
+    let offering;
+    await mongoose.connection.transaction(async (session) => {
+      // Writes to the term, so a price change at the same time waits for this course (changeSummerPrice).
+      const current = await AcademicTerm.findOneAndUpdate({ _id: term._id }, { $currentDate: { updatedAt: true } }, { returnDocument: 'after', session }).lean();
+      const pricePerHour = await summerPrice(current);
+      const price = course.creditHours * pricePerHour;
+      [offering] = await SummerOffering.create([{
+        term: term._id, round, course: course._id, courseCode: course.code, courseName: course.name, creditHours: course.creditHours,
+        maxStudents, pricePerHour, price, deposit: price / 2, instructors, createdBy: personSnapshot(admin),
+      }], { session });
     });
     return offeringView(offering.toObject(), term);
   } catch (error) {
@@ -553,6 +578,27 @@ export async function confirmSummerOffering(admin, id) {
 }
 
 /**
+ * Puts everything a student paid for a summer course back in their wallet, frees their classes and saves the
+ * registration (the caller sets its new status). Returns the amount.
+ */
+async function refundToWallet(reg, note, now, session) {
+  const paid = reg.payments.filter((p) => p.status === P.SUCCEEDED);
+  const amount = paid.reduce((sum, p) => sum + p.amount, 0);
+  const updated = await Student.findOneAndUpdate({ _id: reg.student }, { $inc: { walletBalance: amount } }, { returnDocument: 'after', session }).select('walletBalance').lean();
+  const reference = newReference();
+  await WalletTransaction.create([{
+    student: reg.student, type: E.WALLET_TX_TYPES.CREDIT, reason: E.WALLET_TX_REASONS.REFUND, amount,
+    balanceAfter: updated.walletBalance, summerRegistration: reg._id, reference, note,
+  }], { session });
+  const classes = sectionIds(reg);
+  if (classes.length) await adjustSeats(addSeatDeltas(new Map(), classes, []), session);
+  reg.set({ refundedAt: now, sections: {}, classesAssignedAt: undefined });
+  paid.forEach((p) => p.set({ failureReason: `Refunded to the wallet (${reference}).` }));
+  await reg.save({ session });
+  return amount;
+}
+
+/**
  * POST /summer/admin/offerings/:id/cancel { reason }: the course does not run, before or after it was confirmed, but
  * only until the summer term starts. Each student gets back what they paid (the deposit, or both halves), a second
  * half still being paid is closed, and their classes are released. Unless the other round still
@@ -573,25 +619,10 @@ export async function cancelSummerOffering(admin, id, body = {}) {
     if (summerStarted(term, now)) throw httpError(409, `${summerName(term)} has started, so ${offering.courseCode} can no longer be cancelled.`);
     const regs = await SummerRegistration.find({ summerOffering: offering._id, status: { $in: E.SUMMER_SEATED_REGISTRATIONS } }).session(session);
     for (const reg of regs) {
-      const paid = reg.payments.filter((p) => p.status === P.SUCCEEDED);
       const inFull = reg.status === S.PAID;
-      const amount = paid.reduce((sum, p) => sum + p.amount, 0);
+      reg.status = S.REFUNDED;
       // eslint-disable-next-line no-await-in-loop
-      const updated = await Student.findOneAndUpdate({ _id: reg.student }, { $inc: { walletBalance: amount } }, { returnDocument: 'after', session }).select('walletBalance').lean();
-      const reference = newReference();
-      // eslint-disable-next-line no-await-in-loop
-      await WalletTransaction.create([{
-        student: reg.student, type: E.WALLET_TX_TYPES.CREDIT, reason: E.WALLET_TX_REASONS.REFUND, amount,
-        balanceAfter: updated.walletBalance, summerRegistration: reg._id, reference,
-        note: `Refund: ${offering.courseCode} summer course cancelled`,
-      }], { session });
-      const classes = sectionIds(reg);
-      // eslint-disable-next-line no-await-in-loop
-      if (classes.length) await adjustSeats(addSeatDeltas(new Map(), classes, []), session);
-      reg.set({ status: S.REFUNDED, refundedAt: now, sections: {}, classesAssignedAt: undefined });
-      paid.forEach((p) => p.set({ failureReason: `Refunded to the wallet (${reference}).` }));
-      // eslint-disable-next-line no-await-in-loop
-      await reg.save({ session });
+      const amount = await refundToWallet(reg, `Refund: ${offering.courseCode} summer course cancelled`, now, session);
       // eslint-disable-next-line no-await-in-loop
       await notifyStudent(reg.student, {
         type: E.NOTIFICATION_TYPES.SUMMER_COURSE_CANCELLED, registrationId: reg._id, key: 'cancelled',
@@ -670,8 +701,11 @@ export async function studentSummary(user) {
     summer: year ? `Summer ${summerYear(year)}` : null,
     rounds,
     registrations: await Promise.all(registrations.filter((r) => r.status !== S.FAILED).map(async (r) => {
-      const o = await SummerOffering.findById(r.summerOffering).populate('term', 'name academicYear').lean();
-      return { ...registrationView(r), courseName: o?.courseName ?? null, termName: summerName(o?.term) ?? null, offeringStatus: o?.status ?? null };
+      const o = await SummerOffering.findById(r.summerOffering).populate('term', 'name academicYear termEnd').lean();
+      return {
+        ...registrationView(r), courseName: o?.courseName ?? null, termName: summerName(o?.term) ?? null, offeringStatus: o?.status ?? null,
+        canWithdraw: E.SUMMER_SEATED_REGISTRATIONS.includes(r.status) && o?.term?.termEnd > now,
+      };
     })),
     // Decides whether paying from the wallet is offered.
     walletBalance: student.walletBalance || 0,
@@ -749,6 +783,7 @@ async function applyDeposit({ registration, payment, studentId, session, already
 
 /** Marks the second half as paid inside `session`. */
 async function applyBalance({ registration, payment, studentId, session }) {
+  if (registration.status !== S.BALANCE_DUE) throw httpError(409, 'Nothing is due on this registration.');
   const offering = await SummerOffering.findById(registration.summerOffering).populate('term', 'name academicYear').session(session).lean();
   if (offering.status !== O.CONFIRMED) throw httpError(409, 'The course is no longer confirmed.');
   const now = new Date();
@@ -928,7 +963,7 @@ export async function payBalance(user, id, body = {}) {
     let result;
     await mongoose.connection.transaction(async (session) => {
       const registration = await SummerRegistration.findOne({ _id: regId, student: user._id }).session(session);
-      if (registration.status !== S.BALANCE_DUE) throw httpError(409, 'Nothing is due on this registration.');
+      if (registration?.status !== S.BALANCE_DUE) throw httpError(409, 'Nothing is due on this registration.');
       const { tx } = await debitWallet(student._id, registration.balance, registration._id, `Balance: ${registration.courseCode} summer course`, session);
       registration.payments.push({ kind: E.SUMMER_PAYMENT_KINDS.BALANCE, method, amount: registration.balance, reference: tx.reference, walletTransaction: tx._id });
       await applyBalance({ registration, payment: registration.payments.at(-1), studentId: student._id, session });
@@ -964,25 +999,32 @@ export async function confirmCardPayment(user, id, body = {}) {
 }
 
 /**
- * POST /summer/registrations/:id/withdraw: the student gives up their place while the course is still open.
- * The seat is freed; the deposit is NOT refunded (refunds happen only when the Administrator cancels the course).
+ * POST /summer/registrations/:id/withdraw: the student gives up their place, before or after the course is confirmed,
+ * until the summer ends. Their seat and classes are freed and everything they paid goes back to their wallet.
  */
 export async function withdraw(user, id) {
   const regId = validId(id, 'registration');
+  const existing = await SummerRegistration.findOne({ _id: regId, student: user._id }).lean();
+  if (!existing) throw httpError(404, 'Registration not found.');
+  // A second half still open on Stripe's page is closed first, or counted when it was just paid.
+  for (const pay of existing.payments.filter((p) => p.kind === E.SUMMER_PAYMENT_KINDS.BALANCE && p.status === P.INITIATED)) {
+    // eslint-disable-next-line no-await-in-loop
+    await resolveCardPayment(user._id, regId, pay._id, { cancel: true, reason: 'You withdrew from the course. Nothing was charged.' });
+  }
   let result;
   await mongoose.connection.transaction(async (session) => {
-    const registration = await SummerRegistration.findOne({ _id: regId, student: user._id }).session(session);
-    if (!registration) throw httpError(404, 'Registration not found.');
-    if (registration.status !== S.REGISTERED) throw httpError(409, 'Only a registration waiting for the course decision can be withdrawn.');
-    const freed = await SummerOffering.updateOne(
-      { _id: registration.summerOffering, status: O.OPEN, registeredCount: { $gt: 0 } },
-      { $inc: { registeredCount: -1 } },
-      { session },
-    );
-    if (freed.modifiedCount !== 1) throw httpError(409, 'The course has already been decided.');
-    registration.set({ status: S.WITHDRAWN, withdrawnAt: new Date() });
-    await registration.save({ session });
-    result = { registration: registrationView(registration.toObject()) };
+    const registration = await SummerRegistration.findById(regId).session(session);
+    if (!E.SUMMER_SEATED_REGISTRATIONS.includes(registration.status)) throw httpError(409, 'You no longer hold a place in this course.');
+    const now = new Date();
+    const term = await AcademicTerm.findById(registration.term).session(session).lean();
+    if (now > term.termEnd) throw httpError(409, `${summerName(term)} has ended, so you can no longer withdraw.`);
+    await SummerOffering.updateOne({ _id: registration.summerOffering, registeredCount: { $gt: 0 } }, { $inc: { registeredCount: -1 } }, { session });
+    registration.set({ status: S.WITHDRAWN, withdrawnAt: now });
+    const refunded = await refundToWallet(registration, `Refund: withdrew from ${registration.courseCode} summer course`, now, session);
+    result = {
+      message: `You withdrew from ${registration.courseCode}. ${money(refunded, registration.currency)} is back in your wallet.`,
+      refunded, registration: registrationView(registration.toObject()),
+    };
   });
   return result;
 }

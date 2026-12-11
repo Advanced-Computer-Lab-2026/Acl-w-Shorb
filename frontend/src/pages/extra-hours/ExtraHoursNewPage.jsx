@@ -3,6 +3,7 @@
 // Laid out like the request page it turns into (ExtraHoursDetailPage). No back link: the sidebar is the way back.
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import useBackLink from '../../hooks/useBackLink';
 import { Loader2, X } from 'lucide-react';
 import { extraHoursApi } from '../../api/extraHoursApi';
 import useExtraHours from '../../hooks/useExtraHours';
@@ -126,12 +127,14 @@ function RequestForm({ studentId, onChangeStudent }) {
     } catch (err) { setError(errorMessage(err)); setBusy(false); }
   };
 
+  // Opened from a student's record: Back returns to it. From the sidebar there is no back link.
+  const { backTo, backLabel, backState } = useBackLink(null);
   const change = <button type="button" onClick={onChangeStudent} className={secondaryButtonClass}>Change student</button>;
-  if (report.loading) return <><ReviewHeader backTo={null} title={TITLE} actions={change} /><p role="status" className="py-8 text-muted">Loading the student’s advising schedule…</p></>;
+  if (report.loading) return <><ReviewHeader backTo={backTo} backLabel={backLabel} backState={backState} title={TITLE} actions={change} /><p role="status" className="py-8 text-muted">Loading the student’s advising schedule…</p></>;
   if (report.error) {
     return (
       <>
-        <ReviewHeader backTo={null} title={TITLE} actions={change} />
+        <ReviewHeader backTo={backTo} backLabel={backLabel} backState={backState} title={TITLE} actions={change} />
         <div role="alert" className="space-y-1">
           <p className="font-semibold text-maroon">{report.error}</p>
           <button type="button" onClick={report.reload} className={textLinkClass}>Try again</button>
@@ -146,7 +149,9 @@ function RequestForm({ studentId, onChangeStudent }) {
     && (allowance.hoursLeft === 0 || report.data.courses.length > 0);
   const header = (
     <ReviewHeader
-      backTo={null}
+      backTo={backTo}
+      backLabel={backLabel}
+      backState={backState}
       title={TITLE}
       meta={[student.fullName, student.studentId, term.name, ...(reason ? [] : [`Schedule version ${schedule.revision}`])]}
       actions={change}

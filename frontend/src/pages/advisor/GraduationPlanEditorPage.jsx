@@ -9,6 +9,7 @@
 // tables in the course catalogue's style, Delete draft as a maroon link at the bottom.
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
+import useBackLink from '../../hooks/useBackLink';
 import { AlertCircle, Loader2 } from 'lucide-react';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
 import ProblemAlert, { ProblemText } from '../../components/ui/ProblemAlert';
@@ -208,6 +209,9 @@ function NewPlanPicker({ onChoose }) {
 function Editor({ planId, studentId }) {
   const navigate = useNavigate();
   const location = useLocation();
+  // Opened from a student's record, Back returns to it; kept when a saved draft moves to its own address.
+  const { backTo, backLabel, backState, back } = useBackLink(BACK, BACK_LABEL);
+  const [origin] = useState(() => (back ? { back } : null));
   const [load, setLoad] = useState({ status: 'loading', problem: null });
   const [plan, setPlan] = useState(null);
   const [data, setData] = useState(null);
@@ -221,8 +225,8 @@ function Editor({ planId, studentId }) {
   const [attempt, setAttempt] = useState(0); // Try again after a failed load
 
   useEffect(() => {
-    if (location.state?.flash) navigate(location.pathname, { replace: true, state: null });
-  }, [location, navigate]);
+    if (location.state?.flash) navigate(location.pathname, { replace: true, state: origin });
+  }, [location, navigate, origin]);
 
   useEffect(() => {
     let cancelled = false;
@@ -236,7 +240,7 @@ function Editor({ planId, studentId }) {
         } else {
           // One plan per student: open their draft, submitted or accepted plan instead of starting another one.
           const open = (await graduationPlanApi.list({ studentId })).find((p) => ['draft', 'submitted', 'accepted'].includes(p.status));
-          if (open) { navigate(`/advisor/graduation-plans/${open._id}`, { replace: true }); return; }
+          if (open) { navigate(`/advisor/graduation-plans/${open._id}`, { replace: true, state: origin }); return; }
         }
         const planning = await graduationPlanApi.planning(sid);
         if (cancelled) return;
@@ -252,14 +256,14 @@ function Editor({ planId, studentId }) {
       }
     })();
     return () => { cancelled = true; };
-  }, [planId, studentId, navigate, attempt]);
+  }, [planId, studentId, navigate, attempt, origin]);
   if (load.status === 'loading') {
-    return <ReviewBody><ReviewHeader backTo={BACK} backLabel={BACK_LABEL} /><ReviewLoading label="Loading the plan…" /></ReviewBody>;
+    return <ReviewBody><ReviewHeader backTo={backTo} backLabel={backLabel} backState={backState} /><ReviewLoading label="Loading the plan…" /></ReviewBody>;
   }
   if (load.status === 'error') {
     return (
       <ReviewBody>
-        <ReviewHeader backTo={BACK} backLabel={BACK_LABEL} />
+        <ReviewHeader backTo={backTo} backLabel={backLabel} backState={backState} />
         <h1 className="font-serif text-4xl font-semibold text-ink">Couldn&apos;t load the graduation plan</h1>
         <ProblemAlert problem={load.problem} />
         <button type="button" onClick={() => { setLoad({ status: 'loading', problem: null }); setAttempt((n) => n + 1); }} className={textLinkClass}>Try again</button>
@@ -306,7 +310,7 @@ function Editor({ planId, studentId }) {
     setBusy('save'); setProblem(null); setFlash('');
     try {
       const saved = await persist(true);
-      if (plan) { setPlan(saved); setFlash('Draft saved.'); } else navigate(`/advisor/graduation-plans/${saved._id}`, { replace: true, state: { flash: 'Draft saved.' } });
+      if (plan) { setPlan(saved); setFlash('Draft saved.'); } else navigate(`/advisor/graduation-plans/${saved._id}`, { replace: true, state: { ...origin, flash: 'Draft saved.' } });
     } catch (err) {
       setProblem(toProblem(err, 'The draft could not be saved.'));
     } finally { setBusy(''); }
@@ -344,8 +348,9 @@ function Editor({ planId, studentId }) {
       {/* Like the slot-change and extra-hours pages: no back link (the sidebar is the way back), who and when in
           the line under the title. */}
       <ReviewHeader
-        backTo={BACK}
-        backLabel={BACK_LABEL}
+        backTo={backTo}
+        backLabel={backLabel}
+        backState={backState}
         title="Graduation plan"
         meta={[
           student.name, student.studentId, `Semester ${student.currentSemester}`, STANDING_LABELS[student.standing] ?? student.standing,

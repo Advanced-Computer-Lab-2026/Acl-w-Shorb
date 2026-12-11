@@ -3,6 +3,7 @@
 // Delete sits at the bottom, away from Edit; a deleted course offers Restore instead.
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import useBackLink, { useCameFrom } from '../../hooks/useBackLink';
 import useCourseDetails from '../../hooks/useCourseDetails';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
 import TransientStatus from '../../components/ui/TransientStatus';
@@ -33,14 +34,16 @@ function CourseDetails({ id }) {
   const [notice] = useState(location.state?.notice || '');
   useEffect(() => {
     if (location.state?.notice) {
-      navigate(location.pathname, { replace: true, state: { catalogueSearch: location.state.catalogueSearch } });
+      navigate(location.pathname, { replace: true, state: { catalogueSearch: location.state.catalogueSearch, back: location.state.back } });
     }
   }, [location.state, location.pathname, navigate]);
 
+  // A prerequisite opens the same page: Back then returns to the course it was opened from.
+  const { backTo, backLabel, backState } = useBackLink(cataloguePath, 'Back to catalogue');
+  const cameFrom = useCameFrom(`Back to ${course?.code || 'the course'}`);
   const [dismissed, setDismissed] = useState(''); // the success message last faded out
-  const backLabel = 'Back to catalogue';
 
-  if (loading) return <><ReviewHeader backTo={cataloguePath} backLabel={backLabel} /><ReviewLoading label="Loading the course…" /></>;
+  if (loading) return <><ReviewHeader backTo={backTo} backLabel={backLabel} backState={backState} /><ReviewLoading label="Loading the course…" /></>;
   if (notFound) return <ReviewUnavailable backTo={cataloguePath} title="Course not found" message="The link may be wrong, or the course no longer exists." />;
   if (error) return <ReviewUnavailable backTo={cataloguePath} title="Couldn't load the course" message={error} />;
 
@@ -59,8 +62,9 @@ function CourseDetails({ id }) {
   return (
     <div className="min-w-0 space-y-6">
       <ReviewHeader
-        backTo={cataloguePath}
+        backTo={backTo}
         backLabel={backLabel}
+        backState={backState}
         title={`${course.code} ${course.name}`}
         meta={[COURSE_TYPE_LABELS[course.courseType], FACULTY_LABELS[course.faculty] || course.faculty]}
         status={course.isArchived ? { value: 'rejected', label: 'Deleted' } : undefined}
@@ -97,7 +101,7 @@ function CourseDetails({ id }) {
               {course.prerequisites.length ? (
                 <span className="flex flex-wrap gap-x-4 gap-y-1">
                   {course.prerequisites.map((p) => (
-                    <Link key={p._id} to={`/admin/courses/${p._id}`} state={{ catalogueSearch }} title={p.name} className="font-semibold text-indigo-600 underline decoration-1 underline-offset-4 hover:decoration-2">
+                    <Link key={p._id} to={`/admin/courses/${p._id}`} state={{ catalogueSearch, ...cameFrom }} title={p.name} className="font-semibold text-indigo-600 underline decoration-1 underline-offset-4 hover:decoration-2">
                       {p.code}
                     </Link>
                   ))}

@@ -10,6 +10,7 @@ import { ArrowLeft, ArrowRight, Check, X } from 'lucide-react';
 import { StatusText } from './RequestList';
 import { controlClass, primaryButtonClass, secondaryButtonClass, textLinkClass } from '../ui/oxford';
 import { COORDINATOR_REQUEST_TYPES, requestsPath } from '../../constants/coordinatorRequests';
+import { useCameFrom } from '../../hooks/useBackLink';
 import useNextPending from '../../hooks/useNextPending';
 
 export function ReviewBody({ children }) {
@@ -104,9 +105,10 @@ export function Quote({ children }) {
 // Links to the student's record, so the facts can be checked without losing the request.
 export function StudentLinks({ studentId, links = ['profile', 'schedule', 'academic-history'] }) {
   const labels = { profile: 'Advising profile', schedule: 'Schedule', 'academic-history': 'Academic history', '': 'Student overview' };
+  const cameFrom = useCameFrom('Back to the request');
   return (
     <p className="flex flex-wrap gap-x-6">
-      {links.map((link) => <Link key={link} to={`/students/${studentId}${link ? `/${link}` : ''}`} className={textLinkClass}>{labels[link]}</Link>)}
+      {links.map((link) => <Link key={link} to={`/students/${studentId}${link ? `/${link}` : ''}`} state={cameFrom} className={textLinkClass}>{labels[link]}</Link>)}
     </p>
   );
 }

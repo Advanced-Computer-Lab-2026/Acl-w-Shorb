@@ -5,6 +5,7 @@
 import { useNavigate, useParams } from 'react-router-dom';
 import { ReviewHeader, ReviewLoading, ReviewUnavailable } from '../../components/requests/RequestReview';
 import TermEditor from '../../components/terms/TermEditor';
+import useBackLink from '../../hooks/useBackLink';
 import useAcademicTerms from '../../hooks/useAcademicTerms';
 import { termStatus } from '../../constants/terms';
 
@@ -15,8 +16,8 @@ export default function AcademicTermFormPage() {
     terms, loading, error, retry,
   } = useAcademicTerms();
   const editing = Boolean(id);
-  const backTo = editing ? `/admin/terms/${id}` : '/admin/terms';
-  const backLabel = editing ? 'Back to term' : 'Back to terms';
+  // "Add a summer" on the summer courses page opens this form too: Back, Cancel and Save then return there.
+  const { backTo, backLabel, backState, back } = useBackLink(editing ? `/admin/terms/${id}` : '/admin/terms', editing ? 'Back to term' : 'Back to terms');
 
   if (loading) return <><ReviewHeader backTo={backTo} backLabel={backLabel} /><ReviewLoading label="Loading the terms…" /></>;
   if (error) return <ReviewUnavailable backTo={backTo} title="Could not load the terms" message={error} onRetry={retry} />;
@@ -26,8 +27,11 @@ export default function AcademicTermFormPage() {
     return <ReviewUnavailable backTo={backTo} title={`${term.name} has ended`} message="Ended terms are kept as they were and can no longer be edited." />;
   }
 
-  const onCancel = () => navigate(backTo);
-  const onSaved = (saved, message) => navigate(`/admin/terms/${saved._id}`, { replace: true, state: { flash: message } });
+  const onCancel = () => navigate(backTo, { state: backState });
+  const onSaved = (saved, message) => navigate(
+    back?.to.startsWith('/admin/summer') && saved.season === 'summer' ? `/admin/summer?term=${saved._id}` : `/admin/terms/${saved._id}`,
+    { replace: true, state: { flash: message } },
+  );
 
   // New term: the staged form brings its own back link and title, like the catalogue's "Add a course".
   if (!editing) {

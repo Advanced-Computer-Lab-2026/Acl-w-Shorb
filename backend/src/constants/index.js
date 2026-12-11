@@ -324,7 +324,6 @@ const NOTIFICATION_TYPES = Object.freeze({
   SUMMER_COURSE_CANCELLED: 'summer_course_cancelled',
   SUMMER_BALANCE_REMINDER: 'summer_balance_reminder',
   SUMMER_CLASSES_ASSIGNED: 'summer_classes_assigned',
-  SUMMER_RESULT: 'summer_result',
   // Appointment notifications
   APPOINTMENT_BOOKED: 'appointment_booked',
   APPOINTMENT_REMINDER: 'appointment_reminder',
@@ -395,7 +394,7 @@ const EMAIL_DOMAINS = Object.freeze({
 /* Summer course registration (Sprint 3 extra feature)                 */
 /* ------------------------------------------------------------------ */
 // The Administrator opens a summer course for registration, students register by paying a deposit (half the
-// price), and the Administrator then confirms the course (the other half is due) or cancels it (deposits refunded).
+// price), and the Administrator then confirms the course (the other half is due) or cancels it (everything paid is refunded).
 const SUMMER_OFFERING_STATUS = Object.freeze({ OPEN: 'open', CONFIRMED: 'confirmed', CANCELLED: 'cancelled' });
 const SUMMER_ROUNDS = Object.freeze([1, 2]);
 const SUMMER_REGISTRATION_STATUS = Object.freeze({
@@ -403,8 +402,8 @@ const SUMMER_REGISTRATION_STATUS = Object.freeze({
   REGISTERED: 'registered',    // deposit paid, seat taken
   BALANCE_DUE: 'balance_due',  // course confirmed; the second half is still to pay
   PAID: 'paid',                // course confirmed and fully paid
-  WITHDRAWN: 'withdrawn',      // the student cancelled; the deposit is kept
-  REFUNDED: 'refunded',        // the Administrator cancelled the course; the deposit went back to the wallet
+  WITHDRAWN: 'withdrawn',      // the student gave up their place; what they paid went back to the wallet
+  REFUNDED: 'refunded',        // the Administrator cancelled the course; what they paid went back to the wallet
   FAILED: 'failed',            // the deposit payment did not go through
 });
 // Registrations that hold (or are about to hold) a place: one per student and summer course.
@@ -416,8 +415,6 @@ const SUMMER_LIVE_REGISTRATIONS = Object.freeze([
 const SUMMER_SEATED_REGISTRATIONS = Object.freeze([
   SUMMER_REGISTRATION_STATUS.REGISTERED, SUMMER_REGISTRATION_STATUS.BALANCE_DUE, SUMMER_REGISTRATION_STATUS.PAID,
 ]);
-// How a fully paid student did, recorded by the Administrator once the summer has ended (then on the transcript).
-const SUMMER_RESULTS = Object.freeze([ATTEMPT_RESULTS.PASSED, ATTEMPT_RESULTS.FAILED]);
 const SUMMER_PAYMENT_KINDS = Object.freeze({ DEPOSIT: 'deposit', BALANCE: 'balance' });
 const SUMMER_PAYMENT_STATUS = Object.freeze({
   INITIATED: 'initiated', SUCCEEDED: 'succeeded', FAILED: 'failed', CANCELLED: 'cancelled',
@@ -468,7 +465,7 @@ export {
   APPOINTMENT_STATUS, APPOINTMENT_SLOT_STATUS,
   values, disciplineForCode, SLOT_CHANGE_LIMITS,
   SUMMER_OFFERING_STATUS, SUMMER_ROUNDS, SUMMER_REGISTRATION_STATUS, SUMMER_LIVE_REGISTRATIONS,
-  SUMMER_SEATED_REGISTRATIONS, SUMMER_RESULTS, SUMMER_PAYMENT_KINDS, SUMMER_PAYMENT_STATUS,
+  SUMMER_SEATED_REGISTRATIONS, SUMMER_PAYMENT_KINDS, SUMMER_PAYMENT_STATUS,
   BACHELOR_CYCLE_STAGES, BACHELOR_TOPIC_STATUS, BACHELOR_TOPIC_SOURCES, BACHELOR_TOPIC_TYPES, BACHELOR_TOPIC_LOCATIONS,
   BACHELOR_MAJORS, BACHELOR_PROPOSAL_STATUS, BACHELOR_MATCH_TYPES, BACHELOR_LIMITS,
 };

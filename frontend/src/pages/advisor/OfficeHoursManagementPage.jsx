@@ -289,7 +289,7 @@ export default function OfficeHoursManagementPage() {
   ));
 
   return (
-    <PageShell title="Office Hours" description="Manage your office-hour slots and view live queues">
+    <PageShell title="Office Hours" backTo={null} description="Manage your office-hour slots and view live queues">
       <div className="space-y-6">
         {/* Term Selector */}
         <div className="flex items-center gap-4 flex-wrap">
