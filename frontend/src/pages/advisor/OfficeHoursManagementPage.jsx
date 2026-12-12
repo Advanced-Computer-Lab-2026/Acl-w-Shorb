@@ -2,6 +2,7 @@
 // appointments their advising students booked. Only the Advisor's own assigned students can book (API rule).
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { useCameFrom } from '../../hooks/useBackLink';
 import { Plus, Send } from 'lucide-react';
 import { appointmentApi } from '../../api/appointmentApi';
 import useAcademicTerms from '../../hooks/useAcademicTerms';
@@ -106,6 +107,7 @@ function SlotFormDialog({ slot, termId, termName, onClose, onSaved }) {
 }
 
 export default function OfficeHoursManagementPage() {
+  const cameFrom = useCameFrom('Back to Office hours');
   const { user } = useAuth();
   const canEdit = canWorkInAdvising(user);
   const [searchParams, setSearchParams] = useSearchParams();
@@ -268,7 +270,7 @@ export default function OfficeHoursManagementPage() {
                   <td className="whitespace-nowrap tabular-nums">{slotTimeRange(a.slot)}</td>
                   <td className="min-w-[11rem]">
                     {a.student?._id
-                      ? <Link to={`/students/${encodeURIComponent(a.student._id)}`} className="font-semibold text-indigo-600 hover:underline hover:underline-offset-4">{a.student.fullName}</Link>
+                      ? <Link to={`/students/${encodeURIComponent(a.student._id)}`} state={cameFrom} className="font-semibold text-indigo-600 hover:underline hover:underline-offset-4">{a.student.fullName}</Link>
                       : <span className="text-muted">Student not found</span>}
                     {a.student?.studentId && <span className="block text-sm tabular-nums text-muted">{a.student.studentId}</span>}
                   </td>

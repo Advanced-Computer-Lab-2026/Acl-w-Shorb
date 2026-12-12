@@ -122,11 +122,11 @@ export default function AvailableSlotsPage() {
 
   // Page-level states: the whole task is unavailable (UI.md).
   if (advisorState.loading) {
-    return <PageShell title="Book an appointment" backTo={null}><p role="status" className="text-muted">Loading…</p></PageShell>;
+    return <PageShell title="Book an appointment" backTo={MY_APPOINTMENTS} backLabel="My appointments"><p role="status" className="text-muted">Loading…</p></PageShell>;
   }
   if (advisorState.error) {
     return (
-      <PageShell title="Couldn't load your office hours" backTo={null}>
+      <PageShell title="Couldn't load your office hours" backTo={MY_APPOINTMENTS} backLabel="My appointments">
         <p role="alert" className="flex flex-wrap items-center gap-x-3 text-maroon">
           {advisorState.error}
           <button type="button" className={textLinkClass} onClick={() => { setAdvisorState({ loading: true, advisor: null, error: '' }); setAdvisorAttempt((n) => n + 1); }}>Try again</button>
@@ -136,7 +136,7 @@ export default function AvailableSlotsPage() {
   }
   if (!advisorState.advisor) {
     return (
-      <PageShell title="No advisor assigned yet" backTo={null}>
+      <PageShell title="No advisor assigned yet" backTo={MY_APPOINTMENTS} backLabel="My appointments">
         <div className="max-w-prose space-y-4 text-ink">
           <p>You can book office hours only with your own advisor. The Coordinator has not assigned one to you yet; once they do, your advisor&apos;s office hours will appear here.</p>
           <Link to={MY_APPOINTMENTS} className={textLinkClass}>View my appointments</Link>
@@ -230,9 +230,9 @@ export default function AvailableSlotsPage() {
   return (
     <PageShell
       title="Book an appointment"
-      backTo={null}
+      backTo={MY_APPOINTMENTS}
+      backLabel="My appointments"
       description={<>Office hours with your advisor, <span className="font-semibold text-ink">{advisor.fullName}</span> (<a href={`mailto:${advisor.email}`} className="text-indigo-600 underline underline-offset-4">{advisor.email}</a>).</>}
-      actions={<Link to={MY_APPOINTMENTS} className={textLinkClass}>My appointments</Link>}
     >
       <div className="space-y-6">
         {booked && (

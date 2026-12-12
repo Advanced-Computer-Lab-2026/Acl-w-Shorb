@@ -2,7 +2,8 @@
  * Summer course registration (Sprint 3 extra feature): one student's place in a summer course.
  * A student is registered only once the deposit (half the price) is paid, from the wallet or by card.
  * Status flow: paying -> registered -> balance_due -> paid (course confirmed), or
- *              registered -> withdrawn (student cancels, deposit kept) / refunded (course cancelled).
+ *              any of the last three -> withdrawn (the student) / refunded (course cancelled): both give back
+ *              everything the student paid, to the wallet.
  * Each payment (deposit, balance) is kept here with its method and outcome; wallet payments and refunds are
  * also WalletTransactions (summerRegistration set).
  */

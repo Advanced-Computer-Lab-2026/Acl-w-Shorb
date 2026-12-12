@@ -4,7 +4,7 @@ import * as scheduleService from './scheduleService.js';
 import * as E from '../constants/index.js';
 import httpError from '../utils/httpError.js';
 import { effectiveDeadline } from '../utils/devDeadlines.js';
-import { findOpenRequestsForTerm, wantsPlace } from './swapRequestService.js';
+import { findOpenRequestsForTerm, swapBlockedReason, wantsPlace } from './swapRequestService.js';
 
 export async function getSwapScheduleData(studentId) {
   
@@ -36,7 +36,9 @@ export async function getSwapScheduleData(studentId) {
     semester: currentScheduleData.groupSemester,
   };
 
-  const eligibleGroups = await ScheduleGroup.find(query)
+  // A student who already passed one of the group's courses has fewer courses than every destination.
+  const blockedReason = await swapBlockedReason(studentId, currentScheduleData.term);
+  const eligibleGroups = blockedReason ? [] : await ScheduleGroup.find(query)
     .populate({ path: 'entries.course', select: 'code name creditHours' })
     .populate('entries.sections.lecture')
     .populate('entries.sections.tutorial')
@@ -72,6 +74,7 @@ export async function getSwapScheduleData(studentId) {
     // When submitting really closes: swapDeadline, unless DEV_DEADLINES_OPEN keeps swaps open.
     swapClosesAt: term ? effectiveDeadline(term, E.TERM_DEADLINES.SWAP) : null,
     currentScheduleEvents: currentScheduleData.events,
+    blockedReason,
     destinations,
   };
 }

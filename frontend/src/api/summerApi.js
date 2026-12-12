@@ -7,7 +7,8 @@ export const summerApi = {
   // Administrator; the Coordinator reads the rounds and courses and assigns classes
   rounds: (term, config) => data(api.get('/summer/admin/rounds', { ...config, params: term ? { term } : {} })),
   setDeadline: (termId, round, deadline) => data(api.patch(`/summer/admin/terms/${termId}/rounds/${round}`, { deadline })),
-  options: (term, round, config) => data(api.get('/summer/admin/options', { ...config, params: { term, round } })),
+  setPrice: (termId, pricePerHour) => data(api.patch(`/summer/admin/terms/${termId}/price`, { pricePerHour })),
+  options: (term, config) => data(api.get('/summer/admin/options', { ...config, params: { term } })),
   instructors: (courseId, config) => data(api.get(`/summer/admin/courses/${courseId}/instructors`, config)),
   get: (id, config) => data(api.get(`/summer/admin/offerings/${id}`, config)),
   create: (body) => data(api.post('/summer/admin/offerings', body)),

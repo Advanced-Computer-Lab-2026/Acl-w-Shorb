@@ -7,6 +7,7 @@ import { BLOCKING_STEP_LABELS, WORKFLOW_STATUS_LABELS, labelFor } from '../../co
 import { BLOCKING_STEPS, COORDINATOR_STEPS, PAYMENT_STEPS, WORKFLOW_STATUS } from '../../constants/workflow';
 import useAuth from '../../context/useAuth';
 import useAcademicTerms from '../../hooks/useAcademicTerms';
+import { useCameFrom } from '../../hooks/useBackLink';
 import AdminStamp from '../../pages/admin/AdminStamp';
 import { canWorkInAdvising } from '../../utils/advising';
 import errorMessage from '../../utils/errorMessage';
@@ -43,11 +44,12 @@ function AssignedStudentRow({ student, file }) {
   const studentPath = `/students/${student.id}`;
   const slotChangeQuery = new URLSearchParams({ student: student.id, status: SLOT_CHANGE_STATUS.PENDING });
   const reviewingSlotChange = file.key === 'changes';
+  const cameFrom = useCameFrom('Back to the dashboard');
 
   return (
     <li className="case-row">
       <div>
-        <Link to={studentPath} className="case-student">{student.fullName}</Link>
+        <Link to={studentPath} state={cameFrom} className="case-student">{student.fullName}</Link>
         <span className="record-muted">{student.studentId}</span>
       </div>
       <div className="md:ml-4">
@@ -57,6 +59,7 @@ function AssignedStudentRow({ student, file }) {
       <Link
         className="record-action"
         to={reviewingSlotChange ? `/slot-change-requests?${slotChangeQuery}` : `${studentPath}/schedule`}
+        state={cameFrom}
         aria-label={`${reviewingSlotChange ? 'Review slot changes' : 'Open schedule'} for ${student.fullName}`}
       >
         {reviewingSlotChange ? 'Review changes' : 'Open schedule'}

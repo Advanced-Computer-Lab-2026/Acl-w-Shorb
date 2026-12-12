@@ -14,6 +14,7 @@ import {
   Fact, Facts, RecordRow, ReviewHeader,
 } from '../../components/requests/RequestReview';
 import { nextOpenStep, publishBlockers, setupPath } from '../../components/offerings/offeringSteps';
+import useBackLink from '../../hooks/useBackLink';
 import useOfferingDetails from '../../hooks/useOfferingDetails';
 import { courseOfferingApi } from '../../api/courseOfferingApi';
 import { toProblem } from '../../utils/errorMessage';
@@ -40,11 +41,13 @@ export default function CourseOfferingDetailPage() {
 
   // The message passed by the previous page is shown once; where we came from is kept for the back link.
   useEffect(() => {
-    if (location.state?.flash) navigate(location.pathname, { replace: true, state: { from: location.state.from } });
+    if (location.state?.flash) navigate(location.pathname, { replace: true, state: { from: location.state.from, back: location.state.back } });
   }, [location, navigate]);
 
-  const backTo = `/admin/offerings${from ?? (offering ? `?term=${offering.term._id}` : '')}`;
-  const back = <Link to={backTo} className={textLinkClass}><ArrowLeft aria-hidden="true" className="h-4 w-4" />Back to course offerings</Link>;
+  const listTo = `/admin/offerings${from ?? (offering ? `?term=${offering.term._id}` : '')}`;
+  const { backTo, backLabel, backState, back: cameFrom } = useBackLink(listTo, 'Back to course offerings');
+  const origin = cameFrom && { back: cameFrom }; // kept while the offering is set up
+  const back = <Link to={backTo} state={backState} className={textLinkClass}><ArrowLeft aria-hidden="true" className="h-4 w-4" />{backLabel}</Link>;
 
   if (!offering) {
     if (loading) return <div className="space-y-4">{back}<p role="status" className="text-muted">Loading the offering…</p></div>;
@@ -88,7 +91,7 @@ export default function CourseOfferingDetailPage() {
     setDeleting((d) => ({ ...d, loading: true, problem: null }));
     try {
       const { message } = await courseOfferingApi.remove(id);
-      navigate(backTo, { state: { flash: message } });
+      navigate(listTo, { state: { flash: message } });
     } catch (err) {
       await reload();
       setDeleting({ open: true, loading: false, problem: toProblem(err, 'Could not delete the offering.') });
@@ -105,7 +108,7 @@ export default function CourseOfferingDetailPage() {
   } else if (!readOnly && !blockers.length) {
     mainAction = <button type="button" onClick={() => setPublished(true)} disabled={publishing} className={primaryButtonClass}>{publishing ? 'Publishing…' : 'Publish'}</button>;
   } else if (!readOnly) {
-    mainAction = <Link to={setupPath(id, nextOpenStep(offering))} className={primaryButtonClass}>Continue setup</Link>;
+    mainAction = <Link to={setupPath(id, nextOpenStep(offering))} state={origin} className={primaryButtonClass}>Continue setup</Link>;
   }
 
   // Published offerings show when they were published; drafts when the draft was started.
@@ -118,7 +121,8 @@ export default function CourseOfferingDetailPage() {
     <div className="min-w-0 space-y-6">
       <ReviewHeader
         backTo={backTo}
-        backLabel="Back to course offerings"
+        backLabel={backLabel}
+        backState={backState}
         title={`${offering.courseCode} ${course?.name || ''}`}
         meta={[offering.term.name, since, readOnly && 'Read-only: the term has ended', loading && 'Refreshing…']}
         status={{ value: published ? 'published' : 'draft', label: published ? 'Published' : 'Draft' }}
@@ -132,7 +136,7 @@ export default function CourseOfferingDetailPage() {
           {!readOnly && blockers.length > 0 && (
             <p className={published ? 'font-semibold text-maroon' : 'text-ink'}>
               {published ? `${blockers.length} problem${blockers.length === 1 ? '' : 's'} to fix.` : `${blockers.length} thing${blockers.length === 1 ? '' : 's'} left before it can be published.`}
-              {' '}<Link to={setupPath(id, 'review')} className={textLinkClass}>See what&apos;s left</Link>
+              {' '}<Link to={setupPath(id, 'review')} state={origin} className={textLinkClass}>See what&apos;s left</Link>
             </p>
           )}
           {offering.warnings.map((w) => <p key={w} className="text-sm text-muted">{w}</p>)}
@@ -140,6 +144,7 @@ export default function CourseOfferingDetailPage() {
       )}
 
       <OfferingRecord
+        linkState={origin}
         offering={offering}
         editable={!readOnly}
         before={(

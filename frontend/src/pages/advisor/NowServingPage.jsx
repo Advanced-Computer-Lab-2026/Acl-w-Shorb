@@ -2,6 +2,7 @@
 // the Advisor calls them in order, completes the meeting (with an optional note) or marks a no-show.
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { useCameFrom } from '../../hooks/useBackLink';
 import { CheckCircle, UserCheck } from 'lucide-react';
 import { appointmentApi } from '../../api/appointmentApi';
 import errorMessage from '../../utils/errorMessage';
@@ -28,6 +29,8 @@ const maroonLink = 'min-h-11 text-[15px] font-semibold text-maroon underline dec
 const studentLabel = (student) => (student?.studentId ? `${student.fullName} (${student.studentId})` : student?.fullName || 'the student');
 
 export default function NowServingPage() {
+  // Opening a student's record from here gives it a way back to this queue.
+  const cameFrom = useCameFrom('Back to Now serving');
   const [searchParams, setSearchParams] = useSearchParams();
   const slotId = searchParams.get('slotId');
   const date = searchParams.get('date') || cairoDay();
@@ -198,7 +201,7 @@ export default function NowServingPage() {
               <div className="min-w-0 space-y-1">
                 <p className="text-lg font-semibold text-ink">
                   {servingStudent?._id
-                    ? <Link to={`/students/${encodeURIComponent(servingStudent._id)}`} className="text-indigo-600 hover:underline hover:underline-offset-4">{servingStudent.fullName}</Link>
+                    ? <Link to={`/students/${encodeURIComponent(servingStudent._id)}`} state={cameFrom} className="text-indigo-600 hover:underline hover:underline-offset-4">{servingStudent.fullName}</Link>
                     : servingStudent?.fullName || 'Student'}
                 </p>
                 <p className="text-sm tabular-nums text-muted">
@@ -222,7 +225,7 @@ export default function NowServingPage() {
           <section aria-labelledby="profile-title" className="space-y-3">
             <h2 id="profile-title" className="font-serif text-2xl font-semibold text-ink">Advising details</h2>
             <RecordSheet>
-              <AdvisingProfilePanel studentId={servingStudent._id} schedulePath={`/students/${encodeURIComponent(servingStudent._id)}/schedule`} />
+              <AdvisingProfilePanel studentId={servingStudent._id} schedulePath={`/students/${encodeURIComponent(servingStudent._id)}/schedule`} navigationState={cameFrom} />
             </RecordSheet>
           </section>
         )}
@@ -253,7 +256,7 @@ export default function NowServingPage() {
                           <td className="data-center font-semibold tabular-nums">{entry.position}</td>
                           <th scope="row" className="min-w-[11rem] !font-normal">
                             {student?._id
-                              ? <Link to={`/students/${encodeURIComponent(student._id)}`} className="font-semibold text-indigo-600 hover:underline hover:underline-offset-4">{student.fullName}</Link>
+                              ? <Link to={`/students/${encodeURIComponent(student._id)}`} state={cameFrom} className="font-semibold text-indigo-600 hover:underline hover:underline-offset-4">{student.fullName}</Link>
                               : <span className="text-muted">Student not found</span>}
                             {student?.studentId && <span className="block text-sm tabular-nums text-muted">{student.studentId}</span>}
                           </th>

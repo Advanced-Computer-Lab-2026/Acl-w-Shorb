@@ -21,13 +21,13 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 // A sheet row whose content can be edited in a setup step: the Edit link sits at the row's top right.
 function EditableRow({
-  label, editTo, editLabel, children,
+  label, editTo, editLabel, linkState, children,
 }) {
   return (
     <RecordRow label={label}>
       <div className="flex items-start justify-between gap-6">
         <div className="min-w-0 flex-1">{children}</div>
-        {editTo && <Link to={editTo} className={`${textLinkClass} !min-h-0 shrink-0`} aria-label={editLabel}>Edit</Link>}
+        {editTo && <Link to={editTo} state={linkState} className={`${textLinkClass} !min-h-0 shrink-0`} aria-label={editLabel}>Edit</Link>}
       </div>
     </RecordRow>
   );
@@ -61,17 +61,17 @@ function Names({ people, what }) {
   );
 }
 
-function People({ offering, editTo }) {
+function People({ offering, editTo, linkState }) {
   const doctors = offering.instructors.filter((i) => i.kind === 'doctor');
   const tas = offering.instructors.filter((i) => i.kind === 'ta');
   const others = offering.instructors.filter((i) => !i.instructorId);
 
   return (
     <>
-      <EditableRow label="Taken by" editTo={editTo('groups')} editLabel="Edit who takes it">
+      <EditableRow label="Taken by" editTo={editTo('groups')} editLabel="Edit who takes it" linkState={linkState}>
         <p className="text-ink">{offering.eligibleGroups.length ? offering.eligibleGroups.map(groupLabel).join(', ') : <span className="text-muted">No groups set</span>}</p>
       </EditableRow>
-      <EditableRow label="Staff" editTo={editTo('staff')} editLabel="Edit the doctors and TAs">
+      <EditableRow label="Staff" editTo={editTo('staff')} editLabel="Edit the doctors and TAs" linkState={linkState}>
         <Facts>
           <Fact label={`Doctors${doctors.length ? ` (${doctors.length})` : ''}`}><Names people={doctors} what="doctors" /></Fact>
           <Fact label={`TAs${tas.length ? ` (${tas.length})` : ''}`}><Names people={tas} what="TAs" /></Fact>
@@ -82,7 +82,7 @@ function People({ offering, editTo }) {
   );
 }
 
-function Classes({ offering, editTo }) {
+function Classes({ offering, editTo, linkState }) {
   const tabsId = useId();
   const tabList = useRef(null);
   const indicator = useRef(null);
@@ -167,7 +167,7 @@ function Classes({ offering, editTo }) {
         })}
         <span ref={indicator} aria-hidden="true" className="offering-class-indicator bg-indigo-600" />
       </div>
-      {editLink && <Link to={editLink} className={`${textLinkClass} !min-h-0 shrink-0 pb-3`}>Edit {SLOT_TYPE_PLURALS[current].toLowerCase()}</Link>}
+      {editLink && <Link to={editLink} state={linkState} className={`${textLinkClass} !min-h-0 shrink-0 pb-3`}>Edit {SLOT_TYPE_PLURALS[current].toLowerCase()}</Link>}
       </div>
 
       <div id={`${tabsId}-panel`} role="tabpanel" aria-labelledby={`${tabsId}-${current}`}>
@@ -184,13 +184,14 @@ function Classes({ offering, editTo }) {
 }
 
 // before: rows for the top of the sheet (the offering page puts the course facts there).
-export default function OfferingRecord({ offering, editable = false, before = null }) {
+// linkState: router state for the Edit links (where Back on the setup returns to).
+export default function OfferingRecord({ offering, editable = false, before = null, linkState }) {
   const editTo = (step) => (editable ? setupPath(offering._id, step) : null);
   return (
     <RecordSheet>
       {before}
-      <People offering={offering} editTo={editTo} />
-      <Classes offering={offering} editTo={editTo} />
+      <People offering={offering} editTo={editTo} linkState={linkState} />
+      <Classes offering={offering} editTo={editTo} linkState={linkState} />
     </RecordSheet>
   );
 }

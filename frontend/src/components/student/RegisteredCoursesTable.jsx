@@ -2,10 +2,12 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { courseApi } from '../../api/courseApi';
 import useAuth from '../../context/useAuth';
+import { useCameFrom } from '../../hooks/useBackLink';
 import errorMessage from '../../utils/errorMessage';
 import '../../pages/AcademicHistoryPage.css';
 
 export default function RegisteredCoursesTable() {
+  const cameFrom = useCameFrom('Back to home');
   const { user } = useAuth();
   const [result, setResult] = useState({ courses: [], totalCreditHours: 0, loading: true, error: '' });
 
@@ -37,7 +39,7 @@ export default function RegisteredCoursesTable() {
                 {result.courses.map((course) => (
                   <tr key={course._id || course.course}>
                     <td>
-                      <Link className="font-semibold text-indigo-600 underline decoration-1 underline-offset-4 hover:decoration-2" to={`/courses/${course.term}/${course.course}`}>
+                      <Link className="font-semibold text-indigo-600 underline decoration-1 underline-offset-4 hover:decoration-2" to={`/courses/${course.term}/${course.course}`} state={cameFrom}>
                         {course.courseCode}
                       </Link>
                     </td>

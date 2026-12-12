@@ -15,6 +15,7 @@ import { graduationPlanApi } from '../../api/graduationPlanApi';
 import { PLAN_STATUS_LABELS } from '../../constants/graduationPlans';
 import { formatCairoDateTime, hoursLabel } from '../../utils/advising';
 import { toProblem } from '../../utils/errorMessage';
+import useBackLink from '../../hooks/useBackLink';
 
 const NOTE_MAX = 2000;
 const ACCEPT = 'approved';
@@ -28,7 +29,8 @@ export default function GraduationPlanReviewDetailPage() {
   const { id } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
-  const backTo = listLink(location.state?.listSearch);
+  const listTo = listLink(location.state?.listSearch);
+  const { backTo, backLabel, backState } = useBackLink(listTo, 'Back to graduation plans');
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState({ id: null, plan: null, problem: null, unavailable: false });
   const [note, setNote] = useState('');
@@ -54,9 +56,9 @@ export default function GraduationPlanReviewDetailPage() {
   const reload = () => setRevision((value) => value + 1);
 
   if (problem) {
-    return <ReviewUnavailable backTo={backTo} title={result.unavailable ? 'Plan not found' : "Couldn't load the plan"} message={result.unavailable ? 'This plan does not exist or was returned to its Advisor as a draft. Go back to the list and open another one.' : problem.message} onRetry={result.unavailable ? null : reload} />;
+    return <ReviewUnavailable backTo={backTo} backLabel={backLabel} title={result.unavailable ? 'Plan not found' : "Couldn't load the plan"} message={result.unavailable ? 'This plan does not exist or was returned to its Advisor as a draft. Go back to the list and open another one.' : problem.message} onRetry={result.unavailable ? null : reload} />;
   }
-  if (!plan) return <><ReviewHeader backTo={backTo} /><ReviewLoading label="Loading the plan…" /></>;
+  if (!plan) return <><ReviewHeader backTo={backTo} backLabel={backLabel} backState={backState} /><ReviewLoading label="Loading the plan…" /></>;
 
   const ask = (decision) => {
     if (!note.trim()) { setNoteError('Write a response note for the Advisor before deciding.'); return; }
@@ -71,7 +73,7 @@ export default function GraduationPlanReviewDetailPage() {
       setConfirm(CLOSED);
       setNote('');
       // A rejected plan is a private draft again, so it can no longer be opened here: go back to the list.
-      if (confirm.decision === REJECT) { navigate(backTo, { state: { flash: response.message } }); return; }
+      if (confirm.decision === REJECT) { navigate(listTo, { state: { flash: response.message } }); return; }
       setDecided(response.message);
       reload();
     } catch (error) {
@@ -100,7 +102,8 @@ export default function GraduationPlanReviewDetailPage() {
     <ReviewBody>
       <ReviewHeader
         backTo={backTo}
-        backLabel="Back to graduation plans"
+        backLabel={backLabel}
+        backState={backState}
         title="Graduation plan"
         meta={[plan.student.fullName, plan.student.studentId, `${plan.terms.length} ${plan.terms.length === 1 ? 'term' : 'terms'} · ${hoursLabel(plan.totalHours)}`]}
         status={{ value: plan.status, label: PLAN_STATUS_LABELS[plan.status] || plan.status }}
@@ -118,7 +121,7 @@ export default function GraduationPlanReviewDetailPage() {
         <RecordRow label="Courses"><PlanTerms plan={plan} /></RecordRow>
         <RecordRow label="Decision">
           <DecisionProblem>{conflict}</DecisionProblem>
-          {decided && <DecisionSaved message={decided} type="graduation-plans" currentId={plan.id} listPath={backTo} />}
+          {decided && <DecisionSaved message={decided} type="graduation-plans" currentId={plan.id} listPath={listTo} />}
           {submitted ? (
             <DecisionForm
               note={note}

@@ -13,6 +13,9 @@
  *   const students = await checkStudents(group, tutorial, readStudentIds(req.body.studentIds));
  *   const results = await assignStudentsToGroup(group, tutorial, students, req.user);
  *
+ * A course the student already passed in another term (for example in summer) is left out: they follow the rest of
+ * the tutorial's timetable and take no seat in that course (itemsWithout). Template edits keep it out.
+ *
  * When a published template's timetable is edited (Req 29), saveTemplateAndSyncSchedules() saves it and
  * updates every student in the group in the same transaction. Reading: groupStudents(), groupCandidates().
  */
@@ -20,7 +23,7 @@ import mongoose from 'mongoose';
 import { notify } from './notificationService.js';
 import * as E from '../constants/index.js';
 import {
-  Schedule, ScheduleActivity, ScheduleGroup, Student, SwapRequest,
+  AcademicTerm, Schedule, ScheduleActivity, ScheduleGroup, Student, SwapRequest,
 } from '../models/index.js';
 import { STUDENT_ID } from '../models/User.js';
 import httpError from '../utils/httpError.js';
@@ -30,6 +33,7 @@ import {
   checkStoredTemplate, cohortName, placementName, toScheduleItems,
 } from './scheduleGroupService.js';
 import { assertTermNotEnded } from './termService.js';
+import { passedOutsideTerm } from './passedCourses.js';
 
 const COMPONENTS = E.values(E.COMPONENT_TYPES);
 const MAX_STUDENTS_PER_REQUEST = 200;
@@ -54,6 +58,9 @@ export const groupRef = (g, tutorialNumber = null) => (g ? {
 const samePlace = (schedule, group, tutorialNumber) => Boolean(schedule?.standardGroup)
   && String(schedule.standardGroup) === String(group._id)
   && (schedule.standardTutorial ?? null) === (tutorialNumber ?? null);
+
+// A student's items: the tutorial's timetable without the courses they already passed (ids).
+const itemsWithout = (items, passed) => (passed?.size ? items.filter((i) => !passed.has(String(i.course))) : items);
 
 // Swap requests that still count: open AND before their deadline (nothing marks them expired yet).
 const openSwapsOf = (studentIds, termId) => SwapRequest.find({
@@ -143,7 +150,8 @@ export async function checkStudents(group, tutorialNumber, studentIds) {
  * section; reassigned students only move the sections that differ (a move to another tutorial of the
  * same group keeps its lecture seats). Students already in that tutorial are left untouched.
  * Each moved student gets:
- *   - their Schedule created or replaced from the template (revision + 1 on reassignment)
+ *   - their Schedule created or replaced from the template, without the courses they already passed
+ *     (revision + 1 on reassignment)
  *   - a ScheduleActivity entry (group_assigned / group_reassigned)
  *   - Student.workflow = Schedule Assigned for this term
  * Returns [{ studentId, fullName, action, fromGroup }] (action: ASSIGNMENT_RESULTS).
@@ -169,8 +177,8 @@ export async function assignStudentsToGroup(group, tutorialNumber, students, sta
         throw httpError(409, `This template no longer has tutorial ${tutorialNumber}`);
       }
       const toGroup = groupRef(current, tutorialNumber);
-      const items = toScheduleItems(current, tutorialNumber, staff._id);
-      const groupSections = sectionIdsOf(items);
+      const groupItems = toScheduleItems(current, tutorialNumber, staff._id);
+      const passed = await passedOutsideTerm(students.map((s) => s._id), termId, session);
 
       const schedules = await Schedule.find({
         student: { $in: students.map((s) => s._id) }, term: termId, kind: E.SCHEDULE_KINDS.STANDARD,
@@ -189,11 +197,12 @@ export async function assignStudentsToGroup(group, tutorialNumber, students, sta
             ? ASSIGNMENT_RESULTS.UNCHANGED
             : ASSIGNMENT_RESULTS.REASSIGNED;
         }
+        const items = itemsWithout(groupItems, passed.get(String(student._id)));
         if (action !== ASSIGNMENT_RESULTS.UNCHANGED) {
-          addSeatDeltas(deltas, schedule ? sectionIdsOf(schedule.items) : [], groupSections);
+          addSeatDeltas(deltas, schedule ? sectionIdsOf(schedule.items) : [], sectionIdsOf(items));
         }
         const from = schedule?.standardGroup ? oldGroupById.get(String(schedule.standardGroup)) : null;
-        return { student, schedule, action, fromGroup: groupRef(from, schedule?.standardTutorial) };
+        return { student, schedule, action, items, fromGroup: groupRef(from, schedule?.standardTutorial) };
       });
 
       const moved = results.filter((r) => r.action !== ASSIGNMENT_RESULTS.UNCHANGED);
@@ -212,7 +221,6 @@ export async function assignStudentsToGroup(group, tutorialNumber, students, sta
       const fromTemplate = {
         standardGroup: group._id,
         standardTutorial: tutorialNumber ?? null,
-        items,
         state: E.SCHEDULE_STATES.PROCESSED,
         processedAt: now,
         processedBy: actor,
@@ -221,7 +229,7 @@ export async function assignStudentsToGroup(group, tutorialNumber, students, sta
       for (const r of moved) {
         if (r.schedule) {
           // eslint-disable-next-line no-await-in-loop
-          await Schedule.updateOne({ _id: r.schedule._id }, { $set: fromTemplate, $inc: { revision: 1 } }, { session });
+          await Schedule.updateOne({ _id: r.schedule._id }, { $set: { ...fromTemplate, items: r.items }, $inc: { revision: 1 } }, { session });
           r.scheduleId = r.schedule._id;
           r.revision = (r.schedule.revision || 1) + 1;
         } else {
@@ -233,6 +241,7 @@ export async function assignStudentsToGroup(group, tutorialNumber, students, sta
             kind: E.SCHEDULE_KINDS.STANDARD,
             createdBy: actor,
             ...fromTemplate,
+            items: r.items,
           }], { session });
           r.scheduleId = created._id;
           r.revision = created.revision;
@@ -307,38 +316,33 @@ const timetableKey = (items) => items
   .join('|');
 
 /**
- * Makes every student in the group follow its current timetable for their own tutorial. Runs inside
- * the caller's transaction; `group.entries.course` must be populated (credit hours). Seats move only
- * for sections that changed, and a full section throws 409 so the caller's transaction undoes everything.
- * A tutorial that still has students cannot disappear from the template (409).
- * Each updated schedule gets revision + 1 and a group_template_updated activity entry.
- * Returns how many students were updated.
+ * Gives each schedule the items of its tutorial in `group`, without the courses its student already passed. Only
+ * schedules whose timetable changes are written: seats move, revision + 1 and a group_template_updated activity entry.
+ * Returns the changed schedules.
  */
-export async function syncGroupSchedules(group, staff, session) {
-  const schedules = await Schedule.find({ standardGroup: group._id, kind: E.SCHEDULE_KINDS.STANDARD })
-    .select('student studentId term items revision standardTutorial').session(session).lean();
-  const tutorials = new Set(group.entries.map((e) => e.tutorialNumber ?? null));
-  const orphaned = [...new Set(schedules.map((s) => s.standardTutorial ?? null))].filter((n) => !tutorials.has(n));
-  if (orphaned.length) {
-    throw httpError(409, `Students are still in ${orphaned.map((n) => (n ? `tutorial ${n}` : 'the old timetable')).join(', ')}, `
-      + 'which this template would no longer have. Move them to another tutorial first');
-  }
-  const itemsFor = new Map([...tutorials].map((n) => [n, toScheduleItems(group, n, staff._id)]));
-  const changed = schedules.filter((s) => timetableKey(s.items) !== timetableKey(itemsFor.get(s.standardTutorial ?? null)));
-  if (!changed.length) return 0;
+async function followTemplate(group, schedules, staff, session) {
+  const passed = await passedOutsideTerm(schedules.map((s) => s.student), group.term._id || group.term, session);
+  const itemsOf = new Map(schedules.map((s) => [
+    String(s._id), itemsWithout(toScheduleItems(group, s.standardTutorial, staff._id), passed.get(String(s.student))),
+  ]));
+  const changed = schedules.filter((s) => timetableKey(s.items) !== timetableKey(itemsOf.get(String(s._id))));
+  if (!changed.length) return [];
 
   const deltas = new Map();
-  changed.forEach((s) => addSeatDeltas(deltas, sectionIdsOf(s.items), sectionIdsOf(itemsFor.get(s.standardTutorial ?? null))));
+  changed.forEach((s) => addSeatDeltas(deltas, sectionIdsOf(s.items), sectionIdsOf(itemsOf.get(String(s._id)))));
   await adjustSeats(deltas, session);
-
+  // Students with the same new timetable are written together.
+  const batches = new Map();
+  changed.forEach((s) => {
+    const items = itemsOf.get(String(s._id));
+    const key = timetableKey(items);
+    if (!batches.has(key)) batches.set(key, { items, ids: [] });
+    batches.get(key).ids.push(s._id);
+  });
   // eslint-disable-next-line no-restricted-syntax
-  for (const n of new Set(changed.map((s) => s.standardTutorial ?? null))) {
+  for (const { items, ids } of batches.values()) {
     // eslint-disable-next-line no-await-in-loop
-    await Schedule.updateMany(
-      { _id: { $in: changed.filter((s) => (s.standardTutorial ?? null) === n).map((s) => s._id) } },
-      { $set: { items: itemsFor.get(n) }, $inc: { revision: 1 } },
-      { session },
-    );
+    await Schedule.updateMany({ _id: { $in: ids } }, { $set: { items }, $inc: { revision: 1 } }, { session });
   }
 
   const actor = personSnapshot(staff);
@@ -358,6 +362,27 @@ export async function syncGroupSchedules(group, staff, session) {
     details: { group: groupRef(group, s.standardTutorial) },
     at: now,
   })), { session });
+  return changed;
+}
+
+/**
+ * Makes every student in the group follow its current timetable for their own tutorial. Runs inside
+ * the caller's transaction; `group.entries.course` must be populated (credit hours). Seats move only
+ * for sections that changed, and a full section throws 409 so the caller's transaction undoes everything.
+ * A tutorial that still has students cannot disappear from the template (409).
+ * Each updated schedule gets revision + 1 and a group_template_updated activity entry.
+ * Returns how many students were updated.
+ */
+export async function syncGroupSchedules(group, staff, session) {
+  const schedules = await Schedule.find({ standardGroup: group._id, kind: E.SCHEDULE_KINDS.STANDARD })
+    .select('student studentId term items revision standardTutorial').session(session).lean();
+  const tutorials = new Set(group.entries.map((e) => e.tutorialNumber ?? null));
+  const orphaned = [...new Set(schedules.map((s) => s.standardTutorial ?? null))].filter((n) => !tutorials.has(n));
+  if (orphaned.length) {
+    throw httpError(409, `Students are still in ${orphaned.map((n) => (n ? `tutorial ${n}` : 'the old timetable')).join(', ')}, `
+      + 'which this template would no longer have. Move them to another tutorial first');
+  }
+  const changed = await followTemplate(group, schedules, staff, session);
   return changed.length;
 }
 
@@ -410,7 +435,8 @@ export async function groupStudents(group) {
 /**
  * Normal students who could be placed in this group: same major and semester, active and enrolled.
  * Each shows its current group in the group's term (null = not assigned yet), whether it is already
- * in this group, and whether an open swap request stops it from being moved.
+ * in this group, whether an open swap request stops it from being moved, and which of the template's courses
+ * they already passed (passedCourses: left out of their schedule).
  * search: matches the start of the student ID, or part of the name or GUC email.
  * Returns { students, truncated }: truncated = more than 200 matched, so narrow the search.
  */
@@ -438,13 +464,15 @@ export async function groupCandidates(group, search) {
   const students = found.slice(0, MAX_CANDIDATES);
 
   const ids = students.map((s) => s._id);
-  const [schedules, openSwaps] = await Promise.all([
+  const [schedules, openSwaps, passed] = await Promise.all([
     Schedule.find({ student: { $in: ids }, term: termId, kind: E.SCHEDULE_KINDS.STANDARD })
       .select('student standardGroup standardTutorial')
       .populate('standardGroup', 'major semester groupNumber')
       .lean(),
     openSwapsOf(ids, termId),
+    passedOutsideTerm(ids, termId),
   ]);
+  const courseCodes = new Map(group.entries.map((e) => [String(e.course?._id || e.course), e.courseCode]));
   const scheduleOf = new Map(schedules.map((s) => [String(s.student), s]));
   const swapping = new Set(openSwaps.map((s) => String(s.requester)));
 
@@ -461,6 +489,7 @@ export async function groupCandidates(group, search) {
         currentGroup: groupRef(current, schedule?.standardTutorial),
         inThisGroup: Boolean(current) && String(current._id) === String(group._id),
         hasOpenSwapRequest: swapping.has(String(s._id)),
+        passedCourses: [...courseCodes].filter(([id]) => passed.get(String(s._id)).has(id)).map(([, code]) => code),
       };
     }),
   };

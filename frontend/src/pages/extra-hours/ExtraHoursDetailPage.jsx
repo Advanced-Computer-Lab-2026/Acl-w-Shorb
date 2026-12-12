@@ -24,6 +24,7 @@ import StudentScheduleDialog from '../../components/student/StudentScheduleDialo
 import {
   DecisionRecord, Fact, Facts, HistoryDetails, RecordRow, RecordSheet, RecordWideRow, ReviewBody, ReviewFooter, ReviewHeader, ReviewLoading, ReviewUnavailable,
 } from '../../components/requests/RequestReview';
+import useBackLink from '../../hooks/useBackLink';
 
 const listPath = (search) => `/extra-hours${typeof search === 'string' && search.startsWith('?') ? search : ''}`;
 
@@ -53,7 +54,8 @@ export default function ExtraHoursDetailPage() {
 function RequestDetail({ id }) {
   const { user } = useAuth();
   const location = useLocation();
-  const backTo = listPath(location.state?.listSearch);
+  const listTo = listPath(location.state?.listSearch);
+  const { backTo, backLabel, backState } = useBackLink(listTo, 'Back to requests');
   const report = useExtraHours('detail', id);
   const [busy, setBusy] = useState('');
   // R90-R93: the settlement section reports status changes; the summary shows them without a reload
@@ -94,9 +96,9 @@ function RequestDetail({ id }) {
     requestAnimationFrame(() => withdrawTrigger.current?.focus());
   };
 
-  if (!request && canShowRequestDrawer) return <StudentExtraHoursRequest id={id} report={report} backTo={backTo} />;
-  if (report.error && !request) return <ReviewUnavailable backTo={backTo} title="Couldn't load the request" message={report.error} onRetry={report.reload} />;
-  if (!request) return <><ReviewHeader backTo={backTo} /><ReviewLoading label="Loading request details…" /></>;
+  if (!request && canShowRequestDrawer) return <StudentExtraHoursRequest id={id} report={report} backTo={listTo} />;
+  if (report.error && !request) return <ReviewUnavailable backTo={backTo} backLabel={backLabel} title="Couldn't load the request" message={report.error} onRetry={report.reload} />;
+  if (!request) return <><ReviewHeader backTo={backTo} backLabel={backLabel} backState={backState} /><ReviewLoading label="Loading request details…" /></>;
 
   // The settlement section's latest status (Req 90-93) replaces the loaded one.
   const shown = settlementUpdate ? { ...request, settlement: { ...request.settlement, ...settlementUpdate } } : request;
@@ -122,7 +124,7 @@ function RequestDetail({ id }) {
     }));
 
   if (advisingStudent) {
-    return <StudentExtraHoursRequest id={id} request={shown} report={report} history={history} backTo={backTo} onSettlementChange={setSettlementUpdate} />;
+    return <StudentExtraHoursRequest id={id} request={shown} report={report} history={history} backTo={listTo} onSettlementChange={setSettlementUpdate} />;
   }
 
   return (
@@ -131,6 +133,8 @@ function RequestDetail({ id }) {
           student, since an Advisor sees their own requests), the student's schedule (in a pop-up) as the one action. */}
       <ReviewHeader
         backTo={backTo}
+        backLabel={backLabel}
+        backState={backState}
         title={`${request.requestedHours} extra hours`}
         meta={[
           student.fullName || 'Student',

@@ -1,8 +1,21 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { beforeEach, test } from 'node:test';
 import { WhatsAppConnection, User, Notification, AcademicTerm, Schedule, GraduationPlan, Student, ExtraHoursRequest } from '../models/index.js';
 import { replyToWhatsApp } from './whatsappService.js';
 import { runChatRead } from './whatsappPermissions.js';
+
+// Never send fixtures to the cloud during the offline or local Qwen suites.
+const liveKey = process.env.GROQ_API_KEY?.trim();
+const liveModel = process.env.GROQ_MODEL?.trim();
+beforeEach(t=>{
+  const keys=['WHATSAPP_AI_PROVIDER','GROQ_API_KEY','GROQ_MODEL'];
+  const saved=keys.map(k=>process.env[k]);
+  for (const key of keys) delete process.env[key];
+  t.after(()=>keys.forEach((key,i)=>{
+    if (saved[i]===undefined) delete process.env[key];
+    else process.env[key]=saved[i];
+  }));
+});
 
 function query(value) {
   const q = {lean:async()=>value, then:(ok,no)=>Promise.resolve(value).then(ok,no)};
@@ -41,6 +54,75 @@ function campusFixture(t) {
   t.mock.method(Notification,'countDocuments',async filter=>{assert.equal(filter.recipient,'owner');return 3;});
   return {actor,term,schedule,advisor};
 }
+function simulateProviders(t, replies) {
+  process.env.GROQ_API_KEY='test-key';
+  const calls=[];
+  t.mock.method(globalThis,'fetch',async (url,options)=>{
+    const cloud=String(url)==='https://api.groq.com/openai/v1/chat/completions';
+    calls.push({url:String(url),cloud,headers:options.headers,body:JSON.parse(options.body)});
+    const reply=replies.shift();
+    if (reply instanceof Error) throw reply;
+    if (reply instanceof Response) return reply;
+    const content=typeof reply==='string'?reply:JSON.stringify(reply);
+    return Response.json(cloud?{choices:[{finish_reason:'stop',message:{content}}]}:{message:{content}});
+  });
+  return calls;
+}
+
+test('Groq defaults to one next-class call and keeps permissions and Notes separate',async t=>{
+  campusFixture(t);
+  const calls=simulateProviders(t,[op('timetable',{view:'next'}),op('advisor',{view:'email'}),
+    'nadia@example.test',op('notifications',{recipient:'other'})]);
+  const answer=await replyToWhatsApp({from:'test',text:{body:'Computer whats my next class'}},new Date('2026-12-09T05:00:00Z'));
+  assert.match(answer,/Applied Logic.*8:15 AM.*Z17/);
+  assert.equal(calls.length,1);
+  assert.equal(calls[0].body.model,'openai/gpt-oss-120b');
+  assert.equal(calls[0].body.response_format.type,'json_object');
+  assert.equal(await incoming('Advisor email?'),'nadia@example.test');
+  assert.doesNotMatch(JSON.stringify(calls[1].body),/Keep your answers short/);
+  const writer=JSON.parse(calls[2].body.messages[1].content);
+  assert.deepEqual(writer.records,[{email:'nadia@example.test'}]);
+  assert.equal(writer.notes,'Keep your answers short.');
+  assert.match(await incoming('Read someone else’s notifications'),/can’t access/);
+  assert.equal(Notification.countDocuments.mock.callCount(),0);
+  assert.equal(calls.length,4);
+  assert.ok(calls.every(c=>c.cloud && c.headers.Authorization==='Bearer test-key'));
+});
+
+test('Groq uses structured note extraction and a configurable model',async t=>{
+  fixture(t);
+  process.env.GROQ_MODEL='openai/gpt-oss-20b';
+  const calls=simulateProviders(t,[op('hello'),{address:'Captain'},'Hi Captain!']);
+  assert.equal(await incoming('Yo'),'Hi Captain!');
+  assert.equal(calls[1].body.response_format.json_schema.strict,true);
+  assert.ok(calls.every(c=>c.cloud && c.body.model===process.env.GROQ_MODEL));
+});
+
+test('Groq errors switch only the current message to local Qwen without sending it credentials',async t=>{
+  campusFixture(t);
+  const email=op('advisor',{view:'email'});
+  const calls=simulateProviders(t,[new Response(null,{status:429}),email,'nadia@example.test',
+    email,new Error('timeout'),'nadia@example.test','invalid JSON',op('unsupported')]);
+  for(let i=0;i<2;i++) assert.equal(await incoming('Advisor email?'),'nadia@example.test');
+  assert.match(await incoming('Delete my classes'),/can’t access/);
+  assert.deepEqual(calls.map(c=>c.cloud),[true,false,false,true,true,false,true,false]);
+  for (const call of calls.filter(c=>!c.cloud)) {
+    assert.equal(new URL(call.url).pathname,'/api/chat');
+    assert.doesNotMatch(JSON.stringify(call),/test-key|Authorization/);
+  }
+});
+
+test('missing key and explicit local mode skip Groq',async t=>{
+  fixture(t);
+  const calls=simulateProviders(t,[op('unsupported'),op('unsupported')]);
+  delete process.env.GROQ_API_KEY;
+  assert.match(await incoming('Change my role'),/can’t access/);
+  process.env.GROQ_API_KEY='test-key';
+  process.env.WHATSAPP_AI_PROVIDER='ollama';
+  assert.match(await incoming('Change my role'),/can’t access/);
+  assert.deepEqual(calls.map(c=>c.cloud),[false,false]);
+});
+
 function planner(t,calls,selectExcerpt=()=>({excerpt:''}),{
   selectAddress=({notes})=>notes==='Call me Captain'?'Captain':'',
   writeGreeting=()=>{throw new Error('unexpected greeting');},
@@ -148,6 +230,7 @@ test('WhatsApp answers from current saved notes without exposing them to lookup 
   assert.equal(await incoming('What am I working on?'),'My project is Kite.');
   actor.whatsappSettings.notes='My project is Finch.';
   assert.match(await incoming('What was it called again?'),/My project is Finch/);
+  assert.equal(JSON.parse(prompts[1][1].content).previousSelection,null);
   assert.equal(await incoming('Show all my saved notes'),actor.whatsappSettings.notes);
   assert.equal(await incoming('How many unread notifications?'),'You have 7 unread notifications.');
   assert.equal(excerpts.length,1,'official answers skip note excerpt selection');
@@ -281,6 +364,8 @@ test('local Qwen applies saved titles naturally on greetings and keeps campus fa
     else assert.doesNotMatch(answer,/Majesty|Skipper|Captain/);
   }
   actor.whatsappSettings.notes='Refer to me as "Your Majesty". '+project;
+  // Reproduce the greeting after a Notes lookup even when this test runs alone.
+  assert.match(await incoming('What did I name my capstone project?'),/Paper Heron/);
   await checkGreeting('Yo','Your Majesty');
   await checkGreeting('Morning','Skipper','other');
   t.mock.method(Notification,'countDocuments',async filter=>{assert.deepEqual(filter,{recipient:'owner',readAt:null});return 7;});
@@ -295,8 +380,27 @@ test('local Qwen applies saved titles naturally on greetings and keeps campus fa
   await checkGreeting('Yo','');
 });
 
-test('local Qwen writes focused campus answers from changing records', {skip:process.env.WHATSAPP_TEST_OLLAMA!=='1'}, async t=>{
+test('local Qwen writes focused campus answers from changing records', {skip:process.env.WHATSAPP_TEST_OLLAMA!=='1'}, checkCampusReplies);
+
+test('live Groq writes focused campus answers without fallback', {skip:process.env.WHATSAPP_TEST_GROQ!=='1'}, async t=>{
+  assert.ok(liveKey,'Set GROQ_API_KEY before running the live Groq benchmark');
+  process.env.GROQ_API_KEY=liveKey;
+  if (liveModel) process.env.GROQ_MODEL=liveModel;
+  const send=globalThis.fetch;
+  let fallback=false;
+  t.mock.method(globalThis,'fetch',async (url,options)=>{
+    if (String(url)!=='https://api.groq.com/openai/v1/chat/completions') {
+      fallback=true;
+      throw new Error('Unexpected local fallback');
+    }
+    return send(url,options);
+  });
+  await checkCampusReplies(t,()=>assert.equal(fallback,false,'Groq failed, excluding fallback from measurement'));
+});
+
+async function checkCampusReplies(t,checkProvider=()=>{}) {
   campusFixture(t);
+  const times=[];
   const now=new Date('2026-12-09T05:00:00Z');
   const cases=[
     ["Whats my next class",['Applied Logic','8:15 AM','today','Z17']],
@@ -311,13 +415,17 @@ test('local Qwen writes focused campus answers from changing records', {skip:pro
   for(const [question,expected] of cases) {
     const start=Date.now();
     const answer=await replyToWhatsApp({from:'test',text:{body:question}},now);
-    console.log(question+' → '+answer+' ('+(Date.now()-start)+'ms)');
+    checkProvider();
+    times.push(Date.now()-start);
+    console.log(question+' → '+answer+' ('+times.at(-1)+'ms)');
     for(const value of expected) assert.ok(answer.toLowerCase().includes(value.toLowerCase()),answer);
     assert.doesNotMatch(answer,/Africa\/Cairo|Lec 3|09:45|saved notes|how can i assist/i);
     if (question==="Who's my advisor") assert.ok(!answer.includes('@'));
     assert.ok(Date.now()-start<110000);
   }
-});
+  times.sort((a,b)=>a-b);
+  t.diagnostic('Median handler latency: '+(times[Math.floor((times.length-1)/2)]+times[Math.floor(times.length/2)])/2+'ms');
+}
 
 test('local Qwen uses current notes and changed campus records', {skip:process.env.WHATSAPP_TEST_OLLAMA!=='1'}, async t=>{
   const {actor,schedule}=campusFixture(t);

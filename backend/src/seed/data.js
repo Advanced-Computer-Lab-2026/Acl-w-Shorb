@@ -870,7 +870,7 @@ export const notifications = [
 
 /* ================================================================== */
 /* Terms, timetable and schedules (Reqs 16, 17, 22-34, 49, 57, 58)    */
-/*   1. testTerms: 2 extra academic terms (past + upcoming).  Req 16/17 */
+/*   1. testTerms: extra academic terms (past + upcoming).    Req 16/17 */
 /*   2. Published course offerings with lecture, tutorial and lab      */
 /*      slots for the current term (Winter 2026/2027), for CS 5,       */
 /*      DMET 5, CS 7 and CS 9 plus all 10 electives, taught by the     */
@@ -910,6 +910,17 @@ export const testTerms = [
     advisingDeadline: new Date('2026-02-21T23:59:59'),
     swapDeadline: new Date('2026-02-20T23:59:59'),
   },
+  // The summer that just ended (Sprint 3): its results are on the transcripts (finishedSummer below).
+  {
+    academicYear: '2025/2026',
+    season: 'summer',
+    termStart: new Date('2026-07-08'), // 1 week after Spring 2025/2026 ends
+    termEnd: new Date('2026-08-22'),
+    teachingStart: new Date('2026-07-11'),
+    teachingEnd: new Date('2026-08-08'),
+    advisingDeadline: new Date('2026-07-09T23:59:59'),
+    swapDeadline: new Date('2026-07-16T23:59:59'),
+  },
   {
     academicYear: '2026/2027',
     season: 'spring',
@@ -932,13 +943,25 @@ export const testTerms = [
     advisingDeadline: new Date('2027-07-08T23:59:59'),
     swapDeadline: new Date('2027-07-15T23:59:59'), // within the first 2 weeks of teaching
   },
+  // A later summer with no courses yet: the Administrator can still set its price per credit hour.
+  {
+    academicYear: '2027/2028',
+    season: 'summer',
+    termStart: new Date('2028-07-05'),
+    termEnd: new Date('2028-08-19'),
+    teachingStart: new Date('2028-07-08'),
+    teachingEnd: new Date('2028-08-05'),
+    advisingDeadline: new Date('2028-07-06T23:59:59'),
+    swapDeadline: new Date('2028-07-13T23:59:59'),
+  },
 ];
 
 // The two accounts to show summer registration with: they can take every course below and start with no registration.
+// wallet: money already in their wallet, so the deposit and the second half can be paid without a card.
 // summer.js checks this, so a change to their transcript that breaks it fails `npm run seed:check`.
 export const summerDemoStudents = [
   { studentId: '58-7531', studentType: 'advising' }, // Ziad Samir
-  { studentId: '62-1103', studentType: 'normal' }, // Omar Fekry
+  { studentId: '62-1103', studentType: 'normal', wallet: 20000 }, // Omar Fekry
 ];
 
 // Summer courses open for registration (Sprint 3 extra feature). `registered`: students who already paid their
@@ -949,6 +972,17 @@ export const summerCoursesPlan = [
   { code: 'CSEN 703', round: 1, maxStudents: 25, registered: ['60-5566'] },
   { code: 'DMET 502', round: 2, maxStudents: 20, registered: [] },
 ];
+
+// Summer 2026, already over: Ali Hassan (61-3105) passed both courses. He is a normal CS 7 student with no schedule yet
+// and both courses are in the CS 7 schedule template, so assigning him to a group shows them left out of his schedule
+// (and that he cannot swap). Results come only from the database: the app has no page to enter them.
+export const finishedSummer = {
+  academicYear: '2025/2026',
+  courses: [
+    { code: 'DMET 502', round: 1, maxStudents: 20, results: { '61-3105': 'passed' } },
+    { code: 'CSEN 703', round: 2, maxStudents: 25, results: { '61-3105': 'passed' } },
+  ],
+};
 
 // ---- Course offerings + sections for the current term (Req 28-30) ----------
 // Times use the GUC periods the student schedule grid draws (minutes since midnight).

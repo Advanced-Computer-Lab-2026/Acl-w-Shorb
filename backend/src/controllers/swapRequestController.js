@@ -3,7 +3,7 @@ import mongoose from 'mongoose';
 import * as E from '../constants/index.js';
 import httpError from '../utils/httpError.js';
 import {
-  completeMyRequest, createMyRequest, listEligibleRequests, listMyRequests, withdrawMyRequest,
+  completeMyRequest, createMyRequest, listEligibleRequests, listMyRequests, swapBlockedReason, withdrawMyRequest,
 } from '../services/swapRequestService.js';
 
 // Normal vs Advising is studentType on the Student document, not a role — no middleware exists.
@@ -23,6 +23,12 @@ export async function createMySwapRequest(req, res) {
 export async function listEligibleSwapRequests(req, res) {
   requireNormalStudent(req);
   res.json(await listEligibleRequests(req.user._id));
+}
+
+// GET /api/swap-requests/availability: { blockedReason } when the student's schedule cannot be swapped, else null.
+export async function getSwapAvailability(req, res) {
+  requireNormalStudent(req);
+  res.json({ blockedReason: await swapBlockedReason(req.user._id) });
 }
 
 // GET /api/swap-requests/mine?status=open — Req 38.

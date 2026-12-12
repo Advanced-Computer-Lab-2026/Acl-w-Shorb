@@ -394,7 +394,7 @@ const EMAIL_DOMAINS = Object.freeze({
 /* Summer course registration (Sprint 3 extra feature)                 */
 /* ------------------------------------------------------------------ */
 // The Administrator opens a summer course for registration, students register by paying a deposit (half the
-// price), and the Administrator then confirms the course (the other half is due) or cancels it (deposits refunded).
+// price), and the Administrator then confirms the course (the other half is due) or cancels it (everything paid is refunded).
 const SUMMER_OFFERING_STATUS = Object.freeze({ OPEN: 'open', CONFIRMED: 'confirmed', CANCELLED: 'cancelled' });
 const SUMMER_ROUNDS = Object.freeze([1, 2]);
 const SUMMER_REGISTRATION_STATUS = Object.freeze({
@@ -402,8 +402,8 @@ const SUMMER_REGISTRATION_STATUS = Object.freeze({
   REGISTERED: 'registered',    // deposit paid, seat taken
   BALANCE_DUE: 'balance_due',  // course confirmed; the second half is still to pay
   PAID: 'paid',                // course confirmed and fully paid
-  WITHDRAWN: 'withdrawn',      // the student cancelled; the deposit is kept
-  REFUNDED: 'refunded',        // the Administrator cancelled the course; the deposit went back to the wallet
+  WITHDRAWN: 'withdrawn',      // the student gave up their place; what they paid went back to the wallet
+  REFUNDED: 'refunded',        // the Administrator cancelled the course; what they paid went back to the wallet
   FAILED: 'failed',            // the deposit payment did not go through
 });
 // Registrations that hold (or are about to hold) a place: one per student and summer course.

@@ -20,6 +20,7 @@ import errorMessage from '../utils/errorMessage';
 import { secondaryButtonClass } from '../components/ui/oxford';
 import { ROLES } from '../constants/roles';
 import useAutoRefresh from '../hooks/useAutoRefresh';
+import useBackLink from '../hooks/useBackLink';
 
 const emptyResult = (id = null) => ({ id, request: null, error: '', unavailable: false });
 
@@ -55,12 +56,13 @@ export default function SlotChangeReviewDetailsPage() {
   // Seats and the request's status can change while the page is open (another reviewer, the student withdrawing),
   // so it refreshes on its own instead of a Refresh button. The decision panel keeps the chosen slot and note.
   useAutoRefresh(reload);
-  const backTo = reviewBackLink(location.state?.listSearch);
+  const listTo = reviewBackLink(location.state?.listSearch);
+  const { backTo, backLabel, backState } = useBackLink(listTo, 'Back to requests');
   const request = result.id === id ? result.request : null;
   const error = result.id === id ? result.error : '';
 
   if (error) {
-    return <ReviewUnavailable backTo={backTo} title={result.unavailable ? 'Request unavailable' : "Couldn't load the request"} message={result.unavailable ? 'This request was removed or is outside your current access.' : error} onRetry={result.unavailable ? null : reload} />;
+    return <ReviewUnavailable backTo={backTo} backLabel={backLabel} title={result.unavailable ? 'Request unavailable' : "Couldn't load the request"} message={result.unavailable ? 'This request was removed or is outside your current access.' : error} onRetry={result.unavailable ? null : reload} />;
   }
   if (!request) return <ReviewLoading />;
 
@@ -86,6 +88,8 @@ export default function SlotChangeReviewDetailsPage() {
     <ReviewBody>
       <ReviewHeader
         backTo={backTo}
+        backLabel={backLabel}
+        backState={backState}
         title={`${request.course.code} ${component} change`}
         meta={[
           request.student.fullName,
@@ -113,7 +117,7 @@ export default function SlotChangeReviewDetailsPage() {
           <RecordSheet alignTop>
             {requestRows}
             <RecordRow label="Decision">
-              {saved && <DecisionSaved message={saved} type="slot-changes" currentId={request.id} listPath={backTo} />}
+              {saved && <DecisionSaved message={saved} type="slot-changes" currentId={request.id} listPath={listTo} />}
               {approved && (
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-ink">
                   <AssignedSlot slot={request.currentSlot} />
