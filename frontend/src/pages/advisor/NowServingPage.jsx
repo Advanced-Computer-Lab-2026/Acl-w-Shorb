@@ -1,412 +1,326 @@
-import { useEffect, useState, useCallback } from 'react';
-import { Link, useSearchParams, useNavigate } from 'react-router-dom';
+// Advising Desk: the live queue for one office-hour slot on one day. Students join it by scanning their QR code;
+// the Advisor calls them in order, completes the meeting (with an optional note) or marks a no-show.
+import { useCallback, useEffect, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useCameFrom } from '../../hooks/useBackLink';
-import { UserCheck, X, Clock, CheckCircle, Loader2, RefreshCw, MessageSquare } from 'lucide-react';
+import { CheckCircle, UserCheck } from 'lucide-react';
 import { appointmentApi } from '../../api/appointmentApi';
 import errorMessage from '../../utils/errorMessage';
-import Button from '../../components/ui/Button';
 import PageShell from '../../components/PageShell';
-import EmptyState from '../../components/ui/EmptyState';
+import Alert from '../../components/ui/Alert';
+import Button from '../../components/ui/Button';
+import ConfirmDialog from '../../components/ui/ConfirmDialog';
+import DateField from '../../components/ui/DateField';
+import Dialog from '../../components/ui/Dialog';
+import FilterBar from '../../components/ui/FilterBar';
+import TransientStatus from '../../components/ui/TransientStatus';
+import { TextAreaField } from '../../components/ui/FormFields';
+import { textLinkClass } from '../../components/ui/oxford';
 import AdvisingProfilePanel from '../../components/advising/AdvisingProfilePanel';
 import { RecordSheet } from '../../components/requests/RequestReview';
 import { getSocket, SOCKET_EVENTS } from '../../utils/socket';
-import './NowServingPage.css';
+import '../../components/ui/RecordTable.css';
+import '../../components/ui/DataCard.css';
+import { DAY_LABELS, cairoDay, formatAppointmentDateLong, formatClock, slotTimeRange } from '../../constants/appointments';
 
-function formatTime(minutes) {
-  const h = Math.floor(minutes / 60).toString().padStart(2, '0');
-  const m = (minutes % 60).toString().padStart(2, '0');
-  return `${h}:${m}`;
-}
+const OFFICE_HOURS = '/advisor/office-hours';
+const maroonLink = 'min-h-11 text-[15px] font-semibold text-maroon underline decoration-1 underline-offset-4 hover:decoration-2 disabled:opacity-50';
 
-function QueueEntryRow({ entry, onCallNext, onNoShow, onComplete, callingNext, noShowId, completingId }) {
-  const isServing = entry.status === 'serving';
-  const isWaiting = entry.status === 'waiting';
-
-  const student = entry.appointment?.student;
-  const cameFrom = useCameFrom('Back to Now Serving');
-
-  return (
-    <tr className={`border-b border-gray-100 ${isServing ? 'bg-indigo-50' : 'hover:bg-gray-50'}`}>
-      <td className="px-4 py-3 font-mono text-sm text-gray-500 text-center">{entry.position}</td>
-      <td className="px-4 py-3">
-        <div className="flex items-center gap-3">
-          <div className="h-10 w-10 rounded-full bg-indigo-100 flex items-center justify-center text-indigo-700 font-semibold">
-            {student?.fullName?.charAt(0) || '?'}
-          </div>
-          <div>
-            {student?._id
-              ? <Link to={`/students/${encodeURIComponent(student._id)}`} state={cameFrom} className="font-medium text-indigo-700 hover:underline">{student.fullName}</Link>
-              : <p className="font-medium text-gray-900">{student?.fullName || 'Unknown'}</p>}
-            <p className="text-sm text-gray-500">{student?.studentId || ''}</p>
-          </div>
-        </div>
-      </td>
-      <td className="px-4 py-3 text-sm text-gray-600">{student?.major || '—'}</td>
-      <td className="px-4 py-3 text-sm text-gray-600">{student?.currentSemester ? `Sem ${student.currentSemester}` : '—'}</td>
-      <td className="px-4 py-3">
-        <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium ${
-          isServing ? 'bg-indigo-100 text-indigo-700' :
-          isWaiting ? 'bg-yellow-100 text-yellow-700' :
-          'bg-gray-100 text-gray-700'
-        }`}>
-          {isServing ? (
-            <>
-              <UserCheck className="h-3 w-3 mr-1" aria-hidden="true" />
-              Now Serving
-            </>
-          ) : isWaiting ? (
-            <>
-              <Clock className="h-3 w-3 mr-1" aria-hidden="true" />
-              Waiting
-            </>
-          ) : 'Unknown'}
-        </span>
-      </td>
-      <td className="px-4 py-3 text-right">
-        <div className="flex items-center justify-end gap-2">
-          {isWaiting && (
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={() => onCallNext(entry.appointment?._id)}
-              loading={callingNext === entry.appointment?._id}
-              aria-label="Call next student"
-            >
-              <UserCheck className="h-4 w-4" aria-hidden="true" />
-              Call
-            </Button>
-          )}
-          {isServing && (
-            <>
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => onComplete(entry.appointment?._id)}
-                loading={completingId === entry.appointment?._id}
-                aria-label="Complete appointment"
-              >
-                <CheckCircle className="h-4 w-4" aria-hidden="true" />
-                Complete
-              </Button>
-              <Button
-                variant="danger"
-                size="sm"
-                onClick={() => onNoShow(entry.appointment?._id)}
-                loading={noShowId === entry.appointment?._id}
-                aria-label="Mark as no-show"
-              >
-                <X className="h-4 w-4" aria-hidden="true" />
-                No Show
-              </Button>
-            </>
-          )}
-        </div>
-      </td>
-    </tr>
-  );
-}
+const studentLabel = (student) => (student?.studentId ? `${student.fullName} (${student.studentId})` : student?.fullName || 'the student');
 
 export default function NowServingPage() {
-  const cameFrom = useCameFrom('Back to Now Serving');
-  const [searchParams] = useSearchParams();
-  const navigate = useNavigate();
-
+  // Opening a student's record from here gives it a way back to this queue.
+  const cameFrom = useCameFrom('Back to Now serving');
+  const [searchParams, setSearchParams] = useSearchParams();
   const slotId = searchParams.get('slotId');
-  const termId = searchParams.get('termId');
-  const dateParam = searchParams.get('date') || new Date().toISOString().split('T')[0];
+  const date = searchParams.get('date') || cairoDay();
+  const backTo = `${OFFICE_HOURS}${searchParams.get('termId') ? `?termId=${encodeURIComponent(searchParams.get('termId'))}` : ''}`;
 
-  const [slot, setSlot] = useState(null);
-  const [queue, setQueue] = useState([]);
-  const [loadedRequest, setLoadedRequest] = useState('');
-  const requestKey = `${slotId || ''}:${dateParam}`;
-  const loading = Boolean(slotId) && loadedRequest !== requestKey;
-  const [error, setError] = useState('');
-  const [callingNext, setCallingNext] = useState(null);
-  const [noShowId, setNoShowId] = useState(null);
-  const [completingId, setCompletingId] = useState(null);
-  const [completionDialog, setCompletionDialog] = useState({ open: false, appointmentId: null, advisorNote: '' });
+  const [slotState, setSlotState] = useState({ key: '', slot: null, error: '' });
+  const [queueState, setQueueState] = useState({ key: '', queue: [], error: '' });
+  const [revision, setRevision] = useState(0);
+  const [busy, setBusy] = useState('');
+  const [actionError, setActionError] = useState('');
+  const [flash, setFlash] = useState('');
+  const [completing, setCompleting] = useState(null); // { note, error }
+  const [noShow, setNoShow] = useState(null); // { error }
 
-  const loadQueue = useCallback(async () => {
-    if (!slotId) return;
-    try {
-      const res = await appointmentApi.getQueue({ slotId, date: dateParam });
-      setQueue(res.data);
-      setError('');
-    } catch (err) {
-      setError(errorMessage(err, 'Failed to load queue'));
-    }
-  }, [slotId, dateParam]);
-
-  const loadSlot = useCallback(async () => {
-    if (!slotId) return;
-    try {
-      const res = await appointmentApi.getAdvisorAppointments({ termId, date: dateParam });
-      // Find the slot from appointments
-      if (res.data.length > 0) {
-        setSlot(res.data[0].slot);
-      }
-    } catch (err) {
-      console.warn('Could not load slot details:', err.message);
-    }
-  }, [slotId, termId, dateParam]);
+  const requestKey = `${slotId}:${date}`;
 
   useEffect(() => {
     if (!slotId) return undefined;
-    let active = true;
-    Promise.resolve()
-      .then(() => Promise.all([loadQueue(), loadSlot()]))
-      .finally(() => {
-        if (active) setLoadedRequest(requestKey);
-      });
-    return () => { active = false; };
-  }, [slotId, dateParam, loadQueue, loadSlot, requestKey]);
+    let cancelled = false;
+    appointmentApi.getSlotDetails(slotId)
+      .then((res) => { if (!cancelled) setSlotState({ key: slotId, slot: res.data, error: '' }); })
+      .catch((err) => { if (!cancelled) setSlotState({ key: slotId, slot: null, error: errorMessage(err, 'This office-hour slot could not be loaded.') }); });
+    return () => { cancelled = true; };
+  }, [slotId]);
 
+  const loadQueue = useCallback(async () => {
+    try {
+      const res = await appointmentApi.getQueue({ slotId, date });
+      setQueueState({ key: requestKey, queue: res.data, error: '' });
+    } catch (err) {
+      setQueueState((s) => ({ ...s, key: requestKey, error: errorMessage(err, 'The queue could not be loaded.') }));
+    }
+  }, [slotId, date, requestKey]);
+
+  useEffect(() => {
+    if (!slotId) return undefined;
+    let cancelled = false;
+    appointmentApi.getQueue({ slotId, date })
+      .then((res) => { if (!cancelled) setQueueState({ key: requestKey, queue: res.data, error: '' }); })
+      .catch((err) => { if (!cancelled) setQueueState({ key: requestKey, queue: [], error: errorMessage(err, 'The queue could not be loaded.') }); });
+    return () => { cancelled = true; };
+  }, [slotId, date, requestKey, revision]);
+
+  // Live updates, with a slow poll as a fallback when the socket drops.
   useEffect(() => {
     if (!slotId) return undefined;
     const socket = getSocket();
     const refresh = (data = {}) => {
       if (data.slotId && String(data.slotId) !== String(slotId)) return;
-      if (data.date && data.date !== dateParam) return;
-      void Promise.all([loadQueue(), loadSlot()]);
+      if (data.date && data.date !== date) return;
+      void loadQueue();
     };
     socket.on(SOCKET_EVENTS.QUEUE_UPDATED, refresh);
-    const interval = setInterval(refresh, 10000);
+    const interval = setInterval(refresh, 15000);
     return () => {
       clearInterval(interval);
       socket.off(SOCKET_EVENTS.QUEUE_UPDATED, refresh);
     };
-  }, [slotId, dateParam, loadQueue, loadSlot]);
+  }, [slotId, date, loadQueue]);
 
-  const handleCallNext = async (appointmentId) => {
-    if (!appointmentId) return;
-    setCallingNext(appointmentId);
+  const setDate = (value) => {
+    if (!value) return;
+    setSearchParams((prev) => { const next = new URLSearchParams(prev); next.set('date', value); return next; }, { replace: true });
+  };
+
+  const serving = queueState.queue.find((e) => e.status === 'serving');
+  const waiting = queueState.queue.filter((e) => e.status === 'waiting');
+  const servingStudent = serving?.appointment?.student;
+
+  const callNext = async () => {
+    setBusy('next');
+    setActionError('');
     try {
-      await appointmentApi.callNext({ slotId, date: dateParam });
+      await appointmentApi.callNext({ slotId, date });
+      const next = waiting[0]?.appointment?.student;
+      setFlash(serving ? `Meeting with ${studentLabel(servingStudent)} completed. ${next ? `Now serving ${studentLabel(next)}.` : ''}` : `Now serving ${studentLabel(next)}.`);
       await loadQueue();
     } catch (err) {
-      setError(errorMessage(err, 'Failed to call next student'));
+      setActionError(errorMessage(err, 'The next student could not be called.'));
     } finally {
-      setCallingNext(null);
+      setBusy('');
     }
   };
 
-  const handleNoShow = async (appointmentId) => {
-    if (!appointmentId) return;
-    if (!window.confirm('Mark this student as no-show? Their appointment will be cancelled.')) return;
-    setNoShowId(appointmentId);
+  const complete = async () => {
+    setCompleting((c) => ({ ...c, error: '' }));
+    setBusy('complete');
     try {
-      await appointmentApi.markNoShow({ slotId, date: dateParam, appointmentId });
+      await appointmentApi.completeCurrent({ slotId, date, advisorNote: completing.note.trim() || undefined });
+      setCompleting(null);
+      setFlash(`Meeting with ${studentLabel(servingStudent)} completed.`);
       await loadQueue();
     } catch (err) {
-      setError(errorMessage(err, 'Failed to mark no-show'));
+      setCompleting((c) => ({ ...c, error: errorMessage(err, 'The meeting could not be completed.') }));
     } finally {
-      setNoShowId(null);
+      setBusy('');
     }
   };
 
-  const handleComplete = (appointmentId) => {
-    if (!appointmentId) return;
-    setCompletionDialog({ open: true, appointmentId, advisorNote: '' });
-  };
-
-  const handleConfirmComplete = async () => {
-    const { appointmentId, advisorNote } = completionDialog;
-    if (!appointmentId) return;
-    setCompletingId(appointmentId);
+  const markNoShow = async () => {
+    setNoShow({ error: '' });
+    setBusy('no-show');
     try {
-      await appointmentApi.completeCurrent({ slotId, date: dateParam, advisorNote });
+      await appointmentApi.markNoShow({ slotId, date, appointmentId: serving.appointment._id });
+      setNoShow(null);
+      setFlash(`${studentLabel(servingStudent)} was marked as a no-show.`);
       await loadQueue();
-      setCompletionDialog({ open: false, appointmentId: null, advisorNote: '' });
     } catch (err) {
-      setError(errorMessage(err, 'Failed to complete appointment'));
+      setNoShow({ error: errorMessage(err, 'The student could not be marked as a no-show.') });
     } finally {
-      setCompletingId(null);
+      setBusy('');
     }
   };
-
-  const handleCancelComplete = () => {
-    setCompletionDialog({ open: false, appointmentId: null, advisorNote: '' });
-  };
-
-  const handleBack = () => {
-    navigate('/advisor/office-hours');
-  };
-
-  const servingEntry = queue.find((entry) => entry.status === 'serving');
-  const servingStudent = servingEntry?.appointment?.student;
 
   if (!slotId) {
     return (
-      <PageShell title="Now Serving" backTo="/advisor/office-hours" backLabel="Office Hours">
-        <EmptyState
-          title="No slot selected"
-          description="Select an office hour slot from the Office Hours page to view its live queue."
-          action={<Button variant="primary" onClick={handleBack}>Back to Office Hours</Button>}
-        />
+      <PageShell title="No slot selected" backTo={OFFICE_HOURS} backLabel="Office hours">
+        <p className="text-ink">Open a published slot&apos;s queue from <Link to={OFFICE_HOURS} className={textLinkClass}>Office hours</Link>.</p>
       </PageShell>
     );
   }
 
+  const slotLoading = slotState.key !== slotId;
+  if (!slotLoading && slotState.error) {
+    return (
+      <PageShell title="Couldn't load this queue" backTo={backTo} backLabel="Office hours">
+        <p role="alert" className="text-ink">{slotState.error}</p>
+      </PageShell>
+    );
+  }
+
+  const { slot } = slotState;
+  const queueLoading = queueState.key !== requestKey;
+  const wrongDay = slot && DAY_LABELS[slot.day] && !formatAppointmentDateLong(`${date}T12:00:00Z`).startsWith(DAY_LABELS[slot.day]);
+
   return (
     <PageShell
-      title="Now Serving"
-      description={slot ? `${DAY_LABELS[slot.day]} ${formatTime(slot.startMinute)}–${formatTime(slot.endMinute)} · ${slot.location || 'No location set'}` : 'Live queue for your office hour slot'}
-      backTo="/advisor/office-hours"
-      backLabel="Office Hours"
-    >
-      {error && (
-        <div className="rounded-lg border border-red-200 bg-red-50 p-4 mb-6" role="alert">
-          <p className="text-red-800">{error}</p>
-        </div>
+      title="Now serving"
+      backTo={backTo}
+      backLabel="Office hours"
+      description={slot ? `${DAY_LABELS[slot.day]} ${slotTimeRange(slot)}${slot.location ? ` · ${slot.location}` : ''}` : 'Loading slot…'}
+      actions={(
+        <Button icon={UserCheck} onClick={callNext} loading={busy === 'next'} disabled={!waiting.length || Boolean(busy)}>
+          {serving ? 'Complete and call next' : 'Call next student'}
+        </Button>
       )}
+    >
+      <div className="space-y-6">
+        <FilterBar label="Queue date">
+          <DateField label="Date" value={date} onChange={setDate} />
+        </FilterBar>
+        {wrongDay && <Alert variant="notice">This slot meets on {DAY_LABELS[slot.day]}s, so there is no queue on {formatAppointmentDateLong(`${date}T12:00:00Z`)}.</Alert>}
+        {flash && <TransientStatus message={flash} onDismiss={setFlash} />}
+        <Alert>{actionError}</Alert>
 
-      <div className="rounded-xl border border-gray-200 bg-white overflow-hidden">
-        {/* Current Serving Banner */}
-        {servingEntry && (
-          <div className="bg-indigo-600 text-white p-6">
-            <div className="flex items-center justify-between flex-wrap gap-4">
-              <div className="flex items-center gap-4">
-                <div className="h-16 w-16 rounded-full bg-white/20 flex items-center justify-center text-2xl font-bold">
-                  {servingStudent?.fullName?.charAt(0) || '?'}
-                </div>
-                <div>
-                  <p className="text-lg font-semibold">Now Serving</p>
-                  <p className="text-indigo-100">
-                    {servingStudent?._id
-                      ? <Link
-                          to={`/students/${encodeURIComponent(servingStudent._id)}`}
-                          state={cameFrom}
-                          className="text-white underline decoration-white/60 hover:decoration-white"
-                        >
-                          {servingStudent.fullName || 'Student'}
-                        </Link>
-                      : servingStudent?.fullName || 'Student'}
-                    {servingStudent?.studentId && (
-                      <span className="ml-2 px-2 py-0.5 bg-white/20 rounded text-xs">{servingStudent.studentId}</span>
-                    )}
-                  </p>
-                </div>
-              </div>
-              <div className="flex gap-3">
-                <Button variant="secondary" onClick={() => handleComplete(servingEntry.appointment._id)} loading={completingId === servingEntry.appointment._id}>
-                  <CheckCircle className="h-4 w-4 mr-1" aria-hidden="true" />
-                  Complete
-                </Button>
-                <Button variant="danger" onClick={() => handleNoShow(servingEntry.appointment._id)} loading={noShowId === servingEntry.appointment._id}>
-                  <X className="h-4 w-4 mr-1" aria-hidden="true" />
-                  No Show
-                </Button>
-              </div>
-            </div>
-          </div>
+        {queueState.error && (
+          <p role="alert" className="flex flex-wrap items-center gap-x-3 text-maroon">
+            {queueState.error}<button type="button" className={textLinkClass} onClick={() => setRevision((n) => n + 1)}>Try again</button>
+          </p>
         )}
 
+        <section aria-labelledby="serving-title" className="space-y-3">
+          <h2 id="serving-title" className="font-serif text-2xl font-semibold text-ink">With you now</h2>
+          {queueLoading && !queueState.queue.length ? (
+            <p role="status" className="text-muted">Loading the queue…</p>
+          ) : serving ? (
+            <div className="flex flex-wrap items-start justify-between gap-4 border-l-2 border-indigo-600 bg-white px-5 py-4">
+              <div className="min-w-0 space-y-1">
+                <p className="text-lg font-semibold text-ink">
+                  {servingStudent?._id
+                    ? <Link to={`/students/${encodeURIComponent(servingStudent._id)}`} state={cameFrom} className="text-indigo-600 hover:underline hover:underline-offset-4">{servingStudent.fullName}</Link>
+                    : servingStudent?.fullName || 'Student'}
+                </p>
+                <p className="text-sm tabular-nums text-muted">
+                  {[servingStudent?.studentId, servingStudent?.major, servingStudent?.currentSemester ? `Semester ${servingStudent.currentSemester}` : null].filter(Boolean).join(' · ')}
+                </p>
+                {serving.appointment?.studentNote && <p className="max-w-prose text-sm text-muted">Reason: <span className="text-ink">{serving.appointment.studentNote}</span></p>}
+              </div>
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+                <Button icon={CheckCircle} onClick={() => setCompleting({ note: '', error: '' })} disabled={Boolean(busy)}>Complete</Button>
+                <button type="button" className={maroonLink} onClick={() => setNoShow({ error: '' })} disabled={Boolean(busy)}>Mark no-show</button>
+              </div>
+            </div>
+          ) : (
+            <p className="text-muted">
+              {waiting.length ? 'Nobody is with you. Call the next student when you are ready.' : 'Nobody is with you, and nobody is waiting.'}
+            </p>
+          )}
+        </section>
+
         {servingStudent?._id && (
-          <section aria-label="Currently serving student's advising details" className="space-y-3 border-b border-gray-200 p-4 sm:p-6">
-            <h2 className="text-lg font-semibold text-gray-900">Student Advising Details</h2>
+          <section aria-labelledby="profile-title" className="space-y-3">
+            <h2 id="profile-title" className="font-serif text-2xl font-semibold text-ink">Advising details</h2>
             <RecordSheet>
-              <AdvisingProfilePanel
-                studentId={servingStudent._id}
-                schedulePath={`/students/${encodeURIComponent(servingStudent._id)}/schedule`}
-                navigationState={cameFrom}
-              />
+              <AdvisingProfilePanel studentId={servingStudent._id} schedulePath={`/students/${encodeURIComponent(servingStudent._id)}/schedule`} navigationState={cameFrom} />
             </RecordSheet>
           </section>
         )}
 
-        {/* Queue Table */}
-        <div className="overflow-x-auto">
-          <table className="w-full" role="table">
-            <thead className="bg-gray-50">
-              <tr>
-                <th className="px-4 py-3 text-center text-xs font-semibold text-gray-500 uppercase tracking-wider">#</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Student</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Major</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Semester</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Status</th>
-                <th className="px-4 py-3 text-right text-xs font-semibold text-gray-500 uppercase tracking-wider">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {loading ? (
-                <tr>
-                  <td colSpan={6} className="px-4 py-8 text-center text-gray-500">
-                    <Loader2 className="h-6 w-6 animate-spin mx-auto mb-2" aria-hidden="true" />
-                    Loading queue…
-                  </td>
-                </tr>
-              ) : queue.length === 0 ? (
-                <tr>
-                  <td colSpan={6} className="px-4 py-8 text-center text-gray-500">
-                    <Clock className="h-10 w-10 mx-auto mb-2 text-gray-300" aria-hidden="true" />
-                    <p>No students in queue yet</p>
-                    <p className="text-sm mt-1">Students will appear here after checking in via QR code</p>
-                  </td>
-                </tr>
-              ) : (
-                queue.map(entry => (
-                  <QueueEntryRow
-                    key={entry._id}
-                    entry={entry}
-                    onCallNext={handleCallNext}
-                    onNoShow={handleNoShow}
-                    onComplete={handleComplete}
-                    callingNext={callingNext}
-                    noShowId={noShowId}
-                    completingId={completingId}
-                  />
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        {/* Auto-refresh indicator */}
-        <div className="p-4 border-t border-gray-200 flex items-center justify-between text-sm text-gray-500">
-          <span>Auto-refreshes every 10 seconds</span>
-          <Button variant="secondary" size="sm" onClick={loadQueue} loading={loading}>
-            <RefreshCw className="h-4 w-4 mr-1" aria-hidden="true" />
-            Refresh Now
-          </Button>
-        </div>
-      </div>
-
-      {/* Complete Appointment Dialog */}
-      {completionDialog.open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50" role="dialog" aria-modal="true" aria-labelledby="complete-dialog-title">
-          <div className="bg-white rounded-xl shadow-xl max-w-md w-full">
-            <div className="p-6">
-              <div className="flex items-center gap-3 mb-4">
-                <div className="h-10 w-10 rounded-full bg-indigo-100 flex items-center justify-center text-indigo-700">
-                  <MessageSquare className="h-5 w-5" aria-hidden="true" />
-                </div>
-                <h2 id="complete-dialog-title" className="text-lg font-semibold text-gray-900">Complete Appointment</h2>
-              </div>
-              <p className="text-gray-600 mb-4">Add an optional note for this appointment completion (visible to student and for records).</p>
-              <textarea
-                value={completionDialog.advisorNote}
-                onChange={(e) => setCompletionDialog(prev => ({ ...prev, advisorNote: e.target.value }))}
-                placeholder="Enter your note here..."
-                className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 resize-none"
-                rows={4}
-                aria-label="Advisor note for appointment completion"
-              />
-              <div className="flex justify-end gap-3 mt-6">
-                <Button variant="secondary" onClick={handleCancelComplete} disabled={completingId}>
-                  Cancel
-                </Button>
-                <Button variant="primary" onClick={handleConfirmComplete} loading={completingId}>
-                  <CheckCircle className="h-4 w-4 mr-1" aria-hidden="true" />
-                  Complete
-                </Button>
+        <section aria-labelledby="waiting-title" className="space-y-3">
+          <h2 id="waiting-title" className="font-serif text-2xl font-semibold text-ink">
+            Waiting <span className="font-sans text-base font-normal tabular-nums text-muted">({waiting.length})</span>
+          </h2>
+          {!waiting.length ? (
+            <p className="text-muted">Students appear here when they scan their QR code at your door. Check-in opens 30 minutes before the slot.</p>
+          ) : (
+            <div className="data-card record-table-surface">
+              <div className="relative overflow-x-auto" role="region" aria-labelledby="waiting-title" tabIndex={0}>
+                <table className="record-table min-w-[40rem]">
+                  <thead>
+                    <tr>
+                      <th scope="col" className="data-center">Place</th>
+                      <th scope="col">Student</th>
+                      <th scope="col">Checked in</th>
+                      <th scope="col">Reason</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {waiting.map((entry) => {
+                      const student = entry.appointment?.student;
+                      return (
+                        <tr key={entry._id}>
+                          <td className="data-center font-semibold tabular-nums">{entry.position}</td>
+                          <th scope="row" className="min-w-[11rem] !font-normal">
+                            {student?._id
+                              ? <Link to={`/students/${encodeURIComponent(student._id)}`} state={cameFrom} className="font-semibold text-indigo-600 hover:underline hover:underline-offset-4">{student.fullName}</Link>
+                              : <span className="text-muted">Student not found</span>}
+                            {student?.studentId && <span className="block text-sm tabular-nums text-muted">{student.studentId}</span>}
+                          </th>
+                          <td className="whitespace-nowrap tabular-nums">{formatClock(entry.joinedAt)}</td>
+                          <td className="max-w-[22rem] text-sm">{entry.appointment?.studentNote || <span className="text-muted">None given</span>}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
               </div>
             </div>
+          )}
+        </section>
+
+        <p className="flex flex-wrap items-center gap-x-3 text-sm text-muted">
+          The queue updates live.
+          <button type="button" className={textLinkClass} onClick={() => setRevision((n) => n + 1)}>Refresh now</button>
+        </p>
+      </div>
+
+      {completing && (
+        <Dialog
+          open
+          title="Complete this meeting"
+          description={`With ${studentLabel(servingStudent)}`}
+          size="md"
+          busy={busy === 'complete'}
+          onClose={() => setCompleting(null)}
+          onSubmit={complete}
+          footer={(
+            <>
+              <Button variant="secondary" onClick={() => setCompleting(null)} disabled={busy === 'complete'}>Cancel</Button>
+              <Button type="submit" loading={busy === 'complete'} loadingText="Completing…">Complete meeting</Button>
+            </>
+          )}
+        >
+          <div className="space-y-4">
+            <TextAreaField
+              appearance="portal"
+              label="Note for the record (optional)"
+              hint="The student sees this note in their past appointments."
+              value={completing.note}
+              onChange={(note) => setCompleting((c) => ({ ...c, note }))}
+              maxLength={1000}
+              rows={4}
+            />
+            <Alert>{completing.error}</Alert>
           </div>
-        </div>
+        </Dialog>
       )}
+
+      <ConfirmDialog
+        open={Boolean(noShow)}
+        title="Mark as a no-show?"
+        confirmLabel="Mark no-show"
+        cancelLabel="Keep serving"
+        loading={busy === 'no-show'}
+        error={noShow?.error}
+        onConfirm={markNoShow}
+        onCancel={() => setNoShow(null)}
+      >
+        <p>{studentLabel(servingStudent)} leaves the queue and is notified, and the next waiting student is called.</p>
+      </ConfirmDialog>
     </PageShell>
   );
 }
-
-// Helper for day labels
-const DAY_LABELS = { SAT: 'Saturday', SUN: 'Sunday', MON: 'Monday', TUE: 'Tuesday', WED: 'Wednesday', THU: 'Thursday', FRI: 'Friday' };

@@ -8,9 +8,10 @@ import { OfficeHourSlot, Appointment, QueueEntry } from '../models/index.js';
 import { Student, Staff } from '../models/User.js';
 import AcademicTerm from '../models/AcademicTerm.js';
 import * as E from '../constants/index.js';
-import { createNotification, notify } from './notificationService.js';
+import { createNotification } from './notificationService.js';
 import httpError from '../utils/httpError.js';
-import { addMinutes, startOfDay, endOfDay, isSameDay } from 'date-fns';
+import { bookingAdvisorProblem, parseTime, slotTimeProblem } from './appointmentRules.js';
+import { addMinutes, startOfDay, endOfDay } from 'date-fns';
 import { formatInTimeZone } from 'date-fns-tz';
 
 const CAIRO_TZ = 'Africa/Cairo';
@@ -51,9 +52,21 @@ function minutesToTime(m) {
   return `${h}:${min}`;
 }
 
-function timeToMinutes(timeStr) {
-  const [h, m] = timeStr.split(':').map(Number);
-  return h * 60 + m;
+const WEEK_DAY_VALUES = new Set(E.values(E.WEEK_DAYS));
+
+function assertSlotTimes(startMinute, endMinute) {
+  const problem = slotTimeProblem(startMinute, endMinute);
+  if (problem) throw httpError(400, problem);
+}
+
+function assertDay(day) {
+  if (!WEEK_DAY_VALUES.has(day)) throw httpError(400, 'Choose a day of the week');
+}
+
+function capacityValue(value) {
+  const n = Number(value ?? 1);
+  if (!Number.isInteger(n) || n < 1 || n > 20) throw httpError(400, 'Capacity must be a whole number from 1 to 20');
+  return n;
 }
 
 export function getSlotOccurrences(slot, termStart, termEnd) {
@@ -102,19 +115,19 @@ function generateQRCode() {
 export async function createOfficeHourSlot(advisorId, data, { session = null } = {}) {
   const { term: termId, day, startTime, endTime, location, capacity, recurrenceEndDate, exceptions } = data;
 
+  if (!termId || !mongoose.isValidObjectId(termId)) throw httpError(400, 'Choose a term');
+  assertDay(day);
+  const startMinute = parseTime(startTime);
+  const endMinute = parseTime(endTime);
+  assertSlotTimes(startMinute, endMinute);
+  const slotCapacity = capacityValue(capacity);
+
   const term = await AcademicTerm.findById(termId).session(session);
-  if (!term) throw new Error('Academic term not found');
-
-  const startMinute = timeToMinutes(startTime);
-  const endMinute = timeToMinutes(endTime);
-
-  if (startMinute >= endMinute) throw new Error('Start time must be before end time');
-  if (endMinute - startMinute < 30) throw new Error('Slot must be at least 30 minutes');
-  if (endMinute - startMinute > 240) throw new Error('Slot cannot exceed 4 hours');
+  if (!term) throw httpError(404, 'Academic term not found');
 
   // Verify advisor is in advising system
   const advisor = await Staff.findById(advisorId).session(session);
-  if (!advisor || !advisor.advising?.isMember) throw new Error('You are not in the advising system');
+  if (!advisor || !advisor.advising?.isMember) throw httpError(403, 'You are not in the advising system');
 
   // Check for overlapping slots on the same day
   const overlapping = await OfficeHourSlot.findOne({
@@ -127,7 +140,7 @@ export async function createOfficeHourSlot(advisorId, data, { session = null } =
     ],
   }).session(session);
 
-  if (overlapping) throw new Error('You already have a published slot overlapping this time');
+  if (overlapping) throw httpError(409, 'You already have a published slot overlapping this time');
 
   const slotData = {
     advisor: advisorId,
@@ -135,8 +148,8 @@ export async function createOfficeHourSlot(advisorId, data, { session = null } =
     day,
     startMinute,
     endMinute,
-    location: location?.trim(),
-    capacity: Math.min(Math.max(capacity || 1, 1), 20),
+    location: typeof location === 'string' ? location.trim() : undefined,
+    capacity: slotCapacity,
     status: E.APPOINTMENT_SLOT_STATUS.DRAFT,
     createdBy: advisorId,
   };
@@ -151,24 +164,25 @@ export async function createOfficeHourSlot(advisorId, data, { session = null } =
 
 export async function updateOfficeHourSlot(slotId, advisorId, data, { session = null } = {}) {
   const slot = await OfficeHourSlot.findOne({ _id: slotId, advisor: advisorId }).session(session);
-  if (!slot) throw new Error('Slot not found or not yours');
+  if (!slot) throw httpError(404, 'Slot not found or not yours');
 
-  if (slot.status === E.APPOINTMENT_SLOT_STATUS.PUBLISHED) {
-    throw new Error('Cannot modify a published slot. Cancel and create a new one.');
+  if (slot.status !== E.APPOINTMENT_SLOT_STATUS.DRAFT) {
+    throw httpError(409, slot.status === E.APPOINTMENT_SLOT_STATUS.PUBLISHED
+      ? 'A published slot cannot be edited. Cancel it and create a new one.'
+      : 'A cancelled slot cannot be edited');
   }
 
   const { day, startTime, endTime, location, capacity, recurrenceEndDate, exceptions } = data;
 
-  if (day) slot.day = day;
-  if (startTime) slot.startMinute = timeToMinutes(startTime);
-  if (endTime) slot.endMinute = timeToMinutes(endTime);
-  if (location !== undefined) slot.location = location.trim();
-  if (capacity) slot.capacity = Math.min(Math.max(capacity, 1), 20);
+  if (day !== undefined) { assertDay(day); slot.day = day; }
+  if (startTime !== undefined) slot.startMinute = parseTime(startTime);
+  if (endTime !== undefined) slot.endMinute = parseTime(endTime);
+  assertSlotTimes(slot.startMinute, slot.endMinute);
+  if (location !== undefined) slot.location = typeof location === 'string' ? location.trim() : '';
+  if (capacity !== undefined) slot.capacity = capacityValue(capacity);
   if (recurrenceEndDate !== undefined) slot.recurrenceEndDate = recurrenceEndDate ? new Date(recurrenceEndDate) : null;
   if (exceptions !== undefined && Array.isArray(exceptions)) slot.exceptions = exceptions;
   slot.updatedBy = advisorId;
-
-  if (slot.startMinute >= slot.endMinute) throw new Error('Start time must be before end time');
 
   await slot.save({ session });
   return slot;
@@ -176,11 +190,25 @@ export async function updateOfficeHourSlot(slotId, advisorId, data, { session = 
 
 export async function publishOfficeHourSlot(slotId, advisorId, { session = null } = {}) {
   const slot = await OfficeHourSlot.findOne({ _id: slotId, advisor: advisorId }).session(session);
-  if (!slot) throw new Error('Slot not found or not yours');
+  if (!slot) throw httpError(404, 'Slot not found or not yours');
 
-  if (slot.status === E.APPOINTMENT_SLOT_STATUS.PUBLISHED) {
-    throw new Error('Slot is already published');
+  if (slot.status !== E.APPOINTMENT_SLOT_STATUS.DRAFT) {
+    throw httpError(409, slot.status === E.APPOINTMENT_SLOT_STATUS.PUBLISHED
+      ? 'Slot is already published'
+      : 'A cancelled slot cannot be published');
   }
+
+  // Drafts are not checked for overlaps when created, so check again before students can book it.
+  const overlapping = await OfficeHourSlot.exists({
+    _id: { $ne: slot._id },
+    advisor: advisorId,
+    term: slot.term,
+    day: slot.day,
+    status: E.APPOINTMENT_SLOT_STATUS.PUBLISHED,
+    startMinute: { $lt: slot.endMinute },
+    endMinute: { $gt: slot.startMinute },
+  }).session(session);
+  if (overlapping) throw httpError(409, 'You already have a published slot overlapping this time');
 
   slot.status = E.APPOINTMENT_SLOT_STATUS.PUBLISHED;
   slot.publishedAt = new Date();
@@ -192,10 +220,10 @@ export async function publishOfficeHourSlot(slotId, advisorId, { session = null 
 
 export async function cancelOfficeHourSlot(slotId, advisorId, { session = null } = {}) {
   const slot = await OfficeHourSlot.findOne({ _id: slotId, advisor: advisorId }).session(session);
-  if (!slot) throw new Error('Slot not found or not yours');
+  if (!slot) throw httpError(404, 'Slot not found or not yours');
 
   if (slot.status === E.APPOINTMENT_SLOT_STATUS.CANCELLED) {
-    throw new Error('Slot is already cancelled');
+    throw httpError(409, 'Slot is already cancelled');
   }
 
   // If published, cancel all booked appointments
@@ -234,6 +262,13 @@ export async function getPublishedSlotsForTerm(termId, { day, studentId } = {}) 
   };
   if (day) filter.day = day;
 
+  // A student sees only their assigned advisor's office hours (and none before an advisor is assigned).
+  if (studentId) {
+    const student = await Student.findById(studentId).select('assignedAdvisor').lean();
+    if (!student?.assignedAdvisor) return [];
+    filter.advisor = student.assignedAdvisor;
+  }
+
   const slots = await OfficeHourSlot.find(filter)
     .populate('advisor', 'fullName email title department')
     .populate('term', 'name season academicYear')
@@ -264,29 +299,38 @@ export async function getPublishedSlotsForTerm(termId, { day, studentId } = {}) 
 
 export async function bookAppointment(studentId, slotId, studentNote, { session = null } = {}) {
   const student = await Student.findById(studentId).session(session);
-  if (!student) throw new Error('Student not found');
+  if (!student) throw httpError(404, 'Student not found');
   if (student.studentType !== E.STUDENT_TYPES.ADVISING) {
-    throw new Error('Only advising students can book appointments');
+    throw httpError(403, 'Only advising students can book appointments');
   }
   if (student.accountStatus !== E.ACCOUNT_STATUS.ACTIVE) {
-    throw new Error('Your account is not active');
+    throw httpError(403, 'Your account is not active');
   }
 
-  const slot = await OfficeHourSlot.findById(slotId).session(session);
-  if (!slot) throw new Error('Office-hour slot not found');
+  if (!mongoose.isValidObjectId(slotId)) throw httpError(400, 'Invalid slotId');
+  const slot = await OfficeHourSlot.findById(slotId)
+    .populate('advisor', 'fullName')
+    .session(session);
+  if (!slot) throw httpError(404, 'Office-hour slot not found');
+
+  // Office hours are booked only with the student's own assigned advisor.
+  const advisorProblem = bookingAdvisorProblem(student, slot);
+  if (advisorProblem) throw httpError(403, advisorProblem);
+
   if (slot.status !== E.APPOINTMENT_SLOT_STATUS.PUBLISHED) {
-    throw new Error('This slot is not available for booking');
+    throw httpError(409, 'This slot is not available for booking');
   }
 
   // Find the next occurrence date
   const term = await AcademicTerm.findById(slot.term).session(session);
-  if (!term) throw new Error('Term not found');
+  if (!term) throw httpError(404, 'Term not found');
 
   const now = new Date();
   const occurrences = getSlotOccurrences(slot, term.termStart, term.termEnd);
-  const nextOccurrence = occurrences.find(d => d >= startOfDay(now));
+  // The next date whose session has not ended yet (today's session counts until its end time).
+  const nextOccurrence = occurrences.find(d => addMinutes(d, slot.endMinute) > now);
 
-  if (!nextOccurrence) throw new Error('No upcoming occurrences for this slot');
+  if (!nextOccurrence) throw httpError(409, 'This slot has no upcoming dates left this term');
 
   const appointmentDate = nextOccurrence;
 
@@ -295,10 +339,10 @@ export async function bookAppointment(studentId, slotId, studentNote, { session 
     student: studentId,
     slot: slotId,
     appointmentDate: { $gte: startOfDay(appointmentDate), $lte: endOfDay(appointmentDate) },
-    status: { $in: [E.APPOINTMENT_STATUS.BOOKED, E.APPOINTMENT_STATUS.CHECKED_IN] },
+    status: { $in: [E.APPOINTMENT_STATUS.BOOKED, E.APPOINTMENT_STATUS.CHECKED_IN, E.APPOINTMENT_STATUS.SERVING] },
   }).session(session);
 
-  if (existing) throw new Error('You already have an appointment for this slot on that date');
+  if (existing) throw httpError(409, 'You already have an appointment for this slot on that date');
 
   // Check capacity for this date
   const bookedCount = await Appointment.countDocuments({
@@ -307,19 +351,22 @@ export async function bookAppointment(studentId, slotId, studentNote, { session 
     status: { $in: [E.APPOINTMENT_STATUS.BOOKED, E.APPOINTMENT_STATUS.CHECKED_IN, E.APPOINTMENT_STATUS.SERVING] },
   }).session(session);
 
-  if (bookedCount >= slot.capacity) throw new Error('This slot is full for the selected date');
+  if (bookedCount >= slot.capacity) throw httpError(409, 'This slot is full for its next date');
 
   // Check if student has another appointment at the same time on the same day
-  const conflict = await Appointment.findOne({
+  const sameDay = await Appointment.find({
     student: studentId,
     appointmentDate: { $gte: startOfDay(appointmentDate), $lte: endOfDay(appointmentDate) },
     status: { $in: [E.APPOINTMENT_STATUS.BOOKED, E.APPOINTMENT_STATUS.CHECKED_IN, E.APPOINTMENT_STATUS.SERVING] },
-  }).populate('slot').session(session);
+  }).populate('slot', 'startMinute endMinute').session(session);
 
-  if (conflict && conflict.slot.day === slot.day &&
-      !(slot.endMinute <= conflict.slot.startMinute || slot.startMinute >= conflict.slot.endMinute)) {
-    throw new Error('You have another appointment at the same time');
-  }
+  const overlaps = sameDay.some((other) => other.slot
+    && slot.startMinute < other.slot.endMinute && other.slot.startMinute < slot.endMinute);
+  if (overlaps) throw httpError(409, 'You have another appointment at the same time');
+
+  // Write to the slot inside the transaction, so two bookings racing for its last place conflict
+  // and one is retried by the caller instead of both passing the capacity count above.
+  await OfficeHourSlot.updateOne({ _id: slot._id }, { $set: { updatedAt: new Date() } }, { session, timestamps: false });
 
   const qrCode = generateQRCode();
   const appointment = await Appointment.create([{
@@ -340,16 +387,19 @@ export async function bookAppointment(studentId, slotId, studentNote, { session 
     title: 'Appointment booked',
     message: `You booked an appointment with ${slot.advisor?.fullName || 'your advisor'} on ${formatInTimeZone(appointmentDate, CAIRO_TZ, 'EEEE, MMMM d, yyyy')} at ${minutesToTime(slot.startMinute)}.`,
     entity: { kind: 'Appointment', id: appointment[0]._id },
-    link: `/student/appointments/${appointment[0]._id}`,
+    link: '/student/appointments',
     dedupeKey: `appointment-booked:${appointment[0]._id}`,
   }, { session });
 
-  // Notify advisor
-  await notify(E.NOTIFICATION_TYPES.ADVISOR_ASSIGNED_STUDENT, {
-    studentId,
-    advisorId: slot.advisor,
+  // Notify the advisor of the booking.
+  await createNotification({
+    recipient: slot.advisor._id,
+    type: E.NOTIFICATION_TYPES.APPOINTMENT_BOOKED,
+    title: 'New office-hour booking',
+    message: `${student.fullName} (${student.studentId}) booked your office hours on ${formatInTimeZone(appointmentDate, CAIRO_TZ, 'EEEE, MMMM d, yyyy')} at ${minutesToTime(slot.startMinute)}.`,
     entity: { kind: 'Appointment', id: appointment[0]._id },
-    occurrence: 'once',
+    link: '/advisor/office-hours',
+    dedupeKey: `appointment-booked:${appointment[0]._id}:${slot.advisor._id}`,
   }, { session });
 
   return appointment[0];
@@ -359,22 +409,22 @@ export async function cancelAppointment(appointmentId, userId, reason, { session
   const appointment = await Appointment.findById(appointmentId)
     .populate('slot', 'advisor')
     .session(session);
-  if (!appointment) throw new Error('Appointment not found');
+  if (!appointment) throw httpError(404, 'Appointment not found');
 
   const isStudent = String(appointment.student) === String(userId);
   const advisorId = appointment.slot?.advisor;
   const isAdvisor = advisorId && String(advisorId) === String(userId);
 
-  if (!isStudent && !isAdvisor) throw new Error('Not authorized to cancel this appointment');
+  if (!isStudent && !isAdvisor) throw httpError(403, 'Not authorized to cancel this appointment');
 
   if (appointment.status === E.APPOINTMENT_STATUS.CANCELLED) {
-    throw new Error('Appointment already cancelled');
+    throw httpError(409, 'Appointment already cancelled');
   }
   if (appointment.status === E.APPOINTMENT_STATUS.COMPLETED) {
-    throw new Error('Cannot cancel a completed appointment');
+    throw httpError(409, 'Cannot cancel a completed appointment');
   }
   if (appointment.status === E.APPOINTMENT_STATUS.NO_SHOW) {
-    throw new Error('Cannot cancel a no-show appointment');
+    throw httpError(409, 'Cannot cancel a no-show appointment');
   }
 
   const previousStatus = appointment.status;
@@ -503,13 +553,16 @@ export async function checkInByQR(qrCode, studentId, { session = null } = {}) {
   if (now < opensAt) throw httpError(409, 'Check-in opens 30 minutes before your appointment time');
   if (now > closesAt) throw httpError(409, 'Check-in period has ended');
 
-  // Get next queue position
-  const lastEntry = await QueueEntry.findOne({
+  // Next place in the queue: after the students still waiting. Entries already served (completed) stay in the
+  // collection, so counting from the highest position would put a student alone in the queue at "number 3".
+  // Waiting places are 1..n (recalculateQueue renumbers them), so the newcomer is n + 1.
+  const waitingCount = await QueueEntry.countDocuments({
     slot: slot._id,
     appointmentDate: { $gte: dayStart, $lte: endOfDay(appointment.appointmentDate) },
-  }).sort({ position: -1 }).session(session);
+    status: 'waiting',
+  }).session(session);
 
-  const nextPosition = lastEntry ? lastEntry.position + 1 : 1;
+  const nextPosition = waitingCount + 1;
 
   // Create queue entry
   const queueEntry = await QueueEntry.create([{
@@ -596,7 +649,7 @@ export async function callNextStudent(slotId, date, advisorId, { session = null 
 
   // Verify advisor owns this slot
   const slot = await OfficeHourSlot.findOne({ _id: slotId, advisor: advisorId }).session(session);
-  if (!slot) throw new Error('Slot not found or not yours');
+  if (!slot) throw httpError(404, 'Slot not found or not yours');
 
   // Find current serving (if any) and mark completed
   const currentlyServing = await QueueEntry.findOne({
@@ -666,7 +719,7 @@ export async function callNextStudent(slotId, date, advisorId, { session = null 
     title: 'Your turn!',
     message: `Your advisor is ready to see you now.`,
     entity: { kind: 'Appointment', id: nextEntry.appointment },
-    link: `/student/appointments/${nextEntry.appointment}`,
+    link: '/student/appointments',
     dedupeKey: `now-serving:${nextEntry.appointment}`,
   }, { session });
 
@@ -700,7 +753,7 @@ export async function callNextStudent(slotId, date, advisorId, { session = null 
 
 export async function markNoShow(slotId, date, advisorId, appointmentId, { session = null } = {}) {
   const slot = await OfficeHourSlot.findOne({ _id: slotId, advisor: advisorId }).session(session);
-  if (!slot) throw new Error('Slot not found or not yours');
+  if (!slot) throw httpError(404, 'Slot not found or not yours');
 
   const appointment = await Appointment.findOne({
     _id: appointmentId,
@@ -708,9 +761,9 @@ export async function markNoShow(slotId, date, advisorId, appointmentId, { sessi
     appointmentDate: { $gte: startOfDay(new Date(date)), $lte: endOfDay(new Date(date)) },
   }).session(session);
 
-  if (!appointment) throw new Error('Appointment not found for this slot/date');
+  if (!appointment) throw httpError(404, 'Appointment not found for this slot/date');
   if (appointment.status !== E.APPOINTMENT_STATUS.CHECKED_IN && appointment.status !== E.APPOINTMENT_STATUS.SERVING) {
-    throw new Error('Can only mark no-show for checked-in or serving appointments');
+    throw httpError(409, 'Only a checked-in or serving student can be marked as a no-show');
   }
   const wasServing = appointment.status === E.APPOINTMENT_STATUS.SERVING;
 
@@ -801,7 +854,11 @@ export async function generateAppointmentReminders(now = new Date()) {
     status: E.APPOINTMENT_STATUS.BOOKED,
     reminderSentAt: { $exists: false },
   })
-    .populate('slot', 'advisor day startMinute endMinute location')
+    .populate({
+      path: 'slot',
+      select: 'advisor day startMinute endMinute location',
+      populate: { path: 'advisor', select: 'fullName' },
+    })
     .populate('student', 'fullName studentId email')
     .lean();
 
@@ -812,7 +869,7 @@ export async function generateAppointmentReminders(now = new Date()) {
       title: 'Appointment tomorrow',
       message: `Reminder: You have an appointment with ${apt.slot.advisor?.fullName || 'your advisor'} tomorrow at ${minutesToTime(apt.slot.startMinute)} in ${apt.slot.location || 'their office'}.`,
       entity: { kind: 'Appointment', id: apt._id },
-      link: `/student/appointments/${apt._id}`,
+      link: '/student/appointments',
       dedupeKey: `appointment-reminder:${apt._id}`,
     });
   }

@@ -94,23 +94,31 @@ export async function getAvailableSlotsController(req, res, next) {
   try {
     const { termId, day } = req.query;
     if (!termId) throw httpError(400, 'termId is required');
+    if (!mongoose.isValidObjectId(termId)) throw httpError(400, 'Invalid termId');
     const slots = await getPublishedSlotsForTerm(termId, { day, studentId: req.user._id });
     res.json(slots);
   } catch (err) { next(err); }
 }
 
 export async function bookAppointmentController(req, res, next) {
+  const { slotId, studentNote } = req.body || {};
+  if (!slotId) return next(httpError(400, 'slotId is required'));
+  if (studentNote !== undefined && typeof studentNote !== 'string') return next(httpError(400, 'studentNote must be text'));
+  if (studentNote?.length > 1000) return next(httpError(400, 'The reason can be at most 1000 characters'));
+
   const session = await mongoose.startSession();
-  session.startTransaction();
   try {
-    const { slotId, studentNote } = req.body;
-    if (!slotId) throw httpError(400, 'slotId is required');
+    session.startTransaction();
     const appointment = await bookAppointment(req.user._id, slotId, studentNote, { session });
-    const populated = await getAppointmentById(appointment._id);
     await session.commitTransaction();
-    res.status(201).json(populated);
+    // Read it back after the commit: before that, a read outside the transaction does not see it.
+    res.status(201).json(await getAppointmentById(appointment._id));
   } catch (err) {
-    await session.abortTransaction();
+    if (session.inTransaction()) await session.abortTransaction();
+    // Another booking for the same slot committed first (bookAppointment writes to the slot to force this).
+    if (err.hasErrorLabel?.('TransientTransactionError')) {
+      return next(httpError(409, 'Someone else booked this slot at the same moment. Please try again.'));
+    }
     next(err);
   } finally {
     await session.endSession();
