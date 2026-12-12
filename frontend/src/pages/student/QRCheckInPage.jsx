@@ -87,7 +87,7 @@ export default function QRCheckInPage() {
 
   if (status === 'loading' || status === 'resolving') {
     return (
-      <PageShell title="Checking In..." description="Please wait while we process your check-in">
+      <PageShell title="Checking In..." backTo="/student/appointments" backLabel="My Appointments" description="Please wait while we process your check-in">
         <div className="flex flex-col items-center justify-center py-16">
           <Loader2 className="h-12 w-12 animate-spin text-indigo-600" aria-hidden="true" />
           <p className="mt-4 text-gray-600">

@@ -12,6 +12,7 @@ import ConfirmDialog from '../../components/ui/ConfirmDialog';
 import TransientStatus from '../../components/ui/TransientStatus';
 import { controlClass, primaryButtonClass, secondaryButtonClass, textLinkClass } from '../../components/ui/oxford';
 import { bachelorApi } from '../../api/bachelorApi';
+import useBackLink, { useCameFrom } from '../../hooks/useBackLink';
 import useFlash from '../../hooks/useFlash';
 import useAuth from '../../context/useAuth';
 import { ROLES } from '../../constants/roles';
@@ -54,13 +55,15 @@ export default function BachelorTopicPage() {
   useEffect(() => { load({ quiet: true }); }, [load]); // starts in the loading state
 
   const { topic } = state;
+  // Opened from the proposal it came from, Back returns to the proposal; otherwise to the cycle's topics.
+  const { backTo, backLabel, backState } = useBackLink(topic && cyclePath(topic.cycle.id), topic && `Back to ${topic.cycle.term.name} topics`);
+  const cameFrom = useCameFrom('Back to the topic');
   if (state.loading && !topic) return <><ReviewHeader backTo="/bachelor/cycles" backLabel="Back to bachelor cycles" /><ReviewLoading label="Loading the topic…" /></>;
   if (state.error && !topic) {
     return <ReviewUnavailable backTo="/bachelor/cycles" backLabel="Back to bachelor cycles" title={state.notFound ? 'Topic not found' : 'Could not load the topic'} message={state.notFound ? 'The link may be wrong, or the topic was deleted.' : state.error} onRetry={state.notFound ? undefined : load} />;
   }
 
   const p = topic.permissions;
-  const backTo = cyclePath(topic.cycle.id);
   const released = topic.cycle.stage === 'released';
   const withdrawn = topic.status === 'withdrawn';
 
@@ -97,7 +100,8 @@ export default function BachelorTopicPage() {
     <div className="min-w-0 space-y-6">
       <ReviewHeader
         backTo={backTo}
-        backLabel={`Back to ${topic.cycle.term.name} topics`}
+        backLabel={backLabel}
+        backState={backState}
         title={topic.title}
         meta={[majorsText(topic.majors), topic.typeLabel, topic.locationLabel, seatsText(topic.capacity)]}
         status={{ value: topic.status, label: TOPIC_STATUS_LABELS[topic.status] }}
@@ -137,7 +141,7 @@ export default function BachelorTopicPage() {
             {topic.reservedFor && (
               <Fact label="Reserved for">
                 {topic.reservedFor.fullName} ({topic.reservedFor.studentId})
-                {topic.proposalId && role === ROLES.COORDINATOR && <> · <Link to={`/bachelor/proposals/${topic.proposalId}`} className="text-indigo-600 underline underline-offset-4">their proposal</Link></>}
+                {topic.proposalId && role === ROLES.COORDINATOR && <> · <Link to={`/bachelor/proposals/${topic.proposalId}`} state={cameFrom} className="text-indigo-600 underline underline-offset-4">their proposal</Link></>}
               </Fact>
             )}
           </Facts>
@@ -226,7 +230,7 @@ export default function BachelorTopicPage() {
         loading={busy === 'delete'}
         error={actionError}
         onConfirm={() => act('delete', () => bachelorApi.deleteTopic(topic.id), {
-          after: (result) => navigate(backTo, { replace: true, state: { flash: result.message } }),
+          after: (result) => navigate(cyclePath(topic.cycle.id), { replace: true, state: { flash: result.message } }),
         })}
         onCancel={() => { setDialog(null); setActionError(''); }}
       >

@@ -191,7 +191,7 @@ export default function AvailableSlotsPage() {
   ];
 
   return (
-    <PageShell title="Available Slots" description="Book an office hour appointment with your advisor">
+    <PageShell title="Available Slots" backTo="/student/appointments" backLabel="My Appointments" description="Book an office hour appointment with your advisor">
       <div className="space-y-6">
         {/* Filters */}
         <div className="flex flex-wrap items-center gap-4 p-4 bg-gray-50 rounded-xl">

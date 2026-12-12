@@ -10,11 +10,17 @@ export const SUMMER_REGISTRATION_LABELS = {
   failed: 'Payment failed',
 };
 // What a summer course's status reads as: an open course whose registration has closed, or with no seat left, is
-// waiting for the decision.
+// waiting for the decision. A course of a later summer is not open to students yet (`upcoming`).
 export const offeringStatus = (o) => {
+  if (o.status === 'open' && o.registrationOpen && o.upcoming) return { value: 'upcoming', label: `Opens in ${o.academicYear}` };
   if (o.status === 'open' && !o.registrationOpen) return { value: 'closed', label: 'Registration closed' };
   if (o.status === 'open' && o.seatsLeft < 1) return { value: 'closed', label: 'Full' };
   return { value: o.status, label: SUMMER_OFFERING_LABELS[o.status] || o.status };
+};
+// The list of one round of one summer, so every "Back to summer courses" returns to where it was opened from.
+export const roundPath = (basePath, round, termId) => {
+  const query = new URLSearchParams({ ...(termId ? { term: termId } : {}), ...(round === 2 ? { round: '2' } : {}) }).toString();
+  return query ? `${basePath}?${query}` : basePath;
 };
 export const PAYMENT_METHOD_LABELS = { wallet: 'Wallet', gateway: 'Card' };
 

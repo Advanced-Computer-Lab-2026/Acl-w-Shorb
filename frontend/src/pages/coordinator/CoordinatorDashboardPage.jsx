@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useCameFrom } from '../../hooks/useBackLink';
 import { workflowDashboardApi } from '../../api/workflowDashboardApi';
 import CaseFiles from '../../components/dashboard/CaseFiles';
 import CurrentTermPanel from '../../components/dashboard/CurrentTermPanel';
@@ -96,6 +97,7 @@ function uniqueStudents(records) {
 }
 
 function StudentsNeedingAttention({ students }) {
+  const cameFrom = useCameFrom('Back to the dashboard');
   const files = pendingFiles(students);
 
   return (
@@ -115,7 +117,7 @@ function StudentsNeedingAttention({ students }) {
         renderRow={({ request, student }, selected) => (
           <li className="case-row" key={request.id}>
             <div>
-              <Link className="case-student" to={`/students/${student.id}`}>{student.fullName}</Link>
+              <Link className="case-student" to={`/students/${student.id}`} state={cameFrom}>{student.fullName}</Link>
               <span className="record-muted">{student.studentId}</span>
             </div>
             {request.updatedAt && (
@@ -123,7 +125,7 @@ function StudentsNeedingAttention({ students }) {
                 Updated {formatCairoDateTime(request.updatedAt)}
               </time>
             )}
-            <Link className="record-action" to={`${selected.oldPath}/${request.id}`} aria-label={`Review request for ${student.fullName}`}>Review</Link>
+            <Link className="record-action" to={`${selected.oldPath}/${request.id}`} state={cameFrom} aria-label={`Review request for ${student.fullName}`}>Review</Link>
           </li>
         )}
       />

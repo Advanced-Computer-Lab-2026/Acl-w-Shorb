@@ -3,12 +3,14 @@
  * on the term (AcademicTerm.summerDeadlines) and changed by the Administrator:
  *   Round 1  before the summer term starts            (end of June when not set)
  *   Round 2  after Round 1, before teaching ends      (end of July when not set)
+ * Both are in the calendar year of the summer (Summer 2026 closes in 2026).
  * A deadline is a whole day: registration closes at the end of it, university time.
  */
 import * as E from '../constants/index.js';
 import { AcademicTerm } from '../models/index.js';
 import httpError from '../utils/httpError.js';
 import { ymdIn, zonedToUtc } from './calendarService.js';
+import { summerName } from './summerYear.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 const DEFAULT_DAY = { 1: '06-30', 2: '07-31' };
@@ -20,6 +22,9 @@ const dayBefore = (date) => utcDay(new Date(date).getTime() - DAY);
 const dayText = (day) => new Date(`${day}T00:00:00Z`).toLocaleDateString('en-GB', {
   day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC',
 });
+
+/** Whether the summer term has begun (university time): courses can no longer be cancelled. */
+export const summerStarted = (term, now = new Date()) => ymdIn(now, tzOf(term)) >= utcDay(term.termStart);
 
 /** The last day a round can close on: the day before the term starts, or before teaching ends. */
 const latestDay = (term, round) => dayBefore(round === 1 ? term.termStart : term.teachingEnd);
@@ -54,6 +59,9 @@ export async function setRoundDeadline(term, round, day) {
   const text = String(day || '');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(text) || Number.isNaN(Date.parse(text)) || utcDay(text) !== text) throw httpError(400, 'Choose a real date for the deadline.');
   if (text < ymdIn(new Date(), tzOf(term))) throw httpError(400, 'The deadline cannot be in the past.');
+  // The summer term always starts in the summer's calendar year (utils/termRules.js).
+  const year = utcDay(term.termStart).slice(0, 4);
+  if (text.slice(0, 4) !== year) throw httpError(400, `${summerName(term)} deadlines must be in ${year}.`);
   const latest = latestDay(term, round);
   if (text > latest) {
     throw httpError(400, round === 1

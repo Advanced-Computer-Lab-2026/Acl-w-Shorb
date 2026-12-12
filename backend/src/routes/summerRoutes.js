@@ -3,7 +3,7 @@ import { Router } from 'express';
 import * as E from '../constants/index.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import {
-  assignSummerClasses, cancelOffering, changeDeadline, confirmOffering, confirmPayment, createOffering, getAdminOptions,
+  assignSummerClasses, cancelOffering, changeDeadline, changePrice, confirmOffering, confirmPayment, createOffering, getAdminOptions,
   getCourseInstructors, getMine, getOffering, getRounds, payBalance, register, remindUnpaid, setRegistration, updateOffering, withdraw,
 } from '../controllers/summerController.js';
 
@@ -17,8 +17,9 @@ router.get('/admin/rounds', ...staff, getRounds);
 router.get('/admin/offerings/:id', ...staff, getOffering);
 router.post('/admin/offerings/:id/assign-classes', ...staff, assignSummerClasses);
 
-// Administrator: round deadlines, add and change courses, close registration, confirm or cancel (with refunds).
+// Administrator: round deadlines, the summer's price, add and change courses, close registration, confirm or cancel (with refunds).
 router.patch('/admin/terms/:termId/rounds/:round', ...admin, changeDeadline);
+router.patch('/admin/terms/:termId/price', ...admin, changePrice);
 router.get('/admin/options', ...admin, getAdminOptions);
 router.get('/admin/courses/:courseId/instructors', ...admin, getCourseInstructors);
 router.post('/admin/offerings', ...admin, createOffering);

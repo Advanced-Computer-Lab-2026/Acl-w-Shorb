@@ -32,6 +32,8 @@ const academicTermSchema = new Schema(
 
     // Summer terms: when each registration round closes (services/summerRounds.js; end of June / July when not set).
     summerDeadlines: { round1: Date, round2: Date },
+    // Summer terms: EGP per credit hour, fixed once the summer has a course (setting pricing.summerPerHour when not set).
+    summerPricePerHour: { type: Number, min: 1 },
 
     timezone: { type: String, default: 'Africa/Cairo' }, // Req 116 recurring events
     isCurrent: { type: Boolean, default: false },

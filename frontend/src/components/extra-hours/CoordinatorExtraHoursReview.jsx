@@ -14,13 +14,15 @@ import {
   DecisionActions, DecisionForm, DecisionProblem, DecisionRecord, DecisionSaved, Fact, Facts, HistoryDetails, RecordRow, RecordSheet,
   ReviewBody, ReviewHeader, ReviewLoading, ReviewUnavailable, ReviewFooter, StudentLinks,
 } from '../requests/RequestReview';
+import useBackLink from '../../hooks/useBackLink';
 
 const listPath = (search) => `/extra-hours${typeof search === 'string' && search.startsWith('?') ? search : ''}`;
 const CLOSED = { decision: null, busy: false, error: '' };
 
 export default function CoordinatorExtraHoursReview({ id }) {
   const location = useLocation();
-  const backTo = listPath(location.state?.listSearch);
+  const listTo = listPath(location.state?.listSearch);
+  const { backTo, backLabel, backState } = useBackLink(listTo, 'Back to requests');
   const report = useExtraHours('detail', id);
   const [note, setNote] = useState('');
   const [noteError, setNoteError] = useState('');
@@ -29,8 +31,8 @@ export default function CoordinatorExtraHoursReview({ id }) {
   const [problem, setProblem] = useState('');
   const request = report.data;
 
-  if (report.error && !request) return <ReviewUnavailable backTo={backTo} title="Couldn't load the request" message={report.error} onRetry={report.reload} />;
-  if (!request) return <><ReviewHeader backTo={backTo} /><ReviewLoading /></>;
+  if (report.error && !request) return <ReviewUnavailable backTo={backTo} backLabel={backLabel} title="Couldn't load the request" message={report.error} onRetry={report.reload} />;
+  if (!request) return <><ReviewHeader backTo={backTo} backLabel={backLabel} backState={backState} /><ReviewLoading /></>;
 
   const { decision, settlement, requestedBy } = request;
   const student = request.studentSnapshot || {};
@@ -77,6 +79,8 @@ export default function CoordinatorExtraHoursReview({ id }) {
     <ReviewBody>
       <ReviewHeader
         backTo={backTo}
+        backLabel={backLabel}
+        backState={backState}
         title={`${request.requestedHours} extra hours`}
         meta={[student.fullName, student.studentId, money(request.totalCost, request.currency)]}
         status={{ value: decision.status, label: decisionText }}
@@ -94,7 +98,7 @@ export default function CoordinatorExtraHoursReview({ id }) {
         <RecordRow label="Courses"><ExtraHoursSummary request={request} compact quietHeadings /></RecordRow>
         <RecordRow label="Decision">
           <DecisionProblem>{problem}</DecisionProblem>
-          {saved && <DecisionSaved message={saved} type="extra-hours" currentId={id} listPath={backTo} />}
+          {saved && <DecisionSaved message={saved} type="extra-hours" currentId={id} listPath={listTo} />}
           {pending ? (
             <DecisionForm
               note={note}

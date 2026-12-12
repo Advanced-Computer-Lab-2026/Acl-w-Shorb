@@ -4,6 +4,7 @@
 // Read-only after the ranking deadline, or when the student's own proposal was accepted.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useCameFrom } from '../../hooks/useBackLink';
 import { ArrowDown, ArrowUp, Plus, Search, X } from 'lucide-react';
 import PageShell from '../../components/PageShell';
 import Alert from '../../components/ui/Alert';
@@ -17,9 +18,10 @@ import '../../components/ui/DataCard.css';
 const iconButton = 'grid h-9 w-9 shrink-0 place-items-center rounded-sm border border-[#75818a] bg-white text-ink hover:bg-indigo-50 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600';
 
 function TopicLine({ topic }) {
+  const cameFrom = useCameFrom('Back to my ranking');
   return (
     <div className="min-w-0 flex-1">
-      <Link to={`/student/bachelor/topics/${topic.id}`} className="font-semibold text-ink hover:underline hover:underline-offset-4">{topic.title}</Link>
+      <Link to={`/student/bachelor/topics/${topic.id}`} state={cameFrom} className="font-semibold text-ink hover:underline hover:underline-offset-4">{topic.title}</Link>
       <p className="text-sm text-muted">{topic.supervisor} · {topic.typeLabel} · {topic.locationLabel}{topic.partner ? ` · ${topic.partner}` : ''}</p>
     </div>
   );

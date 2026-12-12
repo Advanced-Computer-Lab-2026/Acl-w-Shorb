@@ -7,6 +7,7 @@ const noStore = (res) => res.set('Cache-Control', 'private, no-store');
 // Administrator (and, for reading and assigning classes, the Coordinator)
 export async function getRounds(req, res) { res.json(await summer.roundsOverview(req.query.term)); }
 export async function changeDeadline(req, res) { res.json(await summer.changeRoundDeadline(req.params.termId, req.params.round, req.body)); }
+export async function changePrice(req, res) { res.json(await summer.changeSummerPrice(req.params.termId, req.body)); }
 export async function getAdminOptions(req, res) { res.json(await summer.adminOptions(req.query)); }
 export async function getCourseInstructors(req, res) { res.json(await summer.courseInstructors(req.params.courseId)); }
 export async function updateOffering(req, res) { res.json(await summer.updateSummerOffering(req.params.id, req.body)); }
@@ -35,8 +36,4 @@ export async function getMine(req, res) { noStore(res); res.json(await summer.st
 export async function register(req, res) { noStore(res); res.status(201).json(await summer.register(req.user, req.body)); }
 export async function payBalance(req, res) { noStore(res); res.json(await summer.payBalance(req.user, req.params.id, req.body)); }
 export async function confirmPayment(req, res) { noStore(res); res.json(await summer.confirmCardPayment(req.user, req.params.id, req.body)); }
-export async function withdraw(req, res) {
-  noStore(res);
-  const result = await summer.withdraw(req.user, req.params.id);
-  res.json({ message: 'Registration withdrawn. The deposit is not refunded.', ...result });
-}
+export async function withdraw(req, res) { noStore(res); res.json(await summer.withdraw(req.user, req.params.id)); }

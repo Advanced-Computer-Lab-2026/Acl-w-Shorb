@@ -18,6 +18,12 @@ export const swapApi = {
     return response.data;
   },
 
+  // { blockedReason }: why my schedule cannot be swapped (I already passed one of my group's courses), or null.
+  async getAvailability() {
+    const response = await api.get('/swap-requests/availability');
+    return response.data;
+  },
+
   // Req 38: my own requests and the ones I completed.
   async listMyRequests(status) {
     const response = await api.get('/swap-requests/mine', { params: { status } });

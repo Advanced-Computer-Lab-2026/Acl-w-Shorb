@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { useCameFrom } from '../../hooks/useBackLink';
 import { workflowDashboardApi } from '../../api/workflowDashboardApi';
 import { FilterBar, FilterSelect, Pager, StatusFilter, StatusText } from '../../components/requests/RequestList';
 import { secondaryButtonClass, textLinkClass } from '../../components/ui/oxford';
@@ -53,13 +54,14 @@ const GroupSummary = ({ title, groups, labels }) => (
 );
 
 function DashboardRow({ student }) {
+  const cameFrom = useCameFrom('Back to pending work');
   const requests = student.requests || [];
   const slotChangesUrl = `/slot-change-requests?${new URLSearchParams({ student: student.id, search: student.studentId, status: 'pending' })}`;
   return (
     <tr className="relative border-b border-rule transition-colors hover:bg-white focus-within:bg-white">
       <td className={`${td} min-w-[11rem]`}>
         {/* The name link stretches over the row, so the row opens the student's record. */}
-        <Link to={`/students/${student.id}`} className="font-semibold text-ink after:absolute after:inset-0 after:content-[''] hover:underline hover:decoration-1 hover:underline-offset-4 focus-visible:outline-none focus-visible:after:outline focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-indigo-600">
+        <Link to={`/students/${student.id}`} state={cameFrom} className="font-semibold text-ink after:absolute after:inset-0 after:content-[''] hover:underline hover:decoration-1 hover:underline-offset-4 focus-visible:outline-none focus-visible:after:outline focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-indigo-600">
           {student.fullName}
         </Link>
         <span className="relative z-10 mt-0.5 block w-fit select-text text-sm tabular-nums text-muted">{student.studentId}</span>

@@ -3,6 +3,7 @@
 // proposals, and the form to propose one while proposals are open. Only one pending or accepted proposal at a time.
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useCameFrom } from '../../hooks/useBackLink';
 import { Pencil, Plus, Undo2 } from 'lucide-react';
 import PageShell from '../../components/PageShell';
 import Alert from '../../components/ui/Alert';
@@ -54,6 +55,7 @@ function ProposalCard({ proposal, actions }) {
 }
 
 export default function BachelorProposalPage() {
+  const cameFrom = useCameFrom('Back to my proposal');
   const [state, setState] = useState({ data: null, options: null, loading: true, error: '', status: null });
   const [attempt, setAttempt] = useState(0);
   const [mode, setMode] = useState('view'); // 'view' | 'new' | 'edit'
@@ -130,7 +132,7 @@ export default function BachelorProposalPage() {
               <button type="button" onClick={() => setWithdrawing({ open: true, busy: false, error: '' })} className={`${textLinkClass} !text-maroon`}><Undo2 aria-hidden="true" className="h-4 w-4" />Withdraw</button>
             </>
           ) : current.status === 'accepted' && current.topicId ? (
-            <Link to={`/student/bachelor/topics/${current.topicId}`} className={primaryButtonClass}>Open your reserved topic</Link>
+            <Link to={`/student/bachelor/topics/${current.topicId}`} state={cameFrom} className={primaryButtonClass}>Open your reserved topic</Link>
           ) : null}
         />
       ) : data.canSubmit ? (

@@ -1,6 +1,7 @@
-// Add courses to one summer round (Sprint 3 extra feature), opened from the round's "Add course". The courses the
-// catalogue offers in summer, filtered by major and semester; Add asks for the maximum number of students and who
-// teaches the course. Stays open after adding, so several courses can be added in a row.
+// Add courses to a summer (Sprint 3 extra feature), opened from a round's "Add course". The courses the catalogue
+// offers in summer, filtered by major and semester; Add asks for the round (starting on the one it was opened from),
+// the maximum number of students and who teaches the course. The price per credit hour is the summer's and is only
+// shown. Stays open after adding, so several courses can be added in a row.
 // Laid out like the course catalogue: title, filter bar, table card.
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -12,7 +13,7 @@ import { SelectField, TextField } from '../../components/ui/FormFields';
 import SummerCourseDialog from '../../components/summer/SummerCourseDialog';
 import { textLinkClass } from '../../components/ui/oxford';
 import { summerApi } from '../../api/summerApi';
-import { formatDeadlineDay, formatMoney } from '../../constants/summer';
+import { formatMoney, roundPath } from '../../constants/summer';
 import { ELIGIBLE_MAJORS, SEMESTERS, groupLabel } from '../../constants/courseOfferings';
 import errorMessage from '../../utils/errorMessage';
 import '../../components/ui/RecordTable.css';
@@ -34,7 +35,7 @@ export default function SummerAddCoursePage() {
   const [params] = useSearchParams();
   const round = params.get('round') === '2' ? 2 : 1;
   const termId = params.get('term') || '';
-  const back = `/admin/summer${round === 2 ? '?round=2' : ''}`;
+  const back = roundPath('/admin/summer', round, termId);
   const [state, setState] = useState({ loading: true, data: null, error: '' });
   const [attempt, setAttempt] = useState(0);
   const [filters, setFilters] = useState(NO_FILTERS);
@@ -43,16 +44,18 @@ export default function SummerAddCoursePage() {
 
   useEffect(() => {
     const controller = new AbortController();
-    summerApi.options(termId, round, { signal: controller.signal })
+    summerApi.options(termId, { signal: controller.signal })
       .then((data) => { if (!controller.signal.aborted) setState({ loading: false, data, error: '' }); })
       .catch((err) => { if (!controller.signal.aborted) setState({ loading: false, data: null, error: errorMessage(err, 'The courses could not be loaded.') }); });
     return () => controller.abort();
-  }, [termId, round, attempt]);
+  }, [termId, attempt]);
 
   if (state.error) return <ReviewUnavailable backTo={back} backLabel="Back to summer courses" title="Courses unavailable" message={state.error} onRetry={() => setAttempt((n) => n + 1)} />;
   const { data } = state;
   const set = (key) => (value) => setFilters((f) => ({ ...f, [key]: value }));
   const shown = (data?.courses || []).filter((c) => matches(c, filters));
+  // The rounds a course can still be added to: registration not closed, and not in the round already.
+  const openRounds = (course) => data.rounds.filter((r) => !r.deadlinePassed && !course.rounds.includes(r.round));
   const filtered = Object.values(filters).some(Boolean);
 
   return (
@@ -60,8 +63,8 @@ export default function SummerAddCoursePage() {
       <ReviewHeader
         backTo={back}
         backLabel="Back to summer courses"
-        title={`Add a course to Round ${round}`}
-        meta={data ? [data.term.name, `Registration ${data.deadlinePassed ? 'closed' : 'closes'} ${formatDeadlineDay(data.deadlineDay)}`] : []}
+        title={`Add a course${data ? ` to ${data.term.name}` : ''}`}
+        meta={data ? [`${formatMoney(data.pricePerHour)} per credit hour`] : []}
       />
       <FilterBar
         label="Course filters"
@@ -75,18 +78,13 @@ export default function SummerAddCoursePage() {
 
       {state.loading && <p role="status" className="text-muted">Loading courses…</p>}
       {data && !data.courses.length && <p className="text-muted">No course in the catalogue is offered in summer yet.</p>}
-      {data && data.courses.length > 0 && !shown.length && (
-        <p className="flex flex-wrap items-center gap-x-3 text-muted">
-          No summer course matches these filters.
-          <button type="button" onClick={() => setFilters(NO_FILTERS)} className={textLinkClass}>Clear filters</button>
-        </p>
-      )}
+      {data && data.courses.length > 0 && !shown.length && <p className="text-muted">No summer course matches these filters.</p>}
       {shown.length > 0 && (
         <div className="data-card record-table-surface">
           <p aria-live="polite" className="mb-3 text-sm text-muted">{shown.length} course{shown.length === 1 ? '' : 's'}</p>
           <div className="relative overflow-x-auto" role="region" aria-label="Courses offered in summer" tabIndex={0}>
             <table className="record-table min-w-[48rem]">
-              <caption className="sr-only">Courses offered in summer, to add to Round {round}</caption>
+              <caption className="sr-only">Courses offered in summer</caption>
               <thead>
                 <tr>
                   <th scope="col">Course</th>
@@ -107,9 +105,10 @@ export default function SummerAddCoursePage() {
                     <td className="!text-center tabular-nums">{c.creditHours}</td>
                     <td className="data-end whitespace-nowrap tabular-nums">{formatMoney(c.creditHours * data.pricePerHour)}</td>
                     <td className="data-end whitespace-nowrap">
-                      {c.rounds.includes(round) ? <span className="text-sm text-muted">In Round {round}</span> : (
-                        <button type="button" disabled={data.deadlinePassed} onClick={() => { setMessage(''); setAdding(c); }} className={`${textLinkClass} !min-h-0`}>
-                          Add<span className="sr-only"> {c.code} to Round {round}</span>
+                      {c.rounds.length > 0 && <span className="text-sm text-muted">In Round {c.rounds.join(' and ')}</span>}
+                      {openRounds(c).length > 0 && (
+                        <button type="button" onClick={() => { setMessage(''); setAdding(c); }} className={`${textLinkClass} ml-4 !min-h-0`}>
+                          Add<span className="sr-only"> {c.code}</span>
                         </button>
                       )}
                     </td>
@@ -123,14 +122,16 @@ export default function SummerAddCoursePage() {
 
       {adding && (
         <SummerCourseDialog
-          title={`Add ${adding.code} to Round ${round}`}
+          title={`Add ${adding.code}`}
           description={`${adding.name} · ${adding.creditHours} h · ${formatMoney(adding.creditHours * data.pricePerHour)}`}
           course={adding}
+          rounds={openRounds(adding)}
+          startRound={round}
           saveLabel="Add course"
           onClose={() => setAdding(null)}
           onSave={async (values) => {
-            await summerApi.create({ termId: data.term.id, round, courseId: adding.id, ...values });
-            setMessage(`${adding.code} was added to Round ${round}. Students can register now.`);
+            await summerApi.create({ termId: data.term.id, courseId: adding.id, ...values });
+            setMessage(`${adding.code} was added to Round ${values.round}. ${data.term.upcoming ? `Students can register once ${data.term.academicYear} starts.` : 'Students can register now.'}`);
             setAdding(null);
             setAttempt((n) => n + 1);
           }}

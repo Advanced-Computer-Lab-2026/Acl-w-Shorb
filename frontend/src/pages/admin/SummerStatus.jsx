@@ -3,10 +3,12 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import SeatsBar from '../../components/summer/SeatsBar';
+import { useCameFrom } from '../../hooks/useBackLink';
 import { summerApi } from '../../api/summerApi';
 import errorMessage from '../../utils/errorMessage';
 
 export default function SummerStatus() {
+  const cameFrom = useCameFrom('Back to the dashboard');
   const [result, setResult] = useState(null);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -39,7 +41,7 @@ export default function SummerStatus() {
               <ul>
                 {open.slice(0, 5).map((o) => (
                   <li key={o.id} className="offering-status-row">
-                    <Link to={`/admin/summer/${o.id}`} className="font-semibold text-indigo-600 hover:underline">{o.courseCode}</Link>
+                    <Link to={`/admin/summer/${o.id}`} state={cameFrom} className="font-semibold text-indigo-600 hover:underline">{o.courseCode}</Link>
                     <span className="flex items-center gap-6"><span className="text-muted">Round {o.round}</span><span className="w-40"><SeatsBar taken={o.registeredCount} max={o.maxStudents} /></span></span>
                   </li>
                 ))}

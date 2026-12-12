@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { secondaryButtonClass } from '../../components/ui/oxford';
 import { Link, useLocation, useParams } from 'react-router-dom';
+import useBackLink from '../../hooks/useBackLink';
 import {
   Fact, Facts, Quote, RecordRow, RecordSheet, ReviewHeader, ReviewLoading, ReviewUnavailable,
 } from '../../components/requests/RequestReview';
@@ -26,9 +27,9 @@ const STANDING_TONE = { passed: 'text-emerald-800', in_progress: 'text-ink', fai
 
 export default function BachelorTopicPage() {
   const { id } = useParams();
-  // Back to the list as the student left it (search and filters), when they came from it.
+  // Back to the list as the student left it (search and filters), when they came from it; or to their ranking or proposal.
   const location = useLocation();
-  const BACK = `${LIST}${location.state?.listSearch || ''}`;
+  const { backTo, backLabel, backState } = useBackLink(`${LIST}${location.state?.listSearch || ''}`, 'Back to topics');
   const [state, setState] = useState({ data: null, loading: true, error: '', status: null });
   const [attempt, setAttempt] = useState(0);
   const [adding, setAdding] = useState({ busy: false, ok: '', error: '' });
@@ -41,13 +42,14 @@ export default function BachelorTopicPage() {
     return () => { cancelled = true; };
   }, [id, attempt]);
 
-  if (state.loading) return <><ReviewHeader backTo={BACK} backLabel="Back to topics" /><ReviewLoading label="Loading the topic…" /></>;
+  if (state.loading) return <><ReviewHeader backTo={backTo} backLabel={backLabel} backState={backState} /><ReviewLoading label="Loading the topic…" /></>;
   if (state.error) {
     const final = state.status === 403 || state.status === 404;
     return (
       <ReviewUnavailable
-        backTo={BACK}
-        backLabel="Back to topics"
+        backTo={backTo}
+        backLabel={backLabel}
+        backState={backState}
         title={state.status === 404 ? 'Topic not available' : final ? 'Topics are not open to you' : 'Could not load the topic'}
         message={state.error}
         onRetry={final ? undefined : () => { setState((s) => ({ ...s, loading: true })); setAttempt((n) => n + 1); }}
@@ -74,8 +76,9 @@ export default function BachelorTopicPage() {
   return (
     <div className="min-w-0 space-y-6">
       <ReviewHeader
-        backTo={BACK}
-        backLabel="Back to topics"
+        backTo={backTo}
+        backLabel={backLabel}
+        backState={backState}
         title={topic.title}
         meta={[topic.typeLabel, topic.locationLabel, seatsText(topic.capacity)]}
       />
@@ -145,7 +148,7 @@ export default function BachelorTopicPage() {
           </Facts>
         </RecordRow>
       </RecordSheet>
-      <p><Link to={BACK} className="font-semibold text-indigo-600 underline underline-offset-4">See all topics</Link></p>
+      <p><Link to={LIST} className="font-semibold text-indigo-600 underline underline-offset-4">See all topics</Link></p>
     </div>
   );
 }

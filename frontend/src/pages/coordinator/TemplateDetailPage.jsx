@@ -4,6 +4,7 @@
 // Laid out like an offering's page: header with status and actions, then one record sheet of labelled rows.
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { useCameFrom } from '../../hooks/useBackLink';
 import { Pencil, Send, UserPlus } from 'lucide-react';
 import Button from '../../components/ui/OxfordButton';
 import { ProblemText } from '../../components/ui/ProblemAlert';
@@ -32,6 +33,7 @@ export default function TemplateDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
+  const cameFrom = useCameFrom('Back to the template');
   const {
     template, students, loading, error, notFound, reload, retry,
   } = useTemplateDetails(id);
@@ -160,7 +162,7 @@ export default function TemplateDetailPage() {
                   {students.map((s) => (
                     <tr key={s.id}>
                       <th scope="row" className="!font-normal">
-                        <Link to={`/students/${s.id}`} className="block break-words font-semibold text-ink underline-offset-4 hover:underline">{s.fullName}</Link>
+                        <Link to={`/students/${s.id}`} state={cameFrom} className="block break-words font-semibold text-ink underline-offset-4 hover:underline">{s.fullName}</Link>
                         <span className="block text-sm tabular-nums text-muted">{s.studentId}</span>
                       </th>
                       <td className="whitespace-nowrap">{tutorialName(s.tutorialNumber)}</td>

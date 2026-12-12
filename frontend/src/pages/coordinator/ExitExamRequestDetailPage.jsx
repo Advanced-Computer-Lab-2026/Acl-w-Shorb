@@ -14,6 +14,7 @@ import { STATUS_TEXT } from '../../constants/requestLists';
 import { requestsPath } from '../../constants/coordinatorRequests';
 import { formatCairoDateTime } from '../../utils/advising';
 import errorMessage from '../../utils/errorMessage';
+import useBackLink from '../../hooks/useBackLink';
 
 const listPath = (search) => `${requestsPath('exit-exams')}${typeof search === 'string' && search.startsWith('?') ? search : ''}`;
 const CLOSED = { decision: null, busy: false, error: '' };
@@ -21,7 +22,8 @@ const CLOSED = { decision: null, busy: false, error: '' };
 export default function ExitExamRequestDetailPage() {
   const { id } = useParams();
   const location = useLocation();
-  const backTo = listPath(location.state?.listSearch);
+  const listTo = listPath(location.state?.listSearch);
+  const { backTo, backLabel, backState } = useBackLink(listTo, 'Back to requests');
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState({ key: null, request: null, error: '' });
   const [note, setNote] = useState('');
@@ -43,9 +45,9 @@ export default function ExitExamRequestDetailPage() {
   const loading = result.key !== key;
   const request = result.request;
 
-  if (loading && !request) return <><ReviewHeader backTo={backTo} /><ReviewLoading /></>;
-  if (result.error) return <ReviewUnavailable backTo={backTo} title="Couldn't load the request" message={result.error} onRetry={reload} />;
-  if (!request) return <ReviewUnavailable backTo={backTo} title="Request not found" message="This exit-exam request does not exist. Go back to the list and open another one." />;
+  if (loading && !request) return <><ReviewHeader backTo={backTo} backLabel={backLabel} backState={backState} /><ReviewLoading /></>;
+  if (result.error) return <ReviewUnavailable backTo={backTo} backLabel={backLabel} title="Couldn't load the request" message={result.error} onRetry={reload} />;
+  if (!request) return <ReviewUnavailable backTo={backTo} backLabel={backLabel} title="Request not found" message="This exit-exam request does not exist. Go back to the list and open another one." />;
 
   const pending = request.decision.status === 'pending';
   const approving = confirm.decision === 'approved';
@@ -85,6 +87,8 @@ export default function ExitExamRequestDetailPage() {
     <ReviewBody>
       <ReviewHeader
         backTo={backTo}
+        backLabel={backLabel}
+        backState={backState}
         title={`Exit exam for ${request.courseCode}`}
         meta={[student.fullName, student.studentId]}
         status={{ value: request.decision.status, label: STATUS_TEXT[request.decision.status] || request.decision.status }}
@@ -102,7 +106,7 @@ export default function ExitExamRequestDetailPage() {
         <RecordRow label="Explanation"><Quote>{request.explanation}</Quote></RecordRow>
         <RecordRow label="Decision">
           <DecisionProblem>{problem}</DecisionProblem>
-          {saved && <DecisionSaved message={saved} type="exit-exams" currentId={request._id} listPath={backTo} />}
+          {saved && <DecisionSaved message={saved} type="exit-exams" currentId={request._id} listPath={listTo} />}
           {pending ? (
             <DecisionForm
               note={note}

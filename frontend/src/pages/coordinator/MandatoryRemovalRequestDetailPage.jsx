@@ -15,6 +15,7 @@ import { REMOVAL_STATUS, REMOVAL_STATUS_LABELS, REMOVAL_TEXT_MAX } from '../../c
 import { labelFor } from '../../constants/student';
 import { formatCairoDateTime, hoursLabel, mandatoryReason, removalListLink } from '../../utils/advising';
 import { toProblem } from '../../utils/errorMessage';
+import useBackLink from '../../hooks/useBackLink';
 
 const SCHEDULE_STATE_LABELS = { draft: 'Draft', ready_for_review: 'Ready for Student Review' };
 const CLOSED = { open: false, decision: null, loading: false, problem: null };
@@ -33,7 +34,8 @@ function approvalEffect(request) {
 export default function MandatoryRemovalRequestDetailPage() {
   const { id } = useParams();
   const location = useLocation();
-  const backTo = removalListLink(location.state?.listSearch);
+  const listTo = removalListLink(location.state?.listSearch);
+  const { backTo, backLabel, backState } = useBackLink(listTo, 'Back to requests');
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState({ id: null, request: null, problem: null, unavailable: false });
   const [note, setNote] = useState('');
@@ -59,9 +61,9 @@ export default function MandatoryRemovalRequestDetailPage() {
   const reload = () => setRevision((value) => value + 1);
 
   if (problem) {
-    return <ReviewUnavailable backTo={backTo} title={result.unavailable ? 'Request not found' : "Couldn't load the request"} message={result.unavailable ? 'This removal request does not exist. Go back to the list and open another one.' : problem.message} onRetry={result.unavailable ? null : reload} />;
+    return <ReviewUnavailable backTo={backTo} backLabel={backLabel} title={result.unavailable ? 'Request not found' : "Couldn't load the request"} message={result.unavailable ? 'This removal request does not exist. Go back to the list and open another one.' : problem.message} onRetry={result.unavailable ? null : reload} />;
   }
-  if (!request) return <><ReviewHeader backTo={backTo} /><ReviewLoading /></>;
+  if (!request) return <><ReviewHeader backTo={backTo} backLabel={backLabel} backState={backState} /><ReviewLoading /></>;
 
   const ask = (decision) => {
     if (!note.trim()) { setNoteError('Write a response note for the Advisor before deciding.'); return; }
@@ -104,6 +106,8 @@ export default function MandatoryRemovalRequestDetailPage() {
     <ReviewBody>
       <ReviewHeader
         backTo={backTo}
+        backLabel={backLabel}
+        backState={backState}
         title={`Remove ${request.course.code} from mandatory courses`}
         meta={[request.student.fullName, request.student.studentId, `${request.course.name} · ${hoursLabel(request.course.creditHours)}`]}
         status={{ value: request.status, label: labelFor(REMOVAL_STATUS_LABELS, request.status) }}
@@ -127,7 +131,7 @@ export default function MandatoryRemovalRequestDetailPage() {
         {pending && <RecordRow label="If approved"><p className="text-ink">{approvalEffect(request)}</p></RecordRow>}
         <RecordRow label="Decision">
           <DecisionProblem>{conflict}</DecisionProblem>
-          {decided && <DecisionSaved message={decided} type="mandatory-removals" currentId={request.id} listPath={backTo} />}
+          {decided && <DecisionSaved message={decided} type="mandatory-removals" currentId={request.id} listPath={listTo} />}
           {pending ? (
             <DecisionForm
               note={note}
