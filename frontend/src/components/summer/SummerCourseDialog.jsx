@@ -70,6 +70,11 @@ export default function SummerCourseDialog({ title, description, course, offerin
       setError(least > 1 ? `${least} students have registered, so enter a whole number from ${least} to 1000.` : 'Enter the maximum number of students, from 1 to 1000.');
       return;
     }
+    const missing = withStaff && ['doctor', 'ta'].filter((kind) => !chosen.some((c) => c.kind === kind)).map((kind) => (kind === 'ta' ? 'one TA' : 'one doctor'));
+    if (missing?.length) {
+      setError(`Choose at least ${missing.join(' and ')}.`);
+      return;
+    }
     setBusy(true);
     setError('');
     try {

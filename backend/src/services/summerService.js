@@ -364,6 +364,13 @@ async function readInstructors(ids) {
   return unique.map((id) => found.find((i) => idOf(i._id) === id)).map((i) => ({ instructorId: i._id, kind: i.kind, fullName: i.fullName, email: i.email }));
 }
 
+/** A summer course needs at least one doctor and one TA. */
+function assertStaff(instructors) {
+  const has = (kind) => instructors.some((i) => i.kind === kind);
+  const missing = [!has(E.INSTRUCTOR_KINDS.DOCTOR) && 'one doctor', !has(E.INSTRUCTOR_KINDS.TA) && 'one TA'].filter(Boolean);
+  if (missing.length) throw httpError(400, `Choose at least ${missing.join(' and ')}.`);
+}
+
 function readMaxStudents(value) {
   const maxStudents = Number(value);
   if (!Number.isInteger(maxStudents) || maxStudents < 1 || maxStudents > 1000) throw httpError(400, 'The maximum number of students must be a whole number from 1 to 1000.');
@@ -379,6 +386,7 @@ export async function createSummerOffering(admin, body = {}) {
   const [term, course, instructors] = await Promise.all([
     loadSummerTerm(body.termId), Course.findById(courseId).lean(), readInstructors(body.instructors ?? []),
   ]);
+  assertStaff(instructors);
   assertTermOpen(term);
   if (roundView(term, round).deadlinePassed) throw httpError(409, `${roundName(round)} registration has closed. Move its deadline to add a course.`);
   if (!course || course.isArchived) throw httpError(404, 'Course not found.');
@@ -422,6 +430,7 @@ export async function updateSummerOffering(id, body = {}) {
     const offering = await SummerOffering.findById(offeringId).session(session);
     if (offering.status === O.CANCELLED) throw httpError(409, 'This summer course is cancelled.');
     if (changes.instructors && offering.status !== O.OPEN) throw httpError(409, 'The course is confirmed: change its doctors and TAs in the course offering.');
+    if (changes.instructors) assertStaff(changes.instructors);
     if (changes.maxStudents !== undefined) {
       const { least, paying } = (await seatsNeeded([offering], session)).get(offeringId);
       if (changes.maxStudents < least) {

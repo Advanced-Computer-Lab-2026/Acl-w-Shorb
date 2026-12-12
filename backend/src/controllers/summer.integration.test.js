@@ -56,7 +56,10 @@ async function passed(student, course) {
 const as = (user) => tokenFor(user);
 const get = (user, path) => api(path, { token: as(user) });
 const post = (user, path, json = {}) => api(path, { token: as(user), method: 'POST', json });
-const open = (json) => post(admin, '/summer/admin/offerings', { termId: String(term._id), ...json });
+// Every summer course needs a doctor and a TA: these two are used unless a test passes its own.
+let staff;
+const staffIds = async () => { staff ??= [await instructor('doctor', 'any'), await instructor('ta', 'anyta')].map((i) => String(i._id)); return staff; };
+const open = async (json) => post(admin, '/summer/admin/offerings', { termId: String(term._id), instructors: await staffIds(), ...json });
 
 before(async () => {
   await connectDb();
@@ -301,7 +304,7 @@ test('Price per credit hour: set by the Administrator for each summer, fixed onc
   const options = (await get(admin, `/summer/admin/options?term=${later}`)).body;
   assert.equal(options.pricePerHour, 3500);
   assert.deepEqual(options.rounds.map((r) => r.round), [1, 2]);
-  const added = await post(admin, '/summer/admin/offerings', { termId: String(later), round: 2, courseId: String(course._id), maxStudents: 5, pricePerHour: 1 });
+  const added = await post(admin, '/summer/admin/offerings', { termId: String(later), round: 2, courseId: String(course._id), maxStudents: 5, pricePerHour: 1, instructors: await staffIds() });
   assert.equal(added.status, 201, added.body?.message);
   assert.deepEqual([added.body.round, added.body.pricePerHour, added.body.price, added.body.deposit], [2, 3500, 14000, 7000], 'a price sent with the course is ignored');
   const locked = await price(admin, later, 4000);
@@ -533,6 +536,9 @@ test('Seats change at any time but never below the registered students, counting
   assert.match(low.body.message, /^1 student has registered and 1 is still paying the deposit, so the maximum cannot be lower than 2\./);
   assert.equal((await edit({ maxStudents: 2 })).body.maxStudents, 2);
   assert.equal((await edit({ maxStudents: 0 })).status, 400);
+  const noStaff = await edit({ instructors: [] });
+  assert.equal(noStaff.status, 400);
+  assert.equal(noStaff.body.message, 'Choose at least one doctor and one TA.');
   assert.equal((await post(admin, `/summer/admin/offerings/${o.body.id}/confirm`)).status, 200);
   assert.equal((await edit({ maxStudents: 9 })).body.maxStudents, 9, 'after confirming too');
   assert.equal((await edit({ instructors: [] })).status, 409, 'staff then belong to the course offering');
@@ -552,6 +558,10 @@ test('Doctors and TAs: the ones who already teach the course are listed; they fo
     assert.equal(own.tas.everyone, true);
   } finally { await CourseOffering.deleteOne({ _id: past._id }); }
   assert.equal((await open({ round: 1, courseId: String(course._id), maxStudents: 5, instructors: [String(admin._id)] })).status, 400, 'not a doctor or TA');
+  const none = await open({ round: 1, courseId: String(course._id), maxStudents: 5, instructors: [] });
+  assert.equal(none.status, 400);
+  assert.equal(none.body.message, 'Choose at least one doctor and one TA.');
+  assert.equal((await open({ round: 1, courseId: String(course._id), maxStudents: 5, instructors: [String(doctor._id)] })).body.message, 'Choose at least one TA.');
   const o = await open({ round: 1, courseId: String(course._id), maxStudents: 5, instructors: [String(doctor._id), String(ta._id)] });
   assert.deepEqual(o.body.instructors.map((i) => i.kind), ['doctor', 'ta']);
   const s = await makeStudent({ walletBalance: 3000 });
