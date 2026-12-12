@@ -1,6 +1,7 @@
 /**
  * Classes of a confirmed summer course (Sprint 3 extra feature). Once the Administrator has set up and published the
- * course offering, the Coordinator (or Administrator) gives every fully paid student a lecture, tutorial and lab,
+ * course offering, the Coordinator (or Administrator) gives every student who paid (the deposit or both halves) a
+ * lecture, tutorial and lab,
  * as the course needs them: a group with a free seat that does not clash with their other summer classes.
  * The groups are kept on the summer registration; seats go through adjustSeats() like everywhere else.
  */
@@ -15,6 +16,8 @@ import { createNotification } from './notificationService.js';
 
 const S = E.SUMMER_REGISTRATION_STATUS;
 const TYPES = E.values(E.COMPONENT_TYPES); // lecture, tutorial, lab
+// Students of a confirmed course who get classes: the second half may still be due. Fully paid students go first.
+const GETS_CLASSES = [S.PAID, S.BALANCE_DUE];
 const idOf = (value) => String(value?._id ?? value);
 export const sectionIds = (registration) => TYPES.map((type) => registration.sections?.[type]).filter(Boolean);
 
@@ -44,10 +47,10 @@ export function pickClasses(types, sectionsByType, taken) {
 async function assignOne(registrationId, { summer, types }) {
   return mongoose.connection.transaction(async (session) => {
     const registration = await SummerRegistration.findById(registrationId).session(session);
-    if (registration.status !== S.PAID || sectionIds(registration).length) return null;
+    if (!GETS_CLASSES.includes(registration.status) || sectionIds(registration).length) return null;
     const student = await Student.findById(registration.student).select('major').session(session).lean();
     const others = await SummerRegistration.find({
-      student: registration.student, term: registration.term, status: S.PAID, _id: { $ne: registration._id },
+      student: registration.student, term: registration.term, status: { $in: GETS_CLASSES }, _id: { $ne: registration._id },
     }).select('sections').session(session).lean();
     const taken = await Section.find({ _id: { $in: others.flatMap(sectionIds) } }).select('meetings').session(session).lean();
     const sections = await Section.find({
@@ -82,9 +85,10 @@ export async function assignClasses(id) {
   const offering = await CourseOffering.findById(summer.courseOffering).lean();
   if (offering?.status !== E.PUBLICATION_STATUS.PUBLISHED) throw httpError(409, `Classes can be assigned once the ${summer.courseCode} course offering is published.`);
   const course = await Course.findById(summer.course);
-  const registrations = await SummerRegistration.find({ summerOffering: id, status: S.PAID }).sort({ paidAt: 1 }).lean();
-  const waiting = registrations.filter((r) => !sectionIds(r).length);
-  if (!waiting.length) throw httpError(409, 'Every fully paid student already has classes.');
+  const registrations = await SummerRegistration.find({ summerOffering: id, status: { $in: GETS_CLASSES } }).sort({ registeredAt: 1 }).lean();
+  const waiting = registrations.filter((r) => !sectionIds(r).length)
+    .sort((a, b) => GETS_CLASSES.indexOf(a.status) - GETS_CLASSES.indexOf(b.status)); // stable: then by registration time
+  if (!waiting.length) throw httpError(409, 'Every registered student already has classes.');
   let assigned = 0;
   const failed = [];
   // One transaction per student, so one student who does not fit never blocks the others.

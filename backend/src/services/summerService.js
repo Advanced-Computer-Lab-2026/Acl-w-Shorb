@@ -14,7 +14,8 @@
  *   Student        sees only the summer courses they are eligible for (offered in summer, prerequisites passed,
  *                  not already passed, their major) and registers by paying the deposit, half the price.
  *                  Paying: the wallet when its balance is enough, otherwise the card (Stripe test checkout, R91).
- *                  A student may withdraw until the summer ends: everything they paid goes back to their wallet.
+ *                  A student may withdraw until the course is confirmed or the round closes: the deposit goes back to their wallet.
+ *                  A deposit is a full place (classes too); the second half is due once the course is confirmed.
  *                  Only a paid deposit holds a seat: once the course is full, unfinished card payments are closed.
  *   Hour cap       per round: 10 hours, 12 in the student's last summer (semester 8), 8 on probation (settings).
  *   Price          credit hours x the summer's price per credit hour; deposit = half, balance = the other half.
@@ -710,10 +711,11 @@ export async function studentSummary(user) {
     summer: year ? `Summer ${summerYear(year)}` : null,
     rounds,
     registrations: await Promise.all(latestPerCourse(registrations).map(async (r) => {
-      const o = await SummerOffering.findById(r.summerOffering).populate('term', 'name academicYear termEnd').lean();
+      const o = await SummerOffering.findById(r.summerOffering).populate('term').lean();
       return {
         ...registrationView(r), courseName: o?.courseName ?? null, termName: summerName(o?.term) ?? null, offeringStatus: o?.status ?? null,
-        canWithdraw: E.SUMMER_SEATED_REGISTRATIONS.includes(r.status) && o?.term?.termEnd > now,
+        // Only until the course is confirmed and while the round's registration is open.
+        canWithdraw: r.status === S.REGISTERED && Boolean(o?.term) && !roundView(o.term, r.round).deadlinePassed,
       };
     })),
     // Decides whether paying from the wallet is offered.
@@ -1022,25 +1024,23 @@ export async function confirmCardPayment(user, id, body = {}) {
 }
 
 /**
- * POST /summer/registrations/:id/withdraw: the student gives up their place, before or after the course is confirmed,
- * until the summer ends. Their seat and classes are freed and everything they paid goes back to their wallet.
+ * POST /summer/registrations/:id/withdraw: the student gives up their place while the course is not confirmed yet
+ * and the round's registration is still open.
+ * Their seat is freed and the deposit goes back to their wallet. Once confirmed they stay in (the second half is due).
  */
 export async function withdraw(user, id) {
   const regId = validId(id, 'registration');
   const existing = await SummerRegistration.findOne({ _id: regId, student: user._id }).lean();
   if (!existing) throw httpError(404, 'Registration not found.');
-  // A second half still open on Stripe's page is closed first, or counted when it was just paid.
-  for (const pay of existing.payments.filter((p) => p.kind === E.SUMMER_PAYMENT_KINDS.BALANCE && p.status === P.INITIATED)) {
-    // eslint-disable-next-line no-await-in-loop
-    await resolveCardPayment(user._id, regId, pay._id, { cancel: true, reason: 'You withdrew from the course. Nothing was charged.' });
-  }
   let result;
   await mongoose.connection.transaction(async (session) => {
     const registration = await SummerRegistration.findById(regId).session(session);
-    if (!E.SUMMER_SEATED_REGISTRATIONS.includes(registration.status)) throw httpError(409, 'You no longer hold a place in this course.');
+    // Once the Administrator confirms the course the student is in for good: no withdrawing (the second half is due).
+    if ([S.BALANCE_DUE, S.PAID].includes(registration.status)) throw httpError(409, `${registration.courseCode} is confirmed, so you can no longer withdraw.`);
+    if (registration.status !== S.REGISTERED) throw httpError(409, 'You no longer hold a place in this course.');
     const now = new Date();
     const term = await AcademicTerm.findById(registration.term).session(session).lean();
-    if (now > term.termEnd) throw httpError(409, `${summerName(term)} has ended, so you can no longer withdraw.`);
+    if (roundView(term, registration.round).deadlinePassed) throw httpError(409, `${roundName(registration.round)} registration has closed, so you can no longer withdraw.`);
     await SummerOffering.updateOne({ _id: registration.summerOffering, registeredCount: { $gt: 0 } }, { $inc: { registeredCount: -1 } }, { session });
     registration.set({ status: S.WITHDRAWN, withdrawnAt: now });
     const refunded = await refundToWallet(registration, `Refund: withdrew from ${registration.courseCode} summer course`, now, session);
