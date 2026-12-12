@@ -308,6 +308,7 @@ export default function NowServingPage() {
               <AdvisingProfilePanel
                 studentId={servingStudent._id}
                 schedulePath={`/students/${encodeURIComponent(servingStudent._id)}/schedule`}
+                navigationState={cameFrom}
               />
             </RecordSheet>
           </section>

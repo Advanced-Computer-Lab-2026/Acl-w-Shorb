@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { listMyNotifications, markAllNotificationsRead, markNotificationRead, markNotificationUnread, getUnreadNotificationCount } from '../api/notificationApi';
 import useAuth from '../context/useAuth';
 import { homeFor } from '../constants/roles';
+import { useCameFrom } from '../hooks/useBackLink';
 import errorMessage from '../utils/errorMessage';
 import './RecordView.css';
 import './NotificationsPage.css';
@@ -49,6 +50,7 @@ function NotificationItem({ notification, onRead, onChangeRead, busy }) {
     return () => document.removeEventListener('pointerdown', dismissOutside);
   }, [actionsOpen]);
 
+  const cameFrom = useCameFrom('Back to notifications');
   const closeActions = () => {
     setActionsOpen(false);
     triggerRef.current.focus();
@@ -60,7 +62,7 @@ function NotificationItem({ notification, onRead, onChangeRead, busy }) {
       <h3>{notification.title}{unread && <span className="sr-only"> (Unread)</span>}</h3>
       {notification.message && <p>{notification.message}</p>}
       {(link || notification.actionRequired) && <div className="notification-chronology-meta">
-        {link && <Link className="notification-page-link" to={link}
+        {link && <Link className="notification-page-link" to={link} state={cameFrom}
           onClick={() => { if (unread && !busy) void onRead(notification.id); }}>
           {notification.actionLabel || 'View details'} <ArrowRight size={14} aria-hidden="true" />
         </Link>}

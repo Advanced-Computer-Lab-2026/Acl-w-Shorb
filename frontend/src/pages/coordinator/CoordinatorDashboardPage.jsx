@@ -125,7 +125,7 @@ function StudentsNeedingAttention({ students }) {
                 Updated {formatCairoDateTime(request.updatedAt)}
               </time>
             )}
-            <Link className="record-action" to={`${selected.oldPath}/${request.id}`} aria-label={`Review request for ${student.fullName}`}>Review</Link>
+            <Link className="record-action" to={`${selected.oldPath}/${request.id}`} state={cameFrom} aria-label={`Review request for ${student.fullName}`}>Review</Link>
           </li>
         )}
       />

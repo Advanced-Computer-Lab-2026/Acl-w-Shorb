@@ -6,10 +6,12 @@ import FullPageLoader from '../components/FullPageLoader';
 import errorMessage from '../utils/errorMessage';
 import { AlertCircle, ArrowLeft, Clock, MapPin, BookOpen, Award, User, Users } from 'lucide-react';
 import useAuth from '../context/useAuth';
+import useBackLink from '../hooks/useBackLink';
 
 const CourseDetails = () => {
   const { termId, courseId } = useParams();
   const { user } = useAuth();
+  const { backTo, backLabel, backState } = useBackLink('/student/schedule', 'Back to My Schedule');
   
   const [offering, setOffering] = useState(null); // General course data fallback
   const [courseSchedule, setCourseSchedule] = useState(null); // Assigned student data
@@ -52,8 +54,8 @@ const CourseDetails = () => {
 
   if (invalidTerm) return (
     <div className="p-8">
-      <Link to="/student/schedule" className="inline-flex items-center gap-2 text-sm font-medium text-gray-500 hover:text-gray-900 transition-colors mb-4">
-        <ArrowLeft className="w-4 h-4" /> Back to My Schedule
+      <Link to={backTo} state={backState} className="inline-flex items-center gap-2 text-sm font-medium text-gray-500 hover:text-gray-900 transition-colors mb-4">
+        <ArrowLeft className="w-4 h-4" /> {backLabel}
       </Link>
       <div className="bg-red-50 border-l-4 border-red-500 text-red-700 p-4 rounded-md text-sm flex items-start gap-3 animate-fade-in">
         <AlertCircle className="w-4 h-4 mt-0.5" />
@@ -66,8 +68,8 @@ const CourseDetails = () => {
 
   if (error) return (
     <div className="p-8">
-      <Link to="/student/schedule" className="inline-flex items-center gap-2 text-sm font-medium text-gray-500 hover:text-gray-900 transition-colors mb-4">
-        <ArrowLeft className="w-4 h-4" /> Back to My Schedule
+      <Link to={backTo} state={backState} className="inline-flex items-center gap-2 text-sm font-medium text-gray-500 hover:text-gray-900 transition-colors mb-4">
+        <ArrowLeft className="w-4 h-4" /> {backLabel}
       </Link>
       <div className="bg-red-50 border-l-4 border-red-500 text-red-700 p-4 rounded-md text-sm flex items-start gap-3 animate-fade-in">
         <AlertCircle className="w-4 h-4 mt-0.5" />
@@ -139,8 +141,8 @@ const CourseDetails = () => {
 
   return (
     <div className="p-8 max-w-6xl mx-auto">
-      <Link to="/student/schedule" className="inline-flex items-center gap-2 text-sm font-medium text-gray-500 hover:text-gray-900 transition-colors mb-4">
-        <ArrowLeft className="w-4 h-4" /> Back to My Schedule
+      <Link to={backTo} state={backState} className="inline-flex items-center gap-2 text-sm font-medium text-gray-500 hover:text-gray-900 transition-colors mb-4">
+        <ArrowLeft className="w-4 h-4" /> {backLabel}
       </Link>
 
       <div className="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden mb-8">
