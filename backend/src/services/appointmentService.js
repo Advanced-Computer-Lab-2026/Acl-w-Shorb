@@ -553,13 +553,16 @@ export async function checkInByQR(qrCode, studentId, { session = null } = {}) {
   if (now < opensAt) throw httpError(409, 'Check-in opens 30 minutes before your appointment time');
   if (now > closesAt) throw httpError(409, 'Check-in period has ended');
 
-  // Get next queue position
-  const lastEntry = await QueueEntry.findOne({
+  // Next place in the queue: after the students still waiting. Entries already served (completed) stay in the
+  // collection, so counting from the highest position would put a student alone in the queue at "number 3".
+  // Waiting places are 1..n (recalculateQueue renumbers them), so the newcomer is n + 1.
+  const waitingCount = await QueueEntry.countDocuments({
     slot: slot._id,
     appointmentDate: { $gte: dayStart, $lte: endOfDay(appointment.appointmentDate) },
-  }).sort({ position: -1 }).session(session);
+    status: 'waiting',
+  }).session(session);
 
-  const nextPosition = lastEntry ? lastEntry.position + 1 : 1;
+  const nextPosition = waitingCount + 1;
 
   // Create queue entry
   const queueEntry = await QueueEntry.create([{
