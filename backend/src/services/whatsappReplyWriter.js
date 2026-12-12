@@ -76,11 +76,11 @@ export function validReply(reply, operation, args, facts, notes) {
   return !/from your saved notes|how can i assist|what would you like to do next/i.test(reply);
 }
 
-export async function writeCampusReply(localChat, question, operation, args, facts, notes, timeout) {
+export async function writeCampusReply(chat, question, operation, args, facts, notes, timeout) {
   const fallback = conciseReply(operation,args,facts);
   if (!facts.length || timeout < 1000) return fallback;
   const records = presentationFacts(operation,args,facts);
-  const reply = await localChat([
+  const reply = await chat([
     {role:'system',content:[
       'Write a concise, natural WhatsApp answer to the current question using only the supplied records.',
       'Users may address you as Computer. Answer their underlying request normally. Preserve computer when it is part of a subject or record name.',
