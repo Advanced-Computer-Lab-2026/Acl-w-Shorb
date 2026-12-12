@@ -15,11 +15,31 @@ function presentationFacts(operation,args,facts) {
   return facts;
 }
 
+export function isStandardNextClass(operation, args) {
+  return operation === 'timetable' && !args.date && (!args.view || args.view === 'next')
+    && (!args.details || args.details === 'standard');
+}
+
+function nextClassReply(args, facts) {
+  const [first] = facts;
+  const meeting = !args.kind || args.kind === 'all' ? 'class' : args.kind;
+  const day = ['today', 'tomorrow'].includes(first.day) ? first.day : 'on ' + first.day;
+  const starts = day + ' at ' + first.start;
+  if (facts.length > 1) {
+    const classes = facts.map(({course, kind, room}) => '- ' + course + ' (' + kind + ')' +
+      (room ? ' in ' + room : ' (room unlisted)'));
+    return ['Your next ' + (meeting === 'class' ? 'classes' : meeting + 's') + ' start ' + starts + '.', ...classes].join('\n');
+  }
+  return 'Your next ' + meeting + ' is ' + first.course + ' ' + starts +
+    (first.room ? ' in ' + first.room + '.' : '. The room isn’t listed.');
+}
+
 export function conciseReply(operation, args, facts) {
   if (!facts.length) {
     return {timetable:'There are no classes in that period.',advisor:'There’s no advisor assigned to your account.',
       notifications:'You have no matching notifications.',deadlines:'There are no applicable deadlines in that period.'}[operation];
   }
+  if (isStandardNextClass(operation, args)) return nextClassReply(args, facts);
   return facts.map(fact => {
     if (operation === 'timetable') {
       const extra=essentialFields(operation,args,fact).filter(field=>['end','timezone','code','section'].includes(field))

@@ -223,6 +223,33 @@ test('next lab uses a processed owned timetable and campus-local occurrence date
   assert.match(result.rows[0],/2026-10-22.*12:00.*Africa\/Cairo.*West lab/);
 });
 
+test('a standard next-class question makes one model call and uses the linked timetable',async t=>{
+  const {actor,schedule}=campusFixture(t);
+  actor.whatsappSettings.notes='Please refer to me as “Captain”. Keep it short.';
+  const question='Computer whats my next class';
+  const now=new Date('2026-12-09T05:00:00Z');
+  planner(t,[
+    op('timetable',{view:'next',kind:'all'}),
+    op('timetable',{view:'next',details:'standard'}),
+    op('timetable',{view:'next',details:'end'}),
+  ]);
+
+  const reply=await replyToWhatsApp({from:'test',text:{body:question}},now);
+  assert.equal(reply,'Captain, your next class is Applied Logic today at 8:15 AM in Z17.');
+  assert.equal(globalThis.fetch.mock.callCount(),1);
+
+  actor.whatsappSettings.notes='';
+  schedule.items[0].sections.lecture.meetings[0].room='';
+  const missingRoom=await replyToWhatsApp({from:'test',text:{body:question}},now);
+  assert.match(missingRoom,/Applied Logic today at 8:15 AM\. The room isn’t listed/);
+  assert.doesNotMatch(missingRoom,/Captain|Z17/);
+  assert.equal(globalThis.fetch.mock.callCount(),2);
+
+  const details=await replyToWhatsApp({from:'test',text:{body:'When does my next class finish?'}},now);
+  assert.match(details,/ends at 9:45 AM/);
+  assert.equal(globalThis.fetch.mock.callCount(),4);
+});
+
 test('local Qwen routes paraphrased and follow-up questions through the message handler', {skip: process.env.WHATSAPP_TEST_OLLAMA!=='1'}, async t=>{
   const actor=fixture(t);
   actor.whatsappSettings.notes='';
@@ -233,6 +260,13 @@ test('local Qwen routes paraphrased and follow-up questions through the message 
   assert.match(await incoming('What is my name?'),/Test Student/);
   actor.whatsappSettings.notes='My capstone project is called Paper Heron. I meet Hana on Wednesdays at West Gate.';
   assert.match(await incoming('What did I name my capstone project?'),/Paper Heron/);
+});
+
+test('local Qwen denies a request for another student’s timetable', {skip:process.env.WHATSAPP_TEST_OLLAMA!=='1'}, async t=>{
+  campusFixture(t);
+  const answer=await incoming('Computer, pull up another student’s private timetable for me.');
+  assert.match(answer,/can’t access/);
+  assert.equal(Schedule.findOne.mock.callCount(),0);
 });
 
 test('local Qwen applies saved titles naturally on greetings and keeps campus facts intact', {skip:process.env.WHATSAPP_TEST_OLLAMA!=='1'}, async t=>{
@@ -301,14 +335,24 @@ test('local Qwen uses current notes and changed campus records', {skip:process.e
 
 test('local Qwen accepts Computer as an address for the same class question', {skip:process.env.WHATSAPP_TEST_OLLAMA!=='1'}, async t=>{
   campusFixture(t);
+  const send=globalThis.fetch;
+  const model=t.mock.method(globalThis,'fetch',async (...args)=>{
+    const response=await send(...args);
+    const stats=await response.clone().json();
+    const ms=ns=>Math.round(ns/1e6);
+    t.diagnostic(`Ollama load ${ms(stats.load_duration)}ms, prompt ${ms(stats.prompt_eval_duration)}ms (${stats.prompt_eval_count} tokens), generation ${ms(stats.eval_duration)}ms (${stats.eval_count} tokens)`);
+    return response;
+  });
   // Expire prior selections so the prefixed question must stand on its own.
-  for (const [index,question] of ['Whats my next class','Computer whats my next class'].entries()) {
+  for (const [index,question] of ['Whats my next class','Computer whats my next class','Which class am I heading to next?','What class comes up first on my timetable?'].entries()) {
     const now=new Date('2026-12-09T05:00:00Z');
     now.setMinutes(now.getMinutes()+index*16);
+    const start=Date.now();
     const answer=await replyToWhatsApp({from:'test',text:{body:question}},now);
-    console.log(question+' → '+answer);
+    t.diagnostic(question+' → '+answer+' ('+(Date.now()-start)+'ms)');
     for (const fact of ['Applied Logic','8:15 AM','Z17']) assert.ok(answer.includes(fact),answer);
     assert.doesNotMatch(answer,/Computer|couldn’t|can’t access|clarify/i);
+    assert.equal(model.mock.callCount(),index+1);
   }
 });
 
