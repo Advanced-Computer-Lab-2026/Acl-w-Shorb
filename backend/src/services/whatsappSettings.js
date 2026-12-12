@@ -1,5 +1,8 @@
 import { ACCOUNT_STATUS, ROLES, STUDENT_TYPES } from '../constants/index.js';
 import { User } from '../models/User.js';
+import WhatsAppConnection from '../models/WhatsAppConnection.js';
+import { createWhatsAppChat } from './whatsappChat.js';
+import { replyStyle } from './whatsappReplyStyle.js';
 import httpError from '../utils/httpError.js';
 
 const staffOptions = {
@@ -55,5 +58,11 @@ export async function saveWhatsAppSettings(user, input) {
     ...(user.role === ROLES.STUDENT && { studentType: user.studentType }),
   }, { $set: { whatsappSettings: settings } }, { runValidators: true });
   if (!matchedCount) throw httpError(409, 'Your account changed. Reopen the panel and try again.');
+  // Prepare the style outside the delivery path. Saved Notes remain usable
+  // even if the model is offline, and chat retries on demand.
+  WhatsAppConnection.findById(user._id).select('linkedAt').lean()
+    .then(link => {
+      if (link?.linkedAt) return replyStyle(user._id, notes, createWhatsAppChat(Date.now()+35000));
+    }).catch(() => {});
   return settingsView(user, settings);
 }

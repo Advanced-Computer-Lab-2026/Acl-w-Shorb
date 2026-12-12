@@ -57,6 +57,11 @@ test('WhatsApp settings use the signed-in account and accept only its role’s s
   }
 
   const draft = { reminders: { nextClass: true, closingDeadlines: false }, notes: 'My notes' };
+  let linkedAt = null;
+  t.mock.method(WhatsAppConnection, 'findById', (id) => {
+    assert.equal(id, 'advising');
+    return { select: () => ({ lean: async () => linkedAt ? { linkedAt } : null }) };
+  });
   assert.equal((await request('advisor', draft)).status, 400);
   assert.equal((await request('advising', { ...draft, userId: 'normal' })).status, 400);
   assert.equal((await request('advising', { ...draft, notes: 'a'.repeat(4001) })).status, 400);
@@ -72,11 +77,7 @@ test('WhatsApp settings use the signed-in account and accept only its role’s s
   const phone = process.env.WHATSAPP_PHONE_NUMBER;
   delete process.env.WHATSAPP_PHONE_NUMBER;
   t.after(() => { if (phone !== undefined) process.env.WHATSAPP_PHONE_NUMBER = phone; });
-  let linkedAt = new Date();
-  t.mock.method(WhatsAppConnection, 'findById', (id) => {
-    assert.equal(id, 'advising');
-    return { select: () => ({ lean: async () => linkedAt ? { linkedAt } : null }) };
-  });
+  linkedAt = new Date();
   t.mock.method(WhatsAppConnection, 'deleteOne', async (scope) => {
     assert.deepEqual(scope, { _id: 'advising' });
     linkedAt = null;
