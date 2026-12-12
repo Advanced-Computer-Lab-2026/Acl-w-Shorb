@@ -251,6 +251,26 @@ test('Cancel refunds every deposit to the wallet; confirm makes a draft offering
   assert.equal((await SummerOffering.findById(toRun.body.id).lean()).registeredCount, 0);
 });
 
+test('A student who withdraws and registers again has one row for the course', async () => {
+  const course = await makeCourse('AGAIN', { creditHours: 2 });
+  const o = await open({ round: 2, courseId: String(course._id), maxStudents: 5 });
+  const s = await makeStudent({ walletBalance: 6000 });
+  const rows = async () => (await get(s, '/summer/mine')).body.registrations.filter((r) => r.courseCode === course.code);
+  const first = await post(s, '/summer/registrations', { summerOfferingId: o.body.id, method: 'wallet' });
+  assert.equal((await post(s, `/summer/registrations/${first.body.registration.id}/withdraw`)).status, 200);
+  const again = await post(s, '/summer/registrations', { summerOfferingId: o.body.id, method: 'wallet' });
+  assert.equal(again.status, 201, again.body?.message);
+  let mine = await rows();
+  assert.equal(mine.length, 1, 'only the latest attempt is listed');
+  assert.equal(mine[0].id, again.body.registration.id);
+  assert.equal(mine[0].canWithdraw, true);
+  assert.equal((await post(s, `/summer/registrations/${again.body.registration.id}/withdraw`)).status, 200);
+  mine = await rows();
+  assert.deepEqual(mine.map((r) => [r.id, r.status]), [[again.body.registration.id, 'withdrawn']]);
+  assert.equal((await Student.findById(s._id).lean()).walletBalance, 6000, 'both deposits came back');
+  assert.equal(await SummerRegistration.countDocuments({ student: s._id, summerOffering: o.body.id }), 2, 'each attempt is still kept');
+});
+
 test('Withdrawing while the second half is open on Stripe closes that page and refunds the deposit', async () => {
   const gateway = fakeGateway();
   const course = await makeCourse('LEAVE', { creditHours: 2 });

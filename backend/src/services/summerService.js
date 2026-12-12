@@ -700,7 +700,7 @@ export async function studentSummary(user) {
   return {
     summer: year ? `Summer ${summerYear(year)}` : null,
     rounds,
-    registrations: await Promise.all(registrations.filter((r) => r.status !== S.FAILED).map(async (r) => {
+    registrations: await Promise.all(latestPerCourse(registrations).map(async (r) => {
       const o = await SummerOffering.findById(r.summerOffering).populate('term', 'name academicYear termEnd').lean();
       return {
         ...registrationView(r), courseName: o?.courseName ?? null, termName: summerName(o?.term) ?? null, offeringStatus: o?.status ?? null,
@@ -711,6 +711,20 @@ export async function studentSummary(user) {
     walletBalance: student.walletBalance || 0,
     cardPayments: gatewayConfigured(),
   };
+}
+
+/**
+ * One row per course and summer: a student who withdrew and registered again sees only their latest attempt.
+ * `registrations` are newest first. Each attempt stays its own record (its payments and refund belong to it).
+ */
+function latestPerCourse(registrations) {
+  const seen = new Set();
+  return registrations.filter((r) => {
+    const key = `${idOf(r.term)}|${r.courseCode}`;
+    if (r.status === S.FAILED || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
 
 const limitReached = (code) => `Course limit reached: ${code} is full.`;
