@@ -439,6 +439,19 @@ test('Confirming Round 2 adds its students\' groups to the offering Round 1 made
   assert.equal((await post(admin, `/summer/admin/offerings/${r2.body.id}/confirm`)).status, 200);
   const made = await CourseOffering.findOne({ term: term._id, course: course._id }).lean();
   assert.deepEqual(made.eligibleGroups.map((g) => `${g.major}|${g.semester}`).sort(), ['CS|6', 'DMET|4']);
+  // Both majors (and both rounds) attend the same classes, whatever study group a slot is tagged with.
+  const base = { offering: made._id, term: term._id, course: course._id, capacity: 2 };
+  const lecture = await Section.create({ ...base, type: 'lecture', groupNumber: 1, major: 'CS', semester: 6, studyGroup: 1, meetings: [{ day: 'MON', startMinute: 510, endMinute: 600, room: `QB${RUN}` }] });
+  const tutorial = await Section.create({ ...base, type: 'tutorial', groupNumber: 1, major: 'DMET', semester: 4, studyGroup: 1, meetings: [{ day: 'TUE', startMinute: 510, endMinute: 600, room: `QB${RUN}` }] });
+  await CourseOffering.collection.updateOne({ _id: made._id }, { $set: { status: 'published' } });
+  const paid = await post(admin, `/summer/admin/offerings/${r1.body.id}/assign-classes`);
+  assert.equal(paid.status, 200, paid.body?.message);
+  assert.equal((await post(admin, `/summer/admin/offerings/${r2.body.id}/assign-classes`)).status, 200);
+  for (const s of [cs, dmet]) {
+    const reg = await SummerRegistration.findOne({ student: s._id, summerOffering: { $in: [r1.body.id, r2.body.id] } }).lean();
+    assert.deepEqual([String(reg.sections.lecture), String(reg.sections.tutorial)], [String(lecture._id), String(tutorial._id)]);
+  }
+  assert.equal((await Section.findById(lecture._id).lean()).assignedCount, 2, 'CS and DMET in the same lecture');
   const statuses = (await get(admin, `/summer/admin/rounds?term=${term._id}`)).body.rounds[1].offerings.map((o) => o.status);
   const lastOpen = statuses.lastIndexOf('open');
   assert.ok(statuses.slice(0, lastOpen).every((s) => s === 'open'), statuses.join());
@@ -589,7 +602,8 @@ test('After confirming: reminders, classes for students who paid (second half du
   const meet = (day, startMinute) => [{ day, startMinute, endMinute: startMinute + 90, room: `QA${RUN}` }];
   const lecture = await Section.create({ ...base, type: 'lecture', groupNumber: 1, meetings: meet('SAT', 495) });
   await Section.create({ ...base, type: 'tutorial', groupNumber: 1, meetings: meet('SAT', 495) }); // clashes with the lecture
-  const good = await Section.create({ ...base, type: 'tutorial', groupNumber: 2, meetings: meet('SUN', 495) });
+  // Tagged for another major: in summer the tag does not matter.
+  const good = await Section.create({ ...base, type: 'tutorial', groupNumber: 2, meetings: meet('SUN', 495), major: 'DMET', semester: 4, studyGroup: 1 });
   await CourseOffering.collection.updateOne({ _id: made._id }, { $set: { status: 'published' } });
   const assigned = await post(admin, at('assign-classes'));
   assert.equal(assigned.status, 200, assigned.body?.message);

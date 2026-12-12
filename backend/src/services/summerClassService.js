@@ -7,7 +7,7 @@
  */
 import mongoose from 'mongoose';
 import * as E from '../constants/index.js';
-import { Course, CourseOffering, Section, Student, SummerOffering, SummerRegistration } from '../models/index.js';
+import { Course, CourseOffering, Section, SummerOffering, SummerRegistration } from '../models/index.js';
 import httpError from '../utils/httpError.js';
 import { describeMeetings } from '../utils/timetable.js';
 import { clashesAny } from './timetableSearch.js';
@@ -48,7 +48,6 @@ async function assignOne(registrationId, { summer, types }) {
   return mongoose.connection.transaction(async (session) => {
     const registration = await SummerRegistration.findById(registrationId).session(session);
     if (!GETS_CLASSES.includes(registration.status) || sectionIds(registration).length) return null;
-    const student = await Student.findById(registration.student).select('major').session(session).lean();
     const others = await SummerRegistration.find({
       student: registration.student, term: registration.term, status: { $in: GETS_CLASSES }, _id: { $ne: registration._id },
     }).select('sections').session(session).lean();
@@ -56,7 +55,8 @@ async function assignOne(registrationId, { summer, types }) {
     const sections = await Section.find({
       offering: summer.courseOffering, $expr: { $lt: ['$assignedCount', '$capacity'] },
     }).sort({ assignedCount: 1, groupNumber: 1 }).session(session).lean();
-    const byType = new Map(types.map((type) => [type, sections.filter((s) => s.type === type && (!s.major || s.major === student.major))]));
+    // Summer groups mix majors: a slot's study-group tag does not limit who gets it.
+    const byType = new Map(types.map((type) => [type, sections.filter((s) => s.type === type)]));
     const full = types.find((type) => !byType.get(type).length);
     if (full) throw httpError(409, `no ${full} with a free seat`);
     const chosen = pickClasses(types, byType, taken);
