@@ -1,4 +1,11 @@
 ## 1. bachelor thingy: ##
+        1. Coordinator
+            Email: coordinator@guc.edu.eg
+            Password: Password123!
+
+        2. Student
+            Email: amr.sameh@student.guc.edu.eg
+            Password: Password123!
 
 ## 2. office hours thingy: ##
     1. Advisor:
