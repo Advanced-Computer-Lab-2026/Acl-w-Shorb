@@ -6,7 +6,7 @@
 //   Full      only a paid deposit holds a seat: once the course is full it can no longer be paid for.
 //   Register  pay the deposit: from the wallet when its balance covers it, otherwise by card (Stripe test page).
 //             Once a course is confirmed the remaining half is paid the same way.
-//   Withdraw  until the summer ends; everything the student paid goes back to their wallet.
+//   Withdraw  until the course is confirmed or the round's registration closes; the deposit goes back to their wallet.
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import PageHeader from '../../components/ui/PageHeader';
@@ -276,7 +276,7 @@ export default function SummerCoursesPage() {
       {pay && (
         <PayDialog
           title={pay.kind === 'deposit' ? `Register for ${pay.offering.courseCode}` : `Pay the rest of ${pay.registration.courseCode}`}
-          terms={pay.kind === 'deposit' && `This is half the price. The other ${formatMoney(pay.offering.price - pay.offering.deposit, pay.offering.currency)} is due once the course is confirmed. You can withdraw until the summer ends and get back what you paid.`}
+          terms={pay.kind === 'deposit' && `This is half the price. The other ${formatMoney(pay.offering.price - pay.offering.deposit, pay.offering.currency)} is due once the course is confirmed. You can withdraw and get your deposit back until then, or until registration for this round closes.`}
           amount={pay.kind === 'deposit' ? pay.offering.deposit : pay.registration.balance}
           currency={pay.kind === 'deposit' ? pay.offering.currency : pay.registration.currency}
           balance={walletBalance}
@@ -297,7 +297,7 @@ export default function SummerCoursesPage() {
         onConfirm={doWithdraw}
         onCancel={() => setWithdrawing(null)}
       >
-        You give up your place{withdrawing?.classes.length ? ' and your classes' : ''}. The {formatMoney(withdrawing && paidTotal(withdrawing), withdrawing?.currency)} you paid goes back to your wallet.
+        You give up your place. The {formatMoney(withdrawing && paidTotal(withdrawing), withdrawing?.currency)} you paid goes back to your wallet.
       </ConfirmDialog>
     </div>
   );

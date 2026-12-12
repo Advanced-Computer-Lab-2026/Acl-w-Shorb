@@ -3,7 +3,7 @@
 // Administrator: change the seats and staff; close registration early; Confirm (students pay the other half; a draft
 // course offering is made to set up and publish) or Cancel with a reason, also after confirming (everything the
 // students paid goes back to their wallets); remind the students who still owe the second half.
-// Administrator and Coordinator: once the offering is published, give the fully paid students their classes.
+// Administrator and Coordinator: once the offering is published, give the students who paid their classes (the second half may still be due).
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Bell, CalendarCheck, CheckCircle2, Lock, LockOpen, Pencil, XCircle } from 'lucide-react';
@@ -68,7 +68,7 @@ export default function SummerCourseDetailPage({ basePath = '/admin/summer', can
     { count: inFull, paid: 'paid in full', back: o.price },
   ].filter((r) => r.count > 0);
   const owing = live.filter((r) => r.status === 'balance_due').length;
-  const noClasses = live.filter((r) => r.status === 'paid' && !r.classes.length).length;
+  const noClasses = live.filter((r) => ['balance_due', 'paid'].includes(r.status) && !r.classes.length).length;
   const published = o.offeringStatus === 'published';
   const ended = o.summerEnded; // nothing can change any more
   const run = async (name, request, done) => {
@@ -190,7 +190,7 @@ export default function SummerCourseDetailPage({ basePath = '/admin/summer', can
                         <td className="text-sm">
                           {r.classes.length
                             ? r.classes.map((c) => <span key={c.type} className="block whitespace-nowrap">{CLASS_LABELS[c.type]}: {c.times.join(', ')}</span>)
-                            : <span className="text-muted">{r.status === 'paid' ? 'Not assigned' : '—'}</span>}
+                            : <span className="text-muted">{['balance_due', 'paid'].includes(r.status) ? 'Not assigned' : '—'}</span>}
                         </td>
                       )}
                       <td><StatusText status={r.status} label={SUMMER_REGISTRATION_LABELS[r.status] || r.status} /></td>
