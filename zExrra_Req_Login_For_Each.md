@@ -9,6 +9,9 @@
         Email: ziad.samir@student.guc.edu.eg
         Password: Password123!
 
+    3. for QR Code:
+        https://scanqr.org/
+
 ## 3.  Whatsapp bot thingy: ##
     1. Advising Student:
         Email: mohamed.baron@student.guc.edu.eg
