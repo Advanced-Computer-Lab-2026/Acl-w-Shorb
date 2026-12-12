@@ -1,375 +1,264 @@
-import { useEffect, useState } from 'react';
+// Advising Desk: the advising student's office-hour appointments. Upcoming ones lead (with the live queue place,
+// the check-in QR code and cancelling); finished ones follow as a record table.
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Calendar, Clock, MapPin, CheckCircle, AlertCircle, X, Loader2, QrCode } from 'lucide-react';
+import { CalendarDays, Clock, MapPin, QrCode } from 'lucide-react';
 import { appointmentApi } from '../../api/appointmentApi';
 import useAcademicTerms from '../../hooks/useAcademicTerms';
 import errorMessage from '../../utils/errorMessage';
-import Button from '../../components/ui/Button';
-import Dialog from '../../components/ui/Dialog';
 import PageShell from '../../components/PageShell';
+import Button from '../../components/ui/Button';
+import ConfirmDialog from '../../components/ui/ConfirmDialog';
+import Dialog from '../../components/ui/Dialog';
 import EmptyState from '../../components/ui/EmptyState';
+import FilterBar from '../../components/ui/FilterBar';
+import RecordPagination from '../../components/ui/RecordPagination';
+import TransientStatus from '../../components/ui/TransientStatus';
+import { SelectField } from '../../components/ui/FormFields';
+import { primaryButtonClass, textLinkClass } from '../../components/ui/oxford';
+import AppointmentStatus from '../../components/appointments/AppointmentStatus';
 import QRCodeDisplay from '../../components/appointments/QRCodeDisplay';
 import QueuePosition from '../../components/appointments/QueuePosition';
-import './MyAppointmentsPage.css';
+import '../../components/ui/RecordTable.css';
+import '../../components/ui/DataCard.css';
+import {
+  APPOINTMENT_STATUS_OPTIONS, formatAppointmentDate, formatAppointmentDateLong, isActiveAppointment, slotTimeRange,
+} from '../../constants/appointments';
 
-const STATUS_LABELS = {
-  booked: 'Booked',
-  checked_in: 'Checked In',
-  serving: 'Now Serving',
-  completed: 'Completed',
-  no_show: 'No Show',
-  cancelled: 'Cancelled',
-};
+const BOOK = '/student/appointments/available';
+const PAGE_SIZE = 10;
+const byDate = (a, b) => new Date(a.appointmentDate) - new Date(b.appointmentDate)
+  || (a.slot?.startMinute ?? 0) - (b.slot?.startMinute ?? 0);
 
-const STATUS_COLORS = {
-  booked: 'bg-blue-100 text-blue-800',
-  checked_in: 'bg-yellow-100 text-yellow-800',
-  serving: 'bg-indigo-100 text-indigo-800',
-  completed: 'bg-green-100 text-green-800',
-  no_show: 'bg-red-100 text-red-800',
-  cancelled: 'bg-gray-100 text-gray-800',
-};
-
-const STATUS_ICONS = {
-  booked: Clock,
-  checked_in: AlertCircle,
-  serving: QrCode,
-  completed: CheckCircle,
-  no_show: X,
-  cancelled: X,
-};
-
-function formatTime(minutes) {
-  if (!minutes && minutes !== 0) return '—';
-  const h = Math.floor(minutes / 60).toString().padStart(2, '0');
-  const m = (minutes % 60).toString().padStart(2, '0');
-  return `${h}:${m}`;
-}
-
-function formatDate(dateStr) {
-  return new Date(dateStr).toLocaleDateString('en-GB', {
-    weekday: 'long',
-    month: 'long',
-    day: 'numeric',
-    year: 'numeric',
-    timeZone: 'Africa/Cairo',
-  });
-}
-
-function AppointmentCard({ appointment, onCancel, cancelling, onViewQR }) {
-  const status = appointment.status;
-  const Icon = STATUS_ICONS[status] || Clock;
-  const statusColor = STATUS_COLORS[status] || STATUS_COLORS.booked;
-  const statusLabel = STATUS_LABELS[status] || 'Unknown';
-  const isActive = ['booked', 'checked_in', 'serving'].includes(status);
-  const isPast = ['completed', 'no_show', 'cancelled'].includes(status);
-
-  const advisor = appointment.slot?.advisor;
-
+function UpcomingAppointment({ appointment, onShowQr, onCancel, onStatusChange }) {
+  const { slot } = appointment;
   return (
-    <article className={`relative p-6 rounded-xl border transition-all ${isPast ? 'border-gray-200 bg-gray-50' : 'border-gray-200 hover:border-indigo-300 hover:shadow-md'}`}>
-      <div className="flex items-start justify-between gap-4">
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-3 mb-3">
-            <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium ${statusColor}`}>
-              <Icon className="h-3 w-3 mr-1" aria-hidden="true" />
-              {statusLabel}
-            </span>
-            {appointment.queuePosition && status === 'checked_in' && (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-yellow-50 text-yellow-700 text-xs font-medium rounded-full">
-                Queue: <span className="font-mono font-bold">{appointment.queuePosition}</span>
-              </span>
-            )}
-          </div>
-
-          <h3 className="text-lg font-semibold text-gray-900 mb-1">{advisor?.fullName || 'Advisor'}</h3>
-          <p className="text-sm text-gray-500 mb-3">{advisor?.title || ''} {advisor?.department ? `· ${advisor.department}` : ''}</p>
-
-          <div className="flex flex-wrap items-center gap-4 text-sm text-gray-600 mb-3">
-            <span className="flex items-center gap-1.5">
-              <Calendar className="h-4 w-4" aria-hidden="true" />
-              {formatDate(appointment.appointmentDate)}
-            </span>
-            <span className="flex items-center gap-1.5">
-              <Clock className="h-4 w-4" aria-hidden="true" />
-              {formatTime(appointment.slot?.startMinute)} – {formatTime(appointment.slot?.endMinute)}
-            </span>
-            {appointment.slot?.location && (
-              <span className="flex items-center gap-1.5">
-                <MapPin className="h-4 w-4" aria-hidden="true" />
-                {appointment.slot.location}
-              </span>
-            )}
-          </div>
-
-          {appointment.studentNote && (
-            <p className="text-sm text-gray-700 bg-gray-50 p-3 rounded-lg">
-              <span className="font-medium">Your note:</span> {appointment.studentNote}
-            </p>
-          )}
-          {isActive && (
-            <QueuePosition
-              appointmentId={appointment._id}
-              initialStatus={appointment.status}
-              initialQueuePosition={appointment.queuePosition}
-            />
-          )}
-        </div>
-
-        <div className="flex flex-col items-end gap-2 shrink-0">
-          {isActive && (
-            <>
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => onViewQR(appointment)}
-                className="w-full"
-              >
-                <QrCode className="h-4 w-4" aria-hidden="true" />
-                View QR
-              </Button>
-              <Button
-                variant="danger"
-                size="sm"
-                onClick={() => onCancel(appointment._id)}
-                loading={cancelling === appointment._id}
-                className="w-full"
-              >
-                <X className="h-4 w-4" aria-hidden="true" />
-                Cancel
-              </Button>
-            </>
-          )}
-          {isPast && (
-            <span className="text-xs text-gray-400 whitespace-nowrap">{statusLabel}</span>
-          )}
-        </div>
+    <li className="grid gap-4 px-5 py-5 sm:px-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_auto] lg:items-start">
+      <div className="min-w-0 space-y-1.5">
+        <h3 className="font-serif text-xl font-semibold leading-snug text-ink">{formatAppointmentDateLong(appointment.appointmentDate)}</h3>
+        <p className="flex flex-wrap gap-x-4 gap-y-1 text-[15px] text-ink">
+          <span className="inline-flex items-center gap-1.5 tabular-nums"><Clock aria-hidden="true" className="h-4 w-4 text-muted" />{slotTimeRange(slot) || 'Time not recorded'}</span>
+          <span className="inline-flex items-center gap-1.5"><MapPin aria-hidden="true" className="h-4 w-4 text-muted" />{slot?.location || 'Location not given'}</span>
+        </p>
+        <p className="text-sm text-muted">With {slot?.advisor?.fullName || 'your advisor'}</p>
+        {appointment.studentNote && <p className="max-w-prose text-sm text-muted">Your note: <span className="text-ink">{appointment.studentNote}</span></p>}
       </div>
-    </article>
-  );
-}
-
-function CancelConfirmDialog({ open, onClose, onConfirm, loading }) {
-  return (
-    <Dialog
-      open={open}
-      onClose={onClose}
-      title="Cancel Appointment"
-      description="Are you sure you want to cancel this appointment? This action cannot be undone."
-      size="sm"
-      busy={loading}
-      onSubmit={onConfirm}
-      footer={
-        <>
-          <Button type="button" variant="secondary" onClick={onClose}>Keep Appointment</Button>
-          <Button type="submit" variant="danger" loading={loading}>Yes, Cancel</Button>
-        </>
-      }
-    />
-  );
-}
-
-function QRDialog({ open, onClose, appointment }) {
-  return (
-    <Dialog
-      open={open}
-      onClose={onClose}
-      title="Your QR Code"
-      description={`Show this at the office door to check in for your appointment with ${appointment.slot?.advisor?.fullName || 'your advisor'}`}
-      size="md"
-      footer={
-        <Button type="button" variant="secondary" onClick={onClose} className="w-full">Close</Button>
-      }
-    >
-      <div className="flex flex-col items-center">
-        <QRCodeDisplay
-          qrCode={appointment.qrCode}
-          appointmentId={appointment._id}
-          size={256}
-        />
-        <p className="text-sm text-gray-500 text-center mt-4">Scan at the advisor's office door</p>
+      <QueuePosition
+        appointmentId={appointment._id}
+        initialStatus={appointment.status}
+        initialQueuePosition={appointment.queuePosition}
+        onChange={onStatusChange}
+      />
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 lg:flex-col lg:items-end">
+        <Button variant="secondary" size="sm" icon={QrCode} onClick={() => onShowQr(appointment)}>Show QR code</Button>
+        {appointment.status !== 'serving' && (
+          <button type="button" onClick={() => onCancel(appointment)} className="min-h-9 text-sm font-semibold text-maroon underline decoration-1 underline-offset-4 hover:decoration-2">
+            Cancel appointment
+          </button>
+        )}
       </div>
-    </Dialog>
+    </li>
   );
 }
 
 export default function MyAppointmentsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const { terms, loading: termsLoading } = useAcademicTerms();
-  const currentTerm = terms.find(t => t.isCurrent);
-  const [selectedTermId, setSelectedTermId] = useState(searchParams.get('termId') || '');
-  const termId = selectedTermId || currentTerm?._id || '';
-  const [statusFilter, setStatusFilter] = useState(searchParams.get('status') || '');
-  const [appointments, setAppointments] = useState([]);
-  const [loadedQuery, setLoadedQuery] = useState('');
-  const queryKey = `${termId}:${statusFilter}`;
-  const loading = Boolean(termId) && loadedQuery !== queryKey;
-  const [error, setError] = useState('');
-  const [cancelling, setCancelling] = useState(null);
-  const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false);
-  const [appointmentToCancel, setAppointmentToCancel] = useState(null);
-  const [qrOpen, setQrOpen] = useState(false);
-  const [qrAppointment, setQrAppointment] = useState(null);
+  const { terms, loading: termsLoading, error: termsError, retry: retryTerms } = useAcademicTerms();
+  const currentTerm = terms.find((t) => t.isCurrent);
+  const termId = searchParams.get('termId') || currentTerm?._id || '';
+  const status = searchParams.get('status') || '';
 
-  // Load appointments when term or status filter changes
+  const [revision, setRevision] = useState(0);
+  const [state, setState] = useState({ key: '', appointments: [], error: '' });
+  const [page, setPage] = useState(1);
+  const [qrFor, setQrFor] = useState(null);
+  const [cancelState, setCancelState] = useState({ appointment: null, saving: false, error: '' });
+  const [flash, setFlash] = useState('');
+
+  const queryKey = `${termId}:${status}:${revision}`;
   useEffect(() => {
     if (!termId) return undefined;
-    let active = true;
-    appointmentApi.getMyAppointments({ termId, status: statusFilter || undefined })
-      .then(res => {
-        if (active) {
-          setAppointments(res.data);
-          setError('');
-        }
-      })
-      .catch(err => {
-        if (active) setError(errorMessage(err, 'Failed to load appointments'));
-      })
-      .finally(() => {
-        if (active) setLoadedQuery(queryKey);
-      });
-    return () => { active = false; };
-  }, [termId, statusFilter, queryKey]);
+    let cancelled = false;
+    appointmentApi.getMyAppointments({ termId, status: status || undefined })
+      .then((res) => { if (!cancelled) setState({ key: queryKey, appointments: res.data, error: '' }); })
+      .catch((err) => { if (!cancelled) setState({ key: queryKey, appointments: [], error: errorMessage(err, 'Your appointments could not be loaded.') }); });
+    return () => { cancelled = true; };
+  }, [termId, status, queryKey]);
 
-  // Update URL when filters change
-  useEffect(() => {
-    const params = new URLSearchParams();
-    if (termId) params.set('termId', termId);
-    if (statusFilter) params.set('status', statusFilter);
-    setSearchParams(params, { replace: true });
-  }, [termId, statusFilter, setSearchParams]);
-
-  const handleCancel = (appointmentId) => {
-    setAppointmentToCancel(appointmentId);
-    setCancelConfirmOpen(true);
+  const reload = useCallback(() => setRevision((n) => n + 1), []);
+  const setFilter = (key, value) => {
+    setPage(1);
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (value) next.set(key, value); else next.delete(key);
+      return next;
+    }, { replace: true });
   };
 
-  const handleConfirmCancel = async () => {
-    if (!appointmentToCancel) return;
-    setCancelling(appointmentToCancel);
-    setCancelConfirmOpen(false);
+  const confirmCancel = async () => {
+    const { appointment } = cancelState;
+    setCancelState((s) => ({ ...s, saving: true, error: '' }));
     try {
-      await appointmentApi.cancelMyAppointment(appointmentToCancel, '');
-      // Reload
-      const res = await appointmentApi.getMyAppointments({ termId, status: statusFilter || undefined });
-      setAppointments(res.data);
+      await appointmentApi.cancelMyAppointment(appointment._id, '');
+      setCancelState({ appointment: null, saving: false, error: '' });
+      setFlash(`Your appointment on ${formatAppointmentDateLong(appointment.appointmentDate)} was cancelled. Your advisor has been told.`);
+      reload();
     } catch (err) {
-      setError(errorMessage(err, 'Failed to cancel appointment'));
-    } finally {
-      setCancelling(null);
-      setAppointmentToCancel(null);
+      setCancelState((s) => ({ ...s, saving: false, error: errorMessage(err, 'The appointment could not be cancelled.') }));
     }
   };
 
-  const handleViewQR = (appointment) => {
-    setQrAppointment(appointment);
-    setQrOpen(true);
-  };
+  const loading = Boolean(termId) && state.key !== queryKey;
+  const upcoming = state.appointments.filter(isActiveAppointment).sort(byDate);
+  const past = state.appointments.filter((a) => !isActiveAppointment(a)).sort((a, b) => byDate(b, a));
+  const totalPages = Math.max(1, Math.ceil(past.length / PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+  const visiblePast = past.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const statusLabel = APPOINTMENT_STATUS_OPTIONS.find((o) => o.value === status)?.label;
 
-  const termOptions = terms.map(t => (
-    <option key={t._id} value={t._id}>{t.name} {t.isCurrent && '(Current)'}</option>
-  ));
-
-  const statusOptions = [
-    { value: '', label: 'All Statuses' },
-    { value: 'booked', label: 'Booked' },
-    { value: 'checked_in', label: 'Checked In' },
-    { value: 'serving', label: 'Now Serving' },
-    { value: 'completed', label: 'Completed' },
-    { value: 'no_show', label: 'No Show' },
-    { value: 'cancelled', label: 'Cancelled' },
-  ];
-
-  return (
-    <PageShell title="My Appointments" description="View and manage your office hour appointments">
-      <div className="space-y-6">
-        {/* Filters */}
-        <div className="flex flex-wrap items-center gap-4 p-4 bg-gray-50 rounded-xl">
-          <div className="flex items-center gap-2">
-            <label htmlFor="term-filter" className="text-sm font-medium text-gray-700">Term:</label>
-            <select
-              id="term-filter"
-              value={termId}
-              onChange={e => { setError(''); setSelectedTermId(e.target.value); }}
-              disabled={termsLoading}
-              className="rounded-sm border border-gray-300 px-3 py-2 text-sm focus:border-indigo-600 focus:ring-1 focus:ring-indigo-600 min-w-[280px]"
-            >
-              {termOptions}
-            </select>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <label htmlFor="status-filter" className="text-sm font-medium text-gray-700">Status:</label>
-            <select
-              id="status-filter"
-              value={statusFilter}
-              onChange={e => { setError(''); setStatusFilter(e.target.value); }}
-              className="rounded-sm border border-gray-300 px-3 py-2 text-sm focus:border-indigo-600 focus:ring-1 focus:ring-indigo-600"
-            >
-              {statusOptions.map(opt => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
-            </select>
-          </div>
-
-          {termsLoading && <Loader2 className="h-4 w-4 animate-spin text-gray-400 ml-auto" aria-hidden="true" />}
-        </div>
-
-        {/* Error */}
-        {error && (
-          <div className="rounded-lg border border-red-200 bg-red-50 p-4" role="alert">
-            <p className="text-red-800">{error}</p>
-          </div>
-        )}
-
-        {/* Appointments List */}
-        <section aria-label="Your appointments">
-          {loading ? (
-            <div className="space-y-4">
-              {[1, 2, 3].map(i => (
-                <div key={i} className="p-6 rounded-xl border border-gray-200 bg-white animate-pulse">
-                  <div className="h-6 bg-gray-200 rounded w-3/4 mb-3" />
-                  <div className="h-4 bg-gray-200 rounded w-1/2 mb-2" />
-                  <div className="h-4 bg-gray-200 rounded w-1/3" />
-                </div>
-              ))}
-            </div>
-          ) : appointments.length === 0 ? (
-            <EmptyState
-              title="No appointments yet"
-              description={statusFilter
-                ? `No appointments with status "${statusOptions.find(o => o.value === statusFilter)?.label}"`
-                : 'You haven\'t booked any office hour appointments for this term.'}
-              action={<Link to="/student/appointments/available"><Button variant="primary">Browse Available Slots</Button></Link>}
-            />
-          ) : (
-            <div className="space-y-4">
-              {appointments.map(appointment => (
-                <AppointmentCard
+  let content;
+  if (termsError) {
+    content = (
+      <p role="alert" className="flex flex-wrap items-center gap-x-3 text-maroon">
+        {termsError}<button type="button" className={textLinkClass} onClick={retryTerms}>Try again</button>
+      </p>
+    );
+  } else if (termsLoading || (loading && !state.appointments.length)) {
+    content = <p role="status" className="text-muted">Loading your appointments…</p>;
+  } else if (!termId) {
+    content = <p className="text-muted">Choose a term to see your appointments.</p>;
+  } else if (state.error) {
+    content = (
+      <p role="alert" className="flex flex-wrap items-center gap-x-3 text-maroon">
+        {state.error}<button type="button" className={textLinkClass} onClick={reload}>Try again</button>
+      </p>
+    );
+  } else if (!state.appointments.length) {
+    content = status ? (
+      <p className="flex flex-wrap items-center gap-x-3 text-muted">
+        No {statusLabel?.toLowerCase()} appointments this term.
+        <button type="button" className={textLinkClass} onClick={() => setFilter('status', '')}>Clear filters</button>
+      </p>
+    ) : (
+      <EmptyState
+        icon={CalendarDays}
+        title="No appointments this term"
+        description="Book a slot in your advisor's office hours and your check-in QR code will appear here."
+        action={<Link to={BOOK} className={primaryButtonClass}>Book an appointment</Link>}
+      />
+    );
+  } else {
+    content = (
+      <div aria-busy={loading} className={`space-y-10 transition-opacity ${loading ? 'opacity-60' : ''}`}>
+        {upcoming.length > 0 && (
+          <section aria-labelledby="upcoming-title" className="space-y-3">
+            <h2 id="upcoming-title" className="font-serif text-2xl font-semibold text-ink">Upcoming</h2>
+            <ul className="divide-y divide-rule border border-rule bg-white">
+              {upcoming.map((appointment) => (
+                <UpcomingAppointment
                   key={appointment._id}
                   appointment={appointment}
-                  onCancel={handleCancel}
-                  cancelling={cancelling}
-                  onViewQR={handleViewQR}
+                  onShowQr={setQrFor}
+                  onCancel={(a) => setCancelState({ appointment: a, saving: false, error: '' })}
+                  onStatusChange={(next) => { if (next !== appointment.status) reload(); }}
                 />
               ))}
+            </ul>
+          </section>
+        )}
+        {past.length > 0 && (
+          <section aria-labelledby="past-title" className="space-y-3">
+            <h2 id="past-title" className="font-serif text-2xl font-semibold text-ink">Past appointments</h2>
+            <div className="data-card record-table-surface">
+              <div className="relative overflow-x-auto" role="region" aria-labelledby="past-title" tabIndex={0}>
+                <table className="record-table min-w-[40rem]">
+                  <thead>
+                    <tr>
+                      <th scope="col">Date</th>
+                      <th scope="col">Time</th>
+                      <th scope="col">Advisor</th>
+                      <th scope="col">Status</th>
+                      <th scope="col">Advisor&apos;s note</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {visiblePast.map((a) => (
+                      <tr key={a._id}>
+                        <th scope="row" className="whitespace-nowrap !font-normal tabular-nums">{formatAppointmentDate(a.appointmentDate)}</th>
+                        <td className="whitespace-nowrap tabular-nums">{slotTimeRange(a.slot)}</td>
+                        <td>{a.slot?.advisor?.fullName || <span className="text-muted">Not recorded</span>}</td>
+                        <td><AppointmentStatus status={a.status} /></td>
+                        <td className="max-w-[24rem] text-sm">{a.advisorNote || <span className="text-muted">None</span>}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {totalPages > 1 && <RecordPagination label="Past appointment pages" pageIndex={currentPage - 1} pageCount={totalPages} onPageChange={(i) => setPage(i + 1)} />}
             </div>
-          )}
-        </section>
+          </section>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <PageShell
+      title="My appointments"
+      backTo={null}
+      description="Office-hour appointments with your advisor."
+      actions={<Link to={BOOK} className={primaryButtonClass}>Book an appointment</Link>}
+    >
+      <div className="space-y-6">
+        {flash && <TransientStatus message={flash} onDismiss={setFlash} />}
+
+        <FilterBar label="Filter appointments" onClear={status ? () => setFilter('status', '') : undefined}>
+          <SelectField
+            appearance="filter"
+            label="Term"
+            value={termId}
+            onChange={(value) => setFilter('termId', value)}
+            disabled={termsLoading || !terms.length}
+            options={terms.map((t) => ({ value: t._id, label: t.isCurrent ? `${t.name} (current)` : t.name }))}
+          />
+          <SelectField appearance="filter" label="Status" value={status} onChange={(value) => setFilter('status', value)} options={APPOINTMENT_STATUS_OPTIONS} placeholder="All statuses" />
+        </FilterBar>
+
+        {content}
       </div>
 
-      <CancelConfirmDialog
-        open={cancelConfirmOpen}
-        onClose={() => { setCancelConfirmOpen(false); setAppointmentToCancel(null); }}
-        onConfirm={handleConfirmCancel}
-        loading={cancelling === appointmentToCancel}
-      />
-
-      {qrAppointment && (
-        <QRDialog
-          open={qrOpen}
-          onClose={() => { setQrOpen(false); setQrAppointment(null); }}
-          appointment={qrAppointment}
-        />
+      {qrFor && (
+        <Dialog
+          open
+          title="Check-in QR code"
+          description={`${formatAppointmentDateLong(qrFor.appointmentDate)}, ${slotTimeRange(qrFor.slot)}${qrFor.slot?.location ? ` · ${qrFor.slot.location}` : ''}`}
+          size="md"
+          onClose={() => setQrFor(null)}
+          footer={<Button variant="secondary" onClick={() => setQrFor(null)}>Close</Button>}
+        >
+          <div className="space-y-4">
+            <p className="text-[15px] text-ink">At the office door, scan this code with your phone to join the queue. Check-in opens 30 minutes before the start time and closes 30 minutes after the end.</p>
+            <QRCodeDisplay qrCode={qrFor.qrCode} appointmentId={qrFor._id} />
+          </div>
+        </Dialog>
       )}
+
+      <ConfirmDialog
+        open={Boolean(cancelState.appointment)}
+        title="Cancel this appointment?"
+        confirmLabel="Cancel appointment"
+        cancelLabel="Keep it"
+        loading={cancelState.saving}
+        error={cancelState.error}
+        onConfirm={confirmCancel}
+        onCancel={() => setCancelState({ appointment: null, saving: false, error: '' })}
+      >
+        {cancelState.appointment && (
+          <p>
+            Your place on {formatAppointmentDateLong(cancelState.appointment.appointmentDate)}, {slotTimeRange(cancelState.appointment.slot)} goes to another student and your advisor is notified. You can book again while places are free.
+          </p>
+        )}
+      </ConfirmDialog>
     </PageShell>
   );
 }

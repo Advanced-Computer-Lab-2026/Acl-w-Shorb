@@ -1,281 +1,267 @@
-import { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { Clock, MapPin, Users, CheckCircle, Loader2 } from 'lucide-react';
+// Advising Desk: an advising student books office hours, only with their own assigned advisor (the API shows
+// and books nothing else). Laid out like the other record lists: title, filters, then the slots table.
+import { useCallback, useEffect, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { CalendarPlus, Check } from 'lucide-react';
 import { appointmentApi } from '../../api/appointmentApi';
+import { studentApi } from '../../api/studentApi';
 import useAcademicTerms from '../../hooks/useAcademicTerms';
-import useAuth from '../../context/useAuth';
 import errorMessage from '../../utils/errorMessage';
+import PageShell from '../../components/PageShell';
+import Alert from '../../components/ui/Alert';
 import Button from '../../components/ui/Button';
 import Dialog from '../../components/ui/Dialog';
-import PageShell from '../../components/PageShell';
 import EmptyState from '../../components/ui/EmptyState';
-import './AvailableSlotsPage.css';
+import FilterBar from '../../components/ui/FilterBar';
+import { SelectField, TextAreaField } from '../../components/ui/FormFields';
+import { textLinkClass } from '../../components/ui/oxford';
+import '../../components/ui/RecordTable.css';
+import '../../components/ui/DataCard.css';
+import {
+  DAY_LABELS, DAY_OPTIONS, formatAppointmentDateLong, slotTimeRange, sortSlots,
+} from '../../constants/appointments';
 
-const DAY_LABELS = { SAT: 'Saturday', SUN: 'Sunday', MON: 'Monday', TUE: 'Tuesday', WED: 'Wednesday', THU: 'Thursday', FRI: 'Friday' };
+const MY_APPOINTMENTS = '/student/appointments';
 
-function formatTime(minutes) {
-  const h = Math.floor(minutes / 60).toString().padStart(2, '0');
-  const m = (minutes % 60).toString().padStart(2, '0');
-  return `${h}:${m}`;
-}
+function BookDialog({ slot, advisorName, onClose, onBooked }) {
+  const [note, setNote] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
 
-function SlotCard({ slot, isBooked, onBook, booking }) {
-  const advisor = slot.advisor;
+  const submit = async () => {
+    setSaving(true);
+    setError('');
+    try {
+      const res = await appointmentApi.bookAppointment({ slotId: slot._id, studentNote: note.trim() || undefined });
+      onBooked(res.data, slot);
+    } catch (err) {
+      setError(errorMessage(err, 'The appointment could not be booked.'));
+      setSaving(false);
+    }
+  };
 
-  return (
-    <article className={`relative p-6 rounded-xl border transition-all ${isBooked ? 'border-green-200 bg-green-50' : 'border-gray-200 hover:border-indigo-300 hover:shadow-md'}`}>
-      {isBooked && (
-        <div className="absolute top-3 right-3 flex items-center gap-1.5 px-2.5 py-1 bg-green-100 text-green-800 text-xs font-medium rounded-full">
-          <CheckCircle className="h-3 w-3" aria-hidden="true" />
-          Booked
-        </div>
-      )}
-
-      <div className="flex items-start justify-between gap-4">
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-3 mb-3">
-            <div className="flex items-center gap-1.5 px-3 py-1 bg-indigo-50 text-indigo-700 text-sm font-medium rounded-full">
-              {DAY_LABELS[slot.day]}
-            </div>
-            <div className="flex items-center gap-1.5 text-sm font-mono text-gray-900 px-3 py-1 bg-gray-100 rounded-lg">
-              <Clock className="h-4 w-4 text-gray-500" aria-hidden="true" />
-              {formatTime(slot.startMinute)} – {formatTime(slot.endMinute)}
-            </div>
-          </div>
-
-          <h3 className="text-lg font-semibold text-gray-900 mb-1">{advisor?.fullName || 'Advisor'}</h3>
-          <p className="text-sm text-gray-500 mb-2">{advisor?.title || ''} {advisor?.department ? `· ${advisor.department}` : ''}</p>
-
-          <div className="flex flex-wrap items-center gap-4 text-sm text-gray-600">
-            {slot.location && (
-              <span className="flex items-center gap-1.5">
-                <MapPin className="h-4 w-4" aria-hidden="true" />
-                {slot.location}
-              </span>
-            )}
-            <span className="flex items-center gap-1.5">
-              <Users className="h-4 w-4" aria-hidden="true" />
-              Capacity: {slot.capacity} per slot
-            </span>
-          </div>
-        </div>
-
-        <div className="shrink-0">
-          {isBooked ? (
-            <Button variant="secondary" disabled>Already Booked</Button>
-          ) : (
-            <Button variant="primary" onClick={() => onBook(slot)} loading={booking === slot._id} className="w-full sm:w-auto">
-              Book Appointment
-            </Button>
-          )}
-        </div>
-      </div>
-    </article>
-  );
-}
-
-function BookConfirmDialog({ open, onClose, onConfirm, slot, loading, note, onNoteChange }) {
   return (
     <Dialog
-      open={open}
-      onClose={onClose}
-      title="Confirm Booking"
-      description={`Book appointment with ${slot?.advisor?.fullName || 'the advisor'} on ${DAY_LABELS[slot?.day]} at ${formatTime(slot?.startMinute)}–${formatTime(slot?.endMinute)}`}
+      open
+      title="Book office hours"
+      description={`${advisorName} · ${DAY_LABELS[slot.day]} ${slotTimeRange(slot)}${slot.location ? ` · ${slot.location}` : ''}`}
       size="md"
-      busy={loading}
-      onSubmit={onConfirm}
-      footer={
+      busy={saving}
+      onClose={onClose}
+      onSubmit={submit}
+      footer={(
         <>
-          <Button type="button" variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" loading={loading}>Confirm Booking</Button>
+          <Button variant="secondary" onClick={onClose} disabled={saving}>Cancel</Button>
+          <Button type="submit" loading={saving} loadingText="Booking…">Book appointment</Button>
         </>
-      }
+      )}
     >
       <div className="space-y-4">
-        <p className="text-sm text-gray-600">
-          You are about to book this office hour slot. The appointment will be scheduled for the next available occurrence.
-        </p>
-        <div>
-          <label htmlFor="note" className="block text-sm font-medium text-gray-700 mb-1">Reason for appointment (optional)</label>
-          <textarea
-            id="note"
-            value={note}
-            onChange={e => onNoteChange(e.target.value)}
-            rows={3}
-            placeholder="e.g., Discuss graduation plan, course selection for next term..."
-            className="w-full rounded-sm border border-gray-300 px-3 py-2 text-sm focus:border-indigo-600 focus:ring-1 focus:ring-indigo-600"
-            maxLength={1000}
-          />
-        </div>
+        <p className="text-[15px] text-ink">You get the next {DAY_LABELS[slot.day]} this slot meets. Your QR code for checking in will be in My appointments.</p>
+        <TextAreaField
+          appearance="portal"
+          label="What would you like to discuss? (optional)"
+          hint="Helps your advisor prepare. Up to 1000 characters."
+          value={note}
+          onChange={setNote}
+          maxLength={1000}
+          rows={3}
+        />
+        <Alert>{error}</Alert>
       </div>
     </Dialog>
   );
 }
 
 export default function AvailableSlotsPage() {
-  const { user } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { terms, loading: termsLoading } = useAcademicTerms();
-  const currentTerm = terms.find(t => t.isCurrent);
-  const [selectedTermId, setSelectedTermId] = useState(searchParams.get('termId') || '');
-  const termId = selectedTermId || currentTerm?._id || '';
-  const [slots, setSlots] = useState([]);
-  const [dayFilter, setDayFilter] = useState(searchParams.get('day') || '');
-  const [loadedQuery, setLoadedQuery] = useState('');
-  const queryKey = `${termId}:${dayFilter}`;
-  const loading = Boolean(termId) && loadedQuery !== queryKey;
-  const [error, setError] = useState('');
+  const { terms, loading: termsLoading, error: termsError, retry: retryTerms } = useAcademicTerms();
+  const currentTerm = terms.find((t) => t.isCurrent);
+  const termId = searchParams.get('termId') || currentTerm?._id || '';
+  const day = searchParams.get('day') || '';
+
+  const [advisorState, setAdvisorState] = useState({ loading: true, advisor: null, error: '' });
+  const [advisorAttempt, setAdvisorAttempt] = useState(0);
+  const [slotsState, setSlotsState] = useState({ key: '', slots: [], error: '' });
+  const [revision, setRevision] = useState(0);
   const [booking, setBooking] = useState(null);
-  const [confirmOpen, setConfirmOpen] = useState(false);
-  const [selectedSlot, setSelectedSlot] = useState(null);
-  const [studentNote, setStudentNote] = useState('');
+  const [booked, setBooked] = useState(null);
 
-  // Load slots when term or day filter changes
   useEffect(() => {
-    if (!termId) return undefined;
-    let active = true;
-    appointmentApi.getAvailableSlots({ termId, day: dayFilter || undefined, studentId: user._id })
-      .then(res => {
-        if (active) {
-          setSlots(res.data);
-          setError('');
-        }
-      })
-      .catch(err => {
-        if (active) setError(errorMessage(err, 'Failed to load available slots'));
-      })
-      .finally(() => {
-        if (active) setLoadedQuery(queryKey);
-      });
-    return () => { active = false; };
-  }, [termId, dayFilter, user._id, queryKey]);
+    let cancelled = false;
+    studentApi.getMyAdvisor()
+      .then((data) => { if (!cancelled) setAdvisorState({ loading: false, advisor: data.advisor, error: '' }); })
+      .catch((err) => { if (!cancelled) setAdvisorState({ loading: false, advisor: null, error: errorMessage(err, 'Could not load your advisor.') }); });
+    return () => { cancelled = true; };
+  }, [advisorAttempt]);
 
-  // Update URL when filters change
+  const hasAdvisor = Boolean(advisorState.advisor);
+  const queryKey = `${termId}:${day}:${revision}`;
   useEffect(() => {
-    const params = new URLSearchParams();
-    if (termId) params.set('termId', termId);
-    if (dayFilter) params.set('day', dayFilter);
-    setSearchParams(params, { replace: true });
-  }, [termId, dayFilter, setSearchParams]);
+    if (!termId || !hasAdvisor) return undefined;
+    let cancelled = false;
+    appointmentApi.getAvailableSlots({ termId, day: day || undefined })
+      .then((res) => { if (!cancelled) setSlotsState({ key: queryKey, slots: sortSlots(res.data), error: '' }); })
+      .catch((err) => { if (!cancelled) setSlotsState({ key: queryKey, slots: [], error: errorMessage(err, 'Office hours could not be loaded.') }); });
+    return () => { cancelled = true; };
+  }, [termId, day, hasAdvisor, queryKey]);
 
-  const handleBook = (slot) => {
-    setSelectedSlot(slot);
-    setStudentNote('');
-    setConfirmOpen(true);
+  const setFilter = useCallback((key, value) => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (value) next.set(key, value); else next.delete(key);
+      return next;
+    }, { replace: true });
+  }, [setSearchParams]);
+
+  const handleBooked = (appointment, slot) => {
+    setBooking(null);
+    setBooked({ appointment, slot });
+    setRevision((n) => n + 1);
   };
 
-  const handleConfirmBooking = async () => {
-    if (!selectedSlot) return;
-    setBooking(selectedSlot._id);
-    setConfirmOpen(false);
-    try {
-      await appointmentApi.bookAppointment({ slotId: selectedSlot._id, studentNote });
-      // Reload slots
-      const res = await appointmentApi.getAvailableSlots({ termId, day: dayFilter || undefined, studentId: user._id });
-      setSlots(res.data);
-    } catch (err) {
-      setError(errorMessage(err, 'Failed to book appointment'));
-    } finally {
-      setBooking(null);
-      setSelectedSlot(null);
-    }
-  };
+  // Page-level states: the whole task is unavailable (UI.md).
+  if (advisorState.loading) {
+    return <PageShell title="Book an appointment" backTo={null}><p role="status" className="text-muted">Loading…</p></PageShell>;
+  }
+  if (advisorState.error) {
+    return (
+      <PageShell title="Couldn't load your office hours" backTo={null}>
+        <p role="alert" className="flex flex-wrap items-center gap-x-3 text-maroon">
+          {advisorState.error}
+          <button type="button" className={textLinkClass} onClick={() => { setAdvisorState({ loading: true, advisor: null, error: '' }); setAdvisorAttempt((n) => n + 1); }}>Try again</button>
+        </p>
+      </PageShell>
+    );
+  }
+  if (!advisorState.advisor) {
+    return (
+      <PageShell title="No advisor assigned yet" backTo={null}>
+        <div className="max-w-prose space-y-4 text-ink">
+          <p>You can book office hours only with your own advisor. The Coordinator has not assigned one to you yet; once they do, your advisor&apos;s office hours will appear here.</p>
+          <Link to={MY_APPOINTMENTS} className={textLinkClass}>View my appointments</Link>
+        </div>
+      </PageShell>
+    );
+  }
 
-  const termOptions = terms.map(t => (
-    <option key={t._id} value={t._id}>{t.name} {t.isCurrent && '(Current)'}</option>
-  ));
+  const { advisor } = advisorState;
+  const loading = Boolean(termId) && slotsState.key !== queryKey;
+  const { slots, error } = slotsState;
+  const term = terms.find((t) => t._id === termId);
 
-  const dayOptions = [
-    { value: '', label: 'All Days' },
-    ...Object.entries(DAY_LABELS).map(([value, label]) => ({ value, label })),
-  ];
+  let content;
+  if (termsError) {
+    content = (
+      <p role="alert" className="flex flex-wrap items-center gap-x-3 text-maroon">
+        {termsError}
+        <button type="button" className={textLinkClass} onClick={retryTerms}>Try again</button>
+      </p>
+    );
+  } else if (termsLoading) {
+    content = <p role="status" className="text-muted">Loading terms…</p>;
+  } else if (!termId) {
+    content = <p className="text-muted">Choose a term to see your advisor&apos;s office hours.</p>;
+  } else if (error) {
+    content = (
+      <p role="alert" className="flex flex-wrap items-center gap-x-3 text-maroon">
+        {error}
+        <button type="button" className={textLinkClass} onClick={() => setRevision((n) => n + 1)}>Try again</button>
+      </p>
+    );
+  } else if (loading && !slots.length) {
+    content = <p role="status" className="text-muted">Loading office hours…</p>;
+  } else if (!slots.length) {
+    content = day ? (
+      <p className="flex flex-wrap items-center gap-x-3 text-muted">
+        {advisor.fullName} has no office hours on {DAY_LABELS[day]} this term.
+        <button type="button" className={textLinkClass} onClick={() => setFilter('day', '')}>Show all days</button>
+      </p>
+    ) : (
+      <EmptyState
+        icon={CalendarPlus}
+        title="No office hours published yet"
+        description={`${advisor.fullName} has not published office hours for ${term?.name || 'this term'}. Check again later, or email them.`}
+        action={<a href={`mailto:${advisor.email}`} className={textLinkClass}>Email {advisor.fullName}</a>}
+      />
+    );
+  } else {
+    content = (
+      <div aria-busy={loading} className={`data-card record-table-surface transition-opacity ${loading ? 'opacity-60' : ''}`}>
+        <div className="relative overflow-x-auto" role="region" aria-label="Office hours" tabIndex={0}>
+          <table className="record-table min-w-[36rem]">
+            <caption className="sr-only">{advisor.fullName}&apos;s office hours. Each slot repeats every week; booking takes its next date.</caption>
+            <thead>
+              <tr>
+                <th scope="col">Day</th>
+                <th scope="col">Time</th>
+                <th scope="col">Location</th>
+                <th scope="col" className="data-center">Students per session</th>
+                <th scope="col" className="data-end"><span className="sr-only">Action</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              {slots.map((slot) => (
+                <tr key={slot._id} className="[&>*]:!align-middle">
+                  <th scope="row" className="!font-semibold">{DAY_LABELS[slot.day] || slot.day}</th>
+                  <td className="whitespace-nowrap tabular-nums">{slotTimeRange(slot)}</td>
+                  <td>{slot.location || <span className="text-muted">Not given</span>}</td>
+                  <td className="data-center tabular-nums">{slot.capacity}</td>
+                  <td className="data-end">
+                    {slot.isBooked ? (
+                      <Link to={MY_APPOINTMENTS} className="inline-flex min-h-9 items-center gap-1.5 text-sm font-semibold text-emerald-800 hover:underline">
+                        <Check aria-hidden="true" className="h-4 w-4" />Booked<span className="sr-only">: view in My appointments</span>
+                      </Link>
+                    ) : (
+                      <span className="inline-flex justify-end">
+                        <Button size="sm" onClick={() => { setBooked(null); setBooking(slot); }} aria-label={`Book ${DAY_LABELS[slot.day]} ${slotTimeRange(slot)}`}>Book</Button>
+                      </span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    );
+  }
 
   return (
-    <PageShell title="Available Slots" description="Book an office hour appointment with your advisor">
+    <PageShell
+      title="Book an appointment"
+      backTo={null}
+      description={<>Office hours with your advisor, <span className="font-semibold text-ink">{advisor.fullName}</span> (<a href={`mailto:${advisor.email}`} className="text-indigo-600 underline underline-offset-4">{advisor.email}</a>).</>}
+      actions={<Link to={MY_APPOINTMENTS} className={textLinkClass}>My appointments</Link>}
+    >
       <div className="space-y-6">
-        {/* Filters */}
-        <div className="flex flex-wrap items-center gap-4 p-4 bg-gray-50 rounded-xl">
-          <div className="flex items-center gap-2">
-            <label htmlFor="term-filter" className="text-sm font-medium text-gray-700">Term:</label>
-            <select
-              id="term-filter"
-              value={termId}
-              onChange={e => { setError(''); setSelectedTermId(e.target.value); }}
-              disabled={termsLoading}
-              className="rounded-sm border border-gray-300 px-3 py-2 text-sm focus:border-indigo-600 focus:ring-1 focus:ring-indigo-600 min-w-[280px]"
-            >
-              {termOptions}
-            </select>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <label htmlFor="day-filter" className="text-sm font-medium text-gray-700">Day:</label>
-            <select
-              id="day-filter"
-              value={dayFilter}
-              onChange={e => { setError(''); setDayFilter(e.target.value); }}
-              className="rounded-sm border border-gray-300 px-3 py-2 text-sm focus:border-indigo-600 focus:ring-1 focus:ring-indigo-600"
-            >
-              {dayOptions.map(opt => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
-            </select>
-          </div>
-
-          {termsLoading && <Loader2 className="h-4 w-4 animate-spin text-gray-400 ml-auto" aria-hidden="true" />}
-        </div>
-
-        {/* Error */}
-        {error && (
-          <div className="rounded-lg border border-red-200 bg-red-50 p-4" role="alert">
-            <p className="text-red-800">{error}</p>
-          </div>
+        {booked && (
+          <Alert variant="success" icon={Check}>
+            <p>
+              <span className="font-semibold">Booked for {formatAppointmentDateLong(booked.appointment?.appointmentDate)}, {slotTimeRange(booked.slot)}</span>
+              {booked.slot.location ? ` in ${booked.slot.location}` : ''}.{' '}
+              <Link to={MY_APPOINTMENTS} className="font-semibold text-indigo-600 underline underline-offset-4">Open My appointments</Link> for your check-in QR code.
+            </p>
+          </Alert>
         )}
 
-        {/* Slots Grid */}
-        <section aria-label="Available office hour slots">
-          {loading ? (
-            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-              {[1, 2, 3].map(i => (
-                <div key={i} className="p-6 rounded-xl border border-gray-200 bg-white animate-pulse">
-                  <div className="h-6 bg-gray-200 rounded w-3/4 mb-3" />
-                  <div className="h-4 bg-gray-200 rounded w-1/2 mb-2" />
-                  <div className="h-4 bg-gray-200 rounded w-1/3" />
-                </div>
-              ))}
-            </div>
-          ) : slots.length === 0 ? (
-            <EmptyState
-              title="No available slots"
-              description={dayFilter
-                ? `No office hour slots on ${DAY_LABELS[dayFilter]} for the selected term.`
-                : 'No advisors have published office hour slots for this term yet.'}
-              action={<Button variant="secondary" onClick={() => setDayFilter('')}>Clear day filter</Button>}
-            />
-          ) : (
-            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-              {slots.map(slot => (
-                <SlotCard
-                  key={slot._id}
-                  slot={slot}
-                  isBooked={slot.isBooked}
-                  onBook={handleBook}
-                  booking={booking}
-                />
-              ))}
-            </div>
-          )}
-        </section>
+        <FilterBar label="Filter office hours" onClear={day ? () => setFilter('day', '') : undefined}>
+          <SelectField
+            appearance="filter"
+            label="Term"
+            value={termId}
+            onChange={(value) => setFilter('termId', value)}
+            disabled={termsLoading || !terms.length}
+            options={terms.map((t) => ({ value: t._id, label: t.isCurrent ? `${t.name} (current)` : t.name }))}
+          />
+          <SelectField appearance="filter" label="Day" value={day} onChange={(value) => setFilter('day', value)} options={DAY_OPTIONS} placeholder="All days" />
+        </FilterBar>
+
+        {content}
       </div>
 
-      {selectedSlot && (
-        <BookConfirmDialog
-          open={confirmOpen}
-          onClose={() => { setConfirmOpen(false); setSelectedSlot(null); }}
-          onConfirm={handleConfirmBooking}
-          slot={selectedSlot}
-          loading={booking === selectedSlot._id}
-          note={studentNote}
-          onNoteChange={setStudentNote}
-        />
+      {booking && (
+        <BookDialog slot={booking} advisorName={advisor.fullName} onClose={() => setBooking(null)} onBooked={handleBooked} />
       )}
     </PageShell>
   );

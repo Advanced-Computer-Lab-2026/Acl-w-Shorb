@@ -1,114 +1,54 @@
-import { useEffect, useRef, useState } from 'react';
+// QR code for an appointment. It holds the check-in link (with the appointment's code), so scanning it with a phone
+// opens the check-in page; the code itself is printed underneath for reading out or typing.
+import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
-import { Download, RefreshCw } from 'lucide-react';
+import { Download } from 'lucide-react';
 import Button from '../ui/Button';
+import { checkInUrl } from '../../constants/appointments';
 
-/**
- * QR Code display component for appointments.
- * Generates a QR code containing the raw qrCode string (e.g., "APT-ABC1234").
- * The check-in page reads this and calls the POST /api/appointments/check-in endpoint.
- */
-export default function QRCodeDisplay({ qrCode, appointmentId, size = 200, className = '' }) {
-  const canvasRef = useRef(null);
-  const [dataUrl, setDataUrl] = useState(null);
-  const [error, setError] = useState(null);
-  const [generating, setGenerating] = useState(true);
+const QR_OPTIONS = { margin: 2, color: { dark: '#121752', light: '#ffffff' }, errorCorrectionLevel: 'M' };
 
-  // Encode just the raw qrCode string - the check-in page will handle the API call
-  const checkInData = qrCode;
+export default function QRCodeDisplay({ qrCode, appointmentId, size = 224, className = '' }) {
+  const [attempt, setAttempt] = useState(0);
+  const [state, setState] = useState({ key: '', dataUrl: null, error: false });
+  const key = `${qrCode}:${appointmentId}:${size}:${attempt}`;
 
   useEffect(() => {
     let cancelled = false;
-    setGenerating(true);
-    setError(null);
-
-    QRCode.toDataURL(checkInData, {
-      width: size,
-      margin: 2,
-      color: {
-        dark: '#1e3a5f', // Oxford navy
-        light: '#ffffff',
-      },
-      errorCorrectionLevel: 'M',
-    })
-      .then((url) => {
-        if (!cancelled) setDataUrl(url);
-      })
-      .catch((err) => {
-        if (!cancelled) setError(err.message);
-      })
-      .finally(() => {
-        if (!cancelled) setGenerating(false);
-      });
-
+    QRCode.toDataURL(checkInUrl(qrCode, appointmentId), { ...QR_OPTIONS, width: size })
+      .then((dataUrl) => { if (!cancelled) setState({ key, dataUrl, error: false }); })
+      .catch(() => { if (!cancelled) setState({ key, dataUrl: null, error: true }); });
     return () => { cancelled = true; };
-  }, [qrCode, appointmentId, size, checkInData]);
+  }, [qrCode, appointmentId, size, key]);
 
-  const handleDownload = () => {
-    if (!dataUrl) return;
+  const generating = state.key !== key;
+
+  const download = () => {
+    if (!state.dataUrl) return;
     const link = document.createElement('a');
-    link.href = dataUrl;
-    link.download = `appointment-${appointmentId}-qr.png`;
+    link.href = state.dataUrl;
+    link.download = `appointment-${qrCode}.png`;
     link.click();
   };
 
-  const handleRegenerate = () => {
-    setGenerating(true);
-    setError(null);
-    QRCode.toDataURL(checkInData, {
-      width: size,
-      margin: 2,
-      color: { dark: '#1e3a5f', light: '#ffffff' },
-      errorCorrectionLevel: 'M',
-    })
-      .then((url) => setDataUrl(url))
-      .catch((err) => setError(err.message))
-      .finally(() => setGenerating(false));
-  };
-
-  if (error) {
+  if (!generating && state.error) {
     return (
-      <div className={`flex flex-col items-center gap-4 p-6 ${className}`} role="alert">
-        <p className="text-red-600 text-sm">Failed to generate QR code</p>
-        <Button variant="secondary" size="sm" onClick={handleRegenerate}>
-          <RefreshCw className="h-4 w-4" aria-hidden="true" />
-          Try again
-        </Button>
-      </div>
+      <p role="alert" className={`flex flex-wrap items-center gap-x-3 text-maroon ${className}`}>
+        The QR code could not be drawn.
+        <Button variant="link" size="sm" onClick={() => setAttempt((n) => n + 1)}>Try again</Button>
+      </p>
     );
   }
 
   return (
-    <div className={`flex flex-col items-center gap-4 ${className}`}>
-      {generating ? (
-        <div className="flex items-center justify-center bg-gray-50 rounded-lg" style={{ width: size, height: size }}>
-          <div className="h-8 w-8 animate-spin border-2 border-indigo-600 border-t-transparent rounded-full" aria-hidden="true" />
-        </div>
-      ) : (
-        <div className="bg-white p-4 rounded-lg border border-gray-200 shadow-sm">
-          <img
-            ref={canvasRef}
-            src={dataUrl}
-            alt={`QR code for appointment ${appointmentId}`}
-            className="block"
-            style={{ width: size, height: size }}
-          />
-        </div>
-      )}
-
-      <div className="flex items-center gap-3 w-full max-w-xs">
-        <Button variant="secondary" size="sm" fullWidth onClick={handleDownload} disabled={generating}>
-          <Download className="h-4 w-4" aria-hidden="true" />
-          Download QR
-        </Button>
-        <Button variant="link" size="sm" onClick={handleRegenerate} disabled={generating}>
-          Regenerate
-        </Button>
+    <div className={`flex flex-col items-center gap-3 ${className}`}>
+      <div className="border border-rule bg-white p-3" style={{ width: size + 26, height: size + 26 }}>
+        {generating
+          ? <div role="status" className="grid h-full w-full place-items-center text-sm text-muted">Drawing QR code…</div>
+          : <img src={state.dataUrl} alt={`Check-in QR code ${qrCode}`} width={size} height={size} className="block" />}
       </div>
-
-      <p className="text-xs text-gray-500 text-center max-w-xs break-all">
-        Scan at the advisor's office door to check in
-      </p>
+      <p className="text-sm text-muted">Code <span className="font-semibold tabular-nums tracking-wide text-ink">{qrCode}</span></p>
+      <Button variant="secondary" size="sm" icon={Download} onClick={download} disabled={generating}>Download QR code</Button>
     </div>
   );
 }
